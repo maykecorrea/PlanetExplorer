@@ -15,7 +15,7 @@ namespace PlanetDiscover.Presentation.SquadBattle
     /// - Barra de HP da Base Inimiga (Cidadela Arconde) no topo central
     /// - Contador de Matéria Orgânica
     /// - Tutorial interativo guiado em 4 passos (sem paredes de texto, destaque pulsante no botão-alvo)
-    /// - Dock rápido de ações da Base (Montar Base, Robô Minerador, Soldado, Torre),
+    /// - Dock rápido de ações da Base (Colocar/Evoluir Base, Construir, Minerador, Soldado, Defesa),
     ///   Comandos exclusivos das Tropas (Atacar Base Inimiga / Defender Base / Seguir Herói)
     ///   e Toggle de Movimento Livre do Esquadrão de Heróis (WASD).
     /// </summary>
@@ -54,13 +54,8 @@ namespace PlanetDiscover.Presentation.SquadBattle
         private const string IconStarPath = PcIconsRoot + "icon_pc_star";
 
         private static string LocKey(string key, string pt, string en) => ConquestLocalization.T(key, pt, en);
-        private static string LocOr7(string key, string en, string br, string pt, string ch, string fr, string al, string ar)
+        private static string Pick7(GameLanguage lang, string en, string br, string pt, string ch, string fr, string al, string ar)
         {
-            var lang = LocalizationCatalog.ActiveLanguage;
-            const string sentinel = "\u0001";
-            string resolved = ConquestLocalization.Get(lang, key, sentinel, sentinel);
-            if (!string.Equals(resolved, sentinel, StringComparison.Ordinal))
-                return resolved;
             switch (lang)
             {
                 case GameLanguage.EN: return en;
@@ -72,6 +67,15 @@ namespace PlanetDiscover.Presentation.SquadBattle
                 case GameLanguage.AR: return ar;
                 default: return br;
             }
+        }
+        private static string LocOr7(string key, string en, string br, string pt, string ch, string fr, string al, string ar)
+        {
+            var lang = LocalizationCatalog.ActiveLanguage;
+            const string sentinel = "\u0001";
+            string resolved = ConquestLocalization.Get(lang, key, sentinel, sentinel);
+            if (!string.Equals(resolved, sentinel, StringComparison.Ordinal))
+                return resolved;
+            return Pick7(lang, en, br, pt, ch, fr, al, ar);
         }
         private static string LocPt(string pt) => LocalizationCatalog.TranslateText(pt);
 
@@ -200,6 +204,12 @@ namespace PlanetDiscover.Presentation.SquadBattle
 
         public void SkipAll()
         {
+            _wasTutorialActive = false;
+            _completionBannerTimer = 0f;
+            _activeHighlightKey = "";
+            StopAndResetRtsVoice();
+            if (_tutorialCard != null) _tutorialCard.gameObject.SetActive(false);
+            HideAndResetPointerBeacon();
             if (OnSkipTutorial != null)
                 OnSkipTutorial.Invoke();
             else
@@ -243,11 +253,124 @@ namespace PlanetDiscover.Presentation.SquadBattle
                 case SquadCatalog.ExpTower:
                     return LocOr7("tn.hud.build_tower", "Tower (120)", "Torre (120)", "Torre (120)", "防御塔 (120)", "Tour (120)", "Turm (120)", "برج (120)");
                 case SquadCatalog.ExpSupply:
-                    return LocOr7("tn.hud.build_supply", "Supply +8 (100)", "Aloj. +8 (100)", "Aloj. +8 (100)", "补给 +8 (100)", "Log. +8 (100)", "Vers. +8 (100)", "إمداد +8 (100)");
+                    return LocOr7("tn.hud.build_supply_pylon", "Supply Pylon +8 (100)", "Pilar Supr. +8 (100)", "Pilar Supr. +8 (100)", "补给塔 +8 (100)", "Pylône +8 (100)", "Vers.-Pylon +8 (100)", "عمود إمداد +8 (100)");
                 case SquadCatalog.ExpForge:
                     return LocOr7("tn.hud.build_forge", "Forge (150)", "Forja (150)", "Forja (150)", "锻炉 (150)", "Forge (150)", "Schmiede (150)", "مسبك (150)");
                 default:
                     return LocOr7("tn.hud.build_refinery", "Refinery (160)", "Refinaria (160)", "Refinaria (160)", "精炼厂 (160)", "Raffinerie (160)", "Raffinerie (160)", "مصفاة (160)");
+            }
+        }
+
+        private static string FormatAlignedTutorialInstruction(TerraNovaRtsTutorialState tut, GameLanguage lang)
+        {
+            string body = tut.StepInstruction ?? "";
+            switch (tut.Step)
+            {
+                case TerraNovaTutorialStep.Step2_BuildMinersAndGather:
+                    if (!ContainsAnyIgnoreCase(body, "unidades vivas", "living units", "living troops", "生物", "vivantes", "lebende", "الحية"))
+                    {
+                        body += Pick7(lang,
+                            " Organic Matter trains living units, while mechanical units cost only Crystal and Metal.",
+                            " Matéria Orgânica treina tropas e unidades vivas; unidades mecânicas usam apenas Cristal e Metal.",
+                            " A Matéria Orgânica treina tropas e unidades vivas; as mecânicas usam apenas Cristal e Metal.",
+                            " 有机质用于训练生物单位，机械单位仅消耗水晶与金属。",
+                            " La Matière organique forme les unités vivantes ; les mécaniques coûtent seulement Cristal et Métal.",
+                            " Organik bildet lebende Einheiten aus; mechanische kosten nur Kristall und Metall.",
+                            " تُستخدم المادة العضوية لتدريب الوحدات الحية، بينما تستهلك الآلية البلورات والفلزات فقط.");
+                    }
+                    break;
+                case TerraNovaTutorialStep.Step3_TrainSoldiers:
+                    if (!ContainsAnyIgnoreCase(body, "Pilares de Suprimento", "Supply Pylons", "补给塔", "Pylônes de ravitaillement", "Versorgungspylone", "أعمدة الإمداد"))
+                    {
+                        body += Pick7(lang,
+                            " Build Supply Pylons ([B]) when capped, and keep Organic Matter flowing for living troops.",
+                            " Construa Pilares de Suprimento ([B]) ao atingir o limite e mantenha Matéria Orgânica para tropas vivas.",
+                            " Construa Pilares de Suprimento ([B]) ao atingir o limite e mantenha Matéria Orgânica para tropas vivas.",
+                            " 达到上限时请通过 [B] 建造补给塔，并保持有机质以训练生物部队。",
+                            " Construisez des Pylônes de ravitaillement ([B]) au plafond et gardez de la Matière organique pour les troupes vivantes.",
+                            " Baue Versorgungspylone ([B]) am Limit und halte Organik für lebende Truppen bereit.",
+                            " ابنِ أعمدة الإمداد ([B]) عند بلوغ الحد وحافظ على المادة العضوية للوحدات الحية.");
+                    }
+                    break;
+                case TerraNovaTutorialStep.Step4_CommandAttack:
+                    if (!ContainsAnyIgnoreCase(body, "Terra Nova"))
+                    {
+                        body += Pick7(lang,
+                            " Push toward the Archon Citadel on Terra Nova.",
+                            " Avance contra a Cidadela Arconde em Terra Nova.",
+                            " Avance contra a Cidadela Arconde em Terra Nova.",
+                            " 向 Terra Nova 的执政官堡垒推进。",
+                            " Avancez vers la Citadelle Archonte sur Terra Nova.",
+                            " Stoße zur Archon-Zitadelle auf Terra Nova vor.",
+                            " تقدّم نحو قلعة الأركون في Terra Nova.");
+                    }
+                    break;
+            }
+            return body;
+        }
+
+        private static bool ContainsAnyIgnoreCase(string source, params string[] terms)
+        {
+            if (string.IsNullOrEmpty(source) || terms == null) return false;
+            for (int i = 0; i < terms.Length; i++)
+            {
+                if (!string.IsNullOrEmpty(terms[i]) && source.IndexOf(terms[i], StringComparison.OrdinalIgnoreCase) >= 0)
+                    return true;
+            }
+            return false;
+        }
+
+        private static string GetAlignedRtsVoiceLine(int stepIdx, GameLanguage lang, string catalogFallback)
+        {
+            switch (stepIdx)
+            {
+                case 0:
+                    return Pick7(lang,
+                        "Welcome to tactical command on Terra Nova, Commander! Enemy waves are held back while I guide you. First, click Place Base, or press B and place your Citadel to activate your Command Center.",
+                        "Bem-vindo ao comando tático de Terra Nova! As ondas inimigas estão contidas enquanto eu guio você. Primeiro, clique em Colocar Base ou abra Construir em B e posicione sua Cidadela para ativar o Centro de Comando.",
+                        "Bem-vindo ao comando tático de Terra Nova! As ondas inimigas estão contidas enquanto te guio. Primeiro, clica em Colocar Base ou abre Construir em B e posiciona a tua Cidadela para ativar o Centro de Comando.",
+                        "欢迎来到 Terra Nova 战术指挥台！在我引导期间敌军波次已暂时冻结。首先点击放置基地，或按 B 放置堡垒以激活您的指挥中心。",
+                        "Bienvenue au commandement tactique de Terra Nova ! Les vagues ennemies sont retenues pendant que je vous guide. Cliquez d'abord sur Placer base, ou ouvrez Construire avec B pour placer votre Citadelle.",
+                        "Willkommen im taktischen Kommando von Terra Nova! Feindliche Wellen bleiben zurückgehalten, während ich dich anleite. Klicke zuerst auf Basis setzen oder drücke B, um deine Zitadelle zu platzieren.",
+                        "مرحباً بك في القيادة التكتيكية على Terra Nova! الموجات المعادية متوقفة مؤقتاً أثناء إرشادي لك. أولاً انقر وضع القاعدة أو اضغط B لوضع القلعة وتفعيل مركز القيادة.");
+                case 1:
+                    return Pick7(lang,
+                        "Command Center online! Now click Miner to build a collector and gather Crystal, Metal, and Organic Matter. Remember, Organic Matter is used to train your living troops and units.",
+                        "Centro de Comando online! Agora clique em Minerador para construir um coletor e aguarde a entrega de Cristal, Metal e Matéria Orgânica. Lembre-se: Matéria Orgânica treina suas tropas e unidades vivas.",
+                        "Centro de Comando online! Agora clica em Mineiro para construir um coletor e aguarda a entrega de Cristal, Metal e Matéria Orgânica. Lembra-te: a Matéria Orgânica treina as tuas tropas e unidades vivas.",
+                        "指挥中心已上线！现在点击采矿机建造采集者，采集水晶、金属和有机质。记住，有机质用于训练您的生物部队与单位。",
+                        "Centre de Commandement actif ! Cliquez sur Mineur pour construire un récolteur et livrer Cristal, Métal et Matière organique. La Matière organique sert à former vos unités vivantes.",
+                        "Kommandozentrale online! Klicke auf Bergarbeiter, um einen Sammler zu bauen und Kristall, Metall sowie Organik zu liefern. Organik wird für deine lebenden Truppen und Einheiten benötigt.",
+                        "مركز القيادة متصل! انقر الآن على عامل منجم لبناء حاصدة وجمع البلورات والفلزات والمادة العضوية. تذكّر أن المادة العضوية تُستخدم لتدريب وحداتك الحية.");
+                case 2:
+                    return Pick7(lang,
+                        "Resources are flowing smoothly! Now click Soldier to recruit living troops from your Barracks using Organic Matter. Whenever you hit your cap, press B and build Supply Pylons.",
+                        "Os recursos estão fluindo! Agora clique em Soldado para recrutar tropas vivas no Quartel usando Matéria Orgânica. Se atingir o limite, abra Construir em B e erga Pilares de Suprimento.",
+                        "Os recursos estão a fluir! Agora clica em Soldado para recrutar tropas vivas no Quartel usando Matéria Orgânica. Se atingires o limite, abre Construir em B e ergue Pilares de Suprimento.",
+                        "资源已源源不断！现在点击士兵，在兵营中使用有机质招募生物部队。达到补给上限时，按 B 建造补给塔即可扩容。",
+                        "Les ressources arrivent ! Cliquez sur Soldat pour recruter des troupes vivantes dans la Caserne avec de la Matière organique. Au plafond, appuyez sur B et construisez des Pylônes de ravitaillement.",
+                        "Die Ressourcen fließen! Klicke auf Soldat, um lebende Truppen mit Organik in der Kaserne auszubilden. Wenn du das Limit erreichst, drücke B und baue Versorgungspylone.",
+                        "الموارد تتدفق بسلاسة! انقر الآن على الجندي لتجنيد قوات حية في الثكنات باستخدام المادة العضوية. وعند بلوغ الحد، اضغط B وابنِ أعمدة الإمداد.");
+                case 3:
+                    return Pick7(lang,
+                        "Your squad is ready to roll! Click Attack Base to send your troops against the Archon Citadel on Terra Nova. Press V for free hero movement with WASD and G for Guard stance.",
+                        "Seu esquadrão está pronto! Clique em Atacar Base para enviar suas tropas contra a Cidadela Arconde em Terra Nova. Use V para movimento livre dos heróis em WASD e G para postura de Defesa.",
+                        "O teu esquadrão está pronto! Clica em Atacar Base para enviar as tuas tropas contra a Cidadela Arconde em Terra Nova. Usa V para movimento livre dos heróis em WASD e G para postura de Defesa.",
+                        "您的小队已准备就绪！点击攻击基地，向 Terra Nova 的执政官堡垒发动进攻。按 V 启用英雄 WASD 自由移动，按 G 切换防御姿态。",
+                        "Votre escouade est prête ! Cliquez sur Attaquer base pour lancer l'assaut sur la Citadelle Archonte sur Terra Nova. Utilisez V pour déplacer vos héros en WASD et G pour la posture Garde.",
+                        "Dein Trupp ist einsatzbereit! Klicke auf Basis angreifen, um die Archon-Zitadelle auf Terra Nova anzugreifen. Nutze V für freie Heldensteuerung mit WASD und G für die Verteidigungshaltung.",
+                        "فرقتك مستعدة! انقر مهاجمة القاعدة لإرسال قواتك نحو قلعة الأركون في Terra Nova. استخدم V لحركة الأبطال الحرة عبر WASD وG لوضعية الدفاع.");
+                case 4:
+                    return Pick7(lang,
+                        "Live battlefield engaged! Keep expanding with Supply Pylons and shatter the Archon Citadel to conquer Terra Nova and unlock steady hourly income for your empire!",
+                        "Batalha em tempo real ativa! Continue expandindo com Pilares de Suprimento e destrua a Cidadela Arconde para conquistar Terra Nova e liberar renda passiva por hora para o seu império!",
+                        "Batalha em tempo real ativa! Continua a expandir com Pilares de Suprimento e destrói a Cidadela Arconde para conquistar Terra Nova e libertar rendimento passivo por hora para o teu império!",
+                        "实时大战已打响！继续建造补给塔扩充兵力，摧毁执政官堡垒以征服 Terra Nova，为帝国解锁持续的每小时收益！",
+                        "La bataille en temps réel est lancée ! Développez vos Pylônes de ravitaillement et détruisez la Citadelle Archonte pour conquérir Terra Nova et débloquer un revenu horaire permanent !",
+                        "Die Echtzeitschlacht läuft! Baue weiter Versorgungspylone aus und zerstöre die Archon-Zitadelle, um Terra Nova zu erobern und stündliches Einkommen freizuschalten!",
+                        "المعركة الفورية مشتعلة! واصل التوسع بأعمدة الإمداد ودمّر قلعة الأركون لفتح Terra Nova وإطلاق دخل ساعي ثابت لإمبراطوريتك!");
+                default:
+                    return catalogFallback;
             }
         }
 
@@ -413,8 +536,7 @@ namespace PlanetDiscover.Presentation.SquadBattle
                 var bbtn = MakeButton(_buildStrip, "FreeBuild_" + item.id, new Vector2(bx, -5f), new Vector2(bw, 34f),
                     BtnObsidian, () =>
                     {
-                        _buildStripOpen = false;
-                        _buildStrip.gameObject.SetActive(false);
+                        CloseBuildStrip();
                         OnFreePlaceBuilding?.Invoke(item.id);
                     });
                 AddBorder(bbtn.gameObject, new Color(item.txt.r, item.txt.g, item.txt.b, 0.55f));
@@ -452,7 +574,7 @@ namespace PlanetDiscover.Presentation.SquadBattle
             AddBorder(freeBtn.gameObject, Emerald);
             _heroFreeMoveIcon = AddPngIcon((RectTransform)freeBtn.transform, "Icon", IconCheckPath, new Vector2(7f, -9f), 18f);
             _heroFreeMoveTxt = MakeText((RectTransform)freeBtn.transform, "Txt",
-                BuildFreeMoveButtonText(false), 11, TextAnchor.MiddleCenter,
+                BuildFreeMoveButtonText(_lastHeroFreeMoveEnabled), 11, TextAnchor.MiddleCenter,
                 new Vector2(27f, 0f), new Vector2(freeW - 31f, 36f), Emerald, FontStyle.Bold);
             _heroFreeMoveTxt.resizeTextForBestFit = true;
             _heroFreeMoveTxt.resizeTextMinSize = 10;
@@ -551,33 +673,216 @@ namespace PlanetDiscover.Presentation.SquadBattle
             LayoutTutorialCardHeight();
         }
 
-        private void RefreshStaticLabelsIfLanguageChanged()
+        private void RebuildUiIfLanguageChanged()
         {
+            if (_rootRt == null) return;
             var lang = LocalizationCatalog.ActiveLanguage;
             if (lang == _builtLang) return;
-            _builtLang = lang;
-            if (_tutSkipTxt != null) _tutSkipTxt.text = LocOr7("tn.hud.skip", "Skip", "Pular", "Ignorar", "跳过", "Passer", "Überspr.", "تخطي");
-            if (_replayTutTxt != null) _replayTutTxt.text = ReplayTutorialLabel();
-            if (_actionButtons.TryGetValue("base", out var b)) b.txt.text = LocOr7("tn.hud.place_base", "Place Base", "Colocar Base", "Colocar Base", "放置基地", "Placer base", "Basis setzen", "وضع القاعدة");
-            if (_actionButtons.TryGetValue("build", out var bld)) bld.txt.text = "[B] " + LocKey("cmd.build", "Construir", "Build");
-            if (_actionButtons.TryGetValue("miner", out var mn)) mn.txt.text = LocOr7("tn.hud.miner", "Miner", "Minerador", "Mineiro", "采矿机", "Mineur", "Bergarbeiter", "عامل منجم");
-            if (_actionButtons.TryGetValue("soldier", out var sl)) sl.txt.text = LocOr7("tn.hud.soldier", "Soldier", "Soldado", "Soldado", "士兵", "Soldat", "Soldat", "جندي");
-            if (_actionButtons.TryGetValue("guard", out var gd)) gd.txt.text = "[G] " + LocKey("cmd.defend", "Defesa", "Defense");
-            if (_actionButtons.TryGetValue("attack", out var at)) at.txt.text = LocOr7("tn.hud.attack_base", "Attack Base", "Atacar Base", "Atacar Base", "攻击基地", "Attaquer base", "Basis angreifen", "مهاجمة القاعدة");
-            if (_actionButtons.TryGetValue("defend", out var df)) df.txt.text = LocKey("cmd.defend", "Defender", "Defend");
-            if (_actionButtons.TryGetValue("follow", out var fl)) fl.txt.text = LocOr7("tn.hud.follow_hero", "Follow Hero", "Seguir Herói", "Seguir Herói", "跟随英雄", "Suivre héros", "Held folgen", "مرافقة البطل");
-            if (_heroFreeMoveTxt != null) _heroFreeMoveTxt.text = BuildFreeMoveButtonText(_lastHeroFreeMoveEnabled);
-            for (int i = 0; i < _buildStripLabels.Count; i++)
+            RebuildUiForLanguageChange();
+        }
+
+        private void RebuildUiForLanguageChange()
+        {
+            if (_rootRt == null) return;
+            bool keepBuildStripOpen = _buildStripOpen;
+            bool keepHeroGuard = HeroGuardActive;
+            bool keepWasTutActive = _wasTutorialActive;
+            float keepBannerTimer = _completionBannerTimer;
+            string keepHighlightKey = _activeHighlightKey;
+            float keepLastEnemyHp01 = _lastEnemyHp01;
+            float keepEnemyHitFlash = _enemyHitFlash;
+            float keepLayoutW = _lastLayoutW;
+            float keepLayoutH = _lastLayoutH;
+
+            TeardownUi(releaseInvulnerability: false, destroyChildren: true);
+            _lastLayoutW = -1f;
+            _lastLayoutH = -1f;
+            _lastTutorialHeight = 204f;
+
+            BuildUi(_rootRt);
+
+            _buildStripOpen = keepBuildStripOpen;
+            if (_buildStrip != null) _buildStrip.gameObject.SetActive(_buildStripOpen);
+            HeroGuardActive = keepHeroGuard;
+            _wasTutorialActive = keepWasTutActive;
+            _completionBannerTimer = keepBannerTimer;
+            _activeHighlightKey = keepHighlightKey;
+            _lastEnemyHp01 = keepLastEnemyHp01;
+            _enemyHitFlash = keepEnemyHitFlash;
+
+            if (_rootRt.rect.width <= 100f && keepLayoutW > 100f && keepLayoutH > 100f)
+                ApplyResponsiveLayout(keepLayoutW, keepLayoutH);
+        }
+
+        private void TeardownUi(bool releaseInvulnerability, bool destroyChildren)
+        {
+            if (releaseInvulnerability)
+                InvulnerabilityGuard.Release(InvulnerableOwnerId);
+            StopAndResetRtsVoice();
+
+            _actionButtons.Clear();
+            _buildStripBtns.Clear();
+            _buildStripLabels.Clear();
+            for (int i = 0; i < _tutDots.Length; i++)
+                _tutDots[i] = null;
+
+            _enemyBarRoot = null;
+            _enemyHpFill = null;
+            _enemyHpText = null;
+            _enemyTitleText = null;
+            _tutorialCard = null;
+            _tutTitle = null;
+            _tutBody = null;
+            _tutProgress = null;
+            _tutSkipTxt = null;
+            _tutSkipBtn = null;
+            _replayTutBtn = null;
+            _replayTutBtnRt = null;
+            _replayTutTxt = null;
+            _dockRoot = null;
+            _buildStrip = null;
+            _heroFreeMoveBg = null;
+            _heroFreeMoveIcon = null;
+            _heroFreeMoveTxt = null;
+            _guardIcon = null;
+            _pointerBeaconRt = null;
+            _pointerBeaconImg = null;
+            _pointerBeaconSprite = null;
+
+            if (destroyChildren && _rootRt != null)
             {
-                var entry = _buildStripLabels[i];
-                if (entry.txt != null) entry.txt.text = BuildStripLabelForId(entry.id);
+                for (int i = _rootRt.childCount - 1; i >= 0; i--)
+                {
+                    var child = _rootRt.GetChild(i);
+                    if (child == null) continue;
+                    child.gameObject.SetActive(false);
+                    child.SetParent(null, false);
+                    DestroyObjectSafe(child.gameObject);
+                }
             }
+
+            for (int i = 0; i < _createdSprites.Count; i++)
+                DestroyObjectSafe(_createdSprites[i]);
+            _createdSprites.Clear();
+        }
+
+        private static void DestroyObjectSafe(UnityEngine.Object obj)
+        {
+            if (obj == null) return;
+            if (Application.isPlaying)
+                Destroy(obj);
+            else
+                DestroyImmediate(obj);
         }
 
         private void ToggleBuildStrip()
         {
-            _buildStripOpen = !_buildStripOpen;
-            if (_buildStrip != null) _buildStrip.gameObject.SetActive(_buildStripOpen);
+            if (_buildStripOpen)
+            {
+                CloseBuildStrip();
+                return;
+            }
+            _buildStripOpen = true;
+            if (_buildStrip != null) _buildStrip.gameObject.SetActive(true);
+            float t = Time.unscaledTime;
+            float pulse = 0.55f + 0.45f * Mathf.Sin(t * 6.5f);
+            UpdatePointerBeacon(t, pulse, ResolveActiveDockButton());
+        }
+
+        private void CloseBuildStrip()
+        {
+            _buildStripOpen = false;
+            if (_buildStrip != null) _buildStrip.gameObject.SetActive(false);
+            float t = Time.unscaledTime;
+            float pulse = 0.55f + 0.45f * Mathf.Sin(t * 6.5f);
+            UpdatePointerBeacon(t, pulse, ResolveActiveDockButton());
+        }
+
+        private void HideAndResetPointerBeacon()
+        {
+            if (_pointerBeaconRt == null) return;
+            if (_dockRoot != null && _pointerBeaconRt.parent != _dockRoot)
+            {
+                _pointerBeaconRt.SetParent(_dockRoot, false);
+                _pointerBeaconRt.anchorMin = new Vector2(0f, 1f);
+                _pointerBeaconRt.anchorMax = new Vector2(0f, 1f);
+                _pointerBeaconRt.pivot = new Vector2(0.5f, 0.5f);
+            }
+            _pointerBeaconRt.gameObject.SetActive(false);
+        }
+
+        private string ResolveEffectiveDockHighlightKey()
+        {
+            if (string.IsNullOrEmpty(_activeHighlightKey)) return "";
+            if (_actionButtons.ContainsKey(_activeHighlightKey)) return _activeHighlightKey;
+            bool stripVisible = _buildStripOpen && _buildStrip != null && _buildStrip.gameObject.activeInHierarchy;
+            if (!stripVisible
+                && !string.IsNullOrEmpty(ResolveBuildStripTargetId(_activeHighlightKey))
+                && _actionButtons.ContainsKey("build"))
+            {
+                return "build";
+            }
+            return _activeHighlightKey;
+        }
+
+        private RectTransform ResolveActiveDockButton()
+        {
+            string key = ResolveEffectiveDockHighlightKey();
+            if (string.IsNullOrEmpty(key)) return null;
+            if (_actionButtons.TryGetValue(key, out var entry) && entry.btn != null)
+                return entry.btn.transform as RectTransform;
+            return null;
+        }
+
+        private void UpdatePointerBeacon(float unscaledTime, float pulse, RectTransform activeDockBtnRt)
+        {
+            if (_pointerBeaconRt == null) return;
+
+            bool stripVisible = _buildStripOpen && _buildStrip != null && _buildStrip.gameObject.activeInHierarchy;
+            RectTransform targetBtnRt = activeDockBtnRt;
+            RectTransform targetParent = _dockRoot;
+
+            if (stripVisible && !string.IsNullOrEmpty(_activeHighlightKey))
+            {
+                string stripTargetId = ResolveBuildStripTargetId(_activeHighlightKey);
+                if (!string.IsNullOrEmpty(stripTargetId)
+                    && _buildStripBtns.TryGetValue(stripTargetId, out var stripBtnRt)
+                    && stripBtnRt != null
+                    && stripBtnRt.gameObject.activeInHierarchy)
+                {
+                    targetBtnRt = stripBtnRt;
+                    targetParent = _buildStrip;
+                }
+            }
+
+            // Always return the beacon to _dockRoot when the build strip is closed/inactive so it is never trapped.
+            RectTransform safeParent = targetParent != null ? targetParent : _dockRoot;
+            if (safeParent != null && _pointerBeaconRt.parent != safeParent)
+            {
+                _pointerBeaconRt.SetParent(safeParent, false);
+                _pointerBeaconRt.anchorMin = new Vector2(0f, 1f);
+                _pointerBeaconRt.anchorMax = new Vector2(0f, 1f);
+                _pointerBeaconRt.pivot = new Vector2(0.5f, 0.5f);
+            }
+
+            bool showBeacon = targetBtnRt != null
+                && targetParent != null
+                && targetParent.gameObject.activeInHierarchy
+                && targetBtnRt.gameObject.activeInHierarchy;
+
+            _pointerBeaconRt.gameObject.SetActive(showBeacon);
+            if (!showBeacon) return;
+
+            float bobY = Mathf.Sin(unscaledTime * 5.8f) * 4f;
+            float targetX = targetBtnRt.anchoredPosition.x + targetBtnRt.sizeDelta.x * 0.5f;
+            float targetY = targetBtnRt.anchoredPosition.y + 26f + bobY;
+            _pointerBeaconRt.anchoredPosition = new Vector2(targetX, targetY);
+            _pointerBeaconRt.localRotation = Quaternion.Euler(0f, 0f, -90f);
+            float scale = 0.96f + 0.08f * pulse;
+            _pointerBeaconRt.localScale = new Vector3(scale, scale, 1f);
+            if (_pointerBeaconImg != null)
+                _pointerBeaconImg.color = Color.Lerp(Gold, new Color(1f, 0.97f, 0.84f, 1f), pulse);
+            _pointerBeaconRt.SetAsLastSibling();
         }
 
         private void AddDockAction(string key, string iconPath, string label, Color bg, Color txtColor, float x, float w, Action onClick)
@@ -604,6 +909,7 @@ namespace PlanetDiscover.Presentation.SquadBattle
         {
             _lastSim = sim;
             _lastHeroFreeMoveEnabled = heroFreeMoveEnabled;
+            RebuildUiIfLanguageChanged();
             if (_rootRt != null && _rootRt.rect.width > 100f && _rootRt.rect.height > 100f)
             {
                 if (Mathf.Abs(_rootRt.rect.width - _lastLayoutW) > 1f || Mathf.Abs(_rootRt.rect.height - _lastLayoutH) > 1f)
@@ -612,9 +918,16 @@ namespace PlanetDiscover.Presentation.SquadBattle
             if (sim == null)
             {
                 InvulnerabilityGuard.Release(InvulnerableOwnerId);
+                _wasTutorialActive = false;
+                _completionBannerTimer = 0f;
+                _activeHighlightKey = "";
+                if (_enemyBarRoot != null) _enemyBarRoot.gameObject.SetActive(false);
+                if (_tutorialCard != null) _tutorialCard.gameObject.SetActive(false);
+                if (_replayTutBtn != null) _replayTutBtn.SetActive(false);
+                HideAndResetPointerBeacon();
+                StopAndResetRtsVoice();
                 return;
             }
-            RefreshStaticLabelsIfLanguageChanged();
 
             // 1. Barra de HP da Base Inimiga
             var enemyBase = sim.GetEnemyMainBase(human);
@@ -669,13 +982,14 @@ namespace PlanetDiscover.Presentation.SquadBattle
             if (tut != null)
             {
                 var lang = LocalizationCatalog.ActiveLanguage;
+                bool wasSkipped = tut.Skipped || tut.WasSkipped;
                 if (tut.IsActive)
                 {
                     _wasTutorialActive = true;
                     _tutorialCard.gameObject.SetActive(true);
                     _tutSkipBtn.SetActive(true);
                     _tutTitle.text = tut.StepTitle;
-                    _tutBody.text = tut.StepInstruction;
+                    _tutBody.text = FormatAlignedTutorialInstruction(tut, lang);
                     _tutProgress.text = tut.StepProgressText;
                     _activeHighlightKey = tut.HighlightedActionKey;
                     LayoutTutorialCardHeight();
@@ -694,20 +1008,21 @@ namespace PlanetDiscover.Presentation.SquadBattle
                 }
                 else
                 {
-                    if (_wasTutorialActive && !tut.Skipped)
+                    if (wasSkipped)
+                    {
+                        _wasTutorialActive = false;
+                        _completionBannerTimer = 0f;
+                        StopAndResetRtsVoice();
+                    }
+                    else if (_wasTutorialActive && tut.IsCompleted)
                     {
                         _wasTutorialActive = false;
                         _completionBannerTimer = 5.0f;
                         SpeakRtsStep(4, lang);
                     }
-                    else if (tut.Skipped)
-                    {
-                        _wasTutorialActive = false;
-                        StopAndResetRtsVoice();
-                    }
                     _activeHighlightKey = "";
 
-                    if (_completionBannerTimer > 0f)
+                    if (!wasSkipped && _completionBannerTimer > 0f)
                     {
                         _completionBannerTimer -= dt;
                         _tutorialCard.gameObject.SetActive(true);
@@ -722,23 +1037,23 @@ namespace PlanetDiscover.Presentation.SquadBattle
                             "[RTS] SCHLACHT GESTARTET!",
                             "[RTS] بدأت المعركة!");
                         _tutBody.text = LocOr7(
-                            "tn.hud.battle_started_body",
-                            "Your squads are engaged! Move your Heroes freely (WASD) and destroy the Enemy Citadel to conquer the planet.",
-                            "Suas tropas estão em combate! Mova seus Heróis livremente (WASD) e destrua a Base Inimiga para conquistar o planeta.",
-                            "As suas tropas estão em combate! Mova os seus Heróis livremente (WASD) e destrua a Base Inimiga para conquistar o planeta.",
-                            "你的部队已投入战斗！自由移动英雄（WASD），摧毁敌方堡垒以征服星球。",
-                            "Vos escouades combattent ! Déplacez vos héros (WASD) et détruisez la citadelle ennemie pour conquérir la planète.",
-                            "Ihre Truppen kämpfen! Bewegen Sie Ihre Helden frei (WASD) und zerstören Sie die Feindzitadelle, um den Planeten zu erobern.",
-                            "قواتك تخوض المعركة! حرّك أبطالك بحرية (WASD) ودمّر قلعة العدو لفتح الكوكب.");
+                            "tn.hud.battle_started_body_tn",
+                            "Your squads are engaged! Move Heroes freely (WASD), build Supply Pylons to expand your cap, use Organic Matter for living troops, and destroy the Archon Citadel to conquer Terra Nova.",
+                            "Suas tropas estão em combate! Mova os Heróis (WASD), construa Pilares de Suprimento para expandir o limite, use Matéria Orgânica em tropas vivas e destrua a Cidadela Arconde para conquistar Terra Nova.",
+                            "As suas tropas estão em combate! Mova os Heróis (WASD), construa Pilares de Suprimento para expandir o limite, use Matéria Orgânica em tropas vivas e destrua a Cidadela Arconde para conquistar Terra Nova.",
+                            "你的小队已投入战斗！自由移动英雄（WASD），建造补给塔提高上限，使用有机质训练生物兵种，并摧毁执政官堡垒以征服 Terra Nova。",
+                            "Vos escouades combattent ! Déplacez vos Héros (WASD), construisez des Pylônes de ravitaillement, utilisez la Matière organique pour les troupes vivantes et détruisez la Citadelle Archonte pour conquérir Terra Nova.",
+                            "Deine Trupps kämpfen! Bewege Helden frei (WASD), baue Versorgungspylone, nutze Organik für lebende Truppen und zerstöre die Archon-Zitadelle, um Terra Nova zu erobern.",
+                            "فرقك تخوض المعركة! حرّك الأبطال (WASD)، وابنِ أعمدة الإمداد، واستخدم المادة العضوية للوحدات الحية، ودمّر قلعة الأركون لفتح Terra Nova.");
                         _tutProgress.text = LocOr7(
-                            "tn.hud.battle_started_goal",
-                            "Goal: Destroy the Archon Citadel (NE)",
-                            "Objetivo: Destruir a Cidadela Arconde (NE)",
-                            "Objetivo: Destruir a Cidadela Arconde (NE)",
-                            "目标：摧毁执政官堡垒（东北）",
-                            "Objectif : Détruire la citadelle Archonte (NE)",
-                            "Ziel: Archon-Zitadelle zerstören (NO)",
-                            "الهدف: تدمير قلعة الأركون (شمال شرق)");
+                            "tn.hud.battle_started_goal_tn",
+                            "Goal: Destroy the Archon Citadel on Terra Nova (NE)",
+                            "Objetivo: Destruir a Cidadela Arconde em Terra Nova (NE)",
+                            "Objetivo: Destruir a Cidadela Arconde em Terra Nova (NE)",
+                            "目标：摧毁 Terra Nova 的执政官堡垒（东北）",
+                            "Objectif : Détruire la Citadelle Archonte sur Terra Nova (NE)",
+                            "Ziel: Archon-Zitadelle auf Terra Nova zerstören (NO)",
+                            "الهدف: تدمير قلعة الأركون في Terra Nova (شمال شرق)");
                         LayoutTutorialCardHeight();
                         for (int i = 0; i < 4; i++) _tutDots[i].color = Emerald;
 
@@ -754,6 +1069,8 @@ namespace PlanetDiscover.Presentation.SquadBattle
             }
             else
             {
+                _wasTutorialActive = false;
+                _completionBannerTimer = 0f;
                 _activeHighlightKey = "";
                 _tutorialCard.gameObject.SetActive(false);
                 StopAndResetRtsVoice();
@@ -766,10 +1083,11 @@ namespace PlanetDiscover.Presentation.SquadBattle
             float t = Time.unscaledTime;
             float pulse = 0.55f + 0.45f * Mathf.Sin(t * 6.5f);
             float borderDist = 1.6f + 1.4f * pulse;
+            string effectiveDockKey = ResolveEffectiveDockHighlightKey();
             RectTransform activeBtnRt = null;
             foreach (var kv in _actionButtons)
             {
-                bool hi = !string.IsNullOrEmpty(_activeHighlightKey) && kv.Key == _activeHighlightKey;
+                bool hi = !string.IsNullOrEmpty(effectiveDockKey) && kv.Key == effectiveDockKey;
                 kv.Value.glow.effectColor = hi
                     ? new Color(Gold.r, Gold.g, Gold.b, pulse)
                     : new Color(kv.Value.txt.color.r, kv.Value.txt.color.g, kv.Value.txt.color.b, 0.34f);
@@ -778,38 +1096,7 @@ namespace PlanetDiscover.Presentation.SquadBattle
                     activeBtnRt = kv.Value.btn.transform as RectTransform;
             }
 
-            if (_pointerBeaconRt != null)
-            {
-                RectTransform targetBtnRt = activeBtnRt;
-                RectTransform targetParent = _dockRoot;
-                if (_buildStripOpen && _buildStrip != null && !string.IsNullOrEmpty(_activeHighlightKey))
-                {
-                    string stripTargetId = ResolveBuildStripTargetId(_activeHighlightKey);
-                    if (!string.IsNullOrEmpty(stripTargetId) && _buildStripBtns.TryGetValue(stripTargetId, out var stripBtnRt) && stripBtnRt != null)
-                    {
-                        targetBtnRt = stripBtnRt;
-                        targetParent = _buildStrip;
-                    }
-                }
-
-                bool showBeacon = targetBtnRt != null && targetParent != null && targetBtnRt.gameObject.activeInHierarchy;
-                _pointerBeaconRt.gameObject.SetActive(showBeacon);
-                if (showBeacon)
-                {
-                    if (_pointerBeaconRt.parent != targetParent)
-                        _pointerBeaconRt.SetParent(targetParent, false);
-                    float bobY = Mathf.Sin(t * 5.8f) * 4f;
-                    float targetX = targetBtnRt.anchoredPosition.x + targetBtnRt.sizeDelta.x * 0.5f;
-                    float targetY = targetBtnRt.anchoredPosition.y + 26f + bobY;
-                    _pointerBeaconRt.anchoredPosition = new Vector2(targetX, targetY);
-                    _pointerBeaconRt.localRotation = Quaternion.Euler(0f, 0f, -90f);
-                    float scale = 0.96f + 0.08f * pulse;
-                    _pointerBeaconRt.localScale = new Vector3(scale, scale, 1f);
-                    if (_pointerBeaconImg != null)
-                        _pointerBeaconImg.color = Color.Lerp(Gold, new Color(1f, 0.97f, 0.84f, 1f), pulse);
-                    _pointerBeaconRt.SetAsLastSibling();
-                }
-            }
+            UpdatePointerBeacon(t, pulse, activeBtnRt);
         }
 
         private static string ResolveBuildStripTargetId(string highlightKey)
@@ -904,6 +1191,7 @@ namespace PlanetDiscover.Presentation.SquadBattle
         private void SpeakRtsStep(int stepIdx, GameLanguage lang)
         {
             var line = AnuAiGuideTutorialCatalog.GetCompanionLine(AnuAiCompanionTutorialId.TerraNovaRts, stepIdx, lang);
+            string spokenLine = GetAlignedRtsVoiceLine(stepIdx, lang, line.SpokenLine);
             _lastSpokenRtsStep = stepIdx;
             _lastSpokenRtsLang = lang;
             _hasSpokenRtsLang = true;
@@ -911,7 +1199,7 @@ namespace PlanetDiscover.Presentation.SquadBattle
             if (voiceSvc != null)
             {
                 _startedRtsVoice = true;
-                voiceSvc.PlayLine(AnuAiGuideTutorialCatalog.GuideId, line.SpokenLine, line.AudioId);
+                voiceSvc.PlayLine(AnuAiGuideTutorialCatalog.GuideId, spokenLine, line.AudioId);
             }
         }
 
@@ -934,15 +1222,7 @@ namespace PlanetDiscover.Presentation.SquadBattle
 
         private void OnDestroy()
         {
-            InvulnerabilityGuard.Release(InvulnerableOwnerId);
-            StopAndResetRtsVoice();
-            for (int i = 0; i < _createdSprites.Count; i++)
-            {
-                if (_createdSprites[i] != null)
-                    Destroy(_createdSprites[i]);
-            }
-            _createdSprites.Clear();
-            _pointerBeaconSprite = null;
+            TeardownUi(releaseInvulnerability: true, destroyChildren: false);
         }
 
         public bool IsPointerOver(Vector2 screen)

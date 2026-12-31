@@ -116,8 +116,10 @@ namespace PlanetDiscover.Core.SquadBattle
             {
                 AddMineralArc(sim, n, 7f, 5, 1100, 200f);
                 AddMineralArc(sim, Mirror(m, n), 7f, 5, 1100, 20f);
-                sim.SpawnResource(PlanetResourceType.Metals, n + new Vec2(8f, -3f), 900);
-                sim.SpawnResource(PlanetResourceType.Metals, Mirror(m, n + new Vec2(8f, -3f)), 900);
+                // Offset impar (+7, -3) alinha ao centro de celula 1x1 (2k+1) em ambos os lados espelhados (evita snap assimetrico de Math.Round).
+                var metalPos = n + new Vec2(7f, -3f);
+                sim.SpawnResource(PlanetResourceType.Metals, metalPos, 900);
+                sim.SpawnResource(PlanetResourceType.Metals, Mirror(m, metalPos), 900);
             }
 
             // Acampamentos de criaturas (XP de campeão) — espelhados (>18m entre pares, >9m das rotas, >10m dos arcos naturais).

@@ -8,11 +8,11 @@ using UnityEngine.Rendering.Universal;
 namespace PlanetDiscover.Presentation.SquadBattle
 {
     /// <summary>
-    /// Câmera RTS: pan por setas/bordas da tela/arrastar com botão do meio (WASD e Q/E ficam 100% livres para
-    /// habilidades/comandos RTS no modo Clássico e para movimento livre do herói quando [V] está ativo),
-    /// zoom suave na roda (com inclinação estilo WC3), Alt+roda ou [/] giram o Yaw, Alt+R/Home restaura Yaw,
-    /// marcadores de câmera em Ctrl+F6..F9 (salvar) e F6..F9 (ir — sem conflito com heróis F1..F5, menu F10 ou ajuda F11),
-    /// limites do mapa compensados pelo Yaw, acompanhamento suave do herói ([Y]/[V]) e foco em pontos (F1-F5, grupos, alertas, minimapa).
+    /// Câmera RTS: pan por setas/bordas da tela/arrastar com botão do meio/analógico esquerdo do Gamepad (WASD e Q/E ficam
+    /// 100% livres para habilidades/comandos RTS no modo Clássico e para movimento livre do herói quando [V] está ativo),
+    /// zoom suave na roda ou gatilhos LT/RT (com inclinação estilo WC3), Alt+roda ou [/] ou analógico direito X giram o Yaw,
+    /// Alt+R/Home restaura Yaw, marcadores de câmera em Ctrl+F6..F9 (salvar) e F6..F9 (ir — sem conflito com heróis F1..F5,
+    /// menu F10 ou ajuda F11), limites do mapa dinâmicos por Zoom/Yaw, acompanhamento suave do herói ([Y]/[V]) e foco em pontos.
     /// </summary>
     public sealed class SquadRtsCamera : MonoBehaviour
     {
@@ -24,6 +24,8 @@ namespace PlanetDiscover.Presentation.SquadBattle
         public bool EdgePan = true;
         public bool EdgePanEnabled { get => EdgePan; set => EdgePan = value; }
         public float PanSpeedMultiplier { get; set; } = 1f;
+        public bool GamepadControlsEnabled { get; set; } = true;
+        public bool GamepadLeftStickPanEnabled { get; set; } = true;
         public bool FreeHeroMoveActive { get; set; }
         public bool FollowHero { get; private set; }
 
@@ -48,10 +50,24 @@ namespace PlanetDiscover.Presentation.SquadBattle
         private readonly Vector2[] _frustumScreenCorners = new Vector2[4];
 
         public const float DefaultYaw = 45f;
-        public const float MinDist = 26f, MaxDist = 72f;
+        public const float MinDist = 27.5f, MaxDist = 72f;
+        public const float MinPitch = 50f, MaxPitch = 62f;
         public const float MinCameraHeight = 20.5f;
+        private const float DefaultFieldOfView = 38f;
+        private const float ReferenceScreenHeight = 1080f;
+        private const float DragSensitivityPerScreenHeight = 0.0022f * ReferenceScreenHeight;
+        private const float DragDeadzoneHeightFraction = 0.0005f;
+        private const float EdgePanZoneHeightFraction = 0.012f;
+        private const float MinEdgePanPixels = 6f;
+        private const float MaxEdgePanPixels = 48f;
+        private const float MinEdgePanIntensity = 0.5f;
+        private const float GamepadOrbitDeadzone = 0.22f;
+        private const float GamepadTriggerDeadzone = 0.12f;
+        private const float GamepadYawSpeedDegPerSec = 90f;
+        private const float GamepadZoomSpeed = 0.85f;
         private const float BaseClampMargin = 8f;
-        private const float ForwardPerspectiveBias = 5f;
+        private const float MaxDynamicClampMargin = 28f;
+        private const float DynamicMarginScale = 0.55f;
         private const float MinAbsoluteClampPad = 2f;
 
         public static SquadRtsCamera Create(Transform parent, Vector3 focus, float mapSize)
@@ -96,6 +112,7 @@ namespace PlanetDiscover.Presentation.SquadBattle
             _followPosProvider = posProvider;
             FollowHero = enabled && posProvider != null;
             if (FollowHero) _flyTo = null;
+            else _focusVelocity = Vector3.zero;
         }
 
         public void SetFollowTarget(Transform target, bool enabled = true)
@@ -112,6 +129,7 @@ namespace PlanetDiscover.Presentation.SquadBattle
         {
             FollowHero = !FollowHero && _followPosProvider != null;
             if (FollowHero) _flyTo = null;
+            else _focusVelocity = Vector3.zero;
             return FollowHero;
         }
 
@@ -146,6 +164,7 @@ namespace PlanetDiscover.Presentation.SquadBattle
             if (instant)
             {
                 _flyTo = null;
+                _focusVelocity = Vector3.zero;
                 Zoom = _targetZoom;
                 Focus = _bookmarkFocus[slot];
                 ClampFocusToMap();
@@ -191,6 +210,7 @@ namespace PlanetDiscover.Presentation.SquadBattle
         {
             FollowHero = false;
             _flyTo = null;
+            _focusVelocity = Vector3.zero;
             Focus = new Vector3(p.x, 0f, p.z);
             ClampFocusToMap();
             Apply();
@@ -203,14 +223,20 @@ namespace PlanetDiscover.Presentation.SquadBattle
 
         public void Tick(float dt, bool pointerOverUi, bool allowKeys, bool freeHeroMove)
         {
-            var kb = Keyboard.current; var mouse = Mouse.current;
+            float safeDt = (float.IsNaN(dt) || float.IsInfinity(dt)) ? 0f : Mathf.Max(0f, dt);
+            var kb = Keyboard.current;
+            var mouse = Mouse.current;
+            var gp = Gamepad.current;
             bool allowInput = allowKeys && !SquadBattleController.IsExternalModalOpen();
             bool allowPan = allowInput && !pointerOverUi;
             // FollowHero é desacoplado de freeHeroMove: [Y] apenas acompanha suavemente e cede ao pan/arraste manual.
             bool _unusedFreeHero = freeHeroMove || FreeHeroMoveActive;
             _ = _unusedFreeHero;
-            Vector3 move = Vector3.zero;
+
+            Vector3 kbMove = Vector3.zero;
+            Vector3 stickMove = Vector3.zero;
             float targetYawSpeed = 0f;
+
             if (allowInput && kb != null)
             {
                 bool ctrl = kb.ctrlKey.isPressed;
@@ -220,10 +246,10 @@ namespace PlanetDiscover.Presentation.SquadBattle
                 // Pan por setas (nunca colide com WASD/Q/E/A/S/D de comandos e habilidades RTS).
                 if (!ctrl && !alt)
                 {
-                    if (kb.upArrowKey.isPressed) move.z += 1f;
-                    if (kb.downArrowKey.isPressed) move.z -= 1f;
-                    if (kb.leftArrowKey.isPressed) move.x -= 1f;
-                    if (kb.rightArrowKey.isPressed) move.x += 1f;
+                    if (kb.upArrowKey.isPressed) kbMove.z += 1f;
+                    if (kb.downArrowKey.isPressed) kbMove.z -= 1f;
+                    if (kb.leftArrowKey.isPressed) kbMove.x -= 1f;
+                    if (kb.rightArrowKey.isPressed) kbMove.x += 1f;
 
                     // Orbita suave de Yaw em teclas dedicadas livres ([ e ]) além de Alt+Scroll.
                     if (kb.leftBracketKey.isPressed) targetYawSpeed -= 65f;
@@ -245,30 +271,35 @@ namespace PlanetDiscover.Presentation.SquadBattle
                     else if (!ctrl && !alt && !shift) RecallBookmark(i, instant: true);
                 }
             }
-            _yawVelocity = Mathf.Lerp(_yawVelocity, targetYawSpeed, 1f - Mathf.Exp(-Mathf.Max(0f, dt) * 12f));
-            if (Mathf.Abs(_yawVelocity) > 0.05f)
-                Yaw += _yawVelocity * dt;
 
-            if (EdgePanEnabled && allowPan && mouse != null && Application.isFocused)
+            if (allowInput && GamepadControlsEnabled && gp != null)
             {
-                var mp = mouse.position.ReadValue();
-                if (mp.x >= 0f && mp.y >= 0f && mp.x <= Screen.width && mp.y <= Screen.height)
+                if (GamepadLeftStickPanEnabled)
                 {
-                    float edge = Mathf.Clamp(Screen.height * 0.012f, 6f, 24f);
-                    if (mp.x <= edge) move.x -= 1f; else if (mp.x >= Screen.width - edge) move.x += 1f;
-                    if (mp.y <= edge) move.z -= 1f; else if (mp.y >= Screen.height - edge) move.z += 1f;
+                    Vector2 ls = DesktopInputRouter.ApplyRadialDeadzone(gp.leftStick.ReadValue(), DesktopInputRouter.StickDeadzone);
+                    stickMove = new Vector3(ls.x, 0f, ls.y);
                 }
+
+                Vector2 rs = DesktopInputRouter.ApplyRadialDeadzone(gp.rightStick.ReadValue(), GamepadOrbitDeadzone);
+                float stickYawSpeed = rs.x * GamepadYawSpeedDegPerSec;
+                if (Mathf.Abs(stickYawSpeed) > Mathf.Abs(targetYawSpeed))
+                    targetYawSpeed = stickYawSpeed;
+
+                float lt = ApplyTriggerDeadzone(gp.leftTrigger.ReadValue(), GamepadTriggerDeadzone);
+                float rt = ApplyTriggerDeadzone(gp.rightTrigger.ReadValue(), GamepadTriggerDeadzone);
+                float zoomTrigger = lt - rt; // LT afasta (+), RT aproxima (-)
+                if (Mathf.Abs(zoomTrigger) > 0.001f)
+                    _targetZoom = Mathf.Clamp01(_targetZoom + zoomTrigger * GamepadZoomSpeed * safeDt);
             }
-            float dist = Mathf.Lerp(MinDist, MaxDist, Zoom);
-            float speedMult = Mathf.Clamp(PanSpeedMultiplier, 0.25f, 3f);
-            float speed = dist * 1.25f * speedMult * (kb != null && kb.shiftKey.isPressed ? 1.8f : 1f);
-            if (move.sqrMagnitude > 0.01f)
-            {
-                _flyTo = null;
-                FollowHero = false;
-                var rot = Quaternion.Euler(0f, Yaw, 0f);
-                Focus += rot * move.normalized * speed * dt;
-            }
+
+            _yawVelocity = Mathf.Lerp(_yawVelocity, targetYawSpeed, 1f - Mathf.Exp(-safeDt * 12f));
+            if (Mathf.Abs(_yawVelocity) > 0.05f)
+                Yaw += _yawVelocity * safeDt;
+
+            float screenHeight = Mathf.Max(1f, Screen.height);
+            float dist = Mathf.Lerp(MinDist, MaxDist, Mathf.Clamp01(Zoom));
+
+            // Atualiza arraste com botão do meio antes do edge-pan para pausar edge-pan no mesmo frame do clique.
             if (mouse != null && allowPan)
             {
                 if (mouse.middleButton.wasPressedThisFrame)
@@ -279,12 +310,16 @@ namespace PlanetDiscover.Presentation.SquadBattle
                 if (mouse.middleButton.isPressed && _middleDragging)
                 {
                     var mp = mouse.position.ReadValue();
-                    var d = mp - _middleDragLast; _middleDragLast = mp;
-                    if (d.sqrMagnitude > 0.25f)
+                    var d = mp - _middleDragLast;
+                    _middleDragLast = mp;
+                    float minDragPx = Mathf.Max(0.25f, screenHeight * DragDeadzoneHeightFraction);
+                    if (d.sqrMagnitude > minDragPx * minDragPx)
                     {
                         var rot = Quaternion.Euler(0f, Yaw, 0f);
-                        Focus -= rot * new Vector3(d.x, 0f, d.y) * dist * 0.0022f;
+                        Vector2 nd = d / screenHeight;
+                        Focus -= rot * new Vector3(nd.x, 0f, nd.y) * dist * DragSensitivityPerScreenHeight;
                         _flyTo = null;
+                        _focusVelocity = Vector3.zero;
                         FollowHero = false;
                     }
                 }
@@ -303,23 +338,79 @@ namespace PlanetDiscover.Presentation.SquadBattle
             {
                 _middleDragging = false;
             }
+
+            Vector3 edgeMove = Vector3.zero;
+            if (EdgePanEnabled && allowPan && !_middleDragging && mouse != null && Application.isFocused
+                && Screen.width > 0 && Screen.height > 0)
+            {
+                var mp = mouse.position.ReadValue();
+                if (mp.x >= 0f && mp.y >= 0f && mp.x <= Screen.width && mp.y <= Screen.height)
+                {
+                    float edge = Mathf.Clamp(screenHeight * EdgePanZoneHeightFraction, MinEdgePanPixels, MaxEdgePanPixels);
+                    if (mp.x <= edge)
+                        edgeMove.x -= Mathf.Lerp(MinEdgePanIntensity, 1f, Mathf.Clamp01((edge - mp.x) / edge));
+                    else if (mp.x >= Screen.width - edge)
+                        edgeMove.x += Mathf.Lerp(MinEdgePanIntensity, 1f, Mathf.Clamp01((mp.x - (Screen.width - edge)) / edge));
+                    if (mp.y <= edge)
+                        edgeMove.z -= Mathf.Lerp(MinEdgePanIntensity, 1f, Mathf.Clamp01((edge - mp.y) / edge));
+                    else if (mp.y >= Screen.height - edge)
+                        edgeMove.z += Mathf.Lerp(MinEdgePanIntensity, 1f, Mathf.Clamp01((mp.y - (Screen.height - edge)) / edge));
+                }
+            }
+
+            Vector3 move = kbMove + edgeMove;
+            if (move.sqrMagnitude > 1f) move.Normalize();
+            if (stickMove.sqrMagnitude > move.sqrMagnitude)
+                move = stickMove;
+            if (move.sqrMagnitude > 1f) move.Normalize();
+
+            float speedMult = Mathf.Clamp(PanSpeedMultiplier, 0.25f, 3f);
+            float speed = dist * 1.25f * speedMult * (kb != null && kb.shiftKey.isPressed ? 1.8f : 1f);
+            if (move.sqrMagnitude > 0.0001f)
+            {
+                _flyTo = null;
+                _focusVelocity = Vector3.zero;
+                FollowHero = false;
+                var rot = Quaternion.Euler(0f, Yaw, 0f);
+                Focus += rot * move * speed * safeDt;
+            }
+
             if (_flyTo.HasValue)
             {
-                Focus = Vector3.SmoothDamp(Focus, _flyTo.Value, ref _focusVelocity, 0.18f, Mathf.Infinity, dt);
-                if ((Focus - _flyTo.Value).sqrMagnitude < 0.04f) _flyTo = null;
+                if (safeDt > 0f)
+                {
+                    Focus = Vector3.SmoothDamp(Focus, _flyTo.Value, ref _focusVelocity, 0.18f, Mathf.Infinity, safeDt);
+                    if ((Focus - _flyTo.Value).sqrMagnitude < 0.04f)
+                    {
+                        _flyTo = null;
+                        _focusVelocity = Vector3.zero;
+                    }
+                }
             }
             else if (FollowHero && _followPosProvider != null)
             {
                 var targetPos = _followPosProvider();
                 if (targetPos.HasValue)
                 {
-                    Vector3 desired = new Vector3(targetPos.Value.x, 0f, targetPos.Value.z);
-                    Focus = Vector3.SmoothDamp(Focus, desired, ref _focusVelocity, 0.14f, Mathf.Infinity, dt);
+                    if (safeDt > 0f)
+                    {
+                        Vector3 desired = new Vector3(targetPos.Value.x, 0f, targetPos.Value.z);
+                        Focus = Vector3.SmoothDamp(Focus, desired, ref _focusVelocity, 0.14f, Mathf.Infinity, safeDt);
+                    }
+                }
+                else
+                {
+                    _focusVelocity = Vector3.zero;
                 }
             }
-            if (_shakeTimer > 0f && dt > 0f)
+            else
             {
-                _shakeTimer = Mathf.Max(0f, _shakeTimer - dt);
+                _focusVelocity = Vector3.zero;
+            }
+
+            if (_shakeTimer > 0f && safeDt > 0f)
+            {
+                _shakeTimer = Mathf.Max(0f, _shakeTimer - safeDt);
                 float decay = _shakeDuration > 0.001f ? (_shakeTimer / _shakeDuration) : 0f;
                 float amp = _shakeIntensity * decay * decay;
                 float t = Time.unscaledTime * 42f;
@@ -332,34 +423,86 @@ namespace PlanetDiscover.Presentation.SquadBattle
             {
                 _shakeOffset = Vector3.zero;
             }
-            Zoom = Mathf.Lerp(Zoom, _targetZoom, 1f - Mathf.Exp(-dt * 10f));
+
+            Zoom = Mathf.Clamp01(Mathf.Lerp(Zoom, Mathf.Clamp01(_targetZoom), 1f - Mathf.Exp(-safeDt * 10f)));
             ClampFocusToMap();
             Apply();
         }
 
+        private static float ApplyTriggerDeadzone(float raw, float deadzone)
+        {
+            float clamped = Mathf.Clamp01(raw);
+            if (clamped <= deadzone) return 0f;
+            return Mathf.Clamp01((clamped - deadzone) / Mathf.Max(0.001f, 1f - deadzone));
+        }
+
+        private float ResolveViewportAspect()
+        {
+            if (Cam != null && Cam.aspect > 0.01f && !float.IsNaN(Cam.aspect) && !float.IsInfinity(Cam.aspect))
+                return Mathf.Clamp(Cam.aspect, 0.5f, 4f);
+            if (Screen.height > 0 && Screen.width > 0)
+                return Mathf.Clamp((float)Screen.width / Screen.height, 0.5f, 4f);
+            return 16f / 9f;
+        }
+
         private void ClampFocusToMap()
         {
+            if (MapSize <= 0f) return;
+
+            float safeZoom = Mathf.Clamp01(Zoom);
+            float dist = Mathf.Lerp(MinDist, MaxDist, safeZoom);
+            float pitch = Mathf.Lerp(MinPitch, MaxPitch, safeZoom);
+            float sinPitch = Mathf.Sin(pitch * Mathf.Deg2Rad);
+            float cosPitch = Mathf.Cos(pitch * Mathf.Deg2Rad);
+            float effectiveDist = sinPitch > 0.001f ? Mathf.Max(dist, (MinCameraHeight - Focus.y) / sinPitch) : dist;
+            float camHeight = effectiveDist * sinPitch;
+            float horizDist = effectiveDist * cosPitch;
+
+            float fov = (Cam != null && Cam.fieldOfView > 1f) ? Cam.fieldOfView : DefaultFieldOfView;
+            float aspect = ResolveViewportAspect();
+            float vHalfDeg = Mathf.Clamp(fov * 0.5f, 5f, 40f);
+            float topAngleRad = Mathf.Max(12f, pitch - vHalfDeg) * Mathf.Deg2Rad;
+            float botAngleRad = Mathf.Min(85f, pitch + vHalfDeg) * Mathf.Deg2Rad;
+            float topReach = Mathf.Max(0f, camHeight / Mathf.Tan(topAngleRad) - horizDist);
+            float botReach = Mathf.Max(0f, horizDist - camHeight / Mathf.Tan(botAngleRad));
+
+            float forwardBias = (topReach - botReach) * 0.5f;
             float yawRad = Yaw * Mathf.Deg2Rad;
             float fwdX = Mathf.Sin(yawRad);
             float fwdZ = Mathf.Cos(yawRad);
-            float biasX = fwdX * ForwardPerspectiveBias;
-            float biasZ = fwdZ * ForwardPerspectiveBias;
+            float biasX = fwdX * forwardBias;
+            float biasZ = fwdZ * forwardBias;
+
+            float forwardHalfExtent = (topReach + botReach) * 0.5f;
+            float lateralHalfExtent = effectiveDist * Mathf.Tan(vHalfDeg * Mathf.Deg2Rad) * aspect;
+            float projectedHalfX = Mathf.Abs(fwdX) * forwardHalfExtent + Mathf.Abs(fwdZ) * lateralHalfExtent;
+            float projectedHalfZ = Mathf.Abs(fwdZ) * forwardHalfExtent + Mathf.Abs(fwdX) * lateralHalfExtent;
+
             float halfMap = MapSize * 0.5f;
-            float maxBound = Mathf.Max(halfMap, MapSize - MinAbsoluteClampPad);
-            float minX = Mathf.Clamp(BaseClampMargin - biasX, MinAbsoluteClampPad, halfMap);
-            float maxX = Mathf.Clamp(MapSize - BaseClampMargin - biasX, halfMap, maxBound);
-            float minZ = Mathf.Clamp(BaseClampMargin - biasZ, MinAbsoluteClampPad, halfMap);
-            float maxZ = Mathf.Clamp(MapSize - BaseClampMargin - biasZ, halfMap, maxBound);
+            float absPad = Mathf.Min(MinAbsoluteClampPad, halfMap);
+            float maxDynamicMargin = Mathf.Max(absPad, Mathf.Min(MaxDynamicClampMargin, halfMap - absPad));
+            float minDynamicMargin = Mathf.Max(absPad, Mathf.Min(BaseClampMargin, maxDynamicMargin));
+            float marginX = Mathf.Clamp(projectedHalfX * DynamicMarginScale, minDynamicMargin, maxDynamicMargin);
+            float marginZ = Mathf.Clamp(projectedHalfZ * DynamicMarginScale, minDynamicMargin, maxDynamicMargin);
+
+            float maxBound = Mathf.Max(halfMap, MapSize - absPad);
+            float minX = Mathf.Clamp(marginX - biasX, absPad, halfMap);
+            float maxX = Mathf.Clamp(MapSize - marginX - biasX, halfMap, maxBound);
+            float minZ = Mathf.Clamp(marginZ - biasZ, absPad, halfMap);
+            float maxZ = Mathf.Clamp(MapSize - marginZ - biasZ, halfMap, maxBound);
             Focus.x = Mathf.Clamp(Focus.x, minX, maxX);
             Focus.z = Mathf.Clamp(Focus.z, minZ, maxZ);
         }
 
         public void Apply()
         {
+            Zoom = Mathf.Clamp01(Zoom);
             float dist = Mathf.Lerp(MinDist, MaxDist, Zoom);
-            float pitch = Mathf.Lerp(50f, 62f, Zoom);
+            float pitch = Mathf.Lerp(MinPitch, MaxPitch, Zoom);
+            float sinPitch = Mathf.Sin(pitch * Mathf.Deg2Rad);
+            float effectiveDist = sinPitch > 0.001f ? Mathf.Max(dist, (MinCameraHeight - Focus.y) / sinPitch) : dist;
             var rot = Quaternion.Euler(pitch, Yaw, 0f);
-            Vector3 pos = Focus + rot * new Vector3(0f, 0f, -dist) + _shakeOffset;
+            Vector3 pos = Focus + rot * new Vector3(0f, 0f, -effectiveDist) + _shakeOffset;
             if (pos.y < MinCameraHeight) pos.y = MinCameraHeight;
             transform.position = pos;
             transform.rotation = rot;

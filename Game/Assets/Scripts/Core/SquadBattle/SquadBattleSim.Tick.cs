@@ -27,6 +27,37 @@ namespace PlanetDiscover.Core.SquadBattle
         private readonly Dictionary<long, List<SquadEntity>> _sepBuckets = new Dictionary<long, List<SquadEntity>>(64);
         private readonly List<List<SquadEntity>> _sepBucketPool = new List<List<SquadEntity>>(64);
         private readonly List<SquadEntity> _sepUnitsScratch = new List<SquadEntity>(128);
+        private int _victoryCheckDeferDepth;
+        private bool _pendingVictoryCheck;
+
+        internal void ResetDeferredVictoryCheck()
+        {
+            _victoryCheckDeferDepth = 0;
+            _pendingVictoryCheck = false;
+        }
+
+        private void BeginDeferredVictoryCheck()
+        {
+            _victoryCheckDeferDepth++;
+        }
+
+        private void EndDeferredVictoryCheck()
+        {
+            if (_victoryCheckDeferDepth > 0) _victoryCheckDeferDepth--;
+            if (_victoryCheckDeferDepth == 0 && _pendingVictoryCheck)
+            {
+                _pendingVictoryCheck = false;
+                CheckVictory();
+            }
+        }
+
+        private void RequestVictoryCheck()
+        {
+            if (_victoryCheckDeferDepth > 0)
+                _pendingVictoryCheck = true;
+            else
+                CheckVictory();
+        }
 
         /// <summary>Avança a simulação. Chame com passos fixos (<see cref="FixedStep"/>) para resultados determinísticos.</summary>
         public void Tick(float dt)
@@ -67,17 +98,25 @@ namespace PlanetDiscover.Core.SquadBattle
 
             _tickSnapshot.Clear();
             _tickSnapshot.AddRange(Entities);
-            for (int i = 0; i < _tickSnapshot.Count; i++)
+            BeginDeferredVictoryCheck();
+            try
             {
-                if (IsOver) break;
-                var e = _tickSnapshot[i];
-                if (e.IsResource) continue;
-                if (e.IsHero && e.HeroDead) { TickDeadHero(e, dt); continue; }
-                if (!e.Alive) continue;
-                TickStatus(e, dt);
-                if (!e.Alive || (e.IsHero && e.HeroDead)) continue;
-                if (e.IsBuilding) TickBuilding(e, dt);
-                else TickUnit(e, dt);
+                for (int i = 0; i < _tickSnapshot.Count; i++)
+                {
+                    if (IsOver) break;
+                    var e = _tickSnapshot[i];
+                    if (e.IsResource) continue;
+                    if (e.IsHero && e.HeroDead) { TickDeadHero(e, dt); continue; }
+                    if (!e.Alive) continue;
+                    TickStatus(e, dt);
+                    if (!e.Alive || (e.IsHero && e.HeroDead)) continue;
+                    if (e.IsBuilding) TickBuilding(e, dt);
+                    else TickUnit(e, dt);
+                }
+            }
+            finally
+            {
+                EndDeferredVictoryCheck();
             }
             if (IsOver) return;
             ResolveSeparation(dt);
@@ -702,7 +741,15 @@ namespace PlanetDiscover.Core.SquadBattle
                 AbilityKind = a.Kind
             });
 
-            ApplyAbilityEffect(caster, a, target, resolvedPoint, power, scale, isHeroCast: false);
+            BeginDeferredVictoryCheck();
+            try
+            {
+                ApplyAbilityEffect(caster, a, target, resolvedPoint, power, scale, isHeroCast: false);
+            }
+            finally
+            {
+                EndDeferredVictoryCheck();
+            }
             return true;
         }
 
@@ -903,25 +950,33 @@ namespace PlanetDiscover.Core.SquadBattle
             float tResist = t.Unit != null ? t.Unit.SpellResistanceFactor : 1f;
             int rawMain = siegeBonusActive && ArmorTypeOf(t) == SquadArmorType.Fortified ? (int)Math.Round(raw * 1.30f) : raw;
             int dmg = SquadCombatRules.ResolveDamageWithTags(rawMain, atkType, ArmorTypeOf(t), EffectiveArmor(t), t.Tags, bonusDmg, bonusTags, t.IsMagicImmune, tResist);
-            if (dmg > 0) DealDamage(e, t, dmg);
-            float splash = e.Unit != null
-                ? e.Unit.SplashRadius
-                : (e.Building != null ? Math.Max(e.Building.AttackSplashRadius, SquadStructureUpgradeRules.TowerSplashRadius(Math.Max(e.StructureLevel, Player(e.Faction).GetStructureLevel(e.Building.StructureBranch)))) : 0f);
-            if (splash > 0f)
+            BeginDeferredVictoryCheck();
+            try
             {
-                foreach (var o in Snapshot())
+                if (dmg > 0) DealDamage(e, t, dmg);
+                float splash = e.Unit != null
+                    ? e.Unit.SplashRadius
+                    : (e.Building != null ? Math.Max(e.Building.AttackSplashRadius, SquadStructureUpgradeRules.TowerSplashRadius(Math.Max(e.StructureLevel, Player(e.Faction).GetStructureLevel(e.Building.StructureBranch)))) : 0f);
+                if (splash > 0f)
                 {
-                    if (o == t || !o.Alive || o.IsResource || !AreEnemies(e.Faction, o.Faction)) continue;
-                    if (!CanHitDomain(e, o)) continue;
-                    float dist = Vec2.Distance(o.Pos, t.Pos) - o.Radius;
-                    if (dist > splash) continue;
-                    float splashScale = dist < splash * 0.4f ? 0.75f : 0.4f;
-                    int sRaw = (int)Math.Round(raw * splashScale * (siegeBonusActive && ArmorTypeOf(o) == SquadArmorType.Fortified ? 1.30f : 1f));
-                    int sBonus = (int)Math.Round(bonusDmg * splashScale);
-                    float oResist = o.Unit != null ? o.Unit.SpellResistanceFactor : 1f;
-                    int sd = SquadCombatRules.ResolveDamageWithTags(sRaw, atkType, ArmorTypeOf(o), EffectiveArmor(o), o.Tags, sBonus, bonusTags, o.IsMagicImmune, oResist);
-                    if (sd > 0) DealDamage(e, o, sd);
+                    foreach (var o in Snapshot())
+                    {
+                        if (o == t || !o.Alive || o.IsResource || !AreEnemies(e.Faction, o.Faction)) continue;
+                        if (!CanHitDomain(e, o)) continue;
+                        float dist = Vec2.Distance(o.Pos, t.Pos) - o.Radius;
+                        if (dist > splash) continue;
+                        float splashScale = dist < splash * 0.4f ? 0.75f : 0.4f;
+                        int sRaw = (int)Math.Round(raw * splashScale * (siegeBonusActive && ArmorTypeOf(o) == SquadArmorType.Fortified ? 1.30f : 1f));
+                        int sBonus = (int)Math.Round(bonusDmg * splashScale);
+                        float oResist = o.Unit != null ? o.Unit.SpellResistanceFactor : 1f;
+                        int sd = SquadCombatRules.ResolveDamageWithTags(sRaw, atkType, ArmorTypeOf(o), EffectiveArmor(o), o.Tags, sBonus, bonusTags, o.IsMagicImmune, oResist);
+                        if (sd > 0) DealDamage(e, o, sd);
+                    }
                 }
+            }
+            finally
+            {
+                EndDeferredVictoryCheck();
             }
         }
 
@@ -1070,7 +1125,7 @@ namespace PlanetDiscover.Core.SquadBattle
             }
             RemoveNonHeroEntity(t, killer);
             if (t.IsBuilding && t.Building != null)
-                CheckVictory();
+                RequestVictoryCheck();
         }
 
         private void GrantKillXp(SquadFaction f, SquadEntity victim)
@@ -1868,13 +1923,21 @@ namespace PlanetDiscover.Core.SquadBattle
             }
             h.Velocity = Vec2.Zero;
             Face(h, at);
-            if (isHero)
+            BeginDeferredVictoryCheck();
+            try
             {
-                if (CanCast(h, slot) == SquadCommandResult.Ok) ExecuteCast(h, slot, target, at);
+                if (isHero)
+                {
+                    if (CanCast(h, slot) == SquadCommandResult.Ok) ExecuteCast(h, slot, target, at);
+                }
+                else
+                {
+                    if (CanUnitCast(h, slot) == SquadCommandResult.Ok) ExecuteUnitAbility(h, slot, a, target, at);
+                }
             }
-            else
+            finally
             {
-                if (CanUnitCast(h, slot) == SquadCommandResult.Ok) ExecuteUnitAbility(h, slot, a, target, at);
+                EndDeferredVictoryCheck();
             }
             CompleteOrder(h);
         }
@@ -2298,19 +2361,27 @@ namespace PlanetDiscover.Core.SquadBattle
                 if (OrbitalStrikeCooldowns[f] > 0f)
                     OrbitalStrikeCooldowns[f] = Math.Max(0f, OrbitalStrikeCooldowns[f] - dt);
 
-            for (int i = PendingOrbitalStrikes.Count - 1; i >= 0; i--)
+            BeginDeferredVictoryCheck();
+            try
             {
-                if (IsOver) break;
-                var strike = PendingOrbitalStrikes[i];
-                strike.TimeRemaining -= dt;
-                if (strike.TimeRemaining > 0f)
+                for (int i = PendingOrbitalStrikes.Count - 1; i >= 0; i--)
                 {
-                    PendingOrbitalStrikes[i] = strike;
-                    continue;
-                }
+                    if (IsOver) break;
+                    var strike = PendingOrbitalStrikes[i];
+                    strike.TimeRemaining -= dt;
+                    if (strike.TimeRemaining > 0f)
+                    {
+                        PendingOrbitalStrikes[i] = strike;
+                        continue;
+                    }
 
-                PendingOrbitalStrikes.RemoveAt(i);
-                ExecuteOrbitalStrikeImpact(strike);
+                    PendingOrbitalStrikes.RemoveAt(i);
+                    ExecuteOrbitalStrikeImpact(strike);
+                }
+            }
+            finally
+            {
+                EndDeferredVictoryCheck();
             }
         }
 
@@ -2337,21 +2408,29 @@ namespace PlanetDiscover.Core.SquadBattle
             });
 
             var targets = Snapshot();
-            for (int i = 0; i < targets.Count; i++)
+            BeginDeferredVictoryCheck();
+            try
             {
-                if (IsOver) break;
-                var e = targets[i];
-                if (!e.Alive || e.IsResource || !AreEnemies(strike.Faction, e.Faction)) continue;
-                float dist = Vec2.Distance(e.Pos, strike.TargetPos);
-                if (dist > strike.Radius + e.Radius) continue;
+                for (int i = 0; i < targets.Count; i++)
+                {
+                    if (IsOver) break;
+                    var e = targets[i];
+                    if (!e.Alive || e.IsResource || !AreEnemies(strike.Faction, e.Faction)) continue;
+                    float dist = Vec2.Distance(e.Pos, strike.TargetPos);
+                    if (dist > strike.Radius + e.Radius) continue;
 
-                float falloff = dist <= strike.Radius * 0.45f ? 1.0f : 0.72f;
-                float typeScale = e.IsBuilding ? 0.65f : (e.IsHero ? 0.85f : 1.0f);
-                int rawDmg = Math.Max(1, (int)Math.Round(strike.Damage * falloff * typeScale));
-                float resist = e.Unit != null ? e.Unit.SpellResistanceFactor : 1f;
-                int dmg = SquadCombatRules.ResolveSpellDamage(rawDmg, resist, e.IsMagicImmune);
-                if (dmg > 0)
-                    DealDamageCore(null, strike.Faction, e, dmg, orbitalAlert: true);
+                    float falloff = dist <= strike.Radius * 0.45f ? 1.0f : 0.72f;
+                    float typeScale = e.IsBuilding ? 0.65f : (e.IsHero ? 0.85f : 1.0f);
+                    int rawDmg = Math.Max(1, (int)Math.Round(strike.Damage * falloff * typeScale));
+                    float resist = e.Unit != null ? e.Unit.SpellResistanceFactor : 1f;
+                    int dmg = SquadCombatRules.ResolveSpellDamage(rawDmg, resist, e.IsMagicImmune);
+                    if (dmg > 0)
+                        DealDamageCore(null, strike.Faction, e, dmg, orbitalAlert: true);
+                }
+            }
+            finally
+            {
+                EndDeferredVictoryCheck();
             }
         }
 
@@ -2408,16 +2487,24 @@ namespace PlanetDiscover.Core.SquadBattle
                 });
             }
 
-            for (int i = ActiveBiomeHazardTelegraphs.Count - 1; i >= 0; i--)
+            BeginDeferredVictoryCheck();
+            try
             {
-                if (IsOver) break;
-                var h = ActiveBiomeHazardTelegraphs[i];
-                h.Remaining -= dt;
-                if (h.Remaining <= 0f)
+                for (int i = ActiveBiomeHazardTelegraphs.Count - 1; i >= 0; i--)
                 {
-                    ActiveBiomeHazardTelegraphs.RemoveAt(i);
-                    ExecuteBiomeHazardStrike(h);
+                    if (IsOver) break;
+                    var h = ActiveBiomeHazardTelegraphs[i];
+                    h.Remaining -= dt;
+                    if (h.Remaining <= 0f)
+                    {
+                        ActiveBiomeHazardTelegraphs.RemoveAt(i);
+                        ExecuteBiomeHazardStrike(h);
+                    }
                 }
+            }
+            finally
+            {
+                EndDeferredVictoryCheck();
             }
 
             if (IsOver)
@@ -2518,83 +2605,91 @@ namespace PlanetDiscover.Core.SquadBattle
             });
 
             var targets = Snapshot();
-            for (int i = 0; i < targets.Count; i++)
+            BeginDeferredVictoryCheck();
+            try
             {
-                if (IsOver) break;
-                var e = targets[i];
-                if (!e.Alive || !e.IsUnitLike) continue;
-                if (e.Faction == SquadFaction.Neutral) continue;
-                if (e.Faction == HumanFaction && InvulnerabilityGuard.IsInvulnerable) continue;
-                if (Vec2.Distance(e.Pos, hazard.Pos) > hazard.Radius + e.Radius) continue;
-
-                var layer = e.EffectiveAltitudeLayer;
-                float resist = e.Unit != null ? e.Unit.SpellResistanceFactor : 1f;
-                int baseRaw = Math.Max(1, hazard.Damage);
-                bool ccBlocked = e.IsMagicImmune || IsCCBlockedByInvuln(e);
-                switch (hazard.Kind)
+                for (int i = 0; i < targets.Count; i++)
                 {
-                    case SquadBiomeHazardKind.MagmaPulse:
+                    if (IsOver) break;
+                    var e = targets[i];
+                    if (!e.Alive || !e.IsUnitLike) continue;
+                    if (e.Faction == SquadFaction.Neutral) continue;
+                    if (e.Faction == HumanFaction && InvulnerabilityGuard.IsInvulnerable) continue;
+                    if (Vec2.Distance(e.Pos, hazard.Pos) > hazard.Radius + e.Radius) continue;
+
+                    var layer = e.EffectiveAltitudeLayer;
+                    float resist = e.Unit != null ? e.Unit.SpellResistanceFactor : 1f;
+                    int baseRaw = Math.Max(1, hazard.Damage);
+                    bool ccBlocked = e.IsMagicImmune || IsCCBlockedByInvuln(e);
+                    switch (hazard.Kind)
                     {
-                        if (layer == SquadAltitudeLayer.Air || layer == SquadAltitudeLayer.Cosmic) continue;
-                        int dmg = SquadCombatRules.ResolveDamageWithTags(baseRaw, SquadAttackType.Spell, ArmorTypeOf(e), EffectiveArmor(e) * 0.5f, e.Tags, 0, SquadUnitTags.None, e.IsMagicImmune, resist);
-                        if (dmg > 0)
+                        case SquadBiomeHazardKind.MagmaPulse:
                         {
-                            EmitBiomeHazardUnderAttackAlert(e, hazard.Kind);
-                            DealDamage(null, e, dmg);
+                            if (layer == SquadAltitudeLayer.Air || layer == SquadAltitudeLayer.Cosmic) continue;
+                            int dmg = SquadCombatRules.ResolveDamageWithTags(baseRaw, SquadAttackType.Spell, ArmorTypeOf(e), EffectiveArmor(e) * 0.5f, e.Tags, 0, SquadUnitTags.None, e.IsMagicImmune, resist);
+                            if (dmg > 0)
+                            {
+                                EmitBiomeHazardUnderAttackAlert(e, hazard.Kind);
+                                DealDamage(null, e, dmg);
+                            }
+                            break;
                         }
-                        break;
-                    }
-                    case SquadBiomeHazardKind.IonicTide:
-                    {
-                        int dmg = SquadCombatRules.ResolveDamageWithTags(Math.Max(1, (int)Math.Round(baseRaw * 0.70f)), SquadAttackType.Spell, ArmorTypeOf(e), EffectiveArmor(e) * 0.5f, e.Tags, 0, SquadUnitTags.None, e.IsMagicImmune, resist);
-                        if (dmg > 0)
+                        case SquadBiomeHazardKind.IonicTide:
                         {
-                            EmitBiomeHazardUnderAttackAlert(e, hazard.Kind);
-                            DealDamage(null, e, dmg);
+                            int dmg = SquadCombatRules.ResolveDamageWithTags(Math.Max(1, (int)Math.Round(baseRaw * 0.70f)), SquadAttackType.Spell, ArmorTypeOf(e), EffectiveArmor(e) * 0.5f, e.Tags, 0, SquadUnitTags.None, e.IsMagicImmune, resist);
+                            if (dmg > 0)
+                            {
+                                EmitBiomeHazardUnderAttackAlert(e, hazard.Kind);
+                                DealDamage(null, e, dmg);
+                            }
+                            if (e.Alive && !ccBlocked) e.StunTimer = Math.Max(e.StunTimer, 1.2f);
+                            break;
                         }
-                        if (e.Alive && !ccBlocked) e.StunTimer = Math.Max(e.StunTimer, 1.2f);
-                        break;
-                    }
-                    case SquadBiomeHazardKind.SporeStorm:
-                    {
-                        int dmg = SquadCombatRules.ResolveDamageWithTags(Math.Max(1, (int)Math.Round(baseRaw * 0.80f)), SquadAttackType.Spell, ArmorTypeOf(e), EffectiveArmor(e) * 0.5f, e.Tags, 0, SquadUnitTags.None, e.IsMagicImmune, resist);
-                        if (dmg > 0)
+                        case SquadBiomeHazardKind.SporeStorm:
                         {
-                            EmitBiomeHazardUnderAttackAlert(e, hazard.Kind);
-                            DealDamage(null, e, dmg);
+                            int dmg = SquadCombatRules.ResolveDamageWithTags(Math.Max(1, (int)Math.Round(baseRaw * 0.80f)), SquadAttackType.Spell, ArmorTypeOf(e), EffectiveArmor(e) * 0.5f, e.Tags, 0, SquadUnitTags.None, e.IsMagicImmune, resist);
+                            if (dmg > 0)
+                            {
+                                EmitBiomeHazardUnderAttackAlert(e, hazard.Kind);
+                                DealDamage(null, e, dmg);
+                            }
+                            if (e.Alive && !ccBlocked && e.MaxMana > 0f) e.Mana = Math.Max(0f, e.Mana - 25f);
+                            break;
                         }
-                        if (e.Alive && !ccBlocked && e.MaxMana > 0f) e.Mana = Math.Max(0f, e.Mana - 25f);
-                        break;
-                    }
-                    case SquadBiomeHazardKind.AetherFissure:
-                    {
-                        if (layer == SquadAltitudeLayer.Air || layer == SquadAltitudeLayer.Cosmic) continue;
-                        int dmg = SquadCombatRules.ResolveDamageWithTags(Math.Max(1, (int)Math.Round(baseRaw * 1.15f)), SquadAttackType.Spell, ArmorTypeOf(e), EffectiveArmor(e) * 0.5f, e.Tags, 0, SquadUnitTags.None, e.IsMagicImmune, resist);
-                        if (dmg > 0)
+                        case SquadBiomeHazardKind.AetherFissure:
                         {
-                            EmitBiomeHazardUnderAttackAlert(e, hazard.Kind);
-                            DealDamage(null, e, dmg);
+                            if (layer == SquadAltitudeLayer.Air || layer == SquadAltitudeLayer.Cosmic) continue;
+                            int dmg = SquadCombatRules.ResolveDamageWithTags(Math.Max(1, (int)Math.Round(baseRaw * 1.15f)), SquadAttackType.Spell, ArmorTypeOf(e), EffectiveArmor(e) * 0.5f, e.Tags, 0, SquadUnitTags.None, e.IsMagicImmune, resist);
+                            if (dmg > 0)
+                            {
+                                EmitBiomeHazardUnderAttackAlert(e, hazard.Kind);
+                                DealDamage(null, e, dmg);
+                            }
+                            if (e.Alive && !ccBlocked) e.StunTimer = Math.Max(e.StunTimer, 0.9f);
+                            break;
                         }
-                        if (e.Alive && !ccBlocked) e.StunTimer = Math.Max(e.StunTimer, 0.9f);
-                        break;
-                    }
-                    case SquadBiomeHazardKind.CryoStorm:
-                    {
-                        if (layer == SquadAltitudeLayer.Cosmic) continue;
-                        int dmg = SquadCombatRules.ResolveDamageWithTags(Math.Max(1, (int)Math.Round(baseRaw * 0.85f)), SquadAttackType.Spell, ArmorTypeOf(e), EffectiveArmor(e) * 0.5f, e.Tags, 0, SquadUnitTags.None, e.IsMagicImmune, resist);
-                        if (dmg > 0)
+                        case SquadBiomeHazardKind.CryoStorm:
                         {
-                            EmitBiomeHazardUnderAttackAlert(e, hazard.Kind);
-                            DealDamage(null, e, dmg);
+                            if (layer == SquadAltitudeLayer.Cosmic) continue;
+                            int dmg = SquadCombatRules.ResolveDamageWithTags(Math.Max(1, (int)Math.Round(baseRaw * 0.85f)), SquadAttackType.Spell, ArmorTypeOf(e), EffectiveArmor(e) * 0.5f, e.Tags, 0, SquadUnitTags.None, e.IsMagicImmune, resist);
+                            if (dmg > 0)
+                            {
+                                EmitBiomeHazardUnderAttackAlert(e, hazard.Kind);
+                                DealDamage(null, e, dmg);
+                            }
+                            if (e.Alive && !ccBlocked)
+                            {
+                                ApplyPairedDebuff(ref e.SlowTimer, ref e.SlowFactor, 3.5f, 0.35f);
+                                ApplyPairedDebuff(ref e.AttackSlowTimer, ref e.AttackSlowFactor, 3.5f, 0.20f);
+                            }
+                            break;
                         }
-                        if (e.Alive && !ccBlocked)
-                        {
-                            ApplyPairedDebuff(ref e.SlowTimer, ref e.SlowFactor, 3.5f, 0.35f);
-                            ApplyPairedDebuff(ref e.AttackSlowTimer, ref e.AttackSlowFactor, 3.5f, 0.20f);
-                        }
-                        break;
                     }
                 }
+            }
+            finally
+            {
+                EndDeferredVictoryCheck();
             }
         }
     }

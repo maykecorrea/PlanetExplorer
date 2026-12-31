@@ -9,7 +9,7 @@ namespace PlanetDiscover.Presentation.SquadBattle
 {
     /// <summary>
     /// Ghost Placement 3D nivel WC3 / StarCraft 2:
-    /// - Avaliacao por tile via SquadPlacementRules.Evaluate (Emerald=Ok, Crimson=Bloqueado/Ocupado, Amber=Nevoa/LinhaMineral, Magenta=Inimigo).
+    /// - Avaliacao por tile via SquadPlacementRules.Evaluate (Emerald=Ok, Crimson=Bloqueado/Ocupado, Amber=Nevoa/LinhaMineral, Magenta=Inimigo, Purple=CriaturaNeutra).
     /// - Aneis 3D de alcance (AttackRange, SplashRadius interno, AuraOrGatherRadius).
     /// - Linhas 3D de vinculo para ResourceLinks proximos (cristais/metais).
     /// - Marcadores numerados 3D para fila Shift de construcoes pendentes dos coletores.
@@ -21,13 +21,31 @@ namespace PlanetDiscover.Presentation.SquadBattle
         private static readonly Color GhostCrimson = new Color(0.98f, 0.22f, 0.28f, 0.54f);
         private static readonly Color GhostAmber = new Color(0.98f, 0.74f, 0.18f, 0.52f);
         private static readonly Color GhostMagenta = new Color(0.90f, 0.26f, 0.96f, 0.54f);
+        private static readonly Color GhostPurple = new Color(0.58f, 0.28f, 0.98f, 0.54f);
+
+        private sealed class GhostHoloRendererEntry
+        {
+            public Renderer Renderer;
+            public Material[] SharedMaterials;
+            public bool[] IsFallbackSlot;
+            public bool[] HasBaseColor;
+            public bool[] HasColor;
+            public bool[] HasTintColor;
+            public bool[] HasEmissionColor;
+            public float[] BaseAlpha;
+        }
 
         private GameObject _ghost;
         private string _ghostId;
         private readonly List<GameObject> _ghostTiles = new List<GameObject>();
         private readonly List<Renderer> _ghostRenderers = new List<Renderer>();
-        private Material _ghostOkMat, _ghostCrimsonMat, _ghostAmberMat, _ghostMagentaMat;
-        private Material _tileOkMat, _tileCrimsonMat, _tileAmberMat, _tileMagentaMat;
+        private readonly List<GhostHoloRendererEntry> _ghostHoloRenderers = new List<GhostHoloRendererEntry>();
+        private readonly List<Material> _ghostHoloOwnedMats = new List<Material>();
+        private MaterialPropertyBlock _ghostHoloMpb;
+        private bool _hasLastGhostReason;
+        private SquadPlacementFailReason _lastGhostReason;
+        private Material _ghostOkMat, _ghostCrimsonMat, _ghostAmberMat, _ghostMagentaMat, _ghostPurpleMat;
+        private Material _tileOkMat, _tileCrimsonMat, _tileAmberMat, _tileMagentaMat, _tilePurpleMat;
         private Material _ringAttackMat, _ringSplashMat, _ringAuraMat;
         private Material _resourceLinkMat;
         private Material _rallyBeamMat;
@@ -50,6 +68,8 @@ namespace PlanetDiscover.Presentation.SquadBattle
                 _ghostAmberMat = SquadVisualKit.CreateOwnedTransparent(GhostAmber, null, false, 10);
             if (_ghostMagentaMat == null)
                 _ghostMagentaMat = SquadVisualKit.CreateOwnedTransparent(GhostMagenta, null, false, 10);
+            if (_ghostPurpleMat == null)
+                _ghostPurpleMat = SquadVisualKit.CreateOwnedTransparent(GhostPurple, null, false, 10);
 
             if (_tileOkMat == null)
                 _tileOkMat = SquadVisualKit.CreateOwnedTransparent(new Color(0.18f, 0.96f, 0.52f, 0.48f), null, false, 11);
@@ -59,6 +79,8 @@ namespace PlanetDiscover.Presentation.SquadBattle
                 _tileAmberMat = SquadVisualKit.CreateOwnedTransparent(new Color(0.98f, 0.72f, 0.16f, 0.54f), null, false, 11);
             if (_tileMagentaMat == null)
                 _tileMagentaMat = SquadVisualKit.CreateOwnedTransparent(new Color(0.92f, 0.24f, 0.96f, 0.56f), null, false, 11);
+            if (_tilePurpleMat == null)
+                _tilePurpleMat = SquadVisualKit.CreateOwnedTransparent(new Color(0.60f, 0.26f, 0.98f, 0.56f), null, false, 11);
 
             if (_ringAttackMat == null)
                 _ringAttackMat = SquadVisualKit.CreateOwnedTransparent(new Color(0.32f, 0.92f, 1.0f, 0.78f), SquadVisualKit.RingTexture, true, 14);
@@ -78,6 +100,24 @@ namespace PlanetDiscover.Presentation.SquadBattle
                 _shiftMarkerMat = SquadVisualKit.CreateOwnedTransparent(new Color(0.32f, 0.88f, 1.0f, 0.45f), SquadVisualKit.RingTexture, true, 12);
         }
 
+        private static Color GhostBaseColorForReason(SquadPlacementFailReason reason)
+        {
+            switch (reason)
+            {
+                case SquadPlacementFailReason.Ok:
+                    return GhostEmerald;
+                case SquadPlacementFailReason.FogUnexplored:
+                case SquadPlacementFailReason.TooCloseToMineralLine:
+                    return GhostAmber;
+                case SquadPlacementFailReason.BlockedByEnemyUnit:
+                    return GhostMagenta;
+                case SquadPlacementFailReason.BlockedByNeutralCreep:
+                    return GhostPurple;
+                default:
+                    return GhostCrimson;
+            }
+        }
+
         private Material GhostMatForReason(SquadPlacementFailReason reason)
         {
             switch (reason)
@@ -89,6 +129,8 @@ namespace PlanetDiscover.Presentation.SquadBattle
                     return _ghostAmberMat;
                 case SquadPlacementFailReason.BlockedByEnemyUnit:
                     return _ghostMagentaMat;
+                case SquadPlacementFailReason.BlockedByNeutralCreep:
+                    return _ghostPurpleMat;
                 default:
                     return _ghostCrimsonMat;
             }
@@ -105,13 +147,74 @@ namespace PlanetDiscover.Presentation.SquadBattle
                     return _tileAmberMat;
                 case SquadPlacementFailReason.BlockedByEnemyUnit:
                     return _tileMagentaMat;
+                case SquadPlacementFailReason.BlockedByNeutralCreep:
+                    return _tilePurpleMat;
                 default:
                     return _tileCrimsonMat;
             }
         }
 
+        private static string LocalizedPlacementFailReason(SquadPlacementFailReason reason)
+        {
+            switch (reason)
+            {
+                case SquadPlacementFailReason.Ok:
+                    return "";
+                case SquadPlacementFailReason.InvalidDef:
+                    return ConquestLocalization.T("ghost.fail.invalid_def", "Estrutura inválida para esta facção.", "Invalid structure for this faction.");
+                case SquadPlacementFailReason.MissingRequirement:
+                    return ConquestLocalization.T("ghost.fail.missing_req", "Requisito de tecnologia ou estrutura não cumprido.", "Technology or structure requirement not met.");
+                case SquadPlacementFailReason.NotEnoughMinerals:
+                    return ConquestLocalization.T("ghost.fail.minerals", "Cristais insuficientes.", "Not enough Crystals.");
+                case SquadPlacementFailReason.NotEnoughMetals:
+                    return ConquestLocalization.T("ghost.fail.metals", "Metal insuficiente.", "Not enough Metal.");
+                case SquadPlacementFailReason.OutOfBounds:
+                    return ConquestLocalization.T("ghost.fail.out_of_bounds", "Fora dos limites do mapa.", "Out of map bounds.");
+                case SquadPlacementFailReason.UnwalkableTerrain:
+                    return ConquestLocalization.T("ghost.fail.terrain", "Terreno bloqueado ou intransponível.", "Blocked or unwalkable terrain.");
+                case SquadPlacementFailReason.FogUnexplored:
+                    return ConquestLocalization.T("ghost.fail.fog", "Área não explorada pela sua facção.", "Area not yet explored by your faction.");
+                case SquadPlacementFailReason.OccupiedByBuilding:
+                    return ConquestLocalization.T("ghost.fail.building", "Espaço ocupado por outra estrutura.", "Space occupied by another structure.");
+                case SquadPlacementFailReason.OccupiedByResource:
+                    return ConquestLocalization.T("ghost.fail.resource", "Espaço ocupado por depósito de recurso.", "Space occupied by a resource node.");
+                case SquadPlacementFailReason.TooCloseToMineralLine:
+                    return ConquestLocalization.T("ghost.fail.mineral_line", "Muito próximo da linha mineral (mínimo 2,5 células).", "Too close to the mineral line (minimum 2.5 tiles).");
+                case SquadPlacementFailReason.BlockedByEnemyUnit:
+                    return ConquestLocalization.T("ghost.fail.enemy_unit", "Bloqueado por unidade inimiga.", "Blocked by an enemy unit.");
+                case SquadPlacementFailReason.BlockedByNeutralCreep:
+                    return ConquestLocalization.T("ghost.fail.neutral_creep", "Bloqueado por criatura neutra.", "Blocked by a neutral creature.");
+                default:
+                    string pt = SquadPlacementRules.FailReasonTextPt(reason);
+                    return !string.IsNullOrEmpty(pt)
+                        ? pt
+                        : ConquestLocalization.T("ghost.fail.default", "Não é possível construir aqui.", "Cannot build here.");
+            }
+        }
+
+        private bool ShouldHidePlacementGhost() => _ended || AnyModalOpen || IsExternalModalOpen();
+
+        private void HideGhostForSuppressedState()
+        {
+            if (_ended || _mode == Mode.None)
+                DestroyGhost();
+            else
+                SetGhostGroupVisible(false);
+
+            if (_ended)
+                DestroyTargetReticle();
+            else
+                SetTargetReticleVisible(false);
+        }
+
         private void UpdateGhost(Vector3? ground)
         {
+            if (ShouldHidePlacementGhost())
+            {
+                HideGhostForSuppressedState();
+                return;
+            }
+
             if (!IsMatchPaused)
                 _ghostAnimTime += Mathf.Min(0.1f, Time.unscaledDeltaTime);
 
@@ -124,10 +227,12 @@ namespace PlanetDiscover.Presentation.SquadBattle
 
             SetTargetReticleVisible(false);
 
-            if (_mode != Mode.Place || !ground.HasValue || Sim == null)
+            if (_mode != Mode.Place || string.IsNullOrEmpty(_placeId) || !ground.HasValue || Sim == null || _world == null)
             {
-                if (_mode != Mode.Place) DestroyGhost();
-                else SetGhostGroupVisible(false);
+                if (_mode != Mode.Place || string.IsNullOrEmpty(_placeId) || Sim == null || _world == null)
+                    DestroyGhost();
+                else
+                    SetGhostGroupVisible(false);
                 return;
             }
 
@@ -149,26 +254,90 @@ namespace PlanetDiscover.Presentation.SquadBattle
                 _ghost.transform.SetParent(_world, false);
                 SquadVisualKit.BuildBuildingVisual(d, _ghost.transform);
 
+                Transform holoRoot = null;
                 var holoPrefab = Resources.Load<GameObject>(SquadVisualKit.TnBuildGhostHoloPath);
                 if (holoPrefab != null)
                 {
                     var holo = Instantiate(holoPrefab, _ghost.transform);
                     holo.name = "GhostHoloBase";
+                    holoRoot = holo.transform;
                     foreach (var col in holo.GetComponentsInChildren<Collider>(true)) SquadVisualKit.SafeDestroy(col);
                     float fpSize = d.FootprintTiles * SquadGrid.TileSize;
                     SquadVisualKit.FitToFootprint(holo.transform, fpSize * 1.05f, 0.9f);
                 }
 
                 _ghostRenderers.Clear();
+                _ghostHoloRenderers.Clear();
+                Dictionary<Material, Material> holoCloneMap = null;
                 foreach (var r in _ghost.GetComponentsInChildren<Renderer>(true))
                 {
                     if (r == null) continue;
-                    var mats = new Material[Math.Max(1, r.sharedMaterials.Length)];
-                    for (int i = 0; i < mats.Length; i++) mats[i] = _ghostOkMat;
-                    r.sharedMaterials = mats;
                     r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
-                    _ghostRenderers.Add(r);
+                    bool isHolo = holoRoot != null && (r.transform == holoRoot || r.transform.IsChildOf(holoRoot));
+                    if (!isHolo)
+                    {
+                        var mats = new Material[Math.Max(1, r.sharedMaterials.Length)];
+                        for (int i = 0; i < mats.Length; i++) mats[i] = _ghostOkMat;
+                        r.sharedMaterials = mats;
+                        _ghostRenderers.Add(r);
+                        continue;
+                    }
+
+                    // Preserva shader/texturas/blend originais do GhostHoloBase:
+                    // clona uma unica vez cada material valido (sem tocar/destruir assets compartilhados)
+                    // e aplica tint/emissao via MaterialPropertyBlock.
+                    var origMats = r.sharedMaterials;
+                    int slotCount = Math.Max(1, origMats != null ? origMats.Length : 0);
+                    var entry = new GhostHoloRendererEntry
+                    {
+                        Renderer = r,
+                        SharedMaterials = new Material[slotCount],
+                        IsFallbackSlot = new bool[slotCount],
+                        HasBaseColor = new bool[slotCount],
+                        HasColor = new bool[slotCount],
+                        HasTintColor = new bool[slotCount],
+                        HasEmissionColor = new bool[slotCount],
+                        BaseAlpha = new float[slotCount]
+                    };
+
+                    for (int mi = 0; mi < slotCount; mi++)
+                    {
+                        Material src = (origMats != null && mi < origMats.Length) ? origMats[mi] : null;
+                        if (src != null && src.shader != null && !InteractableVisualGuard.IsErrorShader(src.shader))
+                        {
+                            if (holoCloneMap == null)
+                                holoCloneMap = new Dictionary<Material, Material>();
+                            if (!holoCloneMap.TryGetValue(src, out Material cloned))
+                            {
+                                cloned = new Material(src) { name = src.name + "_GhostHoloOwned" };
+                                if (cloned.HasProperty("_EmissionColor"))
+                                    cloned.EnableKeyword("_EMISSION");
+                                holoCloneMap[src] = cloned;
+                                _ghostHoloOwnedMats.Add(cloned);
+                            }
+
+                            entry.SharedMaterials[mi] = cloned;
+                            entry.IsFallbackSlot[mi] = false;
+                            entry.HasBaseColor[mi] = cloned.HasProperty("_BaseColor");
+                            entry.HasColor[mi] = cloned.HasProperty("_Color");
+                            entry.HasTintColor[mi] = cloned.HasProperty("_TintColor");
+                            entry.HasEmissionColor[mi] = cloned.HasProperty("_EmissionColor");
+                            entry.BaseAlpha[mi] = entry.HasBaseColor[mi]
+                                ? cloned.GetColor("_BaseColor").a
+                                : (entry.HasColor[mi] ? cloned.GetColor("_Color").a : GhostEmerald.a);
+                        }
+                        else
+                        {
+                            entry.SharedMaterials[mi] = _ghostOkMat;
+                            entry.IsFallbackSlot[mi] = true;
+                            entry.BaseAlpha[mi] = GhostEmerald.a;
+                        }
+                    }
+
+                    r.sharedMaterials = entry.SharedMaterials;
+                    _ghostHoloRenderers.Add(entry);
                 }
+                _hasLastGhostReason = false;
 
                 int tileCount = d.FootprintTiles * d.FootprintTiles;
                 for (int i = 0; i < tileCount; i++)
@@ -192,7 +361,7 @@ namespace PlanetDiscover.Presentation.SquadBattle
             Vector3 centerWorld = ToWorld(eval.SnappedCenter);
             _ghost.transform.position = centerWorld;
 
-            // 1. Tiles coloridos individualmente por motivo (Emerald / Crimson / Amber / Magenta)
+            // 1. Tiles coloridos individualmente por motivo (Emerald / Crimson / Amber / Magenta / Purple)
             for (int i = 0; i < _ghostTiles.Count; i++)
             {
                 var q = _ghostTiles[i];
@@ -212,27 +381,79 @@ namespace PlanetDiscover.Presentation.SquadBattle
             }
 
             // 2. Material global do fantasma conforme OverallReason + pulso holografico suave
+            Color baseCol = GhostBaseColorForReason(eval.OverallReason);
+            float pulseWave = Mathf.Sin(_ghostAnimTime * 4.5f);
+            float pulseAlpha = Mathf.Clamp01(baseCol.a + 0.08f * pulseWave);
+            var tint = new Color(baseCol.r, baseCol.g, baseCol.b, pulseAlpha);
             var activeGhostMat = GhostMatForReason(eval.OverallReason);
             if (activeGhostMat != null)
             {
-                Color baseCol = eval.OverallReason == SquadPlacementFailReason.Ok ? GhostEmerald
-                    : (eval.OverallReason == SquadPlacementFailReason.FogUnexplored || eval.OverallReason == SquadPlacementFailReason.TooCloseToMineralLine) ? GhostAmber
-                    : eval.OverallReason == SquadPlacementFailReason.BlockedByEnemyUnit ? GhostMagenta
-                    : GhostCrimson;
-                float pulseAlpha = Mathf.Clamp01(baseCol.a + 0.08f * Mathf.Sin(_ghostAnimTime * 4.5f));
-                var tint = new Color(baseCol.r, baseCol.g, baseCol.b, pulseAlpha);
                 if (activeGhostMat.HasProperty("_BaseColor")) activeGhostMat.SetColor("_BaseColor", tint);
                 activeGhostMat.color = tint;
             }
-            for (int ri = 0; ri < _ghostRenderers.Count; ri++)
+
+            bool reasonChanged = !_hasLastGhostReason || _lastGhostReason != eval.OverallReason;
+            if (reasonChanged)
             {
-                var r = _ghostRenderers[ri];
-                if (r == null) continue;
-                var mats = r.sharedMaterials;
-                if (mats.Length > 0 && mats[0] == activeGhostMat) continue;
-                for (int mi = 0; mi < mats.Length; mi++) mats[mi] = activeGhostMat;
-                r.sharedMaterials = mats;
+                for (int ri = 0; ri < _ghostRenderers.Count; ri++)
+                {
+                    var r = _ghostRenderers[ri];
+                    if (r == null) continue;
+                    var mats = r.sharedMaterials;
+                    bool needsSwap = false;
+                    for (int mi = 0; mi < mats.Length; mi++)
+                    {
+                        if (mats[mi] != activeGhostMat)
+                        {
+                            mats[mi] = activeGhostMat;
+                            needsSwap = true;
+                        }
+                    }
+                    if (needsSwap) r.sharedMaterials = mats;
+                }
             }
+
+            if (_ghostHoloRenderers.Count > 0)
+            {
+                if (_ghostHoloMpb == null)
+                    _ghostHoloMpb = new MaterialPropertyBlock();
+                float holoGlow = 0.85f + 0.25f * (0.5f + 0.5f * pulseWave);
+                Color holoEmission = new Color(baseCol.r * holoGlow, baseCol.g * holoGlow, baseCol.b * holoGlow, 1f);
+                for (int hi = 0; hi < _ghostHoloRenderers.Count; hi++)
+                {
+                    var entry = _ghostHoloRenderers[hi];
+                    if (entry == null || entry.Renderer == null) continue;
+                    bool fallbackDirty = false;
+                    for (int mi = 0; mi < entry.SharedMaterials.Length; mi++)
+                    {
+                        if (entry.IsFallbackSlot[mi])
+                        {
+                            if (reasonChanged && entry.SharedMaterials[mi] != activeGhostMat)
+                            {
+                                entry.SharedMaterials[mi] = activeGhostMat;
+                                fallbackDirty = true;
+                            }
+                            continue;
+                        }
+
+                        entry.Renderer.GetPropertyBlock(_ghostHoloMpb, mi);
+                        float origAlpha = entry.BaseAlpha[mi];
+                        float slotAlpha = (origAlpha > 0.01f && origAlpha < 0.99f)
+                            ? Mathf.Clamp01(origAlpha + 0.08f * pulseWave)
+                            : pulseAlpha;
+                        Color slotTint = new Color(baseCol.r, baseCol.g, baseCol.b, slotAlpha);
+                        if (entry.HasBaseColor[mi]) _ghostHoloMpb.SetColor("_BaseColor", slotTint);
+                        if (entry.HasColor[mi]) _ghostHoloMpb.SetColor("_Color", slotTint);
+                        if (entry.HasTintColor[mi]) _ghostHoloMpb.SetColor("_TintColor", slotTint);
+                        if (entry.HasEmissionColor[mi]) _ghostHoloMpb.SetColor("_EmissionColor", holoEmission);
+                        entry.Renderer.SetPropertyBlock(_ghostHoloMpb, mi);
+                    }
+                    if (fallbackDirty)
+                        entry.Renderer.sharedMaterials = entry.SharedMaterials;
+                }
+            }
+            _lastGhostReason = eval.OverallReason;
+            _hasLastGhostReason = true;
 
             // 3. Aneis 3D de alcance: AttackRange, SplashRadius interno, AuraOrGatherRadius
             SyncPreviewRing(_ringAttackGo, centerWorld, eval.AttackRange, 0.065f);
@@ -243,25 +464,28 @@ namespace PlanetDiscover.Presentation.SquadBattle
             SyncResourceLinkLines(centerWorld, eval.ResourceLinks);
 
             // 5. Dica central detalhada com motivo exato e custo (predios nunca exibem Organica)
-            string costStr = d.CostMetals > 0
-                ? ConquestLocalization.Format("ghost.cost_both", "{0} Minerais, {1} Metais", "{0} Minerals, {1} Metals", d.CostMinerals, d.CostMetals)
-                : ConquestLocalization.Format("ghost.cost_minerals", "{0} Minerais", "{0} Minerals", d.CostMinerals);
-            if (eval.CanPlace)
+            if (_hud != null)
             {
-                _hud.SetCenterHint(ConquestLocalization.Format(
-                    "ghost.place_ok",
-                    "{0} ({1}) - Clique esquerdo confirma | Shift encadeia fila | Botão direito cancela",
-                    "{0} ({1}) - Left-click confirms | Shift queues | Right-click cancels",
-                    d.NamePt, costStr));
-            }
-            else
-            {
-                string reasonPt = SquadPlacementRules.FailReasonTextPt(eval.OverallReason);
-                _hud.SetCenterHint(ConquestLocalization.Format(
-                    "ghost.place_blocked",
-                    "{0} ({1}) - BLOQUEADO: {2}",
-                    "{0} ({1}) - BLOCKED: {2}",
-                    d.NamePt, costStr, reasonPt));
+                string costStr = d.CostMetals > 0
+                    ? ConquestLocalization.Format("ghost.cost_both", "{0} Minerais, {1} Metais", "{0} Minerals, {1} Metals", d.CostMinerals, d.CostMetals)
+                    : ConquestLocalization.Format("ghost.cost_minerals", "{0} Minerais", "{0} Minerals", d.CostMinerals);
+                if (eval.CanPlace)
+                {
+                    _hud.SetCenterHint(ConquestLocalization.Format(
+                        "ghost.place_ok",
+                        "{0} ({1}) - Clique esquerdo confirma | Shift encadeia fila | Botão direito cancela",
+                        "{0} ({1}) - Left-click confirms | Shift queues | Right-click cancels",
+                        d.NamePt, costStr));
+                }
+                else
+                {
+                    string reasonText = LocalizedPlacementFailReason(eval.OverallReason);
+                    _hud.SetCenterHint(ConquestLocalization.Format(
+                        "ghost.place_blocked",
+                        "{0} ({1}) - BLOQUEADO: {2}",
+                        "{0} ({1}) - BLOCKED: {2}",
+                        d.NamePt, costStr, reasonText));
+                }
             }
         }
 
@@ -331,6 +555,14 @@ namespace PlanetDiscover.Presentation.SquadBattle
             _ghost = null;
             _ghostId = null;
             _ghostRenderers.Clear();
+            _ghostHoloRenderers.Clear();
+            for (int i = 0; i < _ghostHoloOwnedMats.Count; i++)
+            {
+                if (_ghostHoloOwnedMats[i] != null)
+                    SquadVisualKit.SafeDestroy(_ghostHoloOwnedMats[i]);
+            }
+            _ghostHoloOwnedMats.Clear();
+            _hasLastGhostReason = false;
 
             foreach (var t in _ghostTiles) if (t != null) SquadVisualKit.SafeDestroy(t);
             _ghostTiles.Clear();
@@ -397,6 +629,12 @@ namespace PlanetDiscover.Presentation.SquadBattle
 
         private void RefreshQueuedBuildMarkers(bool force = false)
         {
+            if (ShouldHidePlacementGhost())
+            {
+                HideGhostForSuppressedState();
+                if (_ended) SetShiftMarkersVisible(false);
+                return;
+            }
             if (Sim == null || _world == null) return;
 
             if (!force && !_queuedBuildMarkersDirty)
@@ -497,10 +735,27 @@ namespace PlanetDiscover.Presentation.SquadBattle
             }
         }
 
+        private void SetShiftMarkersVisible(bool visible)
+        {
+            for (int i = 0; i < _shiftQueueMarkerViews.Count; i++)
+            {
+                var mv = _shiftQueueMarkerViews[i];
+                if (mv != null && mv.Root != null && mv.Root.activeSelf != visible)
+                    mv.Root.SetActive(visible);
+            }
+        }
+
         // ── Feixe 3D de Rally Point (predio selecionado -> RallyPoint) ───────
 
         private void UpdateRallyBeam()
         {
+            if (ShouldHidePlacementGhost())
+            {
+                HideGhostForSuppressedState();
+                if (_ended && _rallyBeam != null && _rallyBeam.gameObject.activeSelf)
+                    _rallyBeam.gameObject.SetActive(false);
+                return;
+            }
             if (Sim == null || _world == null || ActiveSelection == null)
             {
                 if (_rallyBeam != null && _rallyBeam.gameObject.activeSelf) _rallyBeam.gameObject.SetActive(false);
@@ -714,10 +969,12 @@ namespace PlanetDiscover.Presentation.SquadBattle
             DestroyOwnedMat(ref _ghostCrimsonMat);
             DestroyOwnedMat(ref _ghostAmberMat);
             DestroyOwnedMat(ref _ghostMagentaMat);
+            DestroyOwnedMat(ref _ghostPurpleMat);
             DestroyOwnedMat(ref _tileOkMat);
             DestroyOwnedMat(ref _tileCrimsonMat);
             DestroyOwnedMat(ref _tileAmberMat);
             DestroyOwnedMat(ref _tileMagentaMat);
+            DestroyOwnedMat(ref _tilePurpleMat);
             DestroyOwnedMat(ref _ringAttackMat);
             DestroyOwnedMat(ref _ringSplashMat);
             DestroyOwnedMat(ref _ringAuraMat);

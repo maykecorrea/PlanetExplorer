@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Reflection;
 using PlanetDiscover.Core.Base;
+using PlanetDiscover.Core.World;
 
 namespace PlanetDiscover.Core.SquadBattle
 {
@@ -10,6 +11,13 @@ namespace PlanetDiscover.Core.SquadBattle
     {
         public string Key;
         public int Value;
+    }
+
+    [Serializable]
+    public struct SquadIntFloatEntry
+    {
+        public int Key;
+        public float Value;
     }
 
     [Serializable]
@@ -283,6 +291,13 @@ namespace PlanetDiscover.Core.SquadBattle
         public int UnreachableGoalRetries;
         public bool HasLastUnreachableGoal;
         public Vec2 LastUnreachableGoal;
+        public bool HasMoveStuckState;
+        public Vec2 MoveStuckAnchor;
+        public Vec2 MoveStuckGoal;
+        public bool HasPoisonSourceFaction;
+        public SquadFaction PoisonSourceFaction;
+        public bool HasLastRepairNoResAlertTime;
+        public float LastRepairNoResAlertTime;
     }
 
     [Serializable]
@@ -427,6 +442,14 @@ namespace PlanetDiscover.Core.SquadBattle
         public bool IsTerraNovaMode;
         public string TargetPlanetId = "";
         public string TargetPlanetName = "";
+        public bool ActiveTheaterCaptured;
+        public bool HasActiveTheater;
+        public string ActiveTheaterId = "";
+        public string ActiveTheaterNamePt = "";
+        public SquadTheaterLayoutKind ActiveTheaterLayoutKind;
+        public PlanetBiome ActiveTheaterBiome;
+        public int ActiveTheaterDangerLevel = 1;
+        public PlanetRarity ActiveTheaterRarity = PlanetRarity.Common;
         public bool UpkeepEnabled;
         public bool FogEnabled = true;
         public int InitialBonusSupplyExpedition;
@@ -467,6 +490,7 @@ namespace PlanetDiscover.Core.SquadBattle
         public List<SquadFactionLastKnownBuildingsSnapshot> LastKnownBuildings = new List<SquadFactionLastKnownBuildingsSnapshot>();
         public List<SquadRevealZoneSnapshot> RevealZones = new List<SquadRevealZoneSnapshot>();
         public List<SquadControlRelay> Relays = new List<SquadControlRelay>();
+        public List<SquadIntFloatEntry> LastRelayProgressEmitTimes = new List<SquadIntFloatEntry>();
         public List<SquadPendingOrbitalStrike> PendingOrbitalStrikes = new List<SquadPendingOrbitalStrike>();
         public SquadBiomeHazardSnapshot BiomeHazards = new SquadBiomeHazardSnapshot();
         public SquadAiDirectorState AiState;
@@ -976,6 +1000,27 @@ namespace PlanetDiscover.Core.SquadBattle
             snap.IsTerraNovaMode = IsTerraNovaMode;
             snap.TargetPlanetId = TargetPlanetId ?? "";
             snap.TargetPlanetName = TargetPlanetName ?? "";
+            snap.ActiveTheaterCaptured = true;
+            if (ActiveTheater != null)
+            {
+                snap.HasActiveTheater = true;
+                snap.ActiveTheaterId = ActiveTheater.PlanetId ?? "";
+                snap.ActiveTheaterNamePt = ActiveTheater.PlanetNamePt ?? "";
+                snap.ActiveTheaterLayoutKind = ActiveTheater.LayoutKind;
+                snap.ActiveTheaterBiome = ActiveTheater.Biome;
+                snap.ActiveTheaterDangerLevel = Math.Max(1, ActiveTheater.DangerLevel);
+                snap.ActiveTheaterRarity = ActiveTheater.Rarity;
+            }
+            else
+            {
+                snap.HasActiveTheater = false;
+                snap.ActiveTheaterId = "";
+                snap.ActiveTheaterNamePt = "";
+                snap.ActiveTheaterLayoutKind = default(SquadTheaterLayoutKind);
+                snap.ActiveTheaterBiome = default(PlanetBiome);
+                snap.ActiveTheaterDangerLevel = 1;
+                snap.ActiveTheaterRarity = PlanetRarity.Common;
+            }
             snap.UpkeepEnabled = UpkeepEnabled;
             snap.FogEnabled = FogEnabled;
             snap.InitialBonusSupplyExpedition = InitialBonusSupplyExpedition;
@@ -1188,6 +1233,22 @@ namespace PlanetDiscover.Core.SquadBattle
                 if (_idleLeashAnchor.TryGetValue(e.Id, out Vec2 il)) { es.HasIdleLeashAnchor = true; es.IdleLeashAnchor = il; }
                 if (_unreachableGoalRetries.TryGetValue(e.Id, out int ur)) { es.HasUnreachableGoalRetries = true; es.UnreachableGoalRetries = ur; }
                 if (_lastUnreachableGoal.TryGetValue(e.Id, out Vec2 lug)) { es.HasLastUnreachableGoal = true; es.LastUnreachableGoal = lug; }
+                if (_moveStuckState.TryGetValue(e.Id, out var ms) && SquadBattleSnapshot.IsFinite(ms.Anchor) && SquadBattleSnapshot.IsFinite(ms.Goal))
+                {
+                    es.HasMoveStuckState = true;
+                    es.MoveStuckAnchor = ms.Anchor;
+                    es.MoveStuckGoal = ms.Goal;
+                }
+                if (_poisonSourceFaction.TryGetValue(e.Id, out SquadFaction psf))
+                {
+                    es.HasPoisonSourceFaction = true;
+                    es.PoisonSourceFaction = psf;
+                }
+                if (_lastRepairNoResAlertTime.TryGetValue(e.Id, out float lra) && SquadBattleSnapshot.IsFinite(lra))
+                {
+                    es.HasLastRepairNoResAlertTime = true;
+                    es.LastRepairNoResAlertTime = lra;
+                }
 
                 snap.Entities.Add(es);
             }
@@ -1253,6 +1314,14 @@ namespace PlanetDiscover.Core.SquadBattle
                 var r = SquadBattleSnapshot.CloneRelay(Relays[i]);
                 if (r != null) snap.Relays.Add(r);
             }
+
+            snap.LastRelayProgressEmitTimes.Clear();
+            foreach (var kv in _lastRelayProgressEmitTime)
+            {
+                if (kv.Key > 0 && SquadBattleSnapshot.IsFinite(kv.Value))
+                    snap.LastRelayProgressEmitTimes.Add(new SquadIntFloatEntry { Key = kv.Key, Value = kv.Value });
+            }
+            snap.LastRelayProgressEmitTimes.Sort((a, b) => a.Key.CompareTo(b.Key));
 
             snap.PendingOrbitalStrikes.Clear();
             for (int i = 0; i < PendingOrbitalStrikes.Count; i++)
@@ -1370,6 +1439,11 @@ namespace PlanetDiscover.Core.SquadBattle
             _idleLeashAnchor.Clear();
             _unreachableGoalRetries.Clear();
             _lastUnreachableGoal.Clear();
+            _moveStuckState.Clear();
+            _poisonSourceFaction.Clear();
+            _lastRepairNoResAlertTime.Clear();
+            _lastRelayProgressEmitTime.Clear();
+            ResetDeferredVictoryCheck();
 
             HumanFaction = snap.HumanFaction;
             RestoreSimClock(snap.ElapsedSeconds);
@@ -1380,6 +1454,7 @@ namespace PlanetDiscover.Core.SquadBattle
             IsTerraNovaMode = snap.IsTerraNovaMode;
             TargetPlanetId = snap.TargetPlanetId ?? "";
             TargetPlanetName = snap.TargetPlanetName ?? "";
+            RestoreActiveTheaterFromSnapshot(snap);
             UpkeepEnabled = snap.UpkeepEnabled;
             FogEnabled = snap.FogEnabled;
             InitialBonusSupplyExpedition = snap.InitialBonusSupplyExpedition;
@@ -1507,6 +1582,12 @@ namespace PlanetDiscover.Core.SquadBattle
                 if (es.HasIdleLeashAnchor) _idleLeashAnchor[e.Id] = es.IdleLeashAnchor;
                 if (es.HasUnreachableGoalRetries) _unreachableGoalRetries[e.Id] = es.UnreachableGoalRetries;
                 if (es.HasLastUnreachableGoal) _lastUnreachableGoal[e.Id] = es.LastUnreachableGoal;
+                if (es.HasMoveStuckState && SquadBattleSnapshot.IsFinite(es.MoveStuckAnchor) && SquadBattleSnapshot.IsFinite(es.MoveStuckGoal))
+                    _moveStuckState[e.Id] = (es.MoveStuckAnchor, es.MoveStuckGoal);
+                if (es.HasPoisonSourceFaction && SquadBattleSnapshot.IsValidFaction(es.PoisonSourceFaction))
+                    _poisonSourceFaction[e.Id] = es.PoisonSourceFaction;
+                if (es.HasLastRepairNoResAlertTime && SquadBattleSnapshot.IsFinite(es.LastRepairNoResAlertTime))
+                    _lastRepairNoResAlertTime[e.Id] = es.LastRepairNoResAlertTime;
             }
 
             if (snap.Camps != null)
@@ -1580,6 +1661,16 @@ namespace PlanetDiscover.Core.SquadBattle
                 {
                     var r = SquadBattleSnapshot.CloneRelay(snap.Relays[i]);
                     if (r != null) Relays.Add(r);
+                }
+            }
+
+            if (snap.LastRelayProgressEmitTimes != null)
+            {
+                for (int i = 0; i < snap.LastRelayProgressEmitTimes.Count; i++)
+                {
+                    var entry = snap.LastRelayProgressEmitTimes[i];
+                    if (entry.Key > 0 && SquadBattleSnapshot.IsFinite(entry.Value))
+                        _lastRelayProgressEmitTime[entry.Key] = entry.Value;
                 }
             }
 
@@ -1908,6 +1999,79 @@ namespace PlanetDiscover.Core.SquadBattle
             if (src == null) return;
             int n = Math.Min(src.Length, dst.Length);
             for (int i = 0; i < n; i++) dst[i] = src[i];
+        }
+
+        private void RestoreActiveTheaterFromSnapshot(SquadBattleSnapshot snap)
+        {
+            if (snap == null) return;
+            bool hasTheaterData = snap.HasActiveTheater || !string.IsNullOrEmpty(snap.ActiveTheaterId);
+            if (!hasTheaterData)
+            {
+                if (snap.ActiveTheaterCaptured)
+                    ActiveTheater = null;
+                return;
+            }
+
+            PlanetBiome biome = Enum.IsDefined(typeof(PlanetBiome), snap.ActiveTheaterBiome)
+                ? snap.ActiveTheaterBiome
+                : PlanetBiome.Temperate;
+            PlanetRarity rarity = Enum.IsDefined(typeof(PlanetRarity), snap.ActiveTheaterRarity)
+                ? snap.ActiveTheaterRarity
+                : PlanetRarity.Common;
+            int danger = Math.Max(1, snap.ActiveTheaterDangerLevel > 0 ? snap.ActiveTheaterDangerLevel : 1);
+            string displayName = !string.IsNullOrEmpty(snap.ActiveTheaterNamePt) ? snap.ActiveTheaterNamePt : null;
+            SquadTheaterLayoutKind layout = Enum.IsDefined(typeof(SquadTheaterLayoutKind), snap.ActiveTheaterLayoutKind)
+                ? snap.ActiveTheaterLayoutKind
+                : SquadPlanetTheaterCatalog.GetLayoutForBiome(biome, danger, rarity);
+
+            var resolved = SquadPlanetTheaterCatalog.GetForPlanetId(
+                snap.ActiveTheaterId,
+                biome,
+                danger,
+                rarity,
+                displayName);
+
+            bool differs = resolved == null
+                || resolved.DangerLevel != danger
+                || resolved.Rarity != rarity
+                || resolved.Biome != biome
+                || resolved.LayoutKind != layout
+                || (displayName != null && !string.Equals(resolved.PlanetNamePt, displayName, StringComparison.Ordinal))
+                || (!string.IsNullOrEmpty(snap.ActiveTheaterId) && !string.Equals(resolved.PlanetId, snap.ActiveTheaterId, StringComparison.OrdinalIgnoreCase));
+
+            if (!differs)
+            {
+                ActiveTheater = resolved;
+                return;
+            }
+
+            ActiveTheater = new SquadPlanetTheaterSpec
+            {
+                PlanetId = !string.IsNullOrEmpty(snap.ActiveTheaterId) ? snap.ActiveTheaterId : (resolved?.PlanetId ?? ""),
+                PlanetNamePt = displayName ?? (resolved?.PlanetNamePt ?? ""),
+                LayoutKind = layout,
+                Biome = biome,
+                DangerLevel = danger,
+                Rarity = rarity,
+                HazardKind = resolved != null ? resolved.HazardKind : SquadBiomeHazardKind.None,
+                HazardIntervalSeconds = resolved != null ? resolved.HazardIntervalSeconds : 22f,
+                HazardRadius = resolved != null ? resolved.HazardRadius : 8.5f,
+                HazardDamage = resolved != null ? resolved.HazardDamage : 75,
+                Palette = resolved != null ? resolved.Palette : SquadPlanetTheaterCatalog.GetPaletteForLayout(layout),
+                CreepPool = resolved?.CreepPool != null ? (string[])resolved.CreepPool.Clone() : Array.Empty<string>(),
+                BossCreepId = resolved != null ? resolved.BossCreepId : "creep_dragao",
+                StartMinerals = resolved != null ? resolved.StartMinerals : 650,
+                StartMetals = resolved != null ? resolved.StartMetals : 320,
+                StartOrganic = resolved != null ? resolved.StartOrganic : 120,
+                ArchonAiMultiplier = resolved != null ? resolved.ArchonAiMultiplier : 1.0f,
+                DefendingGeneralIds = resolved?.DefendingGeneralIds != null ? (string[])resolved.DefendingGeneralIds.Clone() : Array.Empty<string>(),
+                WidthTiles = resolved != null ? resolved.WidthTiles : Grid.Width,
+                HeightTiles = resolved != null ? resolved.HeightTiles : Grid.Height,
+                RelayNamesPt = resolved?.RelayNamesPt != null ? (string[])resolved.RelayNamesPt.Clone() : new[] { "Relé Tático Alfa", "Relé Tático Beta" },
+                DescriptionPt = resolved != null ? resolved.DescriptionPt : "",
+                DescriptionEn = resolved != null ? resolved.DescriptionEn : "",
+                SupportsRts = resolved == null || resolved.SupportsRts
+            };
         }
 
         private static void CopyBool3(bool[] src, bool[] dst)
