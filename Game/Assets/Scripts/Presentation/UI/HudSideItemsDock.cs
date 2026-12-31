@@ -556,7 +556,18 @@ namespace PlanetDiscover.Presentation.UI
             {
                 for (int i = 0; i < stacks.Count; i++)
                 {
-                    if (stacks[i] != null && stacks[i].Quantity > 0) used++;
+                    var st = stacks[i];
+                    if (st == null || st.Quantity <= 0 || string.IsNullOrEmpty(st.ItemId)) continue;
+                    string cleanId = st.ItemId.Trim();
+                    var def = ItemCatalog.Get(cleanId) ?? ItemCatalog.Get(cleanId.ToLowerInvariant());
+                    if (HistoricalItemRules.IsPet(def)
+                        || InventorySystem.IsPetItem(cleanId)
+                        || InventorySystem.IsFarmItem(def)
+                        || InventorySystem.IsFarmItem(cleanId)
+                        || InventorySystem.IsHistoricalItem(def)
+                        || InventorySystem.IsHistoricalItem(cleanId))
+                        continue;
+                    used++;
                 }
             }
             _bagCountChip.SetActive(used > 0);

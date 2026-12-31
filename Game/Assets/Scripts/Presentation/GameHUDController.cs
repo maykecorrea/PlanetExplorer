@@ -8,6 +8,7 @@ using PlanetDiscover.Core.Combat.FFXI;
 using PlanetDiscover.Core.Cosmos;
 using PlanetDiscover.Core.Farming;
 using PlanetDiscover.Core.Items;
+using PlanetDiscover.Core.Localization;
 using PlanetDiscover.Core.Navigation;
 using PlanetDiscover.Core.PvP;
 using PlanetDiscover.Core.Quests;
@@ -958,13 +959,16 @@ namespace PlanetDiscover.Presentation
             {
                 case HudTab.InventoryCraft:
                     if (s.Inventory == null || s.PlayerSquad == null || s.PlayerSquad.Count == 0) break;
+                    s.Inventory.MigratePetsFromBag();
+                    s.Inventory.MigrateFarmItemsFromBag();
                     s.Inventory.MigrateHistoricalItemsFromBag();
                     var activeHero = s.PlayerSquad.Find(x => x.UnitId == _ctrl.SelectedJobsUnitId) ?? s.PlayerSquad[0];
-                    _drawerTitle.text = $"Inventário ({s.Inventory.Stacks.Count}/{s.Inventory.MaxSlots}) & Equipamentos";
+                    int regularBagStackCount = CountRegularBagStacks(s.Inventory);
+                    _drawerTitle.text = $"Inventário ({regularBagStackCount}/{s.Inventory.MaxSlots}) & Equipamentos";
                     AddDrawerLabel($"Mochila Médica Nv.{s.MedicalBackpack.Tier} [{s.MedicalBackpack.UsedCount}/{s.MedicalBackpack.Capacity} itens de cura] · Alvo: {activeHero.Name}");
                     foreach (var mb in s.MedicalBackpack.StoredItems)
                     {
-                        var mbDef = ItemCatalog.Get(mb.ItemId);
+                        var mbDef = ResolveCatalogItem(mb.ItemId);
                         string mid = mb.ItemId;
                         CreateButton(_drawerContent, $"Usar da Mochila: {mbDef?.Name ?? mid} (×{mb.Quantity}) em {activeHero.Name}",
                             new Color(0.18f, 0.44f, 0.30f), () => _ctrl.UseMedicalItemOnUnit(activeHero.UnitId, mid));
@@ -974,8 +978,8 @@ namespace PlanetDiscover.Presentation
                     foreach (var st in s.Inventory.Stacks)
                     {
                         if (st == null || st.Quantity <= 0 || string.IsNullOrEmpty(st.ItemId)) continue;
-                        var def = ItemCatalog.Get(st.ItemId);
-                        if (InventorySystem.IsHistoricalItem(def) || InventorySystem.IsHistoricalItem(st.ItemId)) continue;
+                        var def = ResolveCatalogItem(st.ItemId);
+                        if (IsZeroSpaceCompartmentItem(st.ItemId, def)) continue;
                         AddDrawerLabel($"• {def?.Name ?? st.ItemId} [{st.Quality}] ×{st.Quantity}");
                         string sid = st.ItemId;
                         if (def != null && def.EquipSlot == EquipmentSlot.Backpack)
@@ -1037,6 +1041,9 @@ namespace PlanetDiscover.Presentation
                             }
                         }
                     }
+
+                    RenderExclusivePetsDrawerSection(s, activeHero);
+
                     AddDrawerLabel("─── Cozinha Unificada (Mesma da Nave-Mãe) ───");
                     CreateButton(_drawerContent, "Abrir Cozinha da Base (Cozinhar Alimentos & Buffs)",
                         new Color(0.54f, 0.36f, 0.14f), () => _ctrl.OpenBaseKitchenModal());
@@ -1664,6 +1671,239 @@ namespace PlanetDiscover.Presentation
             return $"Estoque da Fazenda: {totalQty} itens ({varieties} tipos · 0 kg na mochila)";
         }
 
+        private sealed class HudDrawerPetEntry
+        {
+            public ItemDefinition Def;
+            public bool EquippedOnActiveHero;
+            public int OtherOwnerCount;
+            public string OtherOwnerName;
+            public int StoredCount;
+        }
+
+        private static ItemDefinition ResolveCatalogItem(string itemId)
+        {
+            if (string.IsNullOrWhiteSpace(itemId)) return null;
+            string clean = itemId.Trim();
+            return ItemCatalog.Get(clean) ?? ItemCatalog.Get(clean.ToLowerInvariant());
+        }
+
+        private static bool IsZeroSpaceCompartmentItem(string itemId, ItemDefinition def = null)
+        {
+            var resolved = def ?? ResolveCatalogItem(itemId);
+            return HistoricalItemRules.IsPet(resolved)
+                || InventorySystem.IsPetItem(itemId)
+                || InventorySystem.IsFarmItem(resolved)
+                || InventorySystem.IsFarmItem(itemId)
+                || InventorySystem.IsHistoricalItem(resolved)
+                || InventorySystem.IsHistoricalItem(itemId);
+        }
+
+        private static int CountRegularBagStacks(InventorySystem inv)
+        {
+            if (inv?.Stacks == null) return 0;
+            int count = 0;
+            for (int i = 0; i < inv.Stacks.Count; i++)
+            {
+                var st = inv.Stacks[i];
+                if (st == null || st.Quantity <= 0 || string.IsNullOrEmpty(st.ItemId)) continue;
+                var def = ResolveCatalogItem(st.ItemId);
+                if (IsZeroSpaceCompartmentItem(st.ItemId, def)) continue;
+                count++;
+            }
+            return count;
+        }
+
+        private void RenderExclusivePetsDrawerSection(GameSession session, CombatUnitState activeHero)
+        {
+            if (session?.Inventory == null) return;
+
+            GameLanguage lang = GameSettingsManager.CurrentLanguage;
+            var entriesById = new Dictionary<string, HudDrawerPetEntry>(StringComparer.OrdinalIgnoreCase);
+
+            HudDrawerPetEntry GetOrCreateEntry(ItemDefinition def)
+            {
+                if (!entriesById.TryGetValue(def.Id, out var entry))
+                {
+                    entry = new HudDrawerPetEntry { Def = def };
+                    entriesById[def.Id] = entry;
+                }
+                return entry;
+            }
+
+            if (activeHero != null && !string.IsNullOrWhiteSpace(activeHero.EquippedPetId))
+            {
+                var eqDef = ResolveCatalogItem(activeHero.EquippedPetId);
+                if (eqDef != null && HistoricalItemRules.IsPet(eqDef))
+                    GetOrCreateEntry(eqDef).EquippedOnActiveHero = true;
+            }
+
+            var squadUnits = new List<CombatUnitState>();
+            if (session.PlayerSquad != null)
+            {
+                for (int i = 0; i < session.PlayerSquad.Count; i++)
+                {
+                    var u = session.PlayerSquad[i];
+                    if (u != null && !squadUnits.Contains(u)) squadUnits.Add(u);
+                }
+            }
+            if (session.ReserveSquad != null)
+            {
+                for (int i = 0; i < session.ReserveSquad.Count; i++)
+                {
+                    var u = session.ReserveSquad[i];
+                    if (u != null && !squadUnits.Contains(u)) squadUnits.Add(u);
+                }
+            }
+
+            for (int i = 0; i < squadUnits.Count; i++)
+            {
+                var u = squadUnits[i];
+                if (u == null || ReferenceEquals(u, activeHero) || string.IsNullOrWhiteSpace(u.EquippedPetId)) continue;
+                var otherDef = ResolveCatalogItem(u.EquippedPetId);
+                if (otherDef == null || !HistoricalItemRules.IsPet(otherDef)) continue;
+                var entry = GetOrCreateEntry(otherDef);
+                entry.OtherOwnerCount++;
+                if (string.IsNullOrEmpty(entry.OtherOwnerName))
+                    entry.OtherOwnerName = !string.IsNullOrWhiteSpace(u.Name) ? u.Name.Trim() : (u.UnitId ?? "-");
+            }
+
+            var inv = session.Inventory;
+            if (inv.OwnedPetIds != null)
+            {
+                for (int i = 0; i < inv.OwnedPetIds.Count; i++)
+                {
+                    var pdef = ResolveCatalogItem(inv.OwnedPetIds[i]);
+                    if (pdef == null || !HistoricalItemRules.IsPet(pdef)) continue;
+                    GetOrCreateEntry(pdef).StoredCount++;
+                }
+            }
+
+            if (inv.Stacks != null)
+            {
+                for (int i = 0; i < inv.Stacks.Count; i++)
+                {
+                    var st = inv.Stacks[i];
+                    if (st == null || st.Quantity <= 0 || string.IsNullOrEmpty(st.ItemId)) continue;
+                    var pdef = ResolveCatalogItem(st.ItemId);
+                    if (pdef == null || !HistoricalItemRules.IsPet(pdef)) continue;
+                    GetOrCreateEntry(pdef).StoredCount += st.Quantity;
+                }
+            }
+
+            var entries = new List<HudDrawerPetEntry>(entriesById.Values);
+            entries.Sort((a, b) =>
+            {
+                if (a.EquippedOnActiveHero != b.EquippedOnActiveHero)
+                    return a.EquippedOnActiveHero ? -1 : 1;
+                bool aHasStored = a.StoredCount > 0;
+                bool bHasStored = b.StoredCount > 0;
+                if (aHasStored != bHasStored)
+                    return aHasStored ? -1 : 1;
+                int tierCmp = ((int)b.Def.RarityTier).CompareTo((int)a.Def.RarityTier);
+                if (tierCmp != 0) return tierCmp;
+                return string.Compare(a.Def.Name ?? a.Def.Id, b.Def.Name ?? b.Def.Id, StringComparison.OrdinalIgnoreCase);
+            });
+
+            int totalOwnedPets = entries.Count;
+            var headerLbl = AddDrawerLabel($"─── {PetsTabLocalization.GetHudDrawerPetsSectionHeader(lang, totalOwnedPets)} ───");
+            if (lang != GameLanguage.BR && headerLbl != null)
+                PreLocalizedText.Mark(headerLbl);
+
+            var openPetsBtn = CreateButton(
+                _drawerContent,
+                PetsTabLocalization.GetOpenPetsTabButtonLabel(lang),
+                new Color(0.54f, 0.40f, 0.14f),
+                OpenExclusivePetsFromHud);
+            if (lang != GameLanguage.BR && openPetsBtn != null)
+            {
+                var openBtnTxt = openPetsBtn.GetComponentInChildren<Text>();
+                if (openBtnTxt != null) PreLocalizedText.Mark(openBtnTxt);
+            }
+
+            for (int i = 0; i < entries.Count; i++)
+            {
+                var entry = entries[i];
+                string petName = PetsTabLocalization.ResolveLocalizedPetDisplayName(entry.Def, lang);
+                if (string.IsNullOrWhiteSpace(petName))
+                    petName = entry.Def.Name ?? entry.Def.Id;
+
+                string statusLine;
+                if (entry.EquippedOnActiveHero && entry.StoredCount > 0)
+                    statusLine = $"• {petName} [{PetsTabLocalization.GetEquippedBadge(lang)} · ×{entry.StoredCount + 1}]";
+                else if (entry.EquippedOnActiveHero)
+                    statusLine = $"• {petName} [{PetsTabLocalization.GetEquippedBadge(lang)}]";
+                else if (entry.OtherOwnerCount > 0 && entry.StoredCount > 0)
+                    statusLine = $"• {petName} [{PetsTabLocalization.GetSpareCopyAvailableBadge(lang, entry.StoredCount, entry.OtherOwnerName)}]";
+                else if (entry.OtherOwnerCount > 0)
+                    statusLine = $"• {petName} [{PetsTabLocalization.GetEquippedOnOtherBadge(lang, entry.OtherOwnerName)}]";
+                else
+                    statusLine = $"• {petName} ×{entry.StoredCount}";
+
+                var petLbl = AddDrawerLabel(statusLine);
+                if (lang != GameLanguage.BR && petLbl != null)
+                    PreLocalizedText.Mark(petLbl);
+
+                if (activeHero != null && entry.EquippedOnActiveHero)
+                {
+                    var unequipBtn = CreateButton(
+                        _drawerContent,
+                        $"  {PetsTabLocalization.GetUnequipButtonLabel(lang)}: {petName}",
+                        new Color(0.42f, 0.24f, 0.24f),
+                        () => _ctrl.UnequipUnitSlot(activeHero.UnitId, EquipmentSlot.Pet));
+                    if (lang != GameLanguage.BR && unequipBtn != null)
+                    {
+                        var btnTxt = unequipBtn.GetComponentInChildren<Text>();
+                        if (btnTxt != null) PreLocalizedText.Mark(btnTxt);
+                    }
+                }
+                else if (activeHero != null && entry.StoredCount > 0)
+                {
+                    string pid = entry.Def.Id;
+                    var equipBtn = CreateButton(
+                        _drawerContent,
+                        $"  {PetsTabLocalization.GetEquipButtonLabel(lang)} ({activeHero.Name}): {petName}",
+                        new Color(0.46f, 0.34f, 0.16f),
+                        () => _ctrl.EquipUnitItem(activeHero.UnitId, pid));
+                    if (lang != GameLanguage.BR && equipBtn != null)
+                    {
+                        var btnTxt = equipBtn.GetComponentInChildren<Text>();
+                        if (btnTxt != null) PreLocalizedText.Mark(btnTxt);
+                    }
+                }
+            }
+        }
+
+        private void OpenExclusivePetsFromHud()
+        {
+            var modal = SplitCharacterModalPanel.Instance ?? _ctrl?.ExclusiveUI?.SplitCharacterModal;
+            if (modal == null)
+            {
+                ShowSurfaceToast(PetsTabLocalization.GetOpenPetsTabButtonLabel(GameSettingsManager.CurrentLanguage));
+                return;
+            }
+
+            modal.EnsureInitialized();
+            if (_ctrl?.Session != null)
+            {
+                modal.SetSession(_ctrl.Session);
+                modal.SetMedicalBackpack(_ctrl.Session.MedicalBackpack);
+                var squad = _ctrl.Session.PlayerSquad;
+                if (squad != null && squad.Count > 0)
+                {
+                    var selectedUnit = squad.Find(x => x != null && x.UnitId == _ctrl.SelectedJobsUnitId) ?? squad[0];
+                    if (selectedUnit != null)
+                        modal.SetUnit(selectedUnit);
+                }
+            }
+            if (_openTab != HudTab.None)
+                ToggleTab(HudTab.None);
+
+            if (modal.IsOpen)
+                modal.SelectTab(CharacterModalTab.Pets);
+            else
+                modal.Open(CharacterModalTab.Pets);
+        }
+
         private void OpenExclusiveFarmInventoryFromHud()
         {
             var modal = SplitCharacterModalPanel.Instance ?? _ctrl?.ExclusiveUI?.SplitCharacterModal;
@@ -1742,7 +1982,7 @@ namespace PlanetDiscover.Presentation
             }
         }
 
-        private void AddDrawerLabel(string text)
+        private Text AddDrawerLabel(string text)
         {
             var go = new GameObject("Lbl", typeof(RectTransform), typeof(LayoutElement));
             go.transform.SetParent(_drawerContent, false);
@@ -1764,6 +2004,7 @@ namespace PlanetDiscover.Presentation
                 txt.fontStyle = FontStyle.Bold;
                 txt.alignment = TextAnchor.MiddleCenter;
             }
+            return txt;
         }
 
         private GameObject CreatePanel(Transform parent, string name, Vector2 anchorMin, Vector2 anchorMax,

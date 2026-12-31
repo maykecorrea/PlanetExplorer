@@ -1239,7 +1239,7 @@ namespace PlanetDiscover.Presentation.UI
 
             int gold = inv != null ? inv.Gold : 0;
             int mealsOwned = KitchenCookingSystem.CountTotalCookedMealsInInventory(inv);
-            int usedSlots = inv != null ? inv.Stacks.Count : 0;
+            int usedSlots = CountRegularBagStacks(inv);
             int maxSlots = inv != null ? inv.MaxSlots : 0;
 
             _goldKickerLbl.text = LocalizationCatalog.T("SOBERANOS", "SOVEREIGNS");
@@ -1260,7 +1260,7 @@ namespace PlanetDiscover.Presentation.UI
             }
             else if (inv.InfiniteBackpack)
             {
-                int usedCells = inv.UsedGridCells;
+                int usedCells = CountRegularBagCells(inv);
                 int totalCells = Math.Max(InventorySystem.GridColumns * InventorySystem.GridRows, inv.EffectiveGridRows * InventorySystem.GridColumns);
                 float curW = inv.CurrentWeight;
                 _slotsKickerLbl.text = LocalizationCatalog.T("BOLSA ∞", "BAG ∞");
@@ -1273,7 +1273,7 @@ namespace PlanetDiscover.Presentation.UI
             }
             else
             {
-                int usedCells = inv.UsedGridCells;
+                int usedCells = CountRegularBagCells(inv);
                 int totalCells = InventorySystem.GridColumns * InventorySystem.GridRows;
                 float curW = inv.CurrentWeight;
                 float maxW = inv.MaxWeight;
@@ -2724,6 +2724,49 @@ namespace PlanetDiscover.Presentation.UI
             }
             IconCache[resourcePath] = tex;
             return tex;
+        }
+
+        private static bool IsZeroSpaceCompartmentItem(string itemId)
+        {
+            if (string.IsNullOrWhiteSpace(itemId)) return false;
+            string cleanId = itemId.Trim();
+            var def = ItemCatalog.Get(cleanId) ?? ItemCatalog.Get(cleanId.ToLowerInvariant());
+            return HistoricalItemRules.IsPet(def)
+                || InventorySystem.IsPetItem(cleanId)
+                || InventorySystem.IsFarmItem(def)
+                || InventorySystem.IsFarmItem(cleanId)
+                || InventorySystem.IsHistoricalItem(def)
+                || InventorySystem.IsHistoricalItem(cleanId);
+        }
+
+        private static int CountRegularBagStacks(InventorySystem inv)
+        {
+            if (inv?.Stacks == null) return 0;
+            int count = 0;
+            for (int i = 0; i < inv.Stacks.Count; i++)
+            {
+                var st = inv.Stacks[i];
+                if (st == null || st.Quantity <= 0 || string.IsNullOrEmpty(st.ItemId)) continue;
+                if (IsZeroSpaceCompartmentItem(st.ItemId)) continue;
+                count++;
+            }
+            return count;
+        }
+
+        private static int CountRegularBagCells(InventorySystem inv)
+        {
+            if (inv == null) return 0;
+            inv.EnsureGridSynchronized();
+            if (inv.GridPlacements == null) return 0;
+            long cells = 0;
+            for (int i = 0; i < inv.GridPlacements.Count; i++)
+            {
+                var p = inv.GridPlacements[i];
+                if (p == null || p.Quantity <= 0 || string.IsNullOrEmpty(p.ItemId)) continue;
+                if (IsZeroSpaceCompartmentItem(p.ItemId)) continue;
+                cells += (long)Math.Max(1, p.Width) * Math.Max(1, p.Height);
+            }
+            return cells > int.MaxValue ? int.MaxValue : (int)cells;
         }
     }
 }
