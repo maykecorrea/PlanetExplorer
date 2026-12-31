@@ -340,7 +340,8 @@ namespace PlanetDiscover.Core.SquadBattle
                 Damage = 18, DamageSpread = 4, AttackType = SquadAttackType.Siege, AttackRange = 1.5f, AttackCooldown = 1.2f,
                 MoveSpeed = 5.6f, SightRange = 11f, Radius = 0.55f, Supply = 1, CostMinerals = 75, CostMetals = 25, CostOrganic = 20, TrainSeconds = 10f,
                 RequiredStructureLevel = 2, CanTargetAir = false, CanTargetGround = true,
-                ModelPath = "Models/PlanetaryMonsters/pm_helio_semente_carnivora",
+                ModelPath = "Models/ArchonBase/Units/archon_sw_volatile_spore",
+                FallbackModelPath = "Models/PlanetaryMonsters/pm_helio_semente_carnivora",
                 ModelHeight = 1.45f, IconKey = "Textures/UI/PlanetaryMonsters/Portraits/portrait_pm_helio_semente_carnivora",
                 PortraitPath = "Textures/UI/PlanetaryMonsters/Portraits/portrait_pm_helio_semente_carnivora",
                 SourceClassOrSpeciesId = "pm_helio_semente_carnivora", Level = 2, XpValue = 28, BountyMinerals = 12,
@@ -656,7 +657,7 @@ namespace PlanetDiscover.Core.SquadBattle
             SquadArmorType armType = SquadArmorType.Medium, int armor = -1, float speed = 4.0f,
             float splash = 0f, bool flying = false, float flightAlt = 0f, bool detector = false,
             float detRadius = 0f, bool cloaked = false, SquadUnitTags extraTags = SquadUnitTags.None,
-            SquadAbilityDef[] abilities = null, string descExtra = null)
+            SquadAbilityDef[] abilities = null, string descExtra = null, string fallbackModel = null)
         {
             var d = new SquadUnitDef
             {
@@ -683,6 +684,7 @@ namespace PlanetDiscover.Core.SquadBattle
                 Radius = 0.6f + height * 0.12f,
                 Supply = 0,
                 ModelPath = model,
+                FallbackModelPath = fallbackModel,
                 ModelHeight = height,
                 IconKey = "squad_" + id,
                 Level = level,
@@ -705,67 +707,79 @@ namespace PlanetDiscover.Core.SquadBattle
         private static void RegisterExpandedNeutralCreeps(Action<SquadUnitDef> addUnit)
         {
             // Verde (Lv 1-2) - 2 novos (somados a creep_sapo e creep_guaxinim = 4)
-            addUnit(BuildCreep("creep_trilobita", "Trilobita Ciano", "Models/PlanetaryMonsters/pm_trilobita_ciano",
-                1, 260, 10, 1.5f, 30, 14, 1.05f, armType: SquadArmorType.Heavy, armor: 2, extraTags: SquadUnitTags.ArmoredTag));
+            addUnit(BuildCreep("creep_trilobita", "Trilobita Ciano", "Models/ConquestMonsters/cq02_acaro_ferreiro",
+                1, 260, 10, 1.5f, 30, 14, 1.05f, armType: SquadArmorType.Heavy, armor: 2, extraTags: SquadUnitTags.ArmoredTag,
+                fallbackModel: "Models/PlanetaryMonsters/pm_trilobita_ciano"));
 
-            addUnit(BuildCreep("creep_calice", "Calice de Ametista", "Models/PlanetaryMonsters/pm_calice_ametista",
-                2, 310, 14, 6.5f, 45, 20, 1.3f, atkType: SquadAttackType.Magic, armType: SquadArmorType.Unarmored, armor: 0, extraTags: SquadUnitTags.Psionic));
+            addUnit(BuildCreep("creep_calice", "Calice de Ametista", "Models/ConquestMonsters/cq04_andarilho_fungico",
+                2, 310, 14, 6.5f, 45, 20, 1.3f, atkType: SquadAttackType.Magic, armType: SquadArmorType.Unarmored, armor: 0, extraTags: SquadUnitTags.Psionic,
+                fallbackModel: "Models/PlanetaryMonsters/pm_calice_ametista"));
 
             // Laranja (Lv 3-5) - 3 novos (somados a creep_cao e creep_espreitador = 5)
-            addUnit(BuildCreep("creep_farol", "Farol Abissal", "Models/PlanetaryMonsters/pm_farol_abissal",
+            addUnit(BuildCreep("creep_farol", "Farol Abissal", "Models/ConquestMonsters/cq07_vigia_mil_olhos",
                 4, 580, 19, 7.0f, 80, 34, 1.9f, atkType: SquadAttackType.Magic, armType: SquadArmorType.Light, armor: 2,
                 detector: true, detRadius: 14f, extraTags: SquadUnitTags.Psionic,
                 abilities: new[] { MakeAb("crp_farol_rev", "Claridade Abissal", SquadAbilityKind.Reveal, 0, 14f, 11f, radius: 10f, mana: 20, duration: 8f, priority: 3, targetTags: SquadUnitTags.Cloaked) },
-                descExtra: "Detector natural que revela unidades furtivas."));
+                descExtra: "Detector natural que revela unidades furtivas.",
+                fallbackModel: "Models/PlanetaryMonsters/pm_farol_abissal"));
 
-            addUnit(BuildCreep("creep_pangolim", "Pangolim de Ametista", "Models/PlanetaryMonsters/pm_pangolim_ametista",
+            addUnit(BuildCreep("creep_pangolim", "Pangolim de Ametista", "Models/ConquestMonsters/cq08_bisao_basalto",
                 4, 720, 18, 1.8f, 90, 38, 1.7f, atkType: SquadAttackType.Normal, armType: SquadArmorType.Heavy, armor: 5,
                 speed: 3.8f, extraTags: SquadUnitTags.ArmoredTag,
-                abilities: new[] { MakeAb("crp_pang_slow", "Rolo de Quartzo", SquadAbilityKind.Slow, 28, 11f, 3.5f, mana: 20, duration: 3.5f, effectValue: 0.30f, priority: 2) }));
+                abilities: new[] { MakeAb("crp_pang_slow", "Rolo de Quartzo", SquadAbilityKind.Slow, 28, 11f, 3.5f, mana: 20, duration: 3.5f, effectValue: 0.30f, priority: 2) },
+                fallbackModel: "Models/PlanetaryMonsters/pm_pangolim_ametista"));
 
-            addUnit(BuildCreep("creep_goblin", "Goblin do Tesouro", "Models/Monsters/monster_jackpot_goblin",
+            addUnit(BuildCreep("creep_goblin", "Goblin do Tesouro", "Models/ConquestMonsters/cq09_rato_garimpeiro",
                 5, 650, 16, 1.6f, 160, 180, 1.45f, atkType: SquadAttackType.Normal, armType: SquadArmorType.Light, armor: 2,
                 speed: 4.9f, extraTags: SquadUnitTags.LightTag,
-                descExtra: "Acampamento Jackpot: recompensa macica de cristais e XP!"));
+                descExtra: "Acampamento Jackpot: recompensa macica de cristais e XP!",
+                fallbackModel: "Models/Monsters/monster_jackpot_goblin"));
 
             // Vermelho (Lv 6-7) - 4 novos (somados a creep_wyvern = 5)
-            addUnit(BuildCreep("creep_hidra_orq", "Hidra Orquidea", "Models/PlanetaryMonsters/pm_hidra_orquidea",
+            addUnit(BuildCreep("creep_hidra_orq", "Hidra Orquidea", "Models/ConquestMonsters/cq11_colosso_luloide_pantano",
                 6, 1180, 32, 6.2f, 165, 62, 2.7f, atkType: SquadAttackType.Magic, armType: SquadArmorType.Heavy, armor: 3,
                 extraTags: SquadUnitTags.ArmoredTag,
-                abilities: new[] { MakeAb("crp_hidra_psn", "Nectar Peconhento", SquadAbilityKind.PoisonDoT, 25, 9f, 7f, mana: 25, duration: 5f, effectValue: 14f, priority: 2) }));
+                abilities: new[] { MakeAb("crp_hidra_psn", "Nectar Peconhento", SquadAbilityKind.PoisonDoT, 25, 9f, 7f, mana: 25, duration: 5f, effectValue: 14f, priority: 2) },
+                fallbackModel: "Models/PlanetaryMonsters/pm_hidra_orquidea"));
 
-            addUnit(BuildCreep("creep_escorp_carm", "Escorpiao Carmesim", "Models/StrategicMiniBosses/mb_escorpiao_carmesim",
+            addUnit(BuildCreep("creep_escorp_carm", "Escorpiao Carmesim", "Models/ConquestMonsters/cq12_centauro_aranha_obsidiana",
                 7, 1580, 42, 2.3f, 220, 88, 2.85f, atkType: SquadAttackType.Chaos, armType: SquadArmorType.Heavy, armor: 5,
                 speed: 4.4f, extraTags: SquadUnitTags.ArmoredTag | SquadUnitTags.Massive,
-                abilities: new[] { MakeAb("crp_esc_shred", "Ferrao Corrosivo", SquadAbilityKind.ArmorShred, 58, 10f, 4f, mana: 25, duration: 6f, effectValue: 4f, priority: 2) }));
+                abilities: new[] { MakeAb("crp_esc_shred", "Ferrao Corrosivo", SquadAbilityKind.ArmorShred, 58, 10f, 4f, mana: 25, duration: 6f, effectValue: 4f, priority: 2) },
+                fallbackModel: "Models/StrategicMiniBosses/mb_escorpiao_carmesim"));
 
-            addUnit(BuildCreep("creep_devorador_fauces", "Devorador de Fauces", "Models/StrategicMiniBosses/mb_devorador_fauces",
+            addUnit(BuildCreep("creep_devorador_fauces", "Devorador de Fauces", "Models/ConquestMonsters/cq13_ogro_ferro_fundido",
                 7, 1720, 45, 2.5f, 240, 95, 3.1f, atkType: SquadAttackType.Chaos, armType: SquadArmorType.Heavy, armor: 5,
-                speed: 4.1f, splash: 2.6f, extraTags: SquadUnitTags.ArmoredTag | SquadUnitTags.Massive));
+                speed: 4.1f, splash: 2.6f, extraTags: SquadUnitTags.ArmoredTag | SquadUnitTags.Massive,
+                fallbackModel: "Models/StrategicMiniBosses/mb_devorador_fauces"));
 
-            addUnit(BuildCreep("creep_dragao_3cab", "Dragao Tricefalo de Cristal", "Models/KharDun/monster_dragao_tres_cabecas",
+            addUnit(BuildCreep("creep_dragao_3cab", "Dragao Tricefalo de Cristal", "Models/ConquestMonsters/cq14_manticora_alada_elemental",
                 7, 1840, 44, 7.2f, 260, 105, 3.8f, atkType: SquadAttackType.Chaos, armType: SquadArmorType.Heavy, armor: 4,
-                speed: 4.6f, splash: 2.2f, flying: true, flightAlt: 5.8f, extraTags: SquadUnitTags.ArmoredTag | SquadUnitTags.Massive));
+                speed: 4.6f, splash: 2.2f, flying: true, flightAlt: 5.8f, extraTags: SquadUnitTags.ArmoredTag | SquadUnitTags.Massive,
+                fallbackModel: "Models/KharDun/monster_dragao_tres_cabecas"));
 
             // Boss (Lv 8-10) - 3 novos (somados a creep_dragao = 4)
-            addUnit(BuildCreep("creep_cosmo_leviata", "Leviata Cosmico", "Models/SpaceMonsters/sm_leviathan_evo",
+            addUnit(BuildCreep("creep_cosmo_leviata", "Leviata Cosmico", "Models/ConquestMonsters/cq16_raia_vazio_abissal",
                 9, 3250, 62, 7.8f, 520, 195, 5.8f, atkType: SquadAttackType.Chaos, armType: SquadArmorType.Heavy, armor: 6,
                 speed: 4.2f, splash: 3.0f, flying: true, flightAlt: 7.2f, detector: true, detRadius: 15f,
-                extraTags: SquadUnitTags.Massive | SquadUnitTags.ArmoredTag));
+                extraTags: SquadUnitTags.Massive | SquadUnitTags.ArmoredTag,
+                fallbackModel: "Models/SpaceMonsters/sm_leviathan_evo"));
 
-            addUnit(BuildCreep("creep_cosmo_hierof", "Hierofante do Vazio", "Models/SpaceMonsters/sm_void_hierophant",
+            addUnit(BuildCreep("creep_cosmo_hierof", "Hierofante do Vazio", "Models/ConquestMonsters/cq17_arauto_cefalopode_eclipse",
                 9, 2950, 58, 9.0f, 540, 210, 5.4f, atkType: SquadAttackType.Chaos, armType: SquadArmorType.Hero, armor: 5,
                 speed: 4.3f, splash: 2.6f, flying: true, flightAlt: 7.0f,
                 extraTags: SquadUnitTags.Psionic | SquadUnitTags.Massive | SquadUnitTags.MagicImmune,
                 abilities: new[] { MakeAb("crp_hier_sil", "Decreto do Vazio", SquadAbilityKind.Silence, 65, 13f, 9f, mana: 35, duration: 3.5f, priority: 3) },
-                descExtra: "Imune a ataques magicos comuns (MagicImmune)."));
+                descExtra: "Imune a ataques magicos comuns (MagicImmune).",
+                fallbackModel: "Models/SpaceMonsters/sm_void_hierophant"));
 
-            addUnit(BuildCreep("creep_cosmo_dragon", "Dragao Cosmico Primordial", "Models/SpaceMonsters/sm_cosmic_dragon",
+            addUnit(BuildCreep("creep_cosmo_dragon", "Dragao Cosmico Primordial", "Models/ConquestMonsters/cq18_serpente_dragao_estelar",
                 10, 4200, 74, 8.2f, 700, 280, 6.2f, atkType: SquadAttackType.Chaos, armType: SquadArmorType.Divine, armor: 7,
                 speed: 4.6f, splash: 3.4f, flying: true, flightAlt: 7.8f, detector: true, detRadius: 16f,
                 extraTags: SquadUnitTags.Psionic | SquadUnitTags.Massive | SquadUnitTags.Heroic | SquadUnitTags.ArmoredTag,
                 abilities: new[] { MakeAb("crp_cdrg_nova", "Sopro Primordial", SquadAbilityKind.AreaDamage, 145, 12f, 8.5f, radius: 4.4f, mana: 40, minEnemies: 2, priority: 2) },
-                descExtra: "Chefe supremo com armadura Divina: apenas dano Chaos atravessa 100%."));
+                descExtra: "Chefe supremo com armadura Divina: apenas dano Chaos atravessa 100%.",
+                fallbackModel: "Models/SpaceMonsters/sm_cosmic_dragon"));
         }
 
         private static void RegisterTheaterCreepVariants(Action<SquadUnitDef> addUnit)
@@ -1325,22 +1339,28 @@ namespace PlanetDiscover.Core.SquadBattle
             { "creep_khardun_colosso", "Textures/UI/Portraits/portrait_boss_colosso_subterraneo" },
         };
 
-        private static string ResolveCreepPortraitPath(string creepId, string modelPath)
+        private static string ResolveCreepPortraitPath(string creepId, string modelPath, string fallbackModelPath = null)
         {
             if (!string.IsNullOrEmpty(creepId) && CreepPortraitOverrides.TryGetValue(creepId, out var explicitPath))
                 return explicitPath;
-            if (!string.IsNullOrEmpty(modelPath))
-            {
-                int slash = modelPath.LastIndexOf('/');
-                string baseName = slash >= 0 ? modelPath.Substring(slash + 1) : modelPath;
-                if (baseName.StartsWith("pm_", StringComparison.Ordinal))
-                    return "Textures/UI/PlanetaryMonsters/Portraits/portrait_" + baseName;
-                if (baseName.StartsWith("sm_", StringComparison.Ordinal))
-                    return "Textures/UI/SpaceMonsters/Portraits/portrait_" + baseName;
-                if (baseName.StartsWith("mb_", StringComparison.Ordinal))
-                    return "Textures/UI/StrategicMiniBosses/Portraits/portrait_" + baseName;
-            }
+            string resolved = ResolvePortraitFromModelPath(modelPath) ?? ResolvePortraitFromModelPath(fallbackModelPath);
+            if (!string.IsNullOrEmpty(resolved))
+                return resolved;
             return "Textures/UI/PlanetaryConquest/Units/" + creepId;
+        }
+
+        private static string ResolvePortraitFromModelPath(string modelPath)
+        {
+            if (string.IsNullOrEmpty(modelPath)) return null;
+            int slash = modelPath.LastIndexOf('/');
+            string baseName = slash >= 0 ? modelPath.Substring(slash + 1) : modelPath;
+            if (baseName.StartsWith("pm_", StringComparison.Ordinal))
+                return "Textures/UI/PlanetaryMonsters/Portraits/portrait_" + baseName;
+            if (baseName.StartsWith("sm_", StringComparison.Ordinal))
+                return "Textures/UI/SpaceMonsters/Portraits/portrait_" + baseName;
+            if (baseName.StartsWith("mb_", StringComparison.Ordinal))
+                return "Textures/UI/StrategicMiniBosses/Portraits/portrait_" + baseName;
+            return null;
         }
 
         private static void EnrichAllCreepsAndBuildCoreList(Dictionary<string, SquadUnitDef> allUnits)
@@ -1376,7 +1396,7 @@ namespace PlanetDiscover.Core.SquadBattle
                 {
                     SquadCombatRules.ApplyCreepTierRules(u);
                     EnrichAbilities(u, aoeMinEnemies: 2);
-                    string portrait = ResolveCreepPortraitPath(u.Id, u.ModelPath);
+                    string portrait = ResolveCreepPortraitPath(u.Id, u.ModelPath, u.FallbackModelPath);
                     u.PortraitPath = portrait;
                     u.IconKey = portrait;
                 }

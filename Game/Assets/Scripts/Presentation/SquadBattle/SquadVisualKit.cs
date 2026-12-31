@@ -1153,7 +1153,11 @@ namespace PlanetDiscover.Presentation.SquadBattle
         /// Resolve o caminho de modelo evoluído por nível em Resources:
         /// - level &gt;= 5: tenta "&lt;baseModelPath&gt;_t5" (e depois "&lt;baseModelPath&gt;_t3" se "_t5" não existir)
         /// - level &gt;= 3: tenta "&lt;baseModelPath&gt;_t3"
-        /// Retorna null quando nenhum sufixo de tier existe em Resources (o chamador deve manter o baseModelPath).
+        /// - Sem sufixo "_t5"/"_t3", aplica fallbacks explícitos já existentes em Resources para torres:
+        ///   - ".../anu_defense_turret" (level &gt;= 5) -&gt; "Models/SquadBattle/Base/anu_spire_tower"
+        ///   - ".../archon_crimson_spire_tower" (level &gt;= 5) -&gt; "Models/ArchonBase/Props/archon_dark_citadel_spire"
+        ///   - ".../archon_crimson_spire_tower" (level &gt;= 3) -&gt; "Models/ArchonBase/Props/archon_defense_turret"
+        /// Retorna null quando nenhum modelo de tier existe em Resources (o chamador deve manter o baseModelPath).
         /// </summary>
         public static string TryResolveBuildingTierModelPath(string baseModelPath, int level)
         {
@@ -1166,7 +1170,26 @@ namespace PlanetDiscover.Presentation.SquadBattle
             }
             string t3 = trimmed + "_t3";
             if (Resources.Load<GameObject>(t3) != null) return t3;
+
+            if (MatchesBuildingModelPath(trimmed, AnuDefenseTurretPath, "/anu_defense_turret"))
+            {
+                if (level >= 5 && Resources.Load<GameObject>(AnuSpireTowerPath) != null)
+                    return AnuSpireTowerPath;
+            }
+            else if (MatchesBuildingModelPath(trimmed, ArchonCrimsonSpireTowerPath, "/archon_crimson_spire_tower"))
+            {
+                if (level >= 5 && Resources.Load<GameObject>(ArchonDarkCitadelSpirePath) != null)
+                    return ArchonDarkCitadelSpirePath;
+                if (level >= 3 && Resources.Load<GameObject>(ArchonDefenseTurretPath) != null)
+                    return ArchonDefenseTurretPath;
+            }
             return null;
+        }
+
+        private static bool MatchesBuildingModelPath(string trimmedPath, string exactPath, string suffix)
+        {
+            return string.Equals(trimmedPath, exactPath, System.StringComparison.OrdinalIgnoreCase)
+                || trimmedPath.EndsWith(suffix, System.StringComparison.OrdinalIgnoreCase);
         }
 
         /// <summary>Retorna def.ModelPath quando preenchido, ou o caminho PBR padrão ANU/Arconde da estrutura.</summary>

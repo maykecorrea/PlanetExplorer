@@ -708,9 +708,15 @@ namespace PlanetDiscover.Core.SquadBattle
             string bossId = !string.IsNullOrWhiteSpace(spec?.BossCreepId) ? spec.BossCreepId : "creep_dragao";
             var camps = GetTheaterCampCoords();
 
-            AddCampPair(sim, m, "Guarda da Fronteira", camps[0], pool[0], pool[0], pool[0]);
-            AddCampPair(sim, m, "Covil dos Flancos", camps[1], pool[1], pool[1], pool[0]);
-            AddCampPair(sim, m, "Santuário Selvagem", camps[2], pool[2], pool[2], pool[1]);
+            string p0 = !string.IsNullOrWhiteSpace(pool[0]) ? pool[0] : "creep_sapo";
+            string p1 = !string.IsNullOrWhiteSpace(pool[1]) ? pool[1] : p0;
+            string p2 = !string.IsNullOrWhiteSpace(pool[2]) ? pool[2] : p1;
+            string p3 = pool.Length > 3 && !string.IsNullOrWhiteSpace(pool[3]) ? pool[3] : p0;
+            string p4 = pool.Length > 4 && !string.IsNullOrWhiteSpace(pool[4]) ? pool[4] : p1;
+
+            AddCampPair(sim, m, "Guarda da Fronteira", camps[0], p0, p0, p0);
+            AddCampPair(sim, m, "Covil dos Flancos", camps[1], p1, p1, p3);
+            AddCampPair(sim, m, "Santuário Selvagem", camps[2], p2, p2, p4);
             Vec2 bossCenter = new Vec2(ws * 0.5f, ws * 0.5f);
             sim.AddCreepCamp("Altar do Guardião Central", bossCenter, bossId);
             m.Decor.Add(new SquadDecor { Kind = "creep_ring", Pos = bossCenter, Scale = 1.65f, YawDeg = 0f });

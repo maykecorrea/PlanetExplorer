@@ -26,6 +26,8 @@ namespace PlanetDiscover.Presentation
         /// <summary>0 = pose original, 1 = postura de combate plena.</summary>
         public float Weight { get; private set; }
         public float Height { get; set; } = 2f;
+        /// <summary>Quando true, usa tempo nao-escalado (ex.: RTS com Time.timeScale = 0).</summary>
+        public bool UseUnscaledTime;
 
         private sealed class Slot
         {
@@ -80,8 +82,10 @@ namespace PlanetDiscover.Presentation
 
         private void LateUpdate()
         {
+            float dt = UseUnscaledTime ? Time.unscaledDeltaTime : Time.deltaTime;
+            float now = UseUnscaledTime ? Time.unscaledTime : Time.time;
             float target = Alert ? 1f : 0f;
-            Weight = Mathf.MoveTowards(Weight, target, BlendRatePerSecond * Time.deltaTime);
+            Weight = Mathf.MoveTowards(Weight, target, BlendRatePerSecond * dt);
             for (int i = 0; i < _slots.Count; i++)
             {
                 var s = _slots[i];
@@ -96,7 +100,7 @@ namespace PlanetDiscover.Presentation
 
                 if (Weight > 0.0005f)
                 {
-                    Evaluate(Weight, Time.time + _phase, Height, out float y, out float lean, out float sway);
+                    Evaluate(Weight, now + _phase, Height, out float y, out float lean, out float sway);
                     s.DeltaPos = new Vector3(0f, y, 0f);
                     // inclina no eixo lateral do corpo (peso à frente) + balanço de lado a lado
                     s.DeltaRot = Quaternion.Euler(lean, 0f, sway);
@@ -107,7 +111,7 @@ namespace PlanetDiscover.Presentation
                 }
                 else if (AmbientIdleEnabled && !Alert)
                 {
-                    EvaluateAmbientIdle(Time.time + _phase, out float pitch, out float sway);
+                    EvaluateAmbientIdle(now + _phase, out float pitch, out float sway);
                     s.DeltaPos = Vector3.zero;
                     s.DeltaRot = Quaternion.Euler(pitch, 0f, sway);
                     s.T.localRotation = s.DeltaRot * s.T.localRotation;
