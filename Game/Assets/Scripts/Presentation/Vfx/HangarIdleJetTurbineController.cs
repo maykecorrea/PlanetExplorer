@@ -31,6 +31,8 @@ namespace PlanetDiscover.Presentation.Vfx
         public const string ParticleShaderName = "PlanetDiscover/VFX/HangarJetFlameParticle";
         public const string FlameFlipbookResourcePath = "Textures/Hangar/ForgeVfx/vfx_forge_flame_lick_4x4";
         public const string SmokeFlipbookResourcePath = "Textures/Hangar/ForgeVfx/vfx_forge_smoke_4x4";
+        public const string NoisePackAResourcePath = "Textures/VFX/NextGen/tex_vfx_noise_pack_a";
+        public const string FlowPackBResourcePath = "Textures/VFX/NextGen/tex_vfx_noise_pack_b";
 
         private struct NozzleSpec
         {
@@ -133,6 +135,8 @@ namespace PlanetDiscover.Presentation.Vfx
 
         private static Shader _cachedShader;
         private static Shader _cachedParticleShader;
+        private static Texture2D _sharedNoisePackA;
+        private static Texture2D _sharedFlowPackB;
         private static Texture2D _sharedNoiseTex;
         private static Texture2D _sharedSoftDotTex;
         private static Texture2D _sharedFlameFlipbook;
@@ -140,12 +144,15 @@ namespace PlanetDiscover.Presentation.Vfx
         private static Mesh _sharedIrisMesh;
         private static Mesh _sharedPlumeMesh;
 
-        private readonly List<NozzleRuntime> _nozzles = new List<NozzleRuntime>(6);
-        private readonly List<Material> _instanceMaterials = new List<Material>(42);
+        private readonly List<NozzleRuntime> _nozzles = new List<NozzleRuntime>(9);
+        private readonly List<Material> _instanceMaterials = new List<Material>(64);
         private Light _rearGlowLight;
         private float _baseLightIntensity;
         private float _intensityMultiplier = 1.0f;
         private float _globalBaseIntensity = 1.0f;
+        private float _throttle = 1.0f;
+        private float _boostBlend;
+        private bool _ldrSafeStage;
         private float _timeSeed;
         private JetPropulsionStyle _activeStyle;
         private bool _built;
@@ -153,6 +160,8 @@ namespace PlanetDiscover.Presentation.Vfx
         public int NozzleCount => _nozzles.Count;
         public bool IsBuilt => _built;
         public float IntensityMultiplier => _intensityMultiplier;
+        public float CurrentThrottle => _throttle;
+        public float CurrentBoostBlend => _boostBlend;
         public JetPropulsionStyle ActiveStyle => _activeStyle;
 
         public static JetPropulsionStyle ResolvePropulsionStyle(PlayableShipDefinition def)
@@ -198,7 +207,8 @@ namespace PlanetDiscover.Presentation.Vfx
             bool includePointLight = true,
             bool includeParticles = true,
             float globalIntensity = 1.0f,
-            bool localSimSpace = false)
+            bool localSimSpace = false,
+            bool ldrSafeStage = false)
         {
             if (shipWrapper == null) return null;
             def = def ?? PlayableShipCatalog.Get(PlayableShipCatalog.DefaultShipId);
@@ -221,7 +231,7 @@ namespace PlanetDiscover.Presentation.Vfx
             NozzlePalette palette = ResolvePalette(def, hologramDim);
             float scale = Mathf.Max(0.35f, targetRadius);
 
-            ctrl.Build(specs, palette, scale, Vector3.zero, hologramDim, includePointLight, includeParticles, globalIntensity, localSimSpace);
+            ctrl.Build(specs, palette, scale, Vector3.zero, hologramDim, includePointLight, includeParticles, globalIntensity, localSimSpace, ldrSafeStage);
             return ctrl;
         }
 
@@ -284,13 +294,20 @@ namespace PlanetDiscover.Presentation.Vfx
             var ctrl = rootGo.AddComponent<HangarIdleJetTurbineController>();
             NozzleSpec[] specs = ResolveNozzleSpecs(PlayableShipCatalog.FalconShipId);
             NozzlePalette palette = ResolvePalette(def, hologramDim: false);
-            ctrl.Build(specs, palette, maxExt, Vector3.zero, hologramDim: false, includePointLight, includeParticles, 1.05f, localSimSpace: false);
+            ctrl.Build(specs, palette, maxExt, Vector3.zero, hologramDim: false, includePointLight, includeParticles, 1.05f, localSimSpace: false, ldrSafeStage: false);
             return ctrl;
         }
 
         public void SetIdleIntensityMultiplier(float multiplier)
         {
             _intensityMultiplier = Mathf.Clamp(multiplier, 0f, 1.85f);
+            if (_built) ApplyFrameVisuals(Application.isPlaying ? Time.unscaledTime : 0f);
+        }
+
+        public void SetThrottleAndBoost(float throttle, float boostBlend)
+        {
+            _throttle = Mathf.Clamp(throttle, 0f, 2.0f);
+            _boostBlend = Mathf.Clamp01(boostBlend);
             if (_built) ApplyFrameVisuals(Application.isPlaying ? Time.unscaledTime : 0f);
         }
 
@@ -303,11 +320,13 @@ namespace PlanetDiscover.Presentation.Vfx
             bool includePointLight,
             bool includeParticles,
             float globalIntensity,
-            bool localSimSpace)
+            bool localSimSpace,
+            bool ldrSafeStage)
         {
             EnsureSharedResources();
             _activeStyle = palette.Style;
             _globalBaseIntensity = Mathf.Clamp(globalIntensity, 0.1f, 2.0f);
+            _ldrSafeStage = ldrSafeStage;
             _timeSeed = UnityEngine.Random.Range(0f, 50f);
 
             float dimFactor = hologramDim ? 0.34f : 1.0f;
@@ -325,7 +344,7 @@ namespace PlanetDiscover.Presentation.Vfx
                 centroid += localPos;
                 avgExhaust += s.LocalExhaustDir;
 
-                float nozzleRadius = Mathf.Max(0.06f, s.RadiusFrac * fitRadius);
+                float nozzleRadius = Mathf.Max(0.018f, s.RadiusFrac * fitRadius);
                 float recessZ = s.InnerRecessFrac * fitRadius;
                 float plumeLength = nozzleRadius * (isJetLike ? 5.9f : 5.2f) * s.PlumeLengthScale;
                 float seed = _timeSeed + i * 1.91f;
@@ -345,16 +364,16 @@ namespace PlanetDiscover.Presentation.Vfx
                     spinSpeed: (isJetLike ? 5.2f : 4.2f) + (i % 2) * 0.9f, bladeCount: 14f, machCount: 2.0f, fresnel: 1.45f);
                 AttachMeshRenderer(irisGo, _sharedIrisMesh, irisMat);
 
-                // 2) Pluma principal de fogo/plasma iniciando dentro da garganta com diamantes de choque Mach
+                // 2) Pluma principal De Laval iniciando dentro da garganta com diamantes de choque Mach
                 var plumeGo = new GameObject("IdleJetPlume");
                 plumeGo.transform.SetParent(nozzleGo.transform, false);
                 plumeGo.transform.localPosition = new Vector3(0f, 0f, recessZ * 0.92f);
-                plumeGo.transform.localScale = new Vector3(0.88f * nozzleRadius, 0.88f * nozzleRadius, plumeLength + recessZ * 0.92f);
+                plumeGo.transform.localScale = new Vector3(0.92f * nozzleRadius, 0.92f * nozzleRadius, plumeLength + recessZ * 0.92f);
                 var plumeMat = CreateLayerMaterial(1f, palette, seed + 0.4f, 0.74f * dimFactor, 0.56f * dimFactor,
                     spinSpeed: (isJetLike ? 3.85f : 3.2f) + (i % 3) * 0.35f, bladeCount: 10f, machCount: isJetLike ? 3.2f : 2.6f, fresnel: 2.05f);
                 AttachMeshRenderer(plumeGo, _sharedPlumeMesh, plumeMat);
 
-                // 3) Núcleo interno azul-gelo focado profundamente na garganta da turbina
+                // 3) Núcleo interno focado profundamente na garganta da turbina
                 var coreGo = new GameObject("InnerPilotCore");
                 coreGo.transform.SetParent(nozzleGo.transform, false);
                 coreGo.transform.localPosition = new Vector3(0f, 0f, recessZ * 0.96f);
@@ -363,11 +382,11 @@ namespace PlanetDiscover.Presentation.Vfx
                     spinSpeed: 5.1f, bladeCount: 10f, machCount: 3.6f, fresnel: 1.60f);
                 AttachMeshRenderer(coreGo, _sharedPlumeMesh, coreMat);
 
-                // 4) Envelope translúcido e justo de cintilação térmica (heat haze)
+                // 4) Envelope translúcido e justo de cintilação térmica / refração (heat haze)
                 var hazeGo = new GameObject("HeatHazeEnvelope");
                 hazeGo.transform.SetParent(nozzleGo.transform, false);
                 hazeGo.transform.localPosition = new Vector3(0f, 0f, recessZ * 0.45f);
-                hazeGo.transform.localScale = new Vector3(1.06f * nozzleRadius, 1.06f * nozzleRadius, 1.18f * plumeLength);
+                hazeGo.transform.localScale = new Vector3(1.04f * nozzleRadius, 1.04f * nozzleRadius, 1.18f * plumeLength);
                 var hazeMat = CreateLayerMaterial(2f, palette, seed + 2.3f, 0.52f * dimFactor, 0.24f * dimFactor,
                     spinSpeed: 2.15f, bladeCount: 6f, machCount: 2.0f, fresnel: 1.95f);
                 AttachMeshRenderer(hazeGo, _sharedPlumeMesh, hazeMat);
@@ -442,6 +461,11 @@ namespace PlanetDiscover.Presentation.Vfx
         {
             float m = _intensityMultiplier * _globalBaseIntensity;
             bool visible = m > 0.02f;
+            float throttleLen = Mathf.Lerp(0.62f, 1.0f, Mathf.Clamp01(_throttle))
+                                + Mathf.Max(0f, _throttle - 1.0f) * 0.36f
+                                + _boostBlend * 0.28f;
+            float boostGlow = 1.0f + _boostBlend * 0.30f;
+            float psThrottle = Mathf.Clamp01(_throttle);
 
             float sumBreath = 0f;
             for (int i = 0; i < _nozzles.Count; i++)
@@ -458,49 +482,51 @@ namespace PlanetDiscover.Presentation.Vfx
                                + Mathf.Sin(pt * 14.8f + 0.8f) * 0.055f
                                + Mathf.Sin(pt * 33.5f + 1.9f) * 0.032f;
                 float lenPulse = 0.90f + Mathf.Sin(pt * 6.4f) * 0.13f + Mathf.Sin(pt * 24.0f) * 0.055f;
+                float intensityLen = Mathf.Lerp(0.45f, 1.0f, Mathf.Clamp01(m)) * throttleLen;
                 sumBreath += breath;
 
                 if (n.IrisTr != null)
                 {
-                    float isc = n.BaseRadius * (0.98f + (breath - 0.89f) * 0.06f);
+                    float isc = n.BaseRadius * (0.98f + (breath - 0.89f) * 0.05f);
                     n.IrisTr.localScale = new Vector3(isc, isc, 1f);
                 }
                 if (n.PlumeTr != null)
                 {
-                    float r = n.BaseRadius * (0.85f + 0.055f * breath);
-                    n.PlumeTr.localScale = new Vector3(r, r, (n.BasePlumeLength + n.BaseRecessZ * 0.92f) * lenPulse * Mathf.Lerp(0.45f, 1.0f, Mathf.Clamp01(m)));
+                    float r = n.BaseRadius * (0.88f + 0.045f * breath + _boostBlend * 0.06f);
+                    n.PlumeTr.localScale = new Vector3(r, r, (n.BasePlumeLength + n.BaseRecessZ * 0.92f) * lenPulse * intensityLen);
                 }
                 if (n.CoreTr != null)
                 {
-                    float r = n.BaseRadius * (0.385f + 0.040f * breath);
-                    n.CoreTr.localScale = new Vector3(r, r, 0.56f * (n.BasePlumeLength + n.BaseRecessZ * 0.96f) * lenPulse * Mathf.Lerp(0.45f, 1.0f, Mathf.Clamp01(m)));
+                    float r = n.BaseRadius * (0.39f + 0.035f * breath + _boostBlend * 0.05f);
+                    n.CoreTr.localScale = new Vector3(r, r, 0.56f * (n.BasePlumeLength + n.BaseRecessZ * 0.96f) * lenPulse * intensityLen);
                 }
                 if (n.HazeTr != null)
                 {
-                    float r = n.BaseRadius * (1.02f + 0.045f * breath);
-                    n.HazeTr.localScale = new Vector3(r, r, 1.18f * n.BasePlumeLength * (0.94f + 0.09f * lenPulse) * Mathf.Lerp(0.45f, 1.0f, Mathf.Clamp01(m)));
+                    float r = n.BaseRadius * (1.01f + 0.040f * breath + _boostBlend * 0.08f);
+                    n.HazeTr.localScale = new Vector3(r, r, 1.18f * n.BasePlumeLength * (0.94f + 0.09f * lenPulse) * intensityLen);
                 }
 
                 float scaleM = Mathf.Clamp(m, 0f, 1.85f);
-                SetMatAlpha(n.IrisMat, n.BaseAlphaIris * Mathf.Clamp01(scaleM * 1.15f), 0.78f * breath * scaleM);
-                SetMatAlpha(n.PlumeMat, n.BaseAlphaPlume * scaleM, 0.74f * breath * scaleM);
-                SetMatAlpha(n.CoreMat, n.BaseAlphaCore * scaleM, 0.86f * breath * scaleM);
-                SetMatAlpha(n.HazeMat, n.BaseAlphaHaze * scaleM, 0.52f * breath * scaleM);
+                float drive = scaleM * boostGlow;
+                SetMatFrameParams(n.IrisMat, n.BaseAlphaIris * Mathf.Clamp01(scaleM * 1.15f), 0.78f * breath * drive, _throttle, _boostBlend);
+                SetMatFrameParams(n.PlumeMat, n.BaseAlphaPlume * scaleM, 0.74f * breath * drive, _throttle, _boostBlend);
+                SetMatFrameParams(n.CoreMat, n.BaseAlphaCore * scaleM, 0.86f * breath * drive, _throttle, _boostBlend);
+                SetMatFrameParams(n.HazeMat, n.BaseAlphaHaze * scaleM, 0.52f * breath * drive, _throttle, _boostBlend);
 
                 if (n.FirePs != null)
                 {
                     var em = n.FirePs.emission;
-                    em.rateOverTime = n.BaseFireRate * Mathf.Clamp01(scaleM);
+                    em.rateOverTime = n.BaseFireRate * Mathf.Clamp01(scaleM) * Mathf.Lerp(0.35f, 1.0f, psThrottle) * (1.0f + _boostBlend * 0.65f);
                 }
                 if (n.SparksPs != null)
                 {
                     var em = n.SparksPs.emission;
-                    em.rateOverTime = n.BaseSparkRate * Mathf.Clamp01(scaleM);
+                    em.rateOverTime = n.BaseSparkRate * Mathf.Clamp01(scaleM) * Mathf.Lerp(0.25f, 1.0f, psThrottle) * (1.0f + _boostBlend * 0.85f);
                 }
                 if (n.SmokePs != null)
                 {
                     var em = n.SmokePs.emission;
-                    em.rateOverTime = n.BaseSmokeRate * Mathf.Clamp01(scaleM);
+                    em.rateOverTime = n.BaseSmokeRate * Mathf.Clamp01(scaleM) * Mathf.Lerp(0.45f, 1.0f, psThrottle) * (1.0f + _boostBlend * 0.35f);
                 }
             }
 
@@ -510,17 +536,19 @@ namespace PlanetDiscover.Presentation.Vfx
                 if (visible && _nozzles.Count > 0)
                 {
                     float avg = sumBreath / _nozzles.Count;
-                    float lightPulseMult = Mathf.Clamp(_intensityMultiplier * avg, 0f, 1.35f);
+                    float lightPulseMult = Mathf.Clamp(_intensityMultiplier * avg * (1.0f + _boostBlend * 0.25f), 0f, 1.45f);
                     _rearGlowLight.intensity = _baseLightIntensity * lightPulseMult;
                 }
             }
         }
 
-        private static void SetMatAlpha(Material mat, float alpha, float intensity)
+        private static void SetMatFrameParams(Material mat, float alpha, float intensity, float throttle, float boostBlend)
         {
             if (mat == null) return;
             if (mat.HasProperty("_Alpha")) mat.SetFloat("_Alpha", alpha);
             if (mat.HasProperty("_IdleIntensity")) mat.SetFloat("_IdleIntensity", intensity);
+            if (mat.HasProperty("_Throttle")) mat.SetFloat("_Throttle", throttle);
+            if (mat.HasProperty("_BoostBlend")) mat.SetFloat("_BoostBlend", boostBlend);
         }
 
         private Material CreateLayerMaterial(
@@ -531,7 +559,12 @@ namespace PlanetDiscover.Presentation.Vfx
             if (_cachedShader != null && _cachedShader.isSupported)
             {
                 mat = new Material(_cachedShader) { name = $"Mat_HangarJetIdle_M{layerMode:0}" };
-                if (_sharedNoiseTex != null) mat.SetTexture("_NoiseTex", _sharedNoiseTex);
+                bool hasRealNoise = _sharedNoisePackA != null;
+                Texture2D primaryNoise = hasRealNoise ? _sharedNoisePackA : _sharedNoiseTex;
+                Texture2D flowTex = _sharedFlowPackB != null ? _sharedFlowPackB : primaryNoise;
+                if (primaryNoise != null && mat.HasProperty("_NoiseTex")) mat.SetTexture("_NoiseTex", primaryNoise);
+                if (flowTex != null && mat.HasProperty("_FlowTex")) mat.SetTexture("_FlowTex", flowTex);
+                if (mat.HasProperty("_HasNoiseTex")) mat.SetFloat("_HasNoiseTex", hasRealNoise ? 1.0f : 0.0f);
                 mat.SetColor("_CoreColor", palette.CoreHdr);
                 mat.SetColor("_OuterColor", palette.OuterHdr);
                 mat.SetColor("_WakeColor", palette.WakeHdr);
@@ -546,6 +579,12 @@ namespace PlanetDiscover.Presentation.Vfx
                 mat.SetFloat("_Alpha", alpha);
                 mat.SetFloat("_Seed", seed);
                 if (mat.HasProperty("_RecessDepth")) mat.SetFloat("_RecessDepth", 0.42f);
+                if (mat.HasProperty("_DepthFadeDistance")) mat.SetFloat("_DepthFadeDistance", 0.18f);
+                if (mat.HasProperty("_ToneMapRollOff")) mat.SetFloat("_ToneMapRollOff", _ldrSafeStage ? 0.90f : 0.18f);
+                if (mat.HasProperty("_RefractEnabled")) mat.SetFloat("_RefractEnabled", _ldrSafeStage ? 0.0f : 1.0f);
+                if (mat.HasProperty("_RefractStrength")) mat.SetFloat("_RefractStrength", 0.005f);
+                if (mat.HasProperty("_Throttle")) mat.SetFloat("_Throttle", _throttle);
+                if (mat.HasProperty("_BoostBlend")) mat.SetFloat("_BoostBlend", _boostBlend);
                 bool isIris = layerMode < 0.5f;
                 if (mat.HasProperty("_SrcBlend")) mat.SetFloat("_SrcBlend", (float)BlendMode.SrcAlpha);
                 if (mat.HasProperty("_DstBlend")) mat.SetFloat("_DstBlend", (float)(isIris ? BlendMode.OneMinusSrcAlpha : BlendMode.One));
@@ -584,6 +623,8 @@ namespace PlanetDiscover.Presentation.Vfx
                 mat.SetFloat("_Alpha", alpha);
                 mat.SetFloat("_FlickerStrength", mode < 0.5f ? 0.28f : 0.16f);
                 mat.SetFloat("_FlickerSpeed", mode < 0.5f ? 28.0f : 18.0f);
+                if (mat.HasProperty("_DepthFadeDistance")) mat.SetFloat("_DepthFadeDistance", 0.18f);
+                if (mat.HasProperty("_ToneMapRollOff")) mat.SetFloat("_ToneMapRollOff", _ldrSafeStage ? 0.90f : 0.18f);
                 mat.SetFloat("_SrcBlend", (float)BlendMode.SrcAlpha);
                 mat.SetFloat("_DstBlend", (float)(additive ? BlendMode.One : BlendMode.OneMinusSrcAlpha));
                 mat.renderQueue = (int)RenderQueue.Transparent + (mode < 0.5f ? 24 : (mode < 1.5f ? 22 : 26));
@@ -824,63 +865,74 @@ namespace PlanetDiscover.Presentation.Vfx
         private static NozzleSpec[] ResolveNozzleSpecs(string shipId)
         {
             string id = (shipId ?? "").Trim().ToLowerInvariant();
+            if (id == "ship_cosmic_base" || id == "anu-00") id = PlayableShipCatalog.SovereignShipId;
+            else if (id == "hangar_starfighter_light" || id == "xf-01") id = PlayableShipCatalog.FalconShipId;
+            else if (id == "ship_vyper_t1" || id == "ship_interceptor_t1" || id == "ship_interceptor_upg") id = "ship_anu_solar_interceptor";
+            else if (id == "ship_titan_mk2" || id == "ship_bomber_t1" || id == "ship_bomber_upg") id = "ship_anu_missile_cruiser";
+            else if (id == "ship_artillery_t1" || id == "ship_artillery_upg") id = "ship_anu_railgun_destroyer";
+
             switch (id)
             {
-                case PlayableShipCatalog.SovereignShipId: // ship_cosmic_base (4 turbinas exatas medidas no Blender 4.0.2, recuadas nas cavidades)
+                case PlayableShipCatalog.SovereignShipId: // ANU-00 (4 turbinas exatas medidas no Blender 4.0.2, recuadas nas cavidades)
                     return new[]
                     {
-                        new NozzleSpec( 0.0003f,  0.1788f, -0.9732f, 0.060f, 1.05f, null, 0.050f), // Central superior (prof. 0.0590, floorR 0.0610, innerLipR 0.0840)
-                        new NozzleSpec(-0.0009f, -0.0432f, -0.9723f, 0.047f, 0.92f, null, 0.039f), // Central inferior (prof. 0.0458, floorR 0.0490, innerLipR 0.0650)
-                        new NozzleSpec(-0.3856f, -0.0194f, -0.8196f, 0.063f, 0.98f, null, 0.056f), // Asa esquerda / bombordo (prof. 0.0670, floorR 0.0690, innerLipR 0.0840)
-                        new NozzleSpec( 0.3855f, -0.0204f, -0.8193f, 0.061f, 0.98f, null, 0.056f)  // Asa direita / estibordo (prof. 0.0669, floorR 0.0630, innerLipR 0.0845)
+                        new NozzleSpec( 0.0003f,  0.1788f, -0.9732f, 0.0600f, 1.08f, null, 0.0500f), // Center_Upper (prof. 0.0590, floorR 0.0610, innerLipR 0.0840)
+                        new NozzleSpec(-0.0009f, -0.0432f, -0.9723f, 0.0470f, 0.94f, null, 0.0390f), // Center_Lower (prof. 0.0458, floorR 0.0490, innerLipR 0.0650)
+                        new NozzleSpec(-0.3856f, -0.0194f, -0.8196f, 0.0630f, 1.00f, null, 0.0560f), // Port_Wing (prof. 0.0670, floorR 0.0690, innerLipR 0.0840)
+                        new NozzleSpec( 0.3855f, -0.0204f, -0.8193f, 0.0610f, 1.00f, null, 0.0560f)  // Stbd_Wing (prof. 0.0669, floorR 0.0630, innerLipR 0.0845)
                     };
-                case PlayableShipCatalog.FalconShipId: // hangar_starfighter_light (2 bocais gêmeos convergentes medidos via BVH no Blender 4.0.2, yaw 17.24°)
+                case PlayableShipCatalog.FalconShipId: // XF-01 (2 bocais gêmeos convergentes medidos via BVH no Blender 4.0.2, yaw 17.24°)
                 {
                     Vector3 falconExh = new Vector3(-0.2963f, 0f, -0.9551f).normalized;
                     return new[]
                     {
-                        new NozzleSpec(-0.0005f,  0.0622f, -0.8841f, 0.045f, 1.18f, falconExh, 0.078f), // Bocal Leste (prof. 0.0926, floorMed 0.0484, innerLipMed 0.0580)
-                        new NozzleSpec(-0.4052f,  0.0631f, -0.7607f, 0.045f, 1.18f, falconExh, 0.078f)  // Bocal Oeste (prof. 0.0952, floorMed 0.0480, innerLipMed 0.0597)
+                        new NozzleSpec(-0.0005f,  0.0622f, -0.8841f, 0.045f, 1.18f, falconExh, 0.078f), // East_Main (prof. 0.0926, floorMed 0.0484, innerLipMed 0.0580)
+                        new NozzleSpec(-0.4052f,  0.0631f, -0.7607f, 0.045f, 1.18f, falconExh, 0.078f)  // West_Main (prof. 0.0952, floorMed 0.0480, innerLipMed 0.0597)
                     };
                 }
-                case "ship_anu_solar_interceptor": // ANU-F1 Águia Solar (3 turbinas exatas verificadas via FBX)
+                case "ship_anu_solar_interceptor": // ANU-F1 (3 bocais exatos verificados no Blender 4.0.2)
                     return new[]
                     {
-                        new NozzleSpec( 0.000f, -0.036f, -0.966f, 0.092f, 1.18f),
-                        new NozzleSpec(-0.205f, -0.080f, -0.952f, 0.086f, 1.04f),
-                        new NozzleSpec( 0.206f, -0.079f, -0.950f, 0.088f, 1.04f)
+                        new NozzleSpec( 0.0000f, -0.0376f, -0.9661f, 0.0460f, 1.18f, null, 0.0100f), // Center_Main
+                        new NozzleSpec(-0.1902f, -0.0833f, -0.9655f, 0.0430f, 1.04f, null, 0.0100f), // Port_Main
+                        new NozzleSpec( 0.1902f, -0.0833f, -0.9655f, 0.0430f, 1.04f, null, 0.0100f)  // Stbd_Main
                     };
-                case "ship_anu_astrolabe_frigate":
+                case "ship_anu_astrolabe_frigate": // ANU-S2 (4 bocais exatos verificados no Blender 4.0.2)
                     return new[]
                     {
-                        new NozzleSpec(-0.184f, -0.205f, -0.876f, 0.084f, 1.02f),
-                        new NozzleSpec( 0.184f, -0.225f, -0.879f, 0.082f, 1.02f),
-                        new NozzleSpec(-0.188f, -0.104f, -0.872f, 0.066f, 0.88f),
-                        new NozzleSpec( 0.188f, -0.104f, -0.870f, 0.066f, 0.88f)
+                        new NozzleSpec(-0.1630f, -0.0860f, -0.8758f, 0.0380f, 0.94f, null, 0.0060f), // Port_Upper
+                        new NozzleSpec( 0.1630f, -0.0860f, -0.8758f, 0.0380f, 0.94f, null, 0.0060f), // Stbd_Upper
+                        new NozzleSpec(-0.1630f, -0.2060f, -0.8816f, 0.0420f, 1.06f, null, 0.0055f), // Port_Lower
+                        new NozzleSpec( 0.1630f, -0.2060f, -0.8816f, 0.0420f, 1.06f, null, 0.0055f)  // Stbd_Lower
                     };
-                case "ship_anu_railgun_destroyer":
+                case "ship_anu_railgun_destroyer": // ANU-R3 (4 bocais 2x2 fechados verificados no Blender 4.0.2)
                     return new[]
                     {
-                        new NozzleSpec(-0.125f, -0.040f, -0.992f, 0.085f, 1.14f),
-                        new NozzleSpec( 0.125f, -0.040f, -0.992f, 0.085f, 1.14f),
-                        new NozzleSpec(-0.280f,  0.040f, -0.958f, 0.065f, 0.92f),
-                        new NozzleSpec( 0.280f,  0.040f, -0.958f, 0.065f, 0.92f)
+                        new NozzleSpec(-0.1150f, -0.0100f, -0.9864f, 0.0420f, 1.08f, null, 0.0240f), // Port_Upper
+                        new NozzleSpec( 0.1150f, -0.0100f, -0.9864f, 0.0420f, 1.08f, null, 0.0240f), // Stbd_Upper
+                        new NozzleSpec(-0.1150f, -0.1180f, -0.9864f, 0.0420f, 1.08f, null, 0.0120f), // Port_Lower
+                        new NozzleSpec( 0.1150f, -0.1180f, -0.9864f, 0.0420f, 1.08f, null, 0.0120f)  // Stbd_Lower
                     };
-                case "ship_anu_missile_cruiser":
+                case "ship_anu_missile_cruiser": // ANU-M3 (7 bocais exatos verificados no Blender 4.0.2)
                     return new[]
                     {
-                        new NozzleSpec( 0.000f, -0.074f, -0.974f, 0.098f, 1.10f),
-                        new NozzleSpec(-0.160f, -0.035f, -0.926f, 0.094f, 1.04f),
-                        new NozzleSpec( 0.168f, -0.044f, -0.924f, 0.094f, 1.04f),
-                        new NozzleSpec(-0.175f, -0.148f, -0.924f, 0.072f, 0.90f),
-                        new NozzleSpec( 0.176f, -0.170f, -0.916f, 0.068f, 0.90f)
+                        new NozzleSpec( 0.0000f, -0.0780f, -0.9860f, 0.0520f, 1.18f, null, 0.0100f), // Center_Main
+                        new NozzleSpec(-0.1420f, -0.0180f, -0.9562f, 0.0380f, 1.02f, null, 0.0065f), // Port_Upper
+                        new NozzleSpec( 0.1420f, -0.0180f, -0.9562f, 0.0380f, 1.02f, null, 0.0065f), // Stbd_Upper
+                        new NozzleSpec(-0.1420f, -0.1550f, -0.9180f, 0.0420f, 1.00f, null, 0.0060f), // Port_Lower
+                        new NozzleSpec( 0.1420f, -0.1550f, -0.9180f, 0.0420f, 1.00f, null, 0.0060f), // Stbd_Lower
+                        new NozzleSpec(-0.2420f, -0.0840f, -0.9026f, 0.0220f, 0.84f, null, 0.0140f), // Port_Outer vernier
+                        new NozzleSpec( 0.2420f, -0.0840f, -0.9026f, 0.0220f, 0.84f, null, 0.0140f)  // Stbd_Outer vernier
                     };
-                case "ship_anu_ziggurat_battlecruiser":
+                case "ship_anu_ziggurat_battlecruiser": // ANU-Z4 (6 bocais exatos verificados no Blender 4.0.2)
                     return new[]
                     {
-                        new NozzleSpec( 0.000f,  0.070f, -0.972f, 0.092f, 1.12f),
-                        new NozzleSpec(-0.162f, -0.050f, -0.942f, 0.096f, 1.10f),
-                        new NozzleSpec( 0.162f, -0.050f, -0.942f, 0.096f, 1.10f)
+                        new NozzleSpec(-0.0880f,  0.0600f, -0.9871f, 0.0460f, 1.08f, null, 0.0060f), // Port_Upper
+                        new NozzleSpec( 0.0880f,  0.0600f, -0.9871f, 0.0460f, 1.08f, null, 0.0060f), // Stbd_Upper
+                        new NozzleSpec(-0.0880f, -0.1060f, -0.9657f, 0.0470f, 1.12f, null, 0.0070f), // Port_Lower
+                        new NozzleSpec( 0.0880f, -0.1060f, -0.9657f, 0.0470f, 1.12f, null, 0.0070f), // Stbd_Lower
+                        new NozzleSpec(-0.2050f, -0.0220f, -0.9209f, 0.0360f, 0.94f, null, 0.0065f), // Port_Flank vernier
+                        new NozzleSpec( 0.2050f, -0.0220f, -0.9209f, 0.0360f, 0.94f, null, 0.0065f)  // Stbd_Flank vernier
                     };
                 case "ship_anu_ark_planetary": // ANU-X5 Arca Planetaria (8 bocais exatos medidos via Blender 4.0.2; RadiusFrac = innerLipR * 0.94, InnerRecessFrac = plugDepth * 0.52)
                     return new[]
@@ -894,49 +946,57 @@ namespace PlanetDiscover.Presentation.Vfx
                         new NozzleSpec(-0.25917f, -0.18300f, -0.94696f, 0.0266f, 0.96f, Vector3.back, 0.0032f), // Port_Lower_Outer
                         new NozzleSpec( 0.25906f, -0.18282f, -0.94697f, 0.0265f, 0.96f, Vector3.back, 0.0032f)  // Stbd_Lower_Outer
                     };
-                case "ship_archon_void_scythe":
+                case "ship_archon_void_scythe": // ARC-F1 (2 bocais exatos verificados no Blender 4.0.2)
                     return new[]
                     {
-                        new NozzleSpec(-0.180f, -0.100f, -0.828f, 0.084f, 1.10f),
-                        new NozzleSpec( 0.180f, -0.100f, -0.828f, 0.084f, 1.10f)
+                        new NozzleSpec(-0.1800f, -0.0850f, -0.7631f, 0.0480f, 1.14f, null, 0.0040f), // Port_Main
+                        new NozzleSpec( 0.1800f, -0.0850f, -0.7631f, 0.0480f, 1.14f, null, 0.0040f)  // Stbd_Main
                     };
-                case "ship_archon_lightning_lance":
+                case "ship_archon_lightning_lance": // ARC-T2 (5 bocais exatos verificados no Blender 4.0.2)
                     return new[]
                     {
-                        new NozzleSpec( 0.000f, -0.007f, -0.985f, 0.086f, 1.12f),
-                        new NozzleSpec(-0.132f, -0.108f, -0.928f, 0.078f, 0.98f),
-                        new NozzleSpec( 0.132f, -0.108f, -0.928f, 0.078f, 0.98f)
+                        new NozzleSpec( 0.0000f, -0.0051f, -0.9871f, 0.0480f, 1.16f, null, 0.0050f), // Center_Main
+                        new NozzleSpec(-0.1750f, -0.0150f, -0.9439f, 0.0385f, 0.98f, null, 0.0045f), // Port_Mid
+                        new NozzleSpec( 0.1750f, -0.0150f, -0.9439f, 0.0385f, 0.98f, null, 0.0045f), // Stbd_Mid
+                        new NozzleSpec(-0.1225f, -0.1288f, -0.9209f, 0.0400f, 1.02f, null, 0.0045f), // Port_Lower
+                        new NozzleSpec( 0.1225f, -0.1288f, -0.9209f, 0.0400f, 1.02f, null, 0.0045f)  // Stbd_Lower
                     };
-                case "ship_archon_siege_dreadnought":
+                case "ship_archon_siege_dreadnought": // ARC-D4 (6 bocais exatos verificados no Blender 4.0.2)
                     return new[]
                     {
-                        new NozzleSpec(-0.116f,  0.006f, -0.885f, 0.086f, 1.06f),
-                        new NozzleSpec( 0.126f, -0.010f, -0.900f, 0.084f, 1.06f),
-                        new NozzleSpec(-0.087f, -0.152f, -0.942f, 0.076f, 0.96f),
-                        new NozzleSpec( 0.078f, -0.168f, -0.945f, 0.074f, 0.96f)
+                        new NozzleSpec( 0.0000f,  0.0900f, -0.9631f, 0.0370f, 1.00f, null, 0.0050f), // Top_Center
+                        new NozzleSpec(-0.1180f, -0.0180f, -0.9469f, 0.0410f, 1.06f, null, 0.0060f), // Port_Mid
+                        new NozzleSpec( 0.1180f, -0.0180f, -0.9469f, 0.0410f, 1.06f, null, 0.0060f), // Stbd_Mid
+                        new NozzleSpec( 0.0000f, -0.0820f, -0.9613f, 0.0320f, 0.96f, null, 0.0045f), // Center_Core
+                        new NozzleSpec(-0.0768f, -0.1808f, -0.9464f, 0.0300f, 0.94f, null, 0.0060f), // Port_Lower
+                        new NozzleSpec( 0.0768f, -0.1808f, -0.9464f, 0.0300f, 0.94f, null, 0.0060f)  // Stbd_Lower
                     };
-                case "ship_archon_singularity_leviathan":
+                case "ship_archon_singularity_leviathan": // ARC-L4 (4 bocais exatos verificados no Blender 4.0.2)
                     return new[]
                     {
-                        new NozzleSpec(-0.106f, -0.035f, -0.958f, 0.078f, 1.04f),
-                        new NozzleSpec( 0.106f, -0.035f, -0.958f, 0.078f, 1.04f),
-                        new NozzleSpec( 0.000f,  0.057f, -0.940f, 0.084f, 1.10f),
-                        new NozzleSpec( 0.000f, -0.178f, -0.975f, 0.074f, 0.96f)
+                        new NozzleSpec( 0.0000f,  0.0542f, -0.9771f, 0.0360f, 1.06f, null, 0.0040f), // Top_Center
+                        new NozzleSpec(-0.1107f, -0.0485f, -0.9784f, 0.0370f, 1.08f, null, 0.0050f), // Port_Mid
+                        new NozzleSpec( 0.1107f, -0.0485f, -0.9784f, 0.0370f, 1.08f, null, 0.0050f), // Stbd_Mid
+                        new NozzleSpec( 0.0000f, -0.1822f, -0.9771f, 0.0360f, 1.00f, null, 0.0040f)  // Bot_Center
                     };
-                case "ship_archon_world_eater":
+                case "ship_archon_world_eater": // ARC-X5 (9 bocais exatos verificados no Blender 4.0.2)
                     return new[]
                     {
-                        new NozzleSpec( 0.000f, -0.007f, -0.855f, 0.098f, 1.18f),
-                        new NozzleSpec(-0.175f, -0.053f, -0.878f, 0.084f, 1.04f),
-                        new NozzleSpec( 0.175f, -0.053f, -0.878f, 0.084f, 1.04f),
-                        new NozzleSpec( 0.000f,  0.168f, -0.878f, 0.078f, 0.96f),
-                        new NozzleSpec( 0.000f, -0.204f, -0.888f, 0.078f, 0.96f)
+                        new NozzleSpec( 0.0000f, -0.0050f, -0.8497f, 0.0600f, 1.24f, null, 0.0060f), // Center_Core
+                        new NozzleSpec( 0.0000f,  0.1680f, -0.8781f, 0.0400f, 1.02f, null, 0.0050f), // North
+                        new NozzleSpec( 0.0000f, -0.2050f, -0.8977f, 0.0420f, 1.02f, null, 0.0085f), // South
+                        new NozzleSpec(-0.1780f, -0.0240f, -0.8800f, 0.0420f, 1.04f, null, 0.0050f), // West
+                        new NozzleSpec( 0.1780f, -0.0240f, -0.8800f, 0.0420f, 1.04f, null, 0.0050f), // East
+                        new NozzleSpec(-0.1220f,  0.1140f, -0.8773f, 0.0320f, 0.90f, null, 0.0060f), // NW vernier
+                        new NozzleSpec( 0.1220f,  0.1140f, -0.8773f, 0.0320f, 0.90f, null, 0.0060f), // NE vernier
+                        new NozzleSpec(-0.1297f, -0.1340f, -0.8826f, 0.0320f, 0.90f, null, 0.0070f), // SW vernier
+                        new NozzleSpec( 0.1297f, -0.1340f, -0.8826f, 0.0320f, 0.90f, null, 0.0070f)  // SE vernier
                     };
                 default:
                     return new[]
                     {
-                        new NozzleSpec(-0.180f, 0.000f, -0.920f, 0.085f, 1.00f),
-                        new NozzleSpec( 0.180f, 0.000f, -0.920f, 0.085f, 1.00f)
+                        new NozzleSpec(-0.180f, 0.000f, -0.920f, 0.052f, 1.00f, null, 0.0080f),
+                        new NozzleSpec( 0.180f, 0.000f, -0.920f, 0.052f, 1.00f, null, 0.0080f)
                     };
             }
         }
@@ -963,71 +1023,71 @@ namespace PlanetDiscover.Presentation.Vfx
             switch (style)
             {
                 case JetPropulsionStyle.AfterburnerJet:
-                    // Fogo realista de caça militar (F-22 / F-35 / Top Gun): branco-amarelo + laranja-fogo + diamantes Mach azul-violeta!
+                    // Corpo negro físico JP-8: núcleo âmbar-quente, chama laranja saturada, cauda carmesim e diamantes Mach azul-violeta (sem wash branco).
                     return new NozzlePalette(
                         style,
-                        coreHdr: new Color(3.65f, 3.22f, 2.15f, 1f),
-                        outerHdr: new Color(3.35f, 1.08f, 0.14f, 1f),
-                        wakeHdr: new Color(1.45f, 0.18f, 0.03f, 1f),
-                        machHdr: new Color(0.75f, 0.95f, 2.45f, 1f),
-                        smokeMid: new Color(0.46f, 0.38f, 0.33f, 1f),
-                        smokeTip: new Color(0.16f, 0.16f, 0.18f, 1f),
-                        lightColor: new Color(1.00f, 0.56f, 0.18f, 1f),
-                        fireRate: 24f, sparkRate: 18f, smokeRate: 9f, smokeAlpha: 0.24f);
+                        coreHdr: new Color(2.75f, 1.98f, 0.92f, 1f),
+                        outerHdr: new Color(2.35f, 0.72f, 0.08f, 1f),
+                        wakeHdr: new Color(1.05f, 0.14f, 0.02f, 1f),
+                        machHdr: new Color(0.62f, 1.05f, 2.35f, 1f),
+                        smokeMid: new Color(0.36f, 0.30f, 0.26f, 1f),
+                        smokeTip: new Color(0.12f, 0.12f, 0.14f, 1f),
+                        lightColor: new Color(1.00f, 0.54f, 0.16f, 1f),
+                        fireRate: 22f, sparkRate: 18f, smokeRate: 8f, smokeAlpha: 0.22f);
 
                 case JetPropulsionStyle.SolarPlasmaJet:
-                    // Fogo Solar ANU: núcleo branco-ouro incandescente, chama dourado-âmbar e borda sutil safira-solar!
+                    // Plasma Solar ANU: núcleo ouro intenso, casca âmbar-cobre saturada e choques Mach ciano-solar contrastantes.
                     return new NozzlePalette(
                         style,
-                        coreHdr: new Color(3.85f, 3.42f, 2.05f, 1f),
-                        outerHdr: Color.Lerp(new Color(3.35f, 1.65f, 0.18f, 1f), acc * 2.8f, 0.35f),
-                        wakeHdr: new Color(1.65f, 0.48f, 0.06f, 1f),
-                        machHdr: new Color(0.82f, 1.95f, 2.85f, 1f),
-                        smokeMid: new Color(0.55f, 0.42f, 0.28f, 1f),
-                        smokeTip: new Color(0.16f, 0.18f, 0.24f, 1f),
-                        lightColor: new Color(1.00f, 0.72f, 0.26f, 1f),
-                        fireRate: 22f, sparkRate: 16f, smokeRate: 7f, smokeAlpha: 0.18f);
+                        coreHdr: new Color(2.85f, 2.18f, 0.78f, 1f),
+                        outerHdr: Color.Lerp(new Color(2.25f, 0.98f, 0.10f, 1f), acc * 2.05f, 0.30f),
+                        wakeHdr: new Color(1.18f, 0.30f, 0.03f, 1f),
+                        machHdr: new Color(0.45f, 1.55f, 2.45f, 1f),
+                        smokeMid: new Color(0.42f, 0.31f, 0.20f, 1f),
+                        smokeTip: new Color(0.12f, 0.14f, 0.18f, 1f),
+                        lightColor: new Color(1.00f, 0.68f, 0.22f, 1f),
+                        fireRate: 20f, sparkRate: 16f, smokeRate: 6.5f, smokeAlpha: 0.17f);
 
                 case JetPropulsionStyle.IonCryoJet:
                     // Plasma iônico elétrico calibrado para ACES Tonemapping (R baixo evita whiteout; safira -> ciano -> azul-gelo)!
                     return new NozzlePalette(
                         style,
-                        coreHdr: new Color(0.24f, 1.18f, 2.20f, 1f),
-                        outerHdr: new Color(0.04f, 0.56f, 1.72f, 1f),
-                        wakeHdr: new Color(0.02f, 0.22f, 1.28f, 1f),
-                        machHdr: new Color(0.20f, 1.32f, 2.25f, 1f),
+                        coreHdr: new Color(0.26f, 1.24f, 2.35f, 1f),
+                        outerHdr: new Color(0.04f, 0.54f, 1.68f, 1f),
+                        wakeHdr: new Color(0.02f, 0.20f, 1.24f, 1f),
+                        machHdr: new Color(0.20f, 1.32f, 2.28f, 1f),
                         smokeMid: new Color(0.11f, 0.28f, 0.50f, 1f),
                         smokeTip: new Color(0.03f, 0.08f, 0.16f, 1f),
                         lightColor: new Color(0.14f, 0.72f, 1.00f, 1f),
                         fireRate: 16f, sparkRate: 12f, smokeRate: 5.5f, smokeAlpha: 0.11f);
 
                 case JetPropulsionStyle.VoltaicStormJet:
-                    // Arco Voltaico Catedral: branco-lavanda -> plasma elétrico ciano-violeta -> centelhas de alta tensão!
+                    // Arco Voltaico Catedral: núcleo gelo-elétrico, cobalto saturado e esteira índigo sem estourar em branco.
                     return new NozzlePalette(
                         style,
-                        coreHdr: new Color(3.35f, 3.45f, 4.45f, 1f),
-                        outerHdr: new Color(0.65f, 1.35f, 3.45f, 1f),
-                        wakeHdr: new Color(0.38f, 0.18f, 1.65f, 1f),
-                        machHdr: new Color(2.45f, 2.85f, 4.10f, 1f),
-                        smokeMid: new Color(0.34f, 0.42f, 0.68f, 1f),
-                        smokeTip: new Color(0.12f, 0.12f, 0.24f, 1f),
-                        lightColor: new Color(0.56f, 0.76f, 1.00f, 1f),
-                        fireRate: 20f, sparkRate: 22f, smokeRate: 7f, smokeAlpha: 0.17f);
+                        coreHdr: new Color(1.45f, 1.95f, 2.95f, 1f),
+                        outerHdr: new Color(0.42f, 0.85f, 2.45f, 1f),
+                        wakeHdr: new Color(0.32f, 0.12f, 1.38f, 1f),
+                        machHdr: new Color(1.25f, 1.85f, 2.85f, 1f),
+                        smokeMid: new Color(0.24f, 0.30f, 0.56f, 1f),
+                        smokeTip: new Color(0.08f, 0.08f, 0.18f, 1f),
+                        lightColor: new Color(0.48f, 0.68f, 1.00f, 1f),
+                        fireRate: 19f, sparkRate: 22f, smokeRate: 6.5f, smokeAlpha: 0.15f);
 
                 case JetPropulsionStyle.AbyssalVoidFlame:
                 default:
-                    // Fogo Abissal / Carmesim Arconte: adapta automaticamente para violeta (Foice/Leviatã) ou fogo-carmesim (Dreadnought/World-Eater)!
-                    bool isCrimson = acc.r > 0.85f && acc.b < 0.65f;
+                    // Fogo Abissal / Carmesim Arconte: violeta profundo (Foice/Leviatã) ou carmesim-brasa (Dreadnought/World-Eater), sem wash branco.
+                    bool isCrimson = acc.r > 0.82f && acc.b < 0.65f;
                     return new NozzlePalette(
                         style,
-                        coreHdr: isCrimson ? new Color(3.85f, 2.75f, 1.85f, 1f) : new Color(3.45f, 2.55f, 4.15f, 1f),
-                        outerHdr: acc * 2.95f,
-                        wakeHdr: isCrimson ? new Color(1.25f, 0.08f, 0.14f, 1f) : new Color(0.42f, 0.06f, 0.95f, 1f),
-                        machHdr: Color.Lerp(acc, Color.white, 0.52f) * 2.85f,
-                        smokeMid: isCrimson ? new Color(0.42f, 0.18f, 0.18f, 1f) : new Color(0.28f, 0.16f, 0.36f, 1f),
-                        smokeTip: new Color(0.10f, 0.08f, 0.12f, 1f),
-                        lightColor: Color.Lerp(acc, Color.white, 0.18f),
-                        fireRate: 24f, sparkRate: 18f, smokeRate: 10f, smokeAlpha: 0.24f);
+                        coreHdr: isCrimson ? new Color(2.85f, 1.18f, 0.32f, 1f) : new Color(1.95f, 0.68f, 2.85f, 1f),
+                        outerHdr: isCrimson ? new Color(2.15f, 0.28f, 0.08f, 1f) : Color.Lerp(new Color(1.05f, 0.16f, 2.15f, 1f), acc * 1.95f, 0.45f),
+                        wakeHdr: isCrimson ? new Color(0.95f, 0.06f, 0.10f, 1f) : new Color(0.32f, 0.04f, 0.88f, 1f),
+                        machHdr: isCrimson ? new Color(2.65f, 0.85f, 0.28f, 1f) : new Color(1.55f, 0.62f, 2.65f, 1f),
+                        smokeMid: isCrimson ? new Color(0.36f, 0.14f, 0.14f, 1f) : new Color(0.24f, 0.12f, 0.32f, 1f),
+                        smokeTip: new Color(0.08f, 0.06f, 0.10f, 1f),
+                        lightColor: isCrimson ? new Color(1.00f, 0.32f, 0.14f, 1f) : Color.Lerp(acc, new Color(0.68f, 0.28f, 1.00f, 1f), 0.35f),
+                        fireRate: 22f, sparkRate: 18f, smokeRate: 9f, smokeAlpha: 0.22f);
             }
         }
 
@@ -1039,7 +1099,13 @@ namespace PlanetDiscover.Presentation.Vfx
             if (_cachedParticleShader == null)
                 _cachedParticleShader = Resources.Load<Shader>(ParticleShaderResourcePath) ?? Shader.Find(ParticleShaderName);
 
-            if (_sharedNoiseTex == null)
+            if (_sharedNoisePackA == null)
+                _sharedNoisePackA = Resources.Load<Texture2D>(NoisePackAResourcePath);
+
+            if (_sharedFlowPackB == null)
+                _sharedFlowPackB = Resources.Load<Texture2D>(FlowPackBResourcePath);
+
+            if (_sharedNoisePackA == null && _sharedNoiseTex == null)
                 _sharedNoiseTex = BuildSeamlessTurbulenceTexture(128);
 
             if (_sharedSoftDotTex == null)
@@ -1117,7 +1183,7 @@ namespace PlanetDiscover.Presentation.Vfx
 
         private static Mesh BuildSoftIrisDiscMesh()
         {
-            const int segs = 28;
+            const int segs = 32;
             var verts = new Vector3[segs + 1];
             var norms = new Vector3[segs + 1];
             var uvs = new Vector2[segs + 1];
@@ -1151,11 +1217,25 @@ namespace PlanetDiscover.Presentation.Vfx
             return mesh;
         }
 
-        /// <summary>Malha ogival suave ao longo de -Z (garganta r=0.90 em z=0, pico r=1.00 em v=0.14 acompanhando a campânula divergente, ponta r=0.04 em z=-1).</summary>
+        private static float EvalDeLavalPlumeRadius(float v)
+        {
+            v = Mathf.Clamp01(v);
+            if (v < 0.14f)
+            {
+                float t = v / 0.14f;
+                return Mathf.Lerp(0.84f, 1.01f, Mathf.SmoothStep(0f, 1f, t));
+            }
+            float tailT = (v - 0.14f) / 0.86f;
+            float baseRad = Mathf.Lerp(1.01f, 0.03f, Mathf.Pow(tailT, 0.78f));
+            float machPinch = 1.0f - 0.04f * Mathf.Sin(Mathf.Clamp01(tailT / 0.45f) * Mathf.PI);
+            return Mathf.Max(0.03f, baseRad * machPinch);
+        }
+
+        /// <summary>Malha De Laval convergente-divergente 28x18 ao longo de -Z (garganta recuada r=0.84 em z=0, expansão r=1.01 em v=0.14, estrangulamento supersônico suave até ponta r=0.03 em z=-1).</summary>
         private static Mesh BuildTaperedJetPlumeMesh()
         {
-            const int radial = 22;
-            const int rings = 14;
+            const int radial = 28;
+            const int rings = 18;
             int vCount = (rings + 1) * (radial + 1);
             var verts = new Vector3[vCount];
             var norms = new Vector3[vCount];
@@ -1166,17 +1246,11 @@ namespace PlanetDiscover.Presentation.Vfx
             for (int ry = 0; ry <= rings; ry++)
             {
                 float v = (float)ry / rings;
-                float rad;
-                if (v < 0.14f)
-                {
-                    float t = v / 0.14f;
-                    rad = Mathf.Lerp(0.90f, 1.00f, Mathf.SmoothStep(0f, 1f, t));
-                }
-                else
-                {
-                    float t = (v - 0.14f) / 0.86f;
-                    rad = Mathf.Lerp(1.00f, 0.04f, Mathf.Pow(t, 0.82f));
-                }
+                float rad = EvalDeLavalPlumeRadius(v);
+                float rPrev = EvalDeLavalPlumeRadius(Mathf.Max(0f, v - 0.01f));
+                float rNext = EvalDeLavalPlumeRadius(Mathf.Min(1f, v + 0.01f));
+                float dv = Mathf.Max(0.005f, Mathf.Min(1f, v + 0.01f) - Mathf.Max(0f, v - 0.01f));
+                float slopeZ = Mathf.Clamp((rNext - rPrev) / dv, -0.85f, 0.85f);
                 float z = -v;
                 for (int rx = 0; rx <= radial; rx++)
                 {
@@ -1185,7 +1259,7 @@ namespace PlanetDiscover.Presentation.Vfx
                     float c = Mathf.Cos(ang);
                     float s = Mathf.Sin(ang);
                     verts[idx] = new Vector3(c * rad, s * rad, z);
-                    norms[idx] = new Vector3(c, s, 0.18f).normalized;
+                    norms[idx] = new Vector3(c, s, slopeZ).normalized;
                     uvs[idx] = new Vector2(u, v);
                     idx++;
                 }

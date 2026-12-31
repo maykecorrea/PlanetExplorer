@@ -89,6 +89,7 @@ namespace PlanetDiscover.Presentation
             public bool IsSectorRoamer;
             public Transform Root;
             public ShipThrusterVfxRig ThrusterRig;
+            public List<ShipThrusterVfxRig> ExtraThrusters;
             public TrailRenderer Trail;
             public Vector3 LastPos;
             public Vector3 Velocity;
@@ -885,6 +886,8 @@ namespace PlanetDiscover.Presentation
 
         private void BuildEnemyPlanetGuards()
         {
+            for (int i = 0; i < _enemyGuards.Count; i++)
+                DestroyGuardThrusters(_enemyGuards[i]);
             _enemyGuards.Clear();
             _clearedPlanetOrbits.Clear();
             // Reidrata órbitas já limpas ou planetas já conquistados do save para NUNCA retravar Terra Nova ao recarregar!
@@ -1067,6 +1070,7 @@ namespace PlanetDiscover.Presentation
             // Escala visual reforçada para excelente leitura de silhueta no mapa cósmico gigante 16×
             float visualScale = isBoss ? 5.15f : (variant == 1 ? 3.45f : 2.65f);
             var prefab = Resources.Load<GameObject>(resPath);
+            string resolvedShipKey = resPath;
             GameObject model;
             if (prefab != null)
             {
@@ -1081,6 +1085,7 @@ namespace PlanetDiscover.Presentation
                 string fallbackShipPath = isBoss
                     ? "Models/Ships/Enemies/enemy_leviathan_dreadnought"
                     : (variant == 1 ? "Models/Ships/Enemies/enemy_archon_cruiser" : "Models/Ships/Enemies/enemy_void_interceptor");
+                resolvedShipKey = fallbackShipPath;
                 model = InstantiateSpacePropOrSmoothFallback(
                     fallbackShipPath,
                     $"EnemyGuardFallback_{variant}",
@@ -1099,22 +1104,66 @@ namespace PlanetDiscover.Presentation
                 }
             }
 
-            // Turbina volumétrica hostil AAA (carmesim / violeta para Dreadnought) + rastro luminoso visível à distância
-            Color enemyJet = isBoss ? new Color(1.00f, 0.16f, 0.62f) : new Color(1.00f, 0.26f, 0.14f);
-            Color enemyOver = new Color(1.00f, 0.64f, 0.12f);
-            var thruster = ShipThrusterVfxRig.AttachToWithColor(
-                shipRoot.transform, enemyJet, enemyOver,
-                localNozzleOffset: new Vector3(0f, 0f, -visualScale * 0.85f),
-                localExhaustDirection: Vector3.back,
-                scale: isBoss ? 1.65f : 0.96f,
-                enableGroundWash: false);
+            // Turbinas volumetricas exatas calibradas pelo ShipNozzleProfileCatalog + rastro luminoso alinhado ao bocal principal
+            var propulsionProfile = ShipNozzleProfileCatalog.Get(resolvedShipKey);
+            var palette = propulsionProfile.Palette ?? ShipNozzleProfileCatalog.ResolvePalette(resolvedShipKey);
+            Color enemyJet = GuardRgbToColor(palette.LightColor);
+            Color enemyCore = GuardRgbToColor(palette.CoreHdr);
+            Color enemyOuter = GuardRgbToColor(palette.OuterHdr);
+            Color enemyWake = GuardRgbToColor(palette.WakeHdr);
+            Color enemyMach = GuardRgbToColor(palette.MachHdr);
+            Color enemyOver = GuardNormalizePeakColor(enemyMach);
+
+            var nozzles = propulsionProfile.Nozzles;
+            ShipThrusterVfxRig primaryThruster = null;
+            List<ShipThrusterVfxRig> extraThrusters = nozzles.Count > 1
+                ? new List<ShipThrusterVfxRig>(nozzles.Count - 1)
+                : null;
+            Vector3 primaryTrailOffset = new Vector3(0f, 0f, -visualScale * 0.85f);
+            float primaryNozzleScale = isBoss ? 1.0f : 0.55f;
+
+            for (int ni = 0; ni < nozzles.Count; ni++)
+            {
+                var spec = nozzles[ni];
+                Vector3 lipOffset = new Vector3(spec.NormalizedLipPos.X, spec.NormalizedLipPos.Y, spec.NormalizedLipPos.Z) * visualScale;
+                Vector3 exhaustDir = new Vector3(spec.LocalExhaustDir.X, spec.LocalExhaustDir.Y, spec.LocalExhaustDir.Z);
+                if (exhaustDir.sqrMagnitude < 0.0001f) exhaustDir = Vector3.back;
+                exhaustDir.Normalize();
+                float nozzleScale = Mathf.Clamp((spec.InnerLipRadiusFrac * visualScale) / 0.30f, 0.25f, 3.60f);
+                if (spec.IsSecondaryVernier)
+                    nozzleScale = Mathf.Max(0.25f, nozzleScale * 0.96f);
+
+                var rig = ShipThrusterVfxRig.AttachToWithPalette(
+                    shipRoot.transform,
+                    enemyJet,
+                    enemyCore,
+                    enemyOuter,
+                    enemyWake,
+                    enemyMach,
+                    enemyOver,
+                    localNozzleOffset: lipOffset,
+                    localExhaustDirection: exhaustDir,
+                    scale: nozzleScale,
+                    enableGroundWash: false);
+
+                if (ni == 0)
+                {
+                    primaryThruster = rig;
+                    primaryTrailOffset = lipOffset + exhaustDir * (nozzleScale * 0.22f);
+                    primaryNozzleScale = nozzleScale;
+                }
+                else
+                {
+                    extraThrusters.Add(rig);
+                }
+            }
 
             var trailGo = new GameObject("EnemyEngineTrail");
             trailGo.transform.SetParent(shipRoot.transform, false);
-            trailGo.transform.localPosition = new Vector3(0f, 0f, -visualScale * 0.92f);
+            trailGo.transform.localPosition = primaryTrailOffset;
             var tr = trailGo.AddComponent<TrailRenderer>();
             tr.time = isBoss ? 1.15f : 0.78f;
-            tr.startWidth = isBoss ? 1.15f : 0.52f;
+            tr.startWidth = Mathf.Clamp(primaryNozzleScale * (isBoss ? 1.05f : 0.92f), 0.24f, isBoss ? 1.25f : 0.72f);
             tr.endWidth = 0.04f;
             tr.minVertexDistance = 0.6f;
             tr.shadowCastingMode = ShadowCastingMode.Off;
@@ -1160,7 +1209,8 @@ namespace PlanetDiscover.Presentation
                 IsBoss = isBoss,
                 IsSectorRoamer = isSectorRoamer,
                 Root = shipRoot.transform,
-                ThrusterRig = thruster,
+                ThrusterRig = primaryThruster,
+                ExtraThrusters = extraThrusters,
                 Trail = tr,
                 LastPos = shipRoot.transform.position,
                 RoamAnchorOffset = roamAnchorOffset,
@@ -1180,6 +1230,54 @@ namespace PlanetDiscover.Presentation
                 AiTurnSign = (slotIndex % 2 == 0) ? 1f : -1f,
                 DamageMult = damageMult
             });
+        }
+
+        private static Color GuardRgbToColor(ShipRgb rgb)
+        {
+            return new Color(rgb.R, rgb.G, rgb.B, 1f);
+        }
+
+        private static Color GuardNormalizePeakColor(Color col)
+        {
+            float peak = Mathf.Max(col.r, Mathf.Max(col.g, col.b));
+            if (peak > 1f)
+                return new Color(col.r / peak, col.g / peak, col.b / peak, 1f);
+            return new Color(col.r, col.g, col.b, 1f);
+        }
+
+        private static void ApplyGuardThrusters(EnemyGuardShip guard, float throttle, float timeNow, float boostBlend)
+        {
+            if (guard == null || guard.Root == null) return;
+            Vector3 worldPos = guard.Root.position;
+            guard.ThrusterRig?.ApplyState(throttle, 0f, worldPos, timeNow, boostBlend);
+            if (guard.ExtraThrusters == null) return;
+            for (int i = 0; i < guard.ExtraThrusters.Count; i++)
+            {
+                var extra = guard.ExtraThrusters[i];
+                if (extra != null)
+                    extra.ApplyState(throttle, 0f, worldPos, timeNow, boostBlend);
+            }
+        }
+
+        private static void DestroyGuardThrusters(EnemyGuardShip guard)
+        {
+            if (guard == null) return;
+            if (guard.ThrusterRig != null)
+            {
+                SafeDestroy(guard.ThrusterRig.gameObject);
+                guard.ThrusterRig = null;
+            }
+            if (guard.ExtraThrusters != null)
+            {
+                for (int i = 0; i < guard.ExtraThrusters.Count; i++)
+                {
+                    var extra = guard.ExtraThrusters[i];
+                    if (extra != null)
+                        SafeDestroy(extra.gameObject);
+                }
+                guard.ExtraThrusters.Clear();
+                guard.ExtraThrusters = null;
+            }
         }
 
         /// <summary>
@@ -1707,7 +1805,7 @@ namespace PlanetDiscover.Presentation
                             guard.FireCooldown = 1.35f;
                         }
                     }
-                    guard.ThrusterRig?.ApplyState(1.15f, 0f, guard.Root.position, now, 0.35f);
+                    ApplyGuardThrusters(guard, 1.15f, now, 0.35f);
                 }
                 else if (guard.IsChasing)
                 {
@@ -1785,7 +1883,7 @@ namespace PlanetDiscover.Presentation
                             guard.FireCooldown = 1.35f;
                         }
                     }
-                    guard.ThrusterRig?.ApplyState(1.15f, 0f, guard.Root.position, now, 0.35f);
+                    ApplyGuardThrusters(guard, 1.15f, now, 0.35f);
                 }
                 else
                 {
@@ -1813,7 +1911,7 @@ namespace PlanetDiscover.Presentation
                     {
                         guard.Root.position = carriedPos;
                     }
-                    guard.ThrusterRig?.ApplyState(0.78f, 0f, guard.Root.position, now, 0f);
+                    ApplyGuardThrusters(guard, 0.78f, now, 0f);
                 }
 
                 // Colisão sólida e desvio orbital da Nave-Mãe em TODOS os estados de IA (ataque, perseguição e órbita)
@@ -4383,6 +4481,8 @@ namespace PlanetDiscover.Presentation
                 NotifyHostileInvalidated(SpaceMissileTargetKind.Guard, gIdx, BuildGuardAimId(gIdx, guard));
             if (guard.Root != null)
             {
+                ApplyGuardThrusters(guard, 0f, Time.time, 0f);
+                guard.Trail?.Clear();
                 guard.Root.gameObject.SetActive(false);
             }
 
@@ -4392,7 +4492,21 @@ namespace PlanetDiscover.Presentation
 
             // Última nave orbital do planeta abatida -> órbita LIMPA (sem respawn) e entrada liberada (Terra Nova)
             if (isLastInWave && !guard.IsSectorRoamer)
+            {
                 LatchPlanetOrbitClearedIfWiped(guard);
+                if (_clearedPlanetOrbits.Contains(guard.PlanetId))
+                {
+                    for (int ci = 0; ci < _enemyGuards.Count; ci++)
+                    {
+                        var og = _enemyGuards[ci];
+                        if (og != null && !og.IsSectorRoamer && !og.IsAlive
+                            && string.Equals(og.PlanetId, guard.PlanetId, StringComparison.OrdinalIgnoreCase))
+                        {
+                            DestroyGuardThrusters(og);
+                        }
+                    }
+                }
+            }
 
             // Explosão 3D AAA Multi-Estágio + 10–14 (ou 16–20 em Boss) peças 3D randomizadas com brasa & fumaça!
             SpawnSpaceExplosion(boomPos, scale: guard.IsBoss ? 2.35f : 1.40f, isBossExplosion: guard.IsBoss);
@@ -5675,7 +5789,11 @@ namespace PlanetDiscover.Presentation
                     g.RespawnTimer = 45f;
                     if (_lockedEnemy == g) _lockedEnemy = null;
                     if (g.Root != null)
+                    {
+                        ApplyGuardThrusters(g, 0f, Time.time, 0f);
+                        g.Trail?.Clear();
                         g.Root.gameObject.SetActive(false);
+                    }
                 }
             }
 

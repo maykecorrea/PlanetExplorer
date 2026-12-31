@@ -71,6 +71,7 @@ namespace PlanetDiscover.Presentation
             public float PulseTimer;
             public Material OwnedMat;
             public Material RingMat;
+            public List<ShipThrusterVfxRig> ThrusterRigs;
         }
 
         private Transform _cosmicMechRoot;
@@ -196,6 +197,8 @@ namespace PlanetDiscover.Presentation
             CancelAllEnemyShipTelegraphs();
             _cosmicSubObjectives.Clear();
             _cosmicGravityMines.Clear();
+            for (int i = 0; i < _cosmicFreighters.Count; i++)
+                DestroyCosmicNodeThrusters(_cosmicFreighters[i]);
             _cosmicFreighters.Clear();
             for (int i = 0; i < _cosmicMechOwnedMaterials.Count; i++)
                 SafeDestroy(_cosmicMechOwnedMaterials[i]);
@@ -607,7 +610,18 @@ namespace PlanetDiscover.Presentation
         private void SpawnCivilianFreighterConvoy(Vector3 arenaCenterLocal)
         {
             if (_cosmicMechRoot == null) return;
+            const float freighterRadius = 9.5f;
             var def = PlayableShipCatalog.TryGetExact("ship_anu_astrolabe_frigate") ?? PlayableShipCatalog.Get(PlayableShipCatalog.DefaultShipId);
+            var propulsionProfile = ShipNozzleProfileCatalog.Get("ship_anu_astrolabe_frigate");
+            var palette = propulsionProfile.Palette ?? ShipNozzleProfileCatalog.ResolvePalette("ship_anu_astrolabe_frigate");
+            Color ionLight = new Color(palette.LightColor.R, palette.LightColor.G, palette.LightColor.B, 1f);
+            Color ionCore = new Color(palette.CoreHdr.R, palette.CoreHdr.G, palette.CoreHdr.B, 1f);
+            Color ionOuter = new Color(palette.OuterHdr.R, palette.OuterHdr.G, palette.OuterHdr.B, 1f);
+            Color ionWake = new Color(palette.WakeHdr.R, palette.WakeHdr.G, palette.WakeHdr.B, 1f);
+            Color ionMach = new Color(palette.MachHdr.R, palette.MachHdr.G, palette.MachHdr.B, 1f);
+            Color ionOver = new Color(0.28f, 0.88f, 1.00f, 1f);
+            float now = Time.time;
+
             Vector3[] offsets =
             {
                 new Vector3(-75f, 10f, 65f),
@@ -622,8 +636,33 @@ namespace PlanetDiscover.Presentation
                 rootGo.transform.SetParent(_cosmicMechRoot, false);
                 rootGo.transform.localPosition = localPos;
                 var fitted = PlayableShipVisualHelper.InstantiateFittedShip(
-                    def, rootGo.transform, targetRadius: 9.5f, lockedHologram: false, disableShadows: true, createdMaterialsOut: _cosmicMechOwnedMaterials);
+                    def, rootGo.transform, targetRadius: freighterRadius, lockedHologram: false, disableShadows: true, createdMaterialsOut: _cosmicMechOwnedMaterials);
                 if (fitted != null) StripPhysicsComponents(fitted);
+
+                var freighterRigs = new List<ShipThrusterVfxRig>(propulsionProfile.Nozzles.Count);
+                for (int ni = 0; ni < propulsionProfile.Nozzles.Count; ni++)
+                {
+                    var spec = propulsionProfile.Nozzles[ni];
+                    Vector3 lipOffset = new Vector3(spec.NormalizedLipPos.X, spec.NormalizedLipPos.Y, spec.NormalizedLipPos.Z) * freighterRadius;
+                    Vector3 exhaustDir = new Vector3(spec.LocalExhaustDir.X, spec.LocalExhaustDir.Y, spec.LocalExhaustDir.Z);
+                    if (exhaustDir.sqrMagnitude < 0.0001f) exhaustDir = Vector3.back;
+                    exhaustDir.Normalize();
+                    float nozzleScale = Mathf.Clamp((spec.InnerLipRadiusFrac * freighterRadius) / 0.30f, 0.25f, 3.60f);
+                    var rig = ShipThrusterVfxRig.AttachToWithPalette(
+                        rootGo.transform,
+                        ionLight,
+                        ionCore,
+                        ionOuter,
+                        ionWake,
+                        ionMach,
+                        ionOver,
+                        localNozzleOffset: lipOffset,
+                        localExhaustDirection: exhaustDir,
+                        scale: nozzleScale,
+                        enableGroundWash: false);
+                    rig.ApplyState(0.68f, 0f, rootGo.transform.position, now, 0f);
+                    freighterRigs.Add(rig);
+                }
 
                 var beacon = InstantiateCosmicMechProp("Models/SpaceProps/space_starmap_warp_ring", "ConvoyBeaconRing", rootGo.transform, new Vector3(19f, 0.45f, 19f));
                 Material mat = CreateCosmicHoloRingMaterial(new Color(0.24f, 0.96f, 0.72f, 0.78f), alpha: 0.72f, emissionPower: 2.2f);
@@ -643,9 +682,23 @@ namespace PlanetDiscover.Presentation
                     Shield = 1000f,
                     MaxShield = 1000f,
                     Alive = true,
-                    RingMat = mat
+                    RingMat = mat,
+                    ThrusterRigs = freighterRigs
                 });
             }
+        }
+
+        private static void DestroyCosmicNodeThrusters(CosmicSubObjectiveNode node)
+        {
+            if (node?.ThrusterRigs == null) return;
+            for (int i = 0; i < node.ThrusterRigs.Count; i++)
+            {
+                var rig = node.ThrusterRigs[i];
+                if (rig != null)
+                    SafeDestroy(rig.gameObject);
+            }
+            node.ThrusterRigs.Clear();
+            node.ThrusterRigs = null;
         }
 
         private void TickSubObjectiveNodes(float dt, CosmicActMechanicRuntimeState state)
@@ -1085,6 +1138,7 @@ namespace PlanetDiscover.Presentation
             if (_cosmicFreighters.Count == 0 || state.Kind != CosmicActMechanicKind.CivilianFreightersAndEmpStorm)
                 return;
 
+            float now = Time.time;
             // Movimento orbital suave do comboio em formação
             for (int i = 0; i < _cosmicFreighters.Count; i++)
             {
@@ -1093,6 +1147,17 @@ namespace PlanetDiscover.Presentation
                 f.PulseTimer += dt;
                 if (f.SpinPart != null) f.SpinPart.Rotate(Vector3.up, dt * 20f, Space.Self);
                 f.Root.transform.localPosition = f.LocalPos + new Vector3(0f, Mathf.Sin(f.PulseTimer * 0.65f + i) * 6f, 0f);
+                if (f.ThrusterRigs != null)
+                {
+                    float cruiseThrottle = 0.68f + Mathf.Sin(f.PulseTimer * 1.9f + i * 1.7f) * 0.04f;
+                    Vector3 fWorldPos = f.Root.transform.position;
+                    for (int ri = 0; ri < f.ThrusterRigs.Count; ri++)
+                    {
+                        var rig = f.ThrusterRigs[ri];
+                        if (rig != null)
+                            rig.ApplyState(cruiseThrottle, 0f, fWorldPos, now, 0f);
+                    }
+                }
             }
         }
 
@@ -1138,6 +1203,17 @@ namespace PlanetDiscover.Presentation
                     if (target.Hp <= 0f)
                     {
                         target.Alive = false;
+                        if (target.ThrusterRigs != null)
+                        {
+                            float nowDead = Time.time;
+                            Vector3 fWorldPos = target.Root != null ? target.Root.transform.position : (SpaceOriginOffset + target.LocalPos);
+                            for (int ri = 0; ri < target.ThrusterRigs.Count; ri++)
+                            {
+                                var rig = target.ThrusterRigs[ri];
+                                if (rig != null)
+                                    rig.ApplyState(0f, 0f, fWorldPos, nowDead, 0f);
+                            }
+                        }
                         if (target.Root != null)
                         {
                             SpawnSpaceExplosion(target.Root.transform.position, scale: 2.8f, isBossExplosion: true);

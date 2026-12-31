@@ -47,6 +47,9 @@ namespace PlanetDiscover.Presentation.Vfx
         public const string FlameParticleShaderResourcePath = "Shaders/VFX/VFX_HangarJetFlameParticle";
         public const string FlameParticleShaderName = "PlanetDiscover/VFX/HangarJetFlameParticle";
         public const string FlameFlipbookResourcePath = "Textures/Hangar/ForgeVfx/vfx_forge_flame_lick_4x4";
+        public const string NoisePackAResourcePath = "Textures/VFX/NextGen/tex_vfx_noise_pack_a";
+        public const string NoisePackBResourcePath = "Textures/VFX/NextGen/tex_vfx_noise_pack_b";
+        public const string RadialGradientsResourcePath = "Textures/VFX/NextGen/tex_vfx_radial_gradients";
 
         public const float DefaultTargetRadius = 175f;
         public const float MinDepletedPowerMultiplier = 0.42f;
@@ -83,6 +86,13 @@ namespace PlanetDiscover.Presentation.Vfx
         private const float HazeBaseAlpha = 0.22f;
         private const float MachBaseAlpha = 0.78f;
 
+        private const float ArkDepthFadeDistance = 1.6f;
+        private const float ArkParticleDepthFadeDistance = 1.8f;
+        private const float ArkToneMapRollOff = 0.25f;
+        private const float ArkParticleToneMapRollOff = 0.22f;
+        private const float ArkRefractStrength = 0.006f;
+        private const float ArkMachSoftClipStrength = 0.50f;
+
         /// <summary>
         /// Coordenadas exatas dos 8 bocais traseiros medidas no Blender 4.0.2 (ship_anu_ark_planetary.fbx, maxExt = 1.0).
         /// </summary>
@@ -105,6 +115,17 @@ namespace PlanetDiscover.Presentation.Vfx
         private static readonly int IntensityPropId = Shader.PropertyToID("_Intensity");
         private static readonly int BaseColorPropId = Shader.PropertyToID("_BaseColor");
         private static readonly int ColorPropId = Shader.PropertyToID("_Color");
+        private static readonly int NoiseTexPropId = Shader.PropertyToID("_NoiseTex");
+        private static readonly int FlowTexPropId = Shader.PropertyToID("_FlowTex");
+        private static readonly int MainTexPropId = Shader.PropertyToID("_MainTex");
+        private static readonly int HasNoiseTexPropId = Shader.PropertyToID("_HasNoiseTex");
+        private static readonly int ThrottlePropId = Shader.PropertyToID("_Throttle");
+        private static readonly int BoostBlendPropId = Shader.PropertyToID("_BoostBlend");
+        private static readonly int DepthFadeDistancePropId = Shader.PropertyToID("_DepthFadeDistance");
+        private static readonly int ToneMapRollOffPropId = Shader.PropertyToID("_ToneMapRollOff");
+        private static readonly int RefractEnabledPropId = Shader.PropertyToID("_RefractEnabled");
+        private static readonly int RefractStrengthPropId = Shader.PropertyToID("_RefractStrength");
+        private static readonly int SoftClipStrengthPropId = Shader.PropertyToID("_SoftClipStrength");
 
         private sealed class NozzleRuntime
         {
@@ -149,9 +170,12 @@ namespace PlanetDiscover.Presentation.Vfx
         private Mesh _irisMesh;
         private Mesh _plumeMesh;
         private Mesh _machQuadMesh;
-        private Texture2D _noiseTex;
+        private Texture2D _noiseTex;           // Rastreada em _ownedTextures apenas quando procedural (fallback).
+        private Texture2D _flowTex;            // Referencia carregada via Resources.Load (nao destruir).
+        private Texture2D _radialGradientsTex; // Referencia carregada via Resources.Load (nao destruir).
         private Texture2D _softDotTex;
-        private Texture2D _flameFlipbook; // Referencia carregada via Resources.Load (nao destruir).
+        private Texture2D _flameFlipbook;      // Referencia carregada via Resources.Load (nao destruir).
+        private bool _hasRealNoisePack;
 
         private int _driveMode = 1;
         private float _thermalLoad01;
@@ -292,8 +316,11 @@ namespace PlanetDiscover.Presentation.Vfx
             _plumeMesh = null;
             _machQuadMesh = null;
             _noiseTex = null;
+            _flowTex = null;
+            _radialGradientsTex = null;
             _softDotTex = null;
             _flameFlipbook = null;
+            _hasRealNoisePack = false;
             _hasAppliedState = false;
             _built = false;
         }
@@ -339,10 +366,22 @@ namespace PlanetDiscover.Presentation.Vfx
                                    ?? Shader.Find(FlameParticleShaderName);
 
             _flameFlipbook = Resources.Load<Texture2D>(FlameFlipbookResourcePath);
-            _noiseTex = TrackTexture(BuildSeamlessTurbulenceTexture(128));
+            Texture2D noisePackA = Resources.Load<Texture2D>(NoisePackAResourcePath);
+            _flowTex = Resources.Load<Texture2D>(NoisePackBResourcePath);
+            _radialGradientsTex = Resources.Load<Texture2D>(RadialGradientsResourcePath);
+            if (noisePackA != null)
+            {
+                _noiseTex = noisePackA; // Asset de Resources: nao adicionar em _ownedTextures.
+                _hasRealNoisePack = true;
+            }
+            else
+            {
+                _noiseTex = TrackTexture(BuildSeamlessTurbulenceTexture(128));
+                _hasRealNoisePack = false;
+            }
             _softDotTex = TrackTexture(BuildSoftRadialDotTexture(64));
-            _irisMesh = TrackMesh(BuildSoftIrisDiscMesh(28));
-            _plumeMesh = TrackMesh(BuildCapitalPlumeMesh(28, 16));
+            _irisMesh = TrackMesh(BuildSoftIrisDiscMesh(32));
+            _plumeMesh = TrackMesh(BuildCapitalPlumeMesh(32, 18));
             _machQuadMesh = TrackMesh(BuildMachRingQuadMesh());
 
             _sharedMachRingMat = CreateMachRingMaterial(cosmicShader, out _sharedMachRingIsFallback);
@@ -543,6 +582,10 @@ namespace PlanetDiscover.Presentation.Vfx
                 : Mathf.Lerp(1.00f, 1.18f, Mathf.InverseLerp(1f, 1.52f, power));
             float radialScale = Mathf.Lerp(0.84f, 1.08f, Mathf.InverseLerp(MinDepletedPowerMultiplier, 1.52f, power));
             float emissionNorm = Mathf.InverseLerp(MinDepletedPowerMultiplier, 1.44f, power);
+            float throttle = Mathf.Clamp(power, 0.2f, 2.0f);
+            float boostBlend = _fuelDepleted
+                ? 0f
+                : Mathf.Clamp01(Mathf.InverseLerp(1.02f, 1.48f, power) + (_driveMode == 2 ? 0.18f : 0f));
 
             float thermalExcess = _thermalLoad01 > 0.72f ? Mathf.Clamp01((_thermalLoad01 - 0.72f) / 0.28f) : 0f;
             float overdriveTint = _driveMode == 2 ? 0.14f : 0f;
@@ -614,10 +657,10 @@ namespace PlanetDiscover.Presentation.Vfx
                 }
 
                 float irisAlpha = IrisBaseAlpha * Mathf.Lerp(0.76f, 1.00f, emissionNorm);
-                UpdateTurbineLayerMaterial(n.IrisMat, n.UsesFallbackIris, irisAlpha, 0.78f * breath * power, activeMachHdr);
-                UpdateTurbineLayerMaterial(n.PlumeMat, n.UsesFallbackPlume, PlumeBaseAlpha * Mathf.Lerp(0.68f, 1.12f, emissionNorm), 0.78f * breath * power, activeMachHdr);
-                UpdateTurbineLayerMaterial(n.CoreMat, n.UsesFallbackCore, CoreBaseAlpha * Mathf.Lerp(0.70f, 1.15f, emissionNorm), 0.90f * breath * power, activeMachHdr);
-                UpdateTurbineLayerMaterial(n.HazeMat, n.UsesFallbackHaze, HazeBaseAlpha * Mathf.Lerp(0.60f, 1.18f, emissionNorm), 0.56f * breath * power, activeMachHdr);
+                UpdateTurbineLayerMaterial(n.IrisMat, n.UsesFallbackIris, irisAlpha, 0.78f * breath * power, activeMachHdr, throttle, boostBlend);
+                UpdateTurbineLayerMaterial(n.PlumeMat, n.UsesFallbackPlume, PlumeBaseAlpha * Mathf.Lerp(0.68f, 1.12f, emissionNorm), 0.78f * breath * power, activeMachHdr, throttle, boostBlend);
+                UpdateTurbineLayerMaterial(n.CoreMat, n.UsesFallbackCore, CoreBaseAlpha * Mathf.Lerp(0.70f, 1.15f, emissionNorm), 0.90f * breath * power, activeMachHdr, throttle, boostBlend);
+                UpdateTurbineLayerMaterial(n.HazeMat, n.UsesFallbackHaze, HazeBaseAlpha * Mathf.Lerp(0.60f, 1.18f, emissionNorm), 0.56f * breath * power, activeMachHdr, throttle, boostBlend);
 
                 if (n.WispsPs != null)
                 {
@@ -846,8 +889,11 @@ namespace PlanetDiscover.Presentation.Vfx
             {
                 isFallback = false;
                 mat = new Material(shader) { name = name };
-                if (_noiseTex != null && mat.HasProperty("_NoiseTex"))
-                    mat.SetTexture("_NoiseTex", _noiseTex);
+                if (_noiseTex != null && mat.HasProperty(NoiseTexPropId))
+                    mat.SetTexture(NoiseTexPropId, _noiseTex);
+                if (_flowTex != null && mat.HasProperty(FlowTexPropId))
+                    mat.SetTexture(FlowTexPropId, _flowTex);
+                SetFloatSafe(mat, HasNoiseTexPropId, _hasRealNoisePack ? 1f : 0f);
                 SetColorSafe(mat, "_CoreColor", CoreHdr);
                 SetColorSafe(mat, "_OuterColor", OuterHdr);
                 SetColorSafe(mat, "_WakeColor", WakeHdr);
@@ -855,12 +901,18 @@ namespace PlanetDiscover.Presentation.Vfx
                 SetFloatSafe(mat, "_LayerMode", layerMode);
                 SetFloatSafe(mat, "_FlameStyle", 2f); // IonCryo: plasma ionico liso sem cortes de combustao.
                 SetFloatSafe(mat, IdleIntensityPropId, intensity);
+                SetFloatSafe(mat, ThrottlePropId, 1.0f);
+                SetFloatSafe(mat, BoostBlendPropId, 0.0f);
                 SetFloatSafe(mat, "_SpinSpeed", spinSpeed);
                 SetFloatSafe(mat, "_BladeCount", bladeCount);
                 SetFloatSafe(mat, "_MachCount", machCount);
                 SetFloatSafe(mat, "_FresnelPower", fresnelPower);
                 SetFloatSafe(mat, AlphaPropId, alpha);
                 SetFloatSafe(mat, "_RecessDepth", recessDepth);
+                SetFloatSafe(mat, DepthFadeDistancePropId, ArkDepthFadeDistance);
+                SetFloatSafe(mat, ToneMapRollOffPropId, ArkToneMapRollOff);
+                SetFloatSafe(mat, RefractEnabledPropId, 1.0f);
+                SetFloatSafe(mat, RefractStrengthPropId, ArkRefractStrength);
                 SetFloatSafe(mat, "_Seed", seed);
                 SetFloatSafe(mat, "_SrcBlend", (float)BlendMode.SrcAlpha);
                 SetFloatSafe(mat, "_DstBlend", (float)(additive ? BlendMode.One : BlendMode.OneMinusSrcAlpha));
@@ -882,14 +934,20 @@ namespace PlanetDiscover.Presentation.Vfx
             {
                 isFallback = false;
                 mat = new Material(shader) { name = "Mat_ArkMachRings_Shared" };
+                if (_radialGradientsTex != null && mat.HasProperty(MainTexPropId))
+                    mat.SetTexture(MainTexPropId, _radialGradientsTex);
                 Color c = MachHdr;
                 c.a = MachBaseAlpha;
                 SetColorSafe(mat, TintColorPropId, c);
-                SetFloatSafe(mat, "_Mode", 3f); // BokehRing.
+                SetFloatSafe(mat, "_Mode", 3f); // BokehRing (anel supersonico fino e nitido).
+                // Mantem _UseTex = 0f: VFX_SpaceCosmicParticle multiplica RGB e A quando _UseTex > 0,
+                // e tex_vfx_radial_gradients guarda o anel apenas no canal G com alpha ~0.09 em r=0.72.
                 SetFloatSafe(mat, "_UseTex", 0f);
                 SetFloatSafe(mat, "_SpikeStrength", 0f);
-                SetFloatSafe(mat, "_CoreBoost", 1.65f);
-                SetFloatSafe(mat, "_Softness", 2.1f);
+                SetFloatSafe(mat, "_CoreBoost", 1.50f);
+                SetFloatSafe(mat, "_Softness", 2.4f);
+                SetFloatSafe(mat, DepthFadeDistancePropId, ArkDepthFadeDistance);
+                SetFloatSafe(mat, SoftClipStrengthPropId, ArkMachSoftClipStrength);
                 mat.renderQueue = RenderQueueMachRings;
             }
             else
@@ -931,6 +989,8 @@ namespace PlanetDiscover.Presentation.Vfx
                 SetFloatSafe(mat, AlphaPropId, alpha);
                 SetFloatSafe(mat, "_FlickerStrength", flickerStrength);
                 SetFloatSafe(mat, "_FlickerSpeed", flickerSpeed);
+                SetFloatSafe(mat, DepthFadeDistancePropId, ArkParticleDepthFadeDistance);
+                SetFloatSafe(mat, ToneMapRollOffPropId, ArkParticleToneMapRollOff);
                 SetFloatSafe(mat, "_SrcBlend", (float)BlendMode.SrcAlpha);
                 SetFloatSafe(mat, "_DstBlend", (float)BlendMode.One);
                 mat.renderQueue = renderQueue;
@@ -970,7 +1030,14 @@ namespace PlanetDiscover.Presentation.Vfx
             return mat;
         }
 
-        private static void UpdateTurbineLayerMaterial(Material mat, bool isFallback, float alpha, float intensity, Color machHdr)
+        private static void UpdateTurbineLayerMaterial(
+            Material mat,
+            bool isFallback,
+            float alpha,
+            float intensity,
+            Color machHdr,
+            float throttle,
+            float boostBlend)
         {
             if (mat == null) return;
             if (isFallback)
@@ -983,6 +1050,8 @@ namespace PlanetDiscover.Presentation.Vfx
             SetFloatSafe(mat, AlphaPropId, Mathf.Clamp(alpha, 0f, 1.5f));
             SetFloatSafe(mat, IdleIntensityPropId, Mathf.Clamp(intensity, 0f, 2.8f));
             SetColorSafe(mat, MachColorPropId, machHdr);
+            SetFloatSafe(mat, ThrottlePropId, Mathf.Clamp(throttle, 0f, 2.0f));
+            SetFloatSafe(mat, BoostBlendPropId, Mathf.Clamp01(boostBlend));
         }
 
         private static void AttachMeshRenderer(GameObject go, Mesh mesh, Material mat)
@@ -1088,7 +1157,7 @@ namespace PlanetDiscover.Presentation.Vfx
             return tex;
         }
 
-        /// <summary>Disco procedural voltado para -Z (28 segmentos) para a iris interna recuada.</summary>
+        /// <summary>Disco procedural voltado para -Z (32 segmentos) para a iris interna recuada.</summary>
         private static Mesh BuildSoftIrisDiscMesh(int segs)
         {
             var verts = new Vector3[segs + 1];
@@ -1124,9 +1193,34 @@ namespace PlanetDiscover.Presentation.Vfx
             return mesh;
         }
 
+        private static float EvaluateDeLavalPlumeRadius(float v)
+        {
+            v = Mathf.Clamp01(v);
+            if (v < 0.06f)
+            {
+                // Convergencia suave dentro da campana ate a garganta sonica.
+                float t = v / 0.06f;
+                float s = t * t * (3f - 2f * t);
+                return Mathf.Lerp(0.86f, 0.78f, s);
+            }
+            if (v < 0.18f)
+            {
+                // Expansao supersonica divergente logo apos o labio metalico.
+                float t = (v - 0.06f) / 0.12f;
+                float s = t * t * (3f - 2f * t);
+                return Mathf.Lerp(0.78f, 1.00f, s);
+            }
+            {
+                // Afunilamento longo e continuo (C1 em v=0.18) ate ponta fina de plasma.
+                float t = (v - 0.18f) / 0.82f;
+                float s = t * t * (3f - 2f * t);
+                return Mathf.Lerp(1.00f, 0.025f, Mathf.Pow(s, 0.72f));
+            }
+        }
+
         /// <summary>
-        /// Malha procedural alargada ao longo de -Z (28 radial x 16 aneis, z = 0..-1, uv.y = 0..1):
-        /// expansao de campana 0.90 -> 1.00 em v = 0.12 e afunilamento suave ate 0.04 na ponta.
+        /// Malha procedural De Laval convergente-divergente ao longo de -Z (32 radial x 18 aneis, z = 0..-1, uv.y = 0..1):
+        /// garganta 0.86 -> 0.78 (v = 0.06), expansao suave ate 1.00 (v = 0.18) e afunilamento ate 0.025 na ponta.
         /// </summary>
         private static Mesh BuildCapitalPlumeMesh(int radial, int rings)
         {
@@ -1136,21 +1230,16 @@ namespace PlanetDiscover.Presentation.Vfx
             var uvs = new Vector2[vCount];
             var tris = new int[rings * radial * 6];
 
+            const float eps = 0.005f;
             int idx = 0;
             for (int ry = 0; ry <= rings; ry++)
             {
                 float v = (float)ry / rings;
-                float rad;
-                if (v < 0.12f)
-                {
-                    float t = v / 0.12f;
-                    rad = Mathf.Lerp(0.90f, 1.00f, Mathf.SmoothStep(0f, 1f, t));
-                }
-                else
-                {
-                    float t = (v - 0.12f) / 0.88f;
-                    rad = Mathf.Lerp(1.00f, 0.04f, Mathf.Pow(t, 0.82f));
-                }
+                float rad = EvaluateDeLavalPlumeRadius(v);
+                float vPrev = Mathf.Max(0f, v - eps);
+                float vNext = Mathf.Min(1f, v + eps);
+                float drDv = (EvaluateDeLavalPlumeRadius(vNext) - EvaluateDeLavalPlumeRadius(vPrev)) / Mathf.Max(0.0001f, vNext - vPrev);
+                float nz = Mathf.Clamp(drDv, -1.5f, 1.5f);
 
                 float z = -v;
                 for (int rx = 0; rx <= radial; rx++)
@@ -1160,7 +1249,7 @@ namespace PlanetDiscover.Presentation.Vfx
                     float c = Mathf.Cos(ang);
                     float s = Mathf.Sin(ang);
                     verts[idx] = new Vector3(c * rad, s * rad, z);
-                    norms[idx] = new Vector3(c, s, 0.18f).normalized;
+                    norms[idx] = new Vector3(c, s, nz).normalized;
                     uvs[idx] = new Vector2(u, v);
                     idx++;
                 }
