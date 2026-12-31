@@ -980,24 +980,10 @@ namespace PlanetDiscover.Tests
             bool ExistsInResources(string relPath) => ExistsNonEmptyModelInResources(resourcesRoot, relPath);
 
             // Allowlists EXATAS (zero isencao generica por prefixo Models/ArchonBase/):
-            // 17 unidades + 6 generais = 23 + 1 interagivel (archon_war_table) = 24 FBXs primarios ausentes,
+            // 5 unidades + 0 generais = 5 + 1 interagivel (archon_war_table) = 6 FBXs primarios ausentes,
             // TODOS com FallbackModelPath real (>0 bytes) em disco.
             var pendingDropInUnitModels = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
             {
-                // 2 drop-ins pendentes ANU (Models/SquadBattle/Units/*)
-                "Models/SquadBattle/Units/anu_det_probe",
-                "Models/SquadBattle/Units/anu_inf_stealth",
-                // 10 drop-ins pendentes Arconde em SquadExpandedRosterCatalog (Models/ArchonBase/Units/*)
-                "Models/ArchonBase/Units/arc_inf_acolyte",
-                "Models/ArchonBase/Units/arc_inf_bombardier",
-                "Models/ArchonBase/Units/arc_inf_marksman",
-                "Models/ArchonBase/Units/arc_inf_stalker",
-                "Models/ArchonBase/Units/arc_inf_templar",
-                "Models/ArchonBase/Units/arc_inf_warlock",
-                "Models/ArchonBase/Units/archon_aa_orbital_flak",
-                "Models/ArchonBase/Units/archon_air_siphon_frigate",
-                "Models/ArchonBase/Units/archon_cosmic_harpoon_corvette",
-                "Models/ArchonBase/Units/archon_cosmic_wraith_fighter",
                 // 5 drop-ins pendentes Arconde base em SquadConquestCatalog.SetArchonBaseUnitPath (void_drone ja existe em disco)
                 "Models/ArchonBase/Units/void_saqueador",
                 "Models/ArchonBase/Units/void_espectro",
@@ -1006,16 +992,7 @@ namespace PlanetDiscover.Tests
                 "Models/ArchonBase/Units/void_holografico",
             };
 
-            var pendingDropInGeneralModels = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
-            {
-                // 6 drop-ins pendentes Generais Arconde (Models/ArchonBase/Generals/*)
-                "Models/ArchonBase/Generals/gen_archon_vorath",
-                "Models/ArchonBase/Generals/gen_archon_nyxara",
-                "Models/ArchonBase/Generals/gen_archon_kralox",
-                "Models/ArchonBase/Generals/gen_archon_zephyra",
-                "Models/ArchonBase/Generals/gen_archon_morthael",
-                "Models/ArchonBase/Generals/gen_archon_malakor_avatar",
-            };
+            var pendingDropInGeneralModels = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
 
             var pendingDropInInteractableModels = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
             {
@@ -1023,8 +1000,8 @@ namespace PlanetDiscover.Tests
                 "Models/ArchonBase/archon_war_table",
             };
 
-            Assert.AreEqual(17, pendingDropInUnitModels.Count, "Allowlist de unidades pendentes deve conter exatamente 17 paths.");
-            Assert.AreEqual(6, pendingDropInGeneralModels.Count, "Allowlist de generais pendentes deve conter exatamente 6 paths.");
+            Assert.AreEqual(5, pendingDropInUnitModels.Count, "Allowlist de unidades pendentes deve conter exatamente 5 paths.");
+            Assert.AreEqual(0, pendingDropInGeneralModels.Count, "Allowlist de generais pendentes deve conter exatamente 0 paths (6/6 presentes em disco).");
             Assert.AreEqual(1, pendingDropInInteractableModels.Count, "Allowlist de interagiveis pendentes deve conter exatamente 1 path.");
 
             var observedMissingUnitModels = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
@@ -1073,7 +1050,9 @@ namespace PlanetDiscover.Tests
             }
             Assert.AreEqual(18, verifiedRtsBuildingsOnDisk, "Todos os 18/18 predios RTS precisam ter ModelPath valido em disco.");
 
+            // 6/6 Generais Arcondes: ZERO isencoes — todos os ModelPath primarios precisam existir em disco!
             Assert.AreEqual(6, SquadConquestCatalog.ArchonGenerals.Count, "Catalogo deve conter exatamente 6 Generais Arcondes.");
+            int verifiedGeneralsOnDisk = 0;
             foreach (var g in SquadConquestCatalog.ArchonGenerals)
             {
                 checkedCount++;
@@ -1081,18 +1060,18 @@ namespace PlanetDiscover.Tests
                 bool hasFallback = ExistsInResources(g.FallbackModelPath);
                 if (!string.IsNullOrWhiteSpace(g.FallbackModelPath) && !hasFallback)
                     errors.Add($"GEN {g.GeneralId}: FallbackModelPath ausente -> {g.FallbackModelPath}");
-                if (!string.IsNullOrWhiteSpace(g.ModelPath) && !hasModel)
+                if (string.IsNullOrWhiteSpace(g.ModelPath) || !hasModel)
                 {
-                    observedMissingGeneralModels.Add(g.ModelPath);
-                    bool allowedPending = !string.IsNullOrWhiteSpace(g.FallbackModelPath)
-                        && hasFallback
-                        && pendingDropInGeneralModels.Contains(g.ModelPath);
-                    if (!allowedPending)
-                        errors.Add($"GEN {g.GeneralId}: ModelPath ausente sem allowlist/fallback valido -> Model={g.ModelPath}, Fallback={g.FallbackModelPath}");
+                    if (!string.IsNullOrWhiteSpace(g.ModelPath))
+                        observedMissingGeneralModels.Add(g.ModelPath);
+                    errors.Add($"GEN {g.GeneralId}: ModelPath primario ausente em disco (sem isencao) -> {g.ModelPath}");
                 }
+                else
+                    verifiedGeneralsOnDisk++;
                 if (!hasModel && !hasFallback)
                     errors.Add($"GEN {g.GeneralId}: nenhum modelo/fallback valido em disco (Model={g.ModelPath}, Fallback={g.FallbackModelPath})");
             }
+            Assert.AreEqual(6, verifiedGeneralsOnDisk, "Todos os 6/6 Generais Arcondes precisam ter ModelPath valido em disco.");
 
             // Verifica tambem os predios e interagiveis de ArchonBaseWorldData (garante que apenas archon_war_table falta como primario).
             var archonBuildings = ArchonBaseWorldData.GetBuildings();
@@ -1137,13 +1116,13 @@ namespace PlanetDiscover.Tests
             AssertExactPathSetMatch("pendingDropInGeneralModels", pendingDropInGeneralModels, observedMissingGeneralModels);
             AssertExactPathSetMatch("pendingDropInInteractableModels", pendingDropInInteractableModels, observedMissingInteractableModels);
             Assert.AreEqual(
-                23,
+                5,
                 observedMissingUnitModels.Count + observedMissingGeneralModels.Count,
-                "Total de unidades + generais com FBX primario pendente deve ser exatamente 23.");
+                "Total de unidades + generais com FBX primario pendente deve ser exatamente 5.");
             Assert.AreEqual(
-                24,
+                6,
                 observedMissingUnitModels.Count + observedMissingGeneralModels.Count + observedMissingInteractableModels.Count,
-                "Total de FBXs primarios ausentes (23 unidades/generais + archon_war_table) deve ser exatamente 24.");
+                "Total de FBXs primarios ausentes (5 unidades Void base + archon_war_table) deve ser exatamente 6.");
 
             // Valida presenca fisica dos novos FBXs AAA instalados por @drive-assets (#695)
             string[] driveRequiredModels =
@@ -1175,6 +1154,31 @@ namespace PlanetDiscover.Tests
             };
             var missingDrive = driveRequiredModels.Where(p => !ExistsInResources(p)).ToList();
             Assert.IsEmpty(missingDrive, "FBXs do Drive ausentes em disco:\n" + string.Join("\n", missingDrive));
+
+            // Valida presenca fisica dos 18 FBXs entregues no PR #76 (12 unidades + 6 generais)
+            string[] pr76RequiredModels =
+            {
+                "Models/SquadBattle/Units/anu_det_probe",
+                "Models/SquadBattle/Units/anu_inf_stealth",
+                "Models/ArchonBase/Units/arc_inf_acolyte",
+                "Models/ArchonBase/Units/arc_inf_bombardier",
+                "Models/ArchonBase/Units/arc_inf_marksman",
+                "Models/ArchonBase/Units/arc_inf_stalker",
+                "Models/ArchonBase/Units/arc_inf_templar",
+                "Models/ArchonBase/Units/arc_inf_warlock",
+                "Models/ArchonBase/Units/archon_aa_orbital_flak",
+                "Models/ArchonBase/Units/archon_air_siphon_frigate",
+                "Models/ArchonBase/Units/archon_cosmic_harpoon_corvette",
+                "Models/ArchonBase/Units/archon_cosmic_wraith_fighter",
+                "Models/ArchonBase/Generals/gen_archon_vorath",
+                "Models/ArchonBase/Generals/gen_archon_nyxara",
+                "Models/ArchonBase/Generals/gen_archon_kralox",
+                "Models/ArchonBase/Generals/gen_archon_zephyra",
+                "Models/ArchonBase/Generals/gen_archon_morthael",
+                "Models/ArchonBase/Generals/gen_archon_malakor_avatar",
+            };
+            var missingPr76 = pr76RequiredModels.Where(p => !ExistsInResources(p)).ToList();
+            Assert.IsEmpty(missingPr76, "FBXs do PR #76 ausentes em disco:\n" + string.Join("\n", missingPr76));
         }
 
         [Test]

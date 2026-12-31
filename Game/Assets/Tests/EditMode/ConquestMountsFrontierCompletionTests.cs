@@ -18,7 +18,7 @@ namespace PlanetDiscover.Tests.EditMode
     /// 2) Conquest 53 dedicated SFX + amb_glacial_loop.ogg + SquadRtsAudioRouter / SquadBattleController hooks.
     /// 3) Mounts 3D (14 emissive PNGs + 14 .mat _EMISSION + 14 rigged Legacy .fbx.meta clips + 16 SFX
     ///    + MountAudioCatalog / HeroMountRigController / HeroAnimationController.Mount / AudioImportPostprocessor).
-    /// 4) 12 Frontier Planets (FrontierPlanetSurfaceCatalog, 7-lang localization, Resources FBX resolution,
+    /// 4) 11 Frontier Planets (FrontierPlanetSurfaceCatalog, 7-lang localization, Resources FBX resolution,
     ///    zero overlap with SecretPlanetSceneCatalog, StarGalaxySystem.Planets.Count == 11 preserved,
     ///    and SpaceFlight / GameBootstrap / FrontierPlanetSurfaceRuntimeController wiring).
     /// Zero UnityEngine references and pure ASCII (zero emojis or forbidden Unicode glyphs).
@@ -29,9 +29,9 @@ namespace PlanetDiscover.Tests.EditMode
         private const int ExpectedConquestModelCount = 18;
         private const int ExpectedConquestSfxCount = 53;
         private const int ExpectedMountSfxCount = 16;
-        private const int ExpectedFrontierPlanetCount = 12;
+        private const int ExpectedFrontierPlanetCount = 11;
         private const int ExpectedBaseGalaxyPlanetCount = 11;
-        private const int ExpectedSecretPlanetCount = 5;
+        private const int ExpectedSecretPlanetCount = 6;
         private const long MinConquestModelBytes = 500L * 1024L;
 
         private static readonly GameLanguage[] AllLanguages =
@@ -176,6 +176,7 @@ namespace PlanetDiscover.Tests.EditMode
             "planet_secret_aether",
             "cosmos_planet_14",
             "cosmos_planet_17",
+            "cosmos_planet_18",
             "cosmos_planet_19",
             "cosmos_planet_25"
         };
@@ -933,11 +934,11 @@ namespace PlanetDiscover.Tests.EditMode
         }
 
         // =====================================================================
-        // 4) 12 Frontier Planets (Catalog, 7 Languages, FBX Refs, Runtime Wiring)
+        // 4) 11 Frontier Planets (Catalog, 7 Languages, FBX Refs, Runtime Wiring)
         // =====================================================================
 
         [Test]
-        public void FrontierPlanets_CatalogCoversVulcanPlusElevenExtra_ZeroSecretOverlap_BaseGalaxyStaysEleven()
+        public void FrontierPlanets_CatalogCoversVulcanPlusTenExtra_ZeroSecretOverlap_BaseGalaxyStaysEleven()
         {
             var galaxy = new StarGalaxySystem();
             Assert.AreEqual(ExpectedBaseGalaxyPlanetCount, galaxy.Planets.Count,
@@ -947,7 +948,7 @@ namespace PlanetDiscover.Tests.EditMode
             Assert.IsNotNull(allSpecs);
             Assert.AreEqual(ExpectedFrontierPlanetCount, FrontierPlanetSurfaceCatalog.FrontierPlanetCount);
             Assert.AreEqual(ExpectedFrontierPlanetCount, allSpecs.Count,
-                "FrontierPlanetSurfaceCatalog must contain exactly 12 frontier planets.");
+                "FrontierPlanetSurfaceCatalog must contain exactly 11 frontier planets.");
 
             var actualIds = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             for (int i = 0; i < allSpecs.Count; i++)
@@ -972,13 +973,13 @@ namespace PlanetDiscover.Tests.EditMode
             }
 
             Assert.AreEqual(ExpectedFrontierPlanetCount, expectedIds.Count,
-                "planet_vulcan + ExtraCosmosConquestPlanetIds must total 12 distinct IDs.");
+                "planet_vulcan + ExtraCosmosConquestPlanetIds must total 11 distinct IDs.");
             Assert.IsTrue(expectedIds.SetEquals(actualIds),
                 "FrontierPlanetSurfaceCatalog IDs must match planet_vulcan + StarGalaxySystem.ExtraCosmosConquestPlanetIds exactly.");
 
             IReadOnlyList<SecretPlanetSceneSpec> secretSpecs = SecretPlanetSceneCatalog.GetAll();
             Assert.AreEqual(ExpectedSecretPlanetCount, secretSpecs.Count,
-                "SecretPlanetSceneCatalog must define all 5 dedicated secret planets.");
+                "SecretPlanetSceneCatalog must define all 6 dedicated secret planets.");
 
             var secretIds = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             for (int i = 0; i < secretSpecs.Count; i++)

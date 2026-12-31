@@ -52,6 +52,20 @@ namespace PlanetDiscover.Tests.EditMode
             "gen_archon_malakor_avatar"
         };
 
+        private static readonly string[] RequiredArchonExpandedUnitIds =
+        {
+            "arc_inf_acolyte",
+            "arc_inf_marksman",
+            "arc_inf_stalker",
+            "arc_inf_warlock",
+            "arc_inf_bombardier",
+            "arc_inf_templar",
+            "archon_aa_orbital_flak",
+            "archon_cosmic_wraith_fighter",
+            "archon_cosmic_harpoon_corvette",
+            "archon_air_siphon_frigate"
+        };
+
         private static readonly Regex BuildSettingEntryRegex = new Regex(
             @"-\s*enabled:\s*([01])\s*\r?\n\s*path:\s*([^\r\n]+)\s*\r?\n\s*guid:\s*([0-9a-fA-F]{32})\b",
             RegexOptions.Multiline);
@@ -243,7 +257,6 @@ namespace PlanetDiscover.Tests.EditMode
             var generals = ArchonBaseWorldData.GetGenerals();
             Assert.AreEqual(6, generals.Count, "O Conselho de Guerra deve exibir todos os 6 Generais Arcondes.");
 
-            var requiredSet = new HashSet<string>(RequiredGeneralIds, StringComparer.OrdinalIgnoreCase);
             var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             for (int i = 0; i < generals.Count; i++)
             {
@@ -258,17 +271,8 @@ namespace PlanetDiscover.Tests.EditMode
                 Assert.AreEqual(catGen.FallbackModelPath, g.FallbackModelResourcePath);
                 Assert.AreEqual(catGen.PortraitPath, g.PortraitResourcePath);
 
-                // Generais ainda podem aguardar drop-in em Models/ArchonBase/Generals/*, mas nunca por skip generico.
-                bool hasPrimary = ResourceAssetExists(assetsRoot, g.PrimaryModelResourcePath, ModelExtensions);
-                if (hasPrimary)
-                {
-                    AssertResourceAssetWithMetaGuid(assetsRoot, g.PrimaryModelResourcePath, $"General[{g.GeneralId}].Primary", ModelExtensions);
-                }
-                else
-                {
-                    Assert.IsTrue(requiredSet.Contains(g.GeneralId),
-                        $"PrimaryModelResourcePath ausente para general nao listado como drop-in pendente: {g.GeneralId}");
-                }
+                // Todos os 6 Generais Arcondes primarios em Models/ArchonBase/Generals/*.fbx existem em disco: zero excecoes pendentes.
+                AssertResourceAssetWithMetaGuid(assetsRoot, g.PrimaryModelResourcePath, $"General[{g.GeneralId}].Primary", ".fbx");
 
                 AssertResourceAssetWithMetaGuid(assetsRoot, g.FallbackModelResourcePath, $"General[{g.GeneralId}].Fallback", ModelExtensions);
                 AssertResourceAssetWithMetaGuid(assetsRoot, g.PortraitResourcePath, $"General[{g.GeneralId}].Portrait", ".png");
@@ -402,12 +406,39 @@ namespace PlanetDiscover.Tests.EditMode
             Assert.AreEqual(PendingArchonWarTablePrimaryPath, warTableSpec.PrimaryModelResourcePath);
             Assert.AreEqual(PendingArchonWarTableFallbackPath, warTableSpec.FallbackModelResourcePath);
 
-            // Garante que todos os 26 FBXs existentes sob Resources/Models/ArchonBase/ sao validos e estao rastreados.
+            // Garante que todos os 6 Generais e 10 unidades expandidas entregues no PR #76 existem em disco (>0 bytes + .fbx.meta GUID valido) e batem com o catalogo.
+            SquadConquestCatalog.EnsureInitialized();
+            var deliveredPr76ArchonPaths = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            for (int i = 0; i < RequiredGeneralIds.Length; i++)
+            {
+                string generalId = RequiredGeneralIds[i];
+                string rel = "Models/ArchonBase/Generals/" + generalId;
+                var catGen = SquadConquestCatalog.GetArchonGeneral(generalId);
+                Assert.IsNotNull(catGen, $"General obrigatorio ausente em SquadConquestCatalog: {generalId}");
+                Assert.AreEqual(rel, catGen.ModelPath, $"ModelPath divergente em SquadConquestCatalog para general {generalId}");
+                AssertResourceAssetWithMetaGuid(assetsRoot, rel, $"ArchonGeneral[{generalId}]", ".fbx");
+                Assert.IsTrue(deliveredPr76ArchonPaths.Add(rel), $"Caminho duplicado em RequiredGeneralIds: {rel}");
+            }
+            for (int i = 0; i < RequiredArchonExpandedUnitIds.Length; i++)
+            {
+                string unitId = RequiredArchonExpandedUnitIds[i];
+                string rel = "Models/ArchonBase/Units/" + unitId;
+                var catUnit = SquadCatalog.Unit(unitId);
+                Assert.IsNotNull(catUnit, $"Unidade expandida Arconde ausente em SquadCatalog: {unitId}");
+                Assert.AreEqual(rel, catUnit.ModelPath, $"ModelPath divergente em SquadCatalog para unidade expandida {unitId}");
+                AssertResourceAssetWithMetaGuid(assetsRoot, rel, $"ArchonExpandedUnit[{unitId}]", ".fbx");
+                Assert.IsTrue(deliveredPr76ArchonPaths.Add(rel), $"Caminho duplicado em RequiredArchonExpandedUnitIds: {rel}");
+            }
+            Assert.AreEqual(16, deliveredPr76ArchonPaths.Count,
+                "Esperados exatamente 16 FBXs adicionais (6 Generals + 10 Units expandidas) sob Models/ArchonBase/.");
+
+            // Garante que todos os 42 FBXs fisicos atuais sob Resources/Models/ArchonBase/ (26 em AllFiftyDriveFbxPaths + 6 Generals + 10 Units) sao validos e rastreados.
             string archonModelsRoot = Path.Combine(assetsRoot, "Resources", "Models", "ArchonBase");
             string resourcesRoot = Path.Combine(assetsRoot, "Resources");
             Assert.IsTrue(Directory.Exists(archonModelsRoot), $"Pasta ausente: {archonModelsRoot}");
             string[] diskFbxs = Directory.GetFiles(archonModelsRoot, "*.fbx", SearchOption.AllDirectories);
-            Assert.GreaterOrEqual(diskFbxs.Length, 26, $"Esperados >=26 FBXs fisicos em Models/ArchonBase/, encontrados {diskFbxs.Length}.");
+            Assert.GreaterOrEqual(diskFbxs.Length, 42,
+                $"Esperados >=42 FBXs fisicos em Models/ArchonBase/ (26 rastreados em AllFiftyDriveFbxPaths + 6 Generals + 10 Units), encontrados {diskFbxs.Length}.");
             for (int i = 0; i < diskFbxs.Length; i++)
             {
                 string fbx = diskFbxs[i];
@@ -416,7 +447,8 @@ namespace PlanetDiscover.Tests.EditMode
                 string rel = fbx.Substring(resourcesRoot.TrimEnd('/', '\\').Length + 1).Replace('\\', '/');
                 if (rel.EndsWith(".fbx", StringComparison.OrdinalIgnoreCase))
                     rel = rel.Substring(0, rel.Length - 4);
-                Assert.IsTrue(uniquePaths.Contains(rel), $"FBX fisico em Models/ArchonBase/ nao rastreado em AllFiftyDriveFbxPaths: {rel}");
+                Assert.IsTrue(uniquePaths.Contains(rel) || deliveredPr76ArchonPaths.Contains(rel),
+                    $"FBX fisico em Models/ArchonBase/ nao rastreado em AllFiftyDriveFbxPaths nem no conjunto oficial Generals/Units: {rel}");
             }
         }
 

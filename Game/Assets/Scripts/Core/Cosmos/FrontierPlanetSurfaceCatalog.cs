@@ -37,9 +37,9 @@ namespace PlanetDiscover.Core.Cosmos
     }
 
     /// <summary>
-    /// Playable surface/outpost specification for one of the 12 frontier planets
+    /// Playable surface/outpost specification for one of the 11 frontier planets
     /// that did not have a dedicated playable surface scene (<c>planet_vulcan</c> +
-    /// 11 <see cref="StarGalaxySystem.ExtraCosmosConquestPlanetIds"/>).
+    /// 10 <see cref="StarGalaxySystem.ExtraCosmosConquestPlanetIds"/>).
     /// All model paths are relative to <c>Game/Assets/Resources/</c> without extension.
     /// </summary>
     [Serializable]
@@ -123,14 +123,14 @@ namespace PlanetDiscover.Core.Cosmos
 
     /// <summary>
     /// Pure-Core catalog defining complete walkable surface/outpost specifications for the
-    /// 12 frontier planets lacking dedicated <c>.unity</c> surface scenes.
+    /// 11 frontier planets lacking dedicated <c>.unity</c> surface scenes.
     /// Parity aligned with <c>StarGalaxySystem.cs</c> and <c>SquadPlanetTheaterCatalog.cs</c>.
     /// Does not modify <see cref="StarGalaxySystem.Planets"/> (11) or
-    /// <see cref="StarGalaxySystem.ExtraConquestAndWaypointPlanets"/> (13).
+    /// <see cref="StarGalaxySystem.ExtraConquestAndWaypointPlanets"/> (12).
     /// </summary>
     public static class FrontierPlanetSurfaceCatalog
     {
-        public const int FrontierPlanetCount = 12;
+        public const int FrontierPlanetCount = 11;
         public const string VulcanPlanetId = "planet_vulcan";
         public const string DefaultFallbackPlanetId = "cosmos_planet_12";
 
@@ -544,56 +544,6 @@ namespace PlanetDiscover.Core.Cosmos
                     LorePt = "Colônia mineradora em meio a geodas bandadas de ágata e fendas cristalinas patrulhadas pela vanguarda de Vorath.",
                     LoreEn = "Mining colony threaded through banded agate geodes and crystal rifts patrolled by Vorath's vanguard.",
                     LoreEs = "Colonia minera entre geodas de ágata y grietas cristalinas patrulladas por la vanguardia de Vorath."
-                },
-                new FrontierPlanetSurfaceSpec
-                {
-                    PlanetId = "cosmos_planet_18",
-                    DisplayName = "Tálassa Gelada",
-                    Biome = FrontierBiomeKind.Oceanic,
-                    FactionId = FactionId.AquaGuild,
-                    MinLevel = 48,
-                    DangerTier = 3,
-                    RadiusMeters = 144f,
-                    HeightAmplitude = 4.4f,
-                    TerrainNoiseFreq = 0.048f,
-                    GroundColor = new FrontierPlanetColor3(0.34f, 0.56f, 0.72f),
-                    SecondaryGroundColor = new FrontierPlanetColor3(0.64f, 0.82f, 0.94f),
-                    AccentColor = new FrontierPlanetColor3(0.50f, 0.96f, 1.00f),
-                    SkyTopColor = new FrontierPlanetColor3(0.14f, 0.28f, 0.46f),
-                    SkyHorizonColor = new FrontierPlanetColor3(0.58f, 0.78f, 0.92f),
-                    FogColor = new FrontierPlanetColor3(0.44f, 0.66f, 0.82f),
-                    FogDensity = 0.0024f,
-                    SunColor = new FrontierPlanetColor3(0.92f, 0.98f, 1.00f),
-                    SunIntensity = 2.05f,
-                    HazardKind = "CryoStorm",
-                    BossCreepId = "creep_cosmo_leviata",
-                    BossTitle = "Leviatã Cósmico",
-                    AltarTitlePt = "Obelisco do Glaciar Boreal",
-                    AltarTitleEn = "Boreal Glacier Obelisk",
-                    AltarTitleEs = "Obelisco del Glaciar Boreal",
-                    RelicRewardTag = "relic_talassa_frost",
-                    OrbitalPropModelPath = "Models/Planets/Cosmos/planet_cosmos_18",
-                    SurfacePropPaths = new[]
-                    {
-                        "Models/EnvironmentKit/Phase8/ice_crystal_spire_cluster",
-                        "Models/EnvironmentKit/Phase8/ice_aurora_obelisk_beacon",
-                        "Models/EnvironmentKit/Phase8/ice_frozen_temple_ruin",
-                        "Models/EnvironmentKit/Phase8/ice_glacier_arch_cavern",
-                        "Models/EnvironmentKit/Phase2/aq_abyssal_hydro_pylon",
-                        "Models/EnvironmentKit/Phase2/vm_crystal_cluster_teal",
-                        "Models/EnvironmentKit/Phase9/f9_custom_ionic_salt_reef_spire",
-                        "Models/EnvironmentKit/Phase7/fd_rock_floating_shard"
-                    },
-                    BossModelFallbackPath = "Models/SpaceMonsters/sm_leviathan_evo",
-                    PrimaryGeneralId = "gen_archon_nyxara",
-                    SecondaryGeneralId = "gen_archon_zephyra",
-                    ConquestAvailable = true,
-                    GreetingPt = "Plataforma glacial de Tálassa Gelada liberada. Tempestades criogênicas ao norte.",
-                    GreetingEn = "Glacial shelf of Frozen Thalassa reached. Cryo storms sweeping from the north.",
-                    GreetingEs = "Plataforma glacial de Tálassa Helada alcanzada. Tormentas criogénicas al norte.",
-                    LorePt = "Mares congelados e plataformas de gelo varridas por Tempestades Criogênicas que retardam tropas ao redor de um Leviatã Cósmico.",
-                    LoreEn = "Frozen seas and ice shelves swept by Cryo Storms that chill and slow troops around a Cosmic Leviathan.",
-                    LoreEs = "Mares congelados y plataformas de hielo azotadas por tormentas criogénicas alrededor de un Leviatán Cósmico."
                 },
                 new FrontierPlanetSurfaceSpec
                 {
@@ -1314,26 +1264,6 @@ namespace PlanetDiscover.Core.Cosmos
                         "Colonie minière tracée parmi des géodes d'agate et failles cristallines sous la garde de Vorath.",
                         "Bergbaukolonie inmitten von Achatgeoden und Kristallspalten unter Voraths Vorhut.",
                         "مستعمرة تعدين بين جيود العقيق والشقوق البلورية تجوبها طليعة فوراث.")),
-                ["cosmos_planet_18"] = new PlanetLocalizationPack(
-                    new LocalizedEntry("Frozen Thalassa", "Tálassa Gelada", "Tálassa Gelada", "冰封塔拉萨", "Thalassa gelée", "Gefrorene Thalassa", "تالاسا المتجمدة"),
-                    new LocalizedEntry("Boreal Glacier Obelisk", "Obelisco do Glaciar Boreal", "Obelisco do Glaciar Boreal", "北境冰川方尖碑", "Obélisque du glacier boréal", "Borealer Gletscherobelisk", "مسلة النهر الجليدي الشمالي"),
-                    new LocalizedEntry("Cosmic Leviathan", "Leviatã Cósmico", "Leviatã Cósmico", "宇宙利维坦", "Léviathan cosmique", "Kosmischer Leviathan", "لوياثان كوني"),
-                    new LocalizedEntry(
-                        "Glacial shelf of Frozen Thalassa reached. Cryo storms sweeping from the north.",
-                        "Plataforma glacial de Tálassa Gelada liberada. Tempestades criogênicas ao norte.",
-                        "Plataforma glacial de Tálassa Gelada libertada. Tempestades criogénicas a norte.",
-                        "已抵达冰封塔拉萨冰架，北方正席卷低温风暴。",
-                        "Banquise de Thalassa gelée atteinte. Des tempêtes cryogéniques balaient le nord.",
-                        "Eisschelf der Gefrorenen Thalassa erreicht. Kryostürme ziehen aus dem Norden auf.",
-                        "تم الوصول إلى الجرف الجليدي لتالاسا المتجمدة. عواصف جليدية تهب من الشمال."),
-                    new LocalizedEntry(
-                        "Frozen seas and ice shelves swept by Cryo Storms that chill and slow troops around a Cosmic Leviathan.",
-                        "Mares congelados e plataformas de gelo varridas por Tempestades Criogênicas que retardam tropas ao redor de um Leviatã Cósmico.",
-                        "Mares congelados e plataformas de gelo varridas por Tempestades Criogénicas que retardam tropas em redor de um Leviatã Cósmico.",
-                        "冰封之海与冰架在低温风暴中冻结缓速部队，环伺着一头宇宙利维坦。",
-                        "Mers gelées et banquises balayées par des tempêtes cryogéniques autour d'un Léviathan cosmique.",
-                        "Zugefrorene Meere und Eisschelfe unter Kryostürmen rund um einen Kosmischen Leviathan.",
-                        "بحار متجمدة وجروف جليدية تجتاحها عواصف قارسة تحيط بلوياثان كوني.")),
                 ["cosmos_planet_20"] = new PlanetLocalizationPack(
                     new LocalizedEntry("Jade Sanctuary", "Santuário de Jade", "Santuário de Jade", "翡翠圣所", "Sanctuaire de Jade", "Jade-Heiligtum", "ملاذ اليشم"),
                     new LocalizedEntry("Emerald Lotus Shrine", "Santuário do Lótus Esmeralda", "Santuário do Lótus Esmeralda", "碧玉莲花神龛", "Sanctuaire du lotus émeraude", "Smaragdlotus-Schrein", "ضريح اللوتس الزمردي"),
