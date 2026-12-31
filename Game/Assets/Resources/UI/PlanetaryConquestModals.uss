@@ -1,7 +1,222 @@
 /* ============================================================================
-   PLANET DISCOVER — CONQUISTA PLANETÁRIA (MODO STARCRAFT + LOL + WARCRAFT)
-   Stylesheet AAA Cósmico ANU vs Império Arconde (1920x1080 responsivo)
-   ============================================================================ */
+ * PLANET DISCOVER - PLANETARY CONQUEST MODALS (OBSIDIAN & CHAMPAGNE GOLD AAA)
+ * Shared stylesheet for:
+ *   - PlanetaryConquestBaseUpgradeModalView.cs
+ *   - PlanetaryConquestBriefingModalView.cs
+ *
+ * Scope: strictly isolated under .pc-overlay-root (zero global bleed).
+ * Responsive across 1280x720, 1920x1080, 2560x1440, 3440x1440.
+ *
+ * Palette (neutral/warm obsidian, zero blue cast on ALL dark backgrounds):
+ *   Obsidian void/glass : rgba(5,5,4,0.90), rgba(8,8,7,0.88), #080807, #0C0B09, #0E0C09
+ *   Elevated surfaces   : #12100C, #16130E, #191510, #1F1A13, #262017
+ *   Warm hairlines      : #2B241B, #382F22, #4E3F24, #7D612F
+ *   Champagne gold      : #D8B46C, #F0CF86, #FFF0C2, #B38E43
+ *   Amber-olive organic : #18180D well, border #B6C65C, text #D8E894
+ *   Emerald semantic    : #111710 / #152215 well, border #52B87A, text #6CD093
+ *   Cyan ANU accent     : border/text ONLY (#58DCF8 / #98ECFF) over obsidian fills
+ *   Archon crimson-gold : #14090C, #1C0D11, #261117, CTA #9E1F3F / #C42A52, rose #F07298
+ *   Typography          : #F4EFE4 (ivory), #CFC5B2 (parchment), #A89F8F (muted), #827A6C (subtle)
+ *
+ * 9-Slice Frame Borders (synced to PR-A .png.meta spriteBorder values):
+ *   frame_conquest_modal_anu    : 240 (scale 0.28px -> ~67px corner)
+ *   frame_conquest_modal_archon : 256 L/R, 250 T/B (scale 0.26px -> ~66px corner)
+ *   frame_conquest_card_slot    : 134 (scale 0.24px -> ~32px bevel)
+ *
+ * Pure ASCII (zero emojis or forbidden Unicode glyphs).
+ * Valid Unity UI Toolkit USS only (no var() in background-color).
+ * ============================================================================ */
+
+/* ----------------------------------------------------------------------------
+ * SCOPED UNITY THEME BLEED RESETS & TYPOGRAPHY PAIRING
+ * ---------------------------------------------------------------------------- */
+
+.pc-overlay-root Label {
+    margin: 0;
+    padding: 0;
+    border-width: 0;
+    border-radius: 0;
+    background-image: none;
+    background-color: transparent;
+    color: #F4EFE4;
+    -unity-font-definition: resource("Fonts/PlanetDiscoverRunic");
+    -unity-font: resource("Fonts/PlanetDiscoverRunic");
+    text-shadow: 0 0 0 rgba(0, 0, 0, 0);
+}
+
+.pc-overlay-root Button {
+    margin: 0;
+    padding: 0;
+    border-width: 0;
+    border-radius: 0;
+    background-image: none;
+    background-color: transparent;
+    color: #F4EFE4;
+    -unity-font-definition: resource("Fonts/PlanetDiscoverCosmicTitle");
+    -unity-font: resource("Fonts/PlanetDiscoverCosmicTitle");
+    -unity-text-align: middle-center;
+    translate: 0 0;
+    scale: 1 1;
+    text-shadow: 0 0 0 rgba(0, 0, 0, 0);
+}
+
+.pc-overlay-root TextField,
+.pc-overlay-root IntegerField {
+    margin: 0;
+    padding: 0;
+    border-width: 0;
+    background-color: transparent;
+    color: #F4EFE4;
+    -unity-font-definition: resource("Fonts/PlanetDiscoverRunic");
+    -unity-font: resource("Fonts/PlanetDiscoverRunic");
+}
+
+.pc-overlay-root TextField > .unity-base-field__label,
+.pc-overlay-root IntegerField > .unity-base-field__label {
+    display: none;
+}
+
+.pc-overlay-root Scroller {
+    margin: 0;
+    padding: 0;
+    border-width: 0;
+    background-color: transparent;
+}
+
+/* ----------------------------------------------------------------------------
+ * SCOPED OBSIDIAN-GOLD THIN SCROLLBARS (matching GlobalMarketModal.uss)
+ * ---------------------------------------------------------------------------- */
+
+.pc-overlay-root Scroller.unity-scroller--vertical {
+    width: 8px;
+    min-width: 8px;
+    max-width: 8px;
+    margin-left: 4px;
+    background-color: transparent;
+}
+
+.pc-overlay-root Scroller.unity-scroller--vertical > .unity-scroller__slider,
+.pc-overlay-root Scroller.unity-scroller--vertical .unity-base-slider__input,
+.pc-overlay-root Scroller.unity-scroller--vertical .unity-base-slider__drag-container {
+    width: 8px;
+    min-width: 8px;
+    margin: 0;
+    padding: 0;
+    background-color: transparent;
+    border-width: 0;
+}
+
+.pc-overlay-root Scroller.unity-scroller--vertical .unity-base-slider__tracker {
+    width: 6px;
+    left: 1px;
+    border-radius: 999px;
+    background-color: #12100C;
+    border-width: 0;
+}
+
+.pc-overlay-root Scroller.unity-scroller--vertical .unity-base-slider__dragger {
+    width: 6px;
+    left: 1px;
+    border-radius: 999px;
+    background-color: #2B241B;
+    border-width: 1px;
+    border-color: rgba(216, 180, 108, 0.36);
+    transition-property: background-color, border-color;
+    transition-duration: 0.14s, 0.14s;
+    transition-timing-function: ease-out, ease-out;
+}
+
+.pc-overlay-root Scroller.unity-scroller--vertical .unity-base-slider__dragger:hover {
+    background-color: #3D3326;
+    border-color: #D8B46C;
+}
+
+.pc-overlay-root Scroller.unity-scroller--vertical .unity-base-slider__dragger:active {
+    background-color: #B38E43;
+    border-color: #F0CF86;
+}
+
+.pc-overlay-root Scroller.unity-scroller--horizontal {
+    height: 8px;
+    min-height: 8px;
+    max-height: 8px;
+    margin-top: 4px;
+    background-color: transparent;
+}
+
+.pc-overlay-root Scroller.unity-scroller--horizontal > .unity-scroller__slider,
+.pc-overlay-root Scroller.unity-scroller--horizontal .unity-base-slider__input,
+.pc-overlay-root Scroller.unity-scroller--horizontal .unity-base-slider__drag-container {
+    height: 8px;
+    min-height: 8px;
+    margin: 0;
+    padding: 0;
+    background-color: transparent;
+    border-width: 0;
+}
+
+.pc-overlay-root Scroller.unity-scroller--horizontal .unity-base-slider__tracker {
+    height: 6px;
+    top: 1px;
+    border-radius: 999px;
+    background-color: #12100C;
+    border-width: 0;
+}
+
+.pc-overlay-root Scroller.unity-scroller--horizontal .unity-base-slider__dragger {
+    height: 6px;
+    top: 1px;
+    border-radius: 999px;
+    background-color: #2B241B;
+    border-width: 1px;
+    border-color: rgba(216, 180, 108, 0.36);
+    transition-property: background-color, border-color;
+    transition-duration: 0.14s, 0.14s;
+    transition-timing-function: ease-out, ease-out;
+}
+
+.pc-overlay-root Scroller.unity-scroller--horizontal .unity-base-slider__dragger:hover {
+    background-color: #3D3326;
+    border-color: #D8B46C;
+}
+
+.pc-overlay-root Scroller.unity-scroller--horizontal .unity-base-slider__dragger:active {
+    background-color: #B38E43;
+    border-color: #F0CF86;
+}
+
+.pc-overlay-root Scroller .unity-scroller__low-button,
+.pc-overlay-root Scroller .unity-scroller__high-button {
+    display: none;
+    width: 0;
+    height: 0;
+    visibility: hidden;
+}
+
+/* Archon crimson-gold scrollbar variant */
+
+.pc-overlay-root .pc-modal-shell--archon Scroller .unity-base-slider__tracker {
+    background-color: #14090C;
+}
+
+.pc-overlay-root .pc-modal-shell--archon Scroller .unity-base-slider__dragger {
+    background-color: #3A1620;
+    border-color: rgba(240, 114, 152, 0.42);
+}
+
+.pc-overlay-root .pc-modal-shell--archon Scroller .unity-base-slider__dragger:hover {
+    background-color: #541D2D;
+    border-color: #F07298;
+}
+
+.pc-overlay-root .pc-modal-shell--archon Scroller .unity-base-slider__dragger:active {
+    background-color: #9E1F3F;
+    border-color: #F0CF86;
+}
+
+/* ----------------------------------------------------------------------------
+ * FULLSCREEN OVERLAY, WAR ROOM BACKDROP & 9-SLICE OBSIDIAN-GOLD SHELL
+ * ---------------------------------------------------------------------------- */
 
 .pc-overlay-root {
     position: absolute;
@@ -9,95 +224,399 @@
     top: 0;
     right: 0;
     bottom: 0;
+    width: 100%;
+    height: 100%;
+    padding: 12px 16px;
     align-items: center;
     justify-content: center;
-    background-color: rgba(0, 0, 0, 0.84);
+    background-color: rgba(5, 5, 4, 0.90);
+    color: #F4EFE4;
     overflow: hidden;
+    -unity-font-definition: resource("Fonts/PlanetDiscoverRunic");
+    -unity-font: resource("Fonts/PlanetDiscoverRunic");
 }
 
-.pc-war-room-backdrop {
+.pc-overlay-root .pc-war-room-backdrop {
     position: absolute;
     left: 0;
     top: 0;
     right: 0;
     bottom: 0;
+    background-color: transparent;
     background-image: resource("Textures/UI/PlanetaryConquest/bg_conquest_war_room");
     -unity-background-scale-mode: scale-and-crop;
-    opacity: 0.34;
+    opacity: 0.16;
 }
 
-.pc-modal-shell {
-    width: 1560px;
-    max-width: 95%;
-    height: 920px;
-    max-height: 92%;
-    margin: 10px;
-    background-color: rgba(0, 0, 0, 0.94);
-    border-width: 2px;
-    border-color: rgba(74, 214, 245, 0.65);
-    border-radius: 14px;
-    padding: 24px 30px;
+.pc-overlay-root .pc-modal-shell {
+    position: relative;
+    width: 95%;
+    max-width: 1580px;
+    height: 92%;
+    max-height: 920px;
+    margin: 8px;
+    background-color: rgba(8, 8, 7, 0.88);
+    border-width: 1px;
+    border-top-color: rgba(240, 207, 134, 0.34);
+    border-bottom-color: rgba(179, 142, 67, 0.24);
+    border-left-color: rgba(216, 180, 108, 0.20);
+    border-right-color: rgba(216, 180, 108, 0.20);
+    border-radius: 10px;
+    padding: 30px 36px 26px 36px;
     flex-direction: column;
     flex-shrink: 1;
     min-width: 0;
     min-height: 0;
     overflow: visible;
+    transition-property: background-color, border-color;
+    transition-duration: 0.18s, 0.18s;
+    transition-timing-function: ease-out, ease-out;
 }
 
-.pc-modal-frame-anu {
-    position: absolute;
-    left: -8px;
-    top: -8px;
-    right: -8px;
-    bottom: -8px;
-    background-image: resource("Textures/UI/PlanetaryConquest/frame_conquest_modal_anu");
-    -unity-slice-left: 88;
-    -unity-slice-right: 88;
-    -unity-slice-top: 88;
-    -unity-slice-bottom: 88;
-    -unity-slice-scale: 0.65px;
-    opacity: 0.92;
-}
+/* PR-A exact 9-slice spriteBorder values:
+ *   anu    -> 240 @ 0.28px = 67.2px corner (inner wall ~21px -> -6/-5 overhang)
+ *   archon -> 256 L/R, 250 T/B @ 0.26px = 66.6x65px corner (inner spike ~25px) */
 
-.pc-modal-frame-archon {
+.pc-overlay-root .pc-modal-frame-anu {
     position: absolute;
     left: -6px;
-    top: -6px;
+    top: -5px;
     right: -6px;
-    bottom: -6px;
-    background-image: resource("Textures/UI/PlanetaryConquest/frame_conquest_modal_archon");
-    -unity-slice-left: 88;
-    -unity-slice-right: 88;
-    -unity-slice-top: 88;
-    -unity-slice-bottom: 88;
-    -unity-slice-scale: 0.55px;
-    opacity: 0.90;
+    bottom: -5px;
+    background-color: transparent;
+    background-image: resource("Textures/UI/PlanetaryConquest/frame_conquest_modal_anu");
+    -unity-slice-left: 240;
+    -unity-slice-right: 240;
+    -unity-slice-top: 240;
+    -unity-slice-bottom: 240;
+    -unity-slice-scale: 0.28px;
+    opacity: 0.96;
 }
 
-.pc-header-bar {
+.pc-overlay-root .pc-modal-frame-archon {
+    position: absolute;
+    left: -6px;
+    top: -5px;
+    right: -6px;
+    bottom: -5px;
+    background-color: transparent;
+    background-image: resource("Textures/UI/PlanetaryConquest/frame_conquest_modal_archon");
+    -unity-slice-left: 256;
+    -unity-slice-right: 256;
+    -unity-slice-top: 250;
+    -unity-slice-bottom: 250;
+    -unity-slice-scale: 0.26px;
+    opacity: 0.96;
+}
+
+/* ----------------------------------------------------------------------------
+ * ARCHON / SIEGE FULL CRIMSON-GOLD CHROME OVERRIDE
+ * ---------------------------------------------------------------------------- */
+
+.pc-overlay-root .pc-modal-shell--archon {
+    background-color: rgba(14, 7, 9, 0.90);
+    border-top-color: rgba(240, 114, 152, 0.42);
+    border-bottom-color: rgba(216, 180, 108, 0.28);
+    border-left-color: rgba(214, 68, 112, 0.26);
+    border-right-color: rgba(214, 68, 112, 0.26);
+}
+
+.pc-overlay-root .pc-modal-shell--archon .pc-header-bar {
+    border-bottom-color: rgba(240, 114, 152, 0.34);
+}
+
+.pc-overlay-root .pc-modal-shell--archon .pc-kicker,
+.pc-overlay-root .pc-modal-shell--archon .pc-kicker-text {
+    color: #F49BB4;
+}
+
+.pc-overlay-root .pc-modal-shell--archon .pc-title {
+    color: #FFEAEF;
+}
+
+.pc-overlay-root .pc-modal-shell--archon .pc-subtitle {
+    color: #D2B2BC;
+}
+
+.pc-overlay-root .pc-modal-shell--archon .pc-section-heading {
+    color: #F49BB4;
+    border-bottom-color: rgba(240, 114, 152, 0.30);
+}
+
+.pc-overlay-root .pc-modal-shell--archon .pc-tab-btn,
+.pc-overlay-root .pc-modal-shell--archon Button.pc-tab-btn {
+    background-color: #160A0E;
+    border-color: rgba(214, 88, 128, 0.36);
+    color: #D2B2BC;
+}
+
+.pc-overlay-root .pc-modal-shell--archon .pc-tab-btn:hover,
+.pc-overlay-root .pc-modal-shell--archon Button.pc-tab-btn:hover {
+    background-color: #241016;
+    border-color: rgba(240, 114, 152, 0.72);
+    color: #FFF0F4;
+}
+
+.pc-overlay-root .pc-modal-shell--archon .pc-tab-btn Label,
+.pc-overlay-root .pc-modal-shell--archon Button.pc-tab-btn Label,
+.pc-overlay-root .pc-modal-shell--archon Button.pc-tab-btn .unity-text-element {
+    color: #D2B2BC;
+}
+
+.pc-overlay-root .pc-modal-shell--archon .pc-tab-btn:hover Label,
+.pc-overlay-root .pc-modal-shell--archon Button.pc-tab-btn:hover Label,
+.pc-overlay-root .pc-modal-shell--archon Button.pc-tab-btn:hover .unity-text-element {
+    color: #FFF0F4;
+}
+
+.pc-overlay-root .pc-modal-shell--archon .pc-tab-btn--active,
+.pc-overlay-root .pc-modal-shell--archon Button.pc-tab-btn--active {
+    background-color: #241812;
+    border-color: rgba(240, 207, 134, 0.82);
+    border-bottom-color: #F0CF86;
+    color: #F0CF86;
+}
+
+.pc-overlay-root .pc-modal-shell--archon .pc-tab-btn--active Label,
+.pc-overlay-root .pc-modal-shell--archon Button.pc-tab-btn--active Label,
+.pc-overlay-root .pc-modal-shell--archon Button.pc-tab-btn--active .unity-text-element {
+    color: #F0CF86;
+}
+
+.pc-overlay-root .pc-modal-shell--archon .pc-tab-btn--archon-active,
+.pc-overlay-root .pc-modal-shell--archon Button.pc-tab-btn--archon-active {
+    background-color: #2E121B;
+    border-color: rgba(244, 130, 168, 0.90);
+    border-bottom-color: #F0CF86;
+    color: #FFE6EE;
+}
+
+.pc-overlay-root .pc-modal-shell--archon .pc-tab-btn--archon-active:hover,
+.pc-overlay-root .pc-modal-shell--archon Button.pc-tab-btn--archon-active:hover {
+    background-color: #3A1622;
+    border-color: #F0CF86;
+    color: #FFFFFF;
+}
+
+.pc-overlay-root .pc-modal-shell--archon .pc-tab-btn--archon-active Label,
+.pc-overlay-root .pc-modal-shell--archon Button.pc-tab-btn--archon-active Label,
+.pc-overlay-root .pc-modal-shell--archon Button.pc-tab-btn--archon-active .unity-text-element {
+    color: #FFE6EE;
+}
+
+.pc-overlay-root .pc-modal-shell--archon .pc-tab-btn--tech-active,
+.pc-overlay-root .pc-modal-shell--archon Button.pc-tab-btn--tech-active {
+    background-color: #151E13;
+    border-color: rgba(82, 184, 122, 0.86);
+    border-bottom-color: #6CD093;
+    color: #C8FFE0;
+}
+
+.pc-overlay-root .pc-modal-shell--archon .pc-tab-btn--tech-active Label,
+.pc-overlay-root .pc-modal-shell--archon Button.pc-tab-btn--tech-active Label,
+.pc-overlay-root .pc-modal-shell--archon Button.pc-tab-btn--tech-active .unity-text-element {
+    color: #C8FFE0;
+}
+
+.pc-overlay-root .pc-modal-shell--archon .pc-res-pill-row {
+    background-color: #160A0E;
+    border-color: rgba(214, 88, 128, 0.44);
+}
+
+.pc-overlay-root .pc-modal-shell--archon .pc-res-pill-row--crystal {
+    background-color: #140B0E;
+    border-color: rgba(88, 220, 248, 0.72);
+}
+
+.pc-overlay-root .pc-modal-shell--archon .pc-res-pill-row--metal {
+    background-color: #1B100C;
+    border-color: rgba(232, 168, 72, 0.78);
+}
+
+.pc-overlay-root .pc-modal-shell--archon .pc-res-pill-row--supply {
+    background-color: #14120F;
+    border-color: rgba(82, 184, 122, 0.74);
+}
+
+.pc-overlay-root .pc-modal-shell--archon .pc-res-pill-row--organic,
+.pc-overlay-root .pc-modal-shell--archon .pc-res-pill--organic {
+    background-color: #1A140C;
+    border-color: rgba(182, 198, 92, 0.76);
+}
+
+.pc-overlay-root .pc-modal-shell--archon .pc-res-pill-row--upkeep-none {
+    background-color: #14120F;
+    border-color: rgba(82, 184, 122, 0.78);
+}
+
+.pc-overlay-root .pc-modal-shell--archon .pc-res-pill-row--upkeep-low {
+    background-color: #21150B;
+    border-color: rgba(232, 178, 66, 0.84);
+}
+
+.pc-overlay-root .pc-modal-shell--archon .pc-res-pill-row--upkeep-high {
+    background-color: #280E12;
+    border-color: rgba(242, 86, 98, 0.90);
+}
+
+.pc-overlay-root .pc-modal-shell--archon .pc-res-pill-row--wave,
+.pc-overlay-root .pc-modal-shell--archon .pc-res-pill--wave {
+    background-color: #1E130D;
+    border-color: rgba(240, 207, 134, 0.76);
+}
+
+.pc-overlay-root .pc-modal-shell--archon .pc-global-queue-strip {
+    background-color: rgba(18, 9, 12, 0.96);
+    border-color: rgba(240, 114, 152, 0.44);
+}
+
+.pc-overlay-root .pc-modal-shell--archon .pc-global-queue-title {
+    color: #F49BB4;
+}
+
+.pc-overlay-root .pc-modal-shell--archon .pc-queue-chip {
+    background-color: #1C0D12;
+    border-color: rgba(240, 114, 152, 0.56);
+}
+
+.pc-overlay-root .pc-modal-shell--archon .pc-queue-chip:hover {
+    background-color: #34131B;
+    border-color: #F0CF86;
+}
+
+.pc-overlay-root .pc-modal-shell--archon .pc-queue-chip:active {
+    background-color: #240C12;
+    border-color: #FFA0B8;
+}
+
+.pc-overlay-root .pc-modal-shell--archon .pc-queue-chip-fill {
+    background-color: #F07298;
+}
+
+.pc-overlay-root .pc-modal-shell--archon .pc-footer-bar {
+    border-top-color: rgba(240, 114, 152, 0.32);
+}
+
+.pc-overlay-root .pc-modal-shell--archon .pc-intel-bar,
+.pc-overlay-root .pc-modal-shell--archon .pc-rewards-strip {
+    background-color: rgba(18, 9, 12, 0.92);
+    border-color: rgba(240, 114, 152, 0.48);
+}
+
+.pc-overlay-root .pc-modal-shell--archon .pc-status-banner {
+    background-color: rgba(24, 10, 14, 0.94);
+    border-color: rgba(240, 114, 152, 0.62);
+    color: #FFE0E9;
+}
+
+.pc-overlay-root .pc-modal-shell--archon .pc-cta-launch,
+.pc-overlay-root .pc-modal-shell--archon Button.pc-cta-launch {
+    background-color: #9E1F3F;
+    border-color: #F49BB4;
+    color: #FFF4F7;
+}
+
+.pc-overlay-root .pc-modal-shell--archon .pc-cta-launch:hover,
+.pc-overlay-root .pc-modal-shell--archon Button.pc-cta-launch:hover {
+    background-color: #C42A52;
+    border-color: #F0CF86;
+    color: #FFFFFF;
+}
+
+.pc-overlay-root .pc-modal-shell--archon .pc-cta-launch:active,
+.pc-overlay-root .pc-modal-shell--archon Button.pc-cta-launch:active {
+    background-color: #7B1630;
+    border-color: #F07298;
+    color: #FFF4F7;
+}
+
+.pc-overlay-root .pc-modal-shell--archon .pc-cta-launch Label,
+.pc-overlay-root .pc-modal-shell--archon Button.pc-cta-launch Label,
+.pc-overlay-root .pc-modal-shell--archon Button.pc-cta-launch .unity-text-element {
+    color: #FFF4F7;
+}
+
+.pc-overlay-root .pc-modal-shell--archon .pc-header-close,
+.pc-overlay-root .pc-modal-shell--archon Button.pc-header-close {
+    background-color: #1C0D11;
+    border-color: rgba(240, 114, 152, 0.42);
+}
+
+.pc-overlay-root .pc-modal-shell--archon .pc-header-close:hover,
+.pc-overlay-root .pc-modal-shell--archon Button.pc-header-close:hover {
+    background-color: #36121A;
+    border-color: #F0CF86;
+    color: #FFFFFF;
+}
+
+.pc-overlay-root .pc-modal-shell--archon .pc-header-close:active,
+.pc-overlay-root .pc-modal-shell--archon Button.pc-header-close:active {
+    background-color: #200A10;
+    border-color: #F07298;
+}
+
+/* ----------------------------------------------------------------------------
+ * HEADER BAR, TITLE TYPOGRAPHY, RESOURCE PILLS & PINNED CLOSE
+ * ---------------------------------------------------------------------------- */
+
+.pc-overlay-root .pc-header-bar {
+    position: relative;
     flex-direction: row;
-    flex-wrap: wrap;
+    flex-wrap: nowrap;
     flex-shrink: 0;
     align-items: center;
     justify-content: space-between;
     min-width: 0;
     padding-bottom: 12px;
+    padding-right: 48px;
     margin-bottom: 12px;
     border-bottom-width: 1px;
-    border-bottom-color: rgba(240, 198, 102, 0.35);
+    border-bottom-color: rgba(216, 180, 108, 0.30);
 }
 
-.pc-header-left {
+.pc-overlay-root .pc-header-top-row {
+    position: relative;
+    flex-direction: row;
+    flex-wrap: nowrap;
+    flex-shrink: 0;
+    align-items: center;
+    justify-content: space-between;
+    min-width: 0;
+    padding-right: 48px;
+}
+
+.pc-overlay-root .pc-header-left {
     flex-direction: column;
+    flex-grow: 1;
     flex-shrink: 1;
     min-width: 0;
-    margin-right: 10px;
+    margin-right: 12px;
 }
 
-.pc-kicker {
-    font-size: 13px;
-    letter-spacing: 3px;
-    color: rgb(244, 200, 96);
+.pc-overlay-root .pc-header-right {
+    flex-direction: row;
+    flex-wrap: wrap;
+    flex-shrink: 1;
+    align-items: center;
+    justify-content: flex-end;
+    min-width: 0;
+}
+
+.pc-overlay-root .pc-kicker-row {
+    flex-direction: row;
+    flex-wrap: wrap;
+    align-items: center;
+    min-width: 0;
+    margin-bottom: 2px;
+}
+
+.pc-overlay-root .pc-kicker,
+.pc-overlay-root Label.pc-kicker {
+    font-size: 11px;
+    letter-spacing: 2.6px;
+    color: #D8B46C;
+    -unity-font-definition: resource("Fonts/PlanetDiscoverCosmicTitle");
+    -unity-font: resource("Fonts/PlanetDiscoverCosmicTitle");
     -unity-font-style: bold;
     margin-bottom: 2px;
     white-space: normal;
@@ -105,67 +624,275 @@
     min-width: 0;
 }
 
-.pc-title {
-    font-size: 30px;
-    letter-spacing: 2px;
-    color: rgb(240, 248, 255);
+.pc-overlay-root .pc-kicker-text,
+.pc-overlay-root Label.pc-kicker-text {
+    font-size: 11px;
+    letter-spacing: 2.2px;
+    color: #D8B46C;
+    -unity-font-definition: resource("Fonts/PlanetDiscoverCosmicTitle");
+    -unity-font: resource("Fonts/PlanetDiscoverCosmicTitle");
     -unity-font-style: bold;
     white-space: normal;
     flex-shrink: 1;
     min-width: 0;
+    margin-left: 6px;
+    margin-right: 6px;
 }
 
-.pc-subtitle {
-    font-size: 14px;
-    color: rgb(162, 198, 224);
+.pc-overlay-root .pc-title,
+.pc-overlay-root Label.pc-title {
+    font-size: 26px;
+    letter-spacing: 2px;
+    color: #F0CF86;
+    -unity-font-definition: resource("Fonts/PlanetDiscoverCosmicTitle");
+    -unity-font: resource("Fonts/PlanetDiscoverCosmicTitle");
+    -unity-font-style: bold;
+    white-space: normal;
+    flex-shrink: 1;
+    min-width: 0;
+    text-shadow: 0 2px 8px rgba(0, 0, 0, 0.90);
+}
+
+.pc-overlay-root .pc-subtitle,
+.pc-overlay-root Label.pc-subtitle {
+    font-size: 13px;
+    letter-spacing: 0.35px;
+    color: #A89F8F;
     margin-top: 2px;
     white-space: normal;
     flex-shrink: 1;
     min-width: 0;
 }
 
-.pc-resources-strip {
+.pc-overlay-root .pc-resources-strip {
     flex-direction: row;
     flex-wrap: wrap;
     flex-shrink: 1;
+    justify-content: flex-end;
     min-width: 0;
     align-items: center;
 }
 
-.pc-close-btn {
-    width: 42px;
-    height: 42px;
+.pc-overlay-root .pc-close-btn,
+.pc-overlay-root Button.pc-close-btn {
+    width: 38px;
+    height: 38px;
+    min-width: 38px;
+    min-height: 38px;
     flex-shrink: 0;
-    margin-left: 12px;
+    margin-left: 10px;
     align-items: center;
     justify-content: center;
-    background-color: rgba(120, 28, 36, 0.88);
+    background-color: #14120E;
     border-width: 1px;
-    border-color: rgba(255, 110, 125, 0.78);
+    border-color: #382F22;
     border-radius: 8px;
     padding: 0;
-    color: rgb(255, 230, 235);
-    font-size: 20px;
+    color: #F4EFE4;
+    font-size: 16px;
+    -unity-font-style: bold;
+    transition-property: background-color, border-color, color, translate, scale;
+    transition-duration: 0.14s, 0.14s, 0.14s, 0.12s, 0.12s;
+    transition-timing-function: ease-out, ease-out, ease-out, ease-out, ease-out;
+}
+
+.pc-overlay-root .pc-close-btn:hover,
+.pc-overlay-root Button.pc-close-btn:hover {
+    background-color: #1E1110;
+    border-color: #D45555;
+    color: #E87070;
+    translate: 0 -1px;
+}
+
+.pc-overlay-root .pc-close-btn:active,
+.pc-overlay-root Button.pc-close-btn:active {
+    background-color: #12100C;
+    border-color: #D45555;
+    color: #F4EFE4;
+    scale: 0.96 0.96;
+    translate: 0 0;
+}
+
+.pc-overlay-root .pc-close-btn:focus,
+.pc-overlay-root Button.pc-close-btn:focus {
+    border-color: #F0CF86;
+}
+
+.pc-overlay-root .pc-close-btn Label,
+.pc-overlay-root Button.pc-close-btn Label,
+.pc-overlay-root Button.pc-close-btn .unity-text-element {
+    color: #F4EFE4;
+    font-size: 16px;
     -unity-font-style: bold;
 }
 
-.pc-close-btn:hover {
-    background-color: rgba(178, 42, 54, 0.96);
+.pc-overlay-root .pc-close-btn:hover Label,
+.pc-overlay-root Button.pc-close-btn:hover Label,
+.pc-overlay-root Button.pc-close-btn:hover .unity-text-element {
+    color: #E87070;
 }
 
-/* ── Tabs & Filters ──────────────────────────────────────────────────────── */
+.pc-overlay-root .pc-header-close,
+.pc-overlay-root Button.pc-header-close {
+    position: absolute;
+    top: 0;
+    right: 0;
+    width: 38px;
+    height: 38px;
+    min-width: 38px;
+    min-height: 38px;
+    margin: 0;
+    padding: 0;
+    flex-shrink: 0;
+    align-items: center;
+    justify-content: center;
+    background-color: #14120E;
+    border-width: 1px;
+    border-color: rgba(216, 180, 108, 0.36);
+    border-radius: 8px;
+    color: #F4EFE4;
+    font-size: 15px;
+    -unity-font-style: bold;
+    transition-property: background-color, border-color, color, translate, scale;
+    transition-duration: 0.14s, 0.14s, 0.14s, 0.12s, 0.12s;
+    transition-timing-function: ease-out, ease-out, ease-out, ease-out, ease-out;
+}
 
-.pc-tabs-row {
+.pc-overlay-root .pc-header-close:hover,
+.pc-overlay-root Button.pc-header-close:hover {
+    background-color: #241013;
+    border-color: #E05C68;
+    color: #FFA0AA;
+    translate: 0 -1px;
+}
+
+.pc-overlay-root .pc-header-close:active,
+.pc-overlay-root Button.pc-header-close:active {
+    background-color: #140B0C;
+    border-color: #D45555;
+    color: #F4EFE4;
+    scale: 0.96 0.96;
+    translate: 0 0;
+}
+
+.pc-overlay-root .pc-header-close:focus,
+.pc-overlay-root Button.pc-header-close:focus {
+    border-color: #F0CF86;
+}
+
+/* Resource Pills (zero-blue neutral obsidian fills, semantic rims) */
+
+.pc-overlay-root .pc-res-pill-row {
+    flex-direction: row;
+    align-items: center;
+    flex-shrink: 0;
+    min-width: 0;
+    height: 30px;
+    background-color: #12100C;
+    border-width: 1px;
+    border-color: #382F22;
+    border-radius: 999px;
+    padding: 3px 11px;
+    margin-left: 6px;
+    margin-top: 2px;
+    margin-bottom: 2px;
+}
+
+.pc-overlay-root .pc-res-pill-row--crystal {
+    background-color: #12100C;
+    border-color: rgba(88, 220, 248, 0.72);
+}
+
+.pc-overlay-root .pc-res-pill-row--metal {
+    background-color: #16120B;
+    border-color: rgba(232, 168, 72, 0.76);
+}
+
+.pc-overlay-root .pc-res-pill-row--supply {
+    background-color: #111710;
+    border-color: rgba(82, 184, 122, 0.74);
+}
+
+.pc-overlay-root .pc-res-pill-row--organic,
+.pc-overlay-root .pc-res-pill--organic {
+    background-color: #18180D;
+    border-width: 1px;
+    border-color: rgba(182, 198, 92, 0.74);
+    border-radius: 999px;
+}
+
+.pc-overlay-root .pc-res-pill-row--wave,
+.pc-overlay-root .pc-res-pill--wave {
+    background-color: #1A150B;
+    border-width: 1px;
+    border-color: rgba(216, 180, 108, 0.80);
+    border-radius: 999px;
+}
+
+.pc-overlay-root .pc-res-pill-text,
+.pc-overlay-root Label.pc-res-pill-text {
+    font-size: 12.5px;
+    -unity-font-style: bold;
+    color: #F4EFE4;
+    margin-left: 6px;
+    min-width: 0;
+    flex-shrink: 1;
+    white-space: nowrap;
+}
+
+.pc-overlay-root .pc-res-pill-text--crystal,
+.pc-overlay-root Label.pc-res-pill-text--crystal { color: #96ECFF; }
+.pc-overlay-root .pc-res-pill-text--metal,
+.pc-overlay-root Label.pc-res-pill-text--metal { color: #F5C878; }
+.pc-overlay-root .pc-res-pill-text--supply,
+.pc-overlay-root Label.pc-res-pill-text--supply { color: #8AE8B0; }
+.pc-overlay-root .pc-res-pill-text--organic,
+.pc-overlay-root Label.pc-res-pill-text--organic { color: #DCE896; }
+.pc-overlay-root .pc-res-pill-text--wave,
+.pc-overlay-root Label.pc-res-pill-text--wave { color: #F0CF86; }
+
+/* Upkeep Header Pills */
+
+.pc-overlay-root .pc-res-pill-row--upkeep-none {
+    border-color: rgba(82, 184, 122, 0.78);
+    background-color: #111710;
+}
+
+.pc-overlay-root .pc-res-pill-row--upkeep-low {
+    border-color: rgba(232, 178, 66, 0.84);
+    background-color: #1F180B;
+}
+
+.pc-overlay-root .pc-res-pill-row--upkeep-high {
+    border-color: rgba(242, 86, 98, 0.88);
+    background-color: #210E11;
+}
+
+.pc-overlay-root .pc-res-pill-text--upkeep-none,
+.pc-overlay-root Label.pc-res-pill-text--upkeep-none { color: #8AF0B2; }
+.pc-overlay-root .pc-res-pill-text--upkeep-low,
+.pc-overlay-root Label.pc-res-pill-text--upkeep-low { color: #F5D078; }
+.pc-overlay-root .pc-res-pill-text--upkeep-high,
+.pc-overlay-root Label.pc-res-pill-text--upkeep-high { color: #FF9EA6; }
+
+/* ----------------------------------------------------------------------------
+ * TABS, FILTER PILLS & SEARCH TOOLBAR
+ * ---------------------------------------------------------------------------- */
+
+.pc-overlay-root .pc-tabs-row {
     flex-direction: row;
     flex-wrap: wrap;
     flex-shrink: 0;
     align-items: center;
     justify-content: space-between;
     min-width: 0;
-    margin-bottom: 12px;
+    margin-bottom: 10px;
+    padding-bottom: 8px;
+    border-bottom-width: 1px;
+    border-bottom-color: rgba(216, 180, 108, 0.16);
 }
 
-.pc-tabs-group {
+.pc-overlay-root .pc-tabs-group {
     flex-direction: row;
     flex-wrap: wrap;
     flex-shrink: 1;
@@ -174,163 +901,521 @@
     margin-bottom: 2px;
 }
 
-.pc-tab-btn {
-    height: 40px;
-    padding: 0 13px;
+.pc-overlay-root .pc-tab-btn,
+.pc-overlay-root Button.pc-tab-btn {
+    height: 38px;
+    padding: 0 14px;
     margin-right: 6px;
     margin-bottom: 4px;
     flex-shrink: 0;
     flex-direction: row;
     align-items: center;
     justify-content: center;
-    background-color: rgba(16, 16, 18, 0.88);
+    background-color: #12100C;
     border-width: 1px;
-    border-color: rgba(92, 162, 208, 0.45);
-    border-radius: 8px;
-    color: rgb(186, 212, 234);
-    font-size: 12px;
+    border-color: #2B241B;
+    border-bottom-width: 2px;
+    border-bottom-color: transparent;
+    border-radius: 7px;
+    color: #A89F8F;
+    font-size: 11.5px;
+    letter-spacing: 1px;
+    -unity-font-definition: resource("Fonts/PlanetDiscoverCosmicTitle");
+    -unity-font: resource("Fonts/PlanetDiscoverCosmicTitle");
+    -unity-font-style: bold;
+    transition-property: background-color, border-color, color, translate;
+    transition-duration: 0.14s, 0.14s, 0.14s, 0.12s;
+    transition-timing-function: ease-out, ease-out, ease-out, ease-out;
+}
+
+.pc-overlay-root .pc-tab-btn:hover,
+.pc-overlay-root Button.pc-tab-btn:hover {
+    background-color: #191510;
+    border-color: rgba(216, 180, 108, 0.56);
+    border-bottom-color: rgba(216, 180, 108, 0.72);
+    color: #F4EFE4;
+    translate: 0 -1px;
+}
+
+.pc-overlay-root .pc-tab-btn:active,
+.pc-overlay-root Button.pc-tab-btn:active {
+    background-color: #0E0C09;
+    translate: 0 0;
+}
+
+.pc-overlay-root .pc-tab-btn:focus,
+.pc-overlay-root Button.pc-tab-btn:focus {
+    border-color: #F0CF86;
+}
+
+.pc-overlay-root .pc-tab-btn--active,
+.pc-overlay-root Button.pc-tab-btn--active {
+    background-color: #1F1A13;
+    border-width: 1px;
+    border-color: rgba(216, 180, 108, 0.78);
+    border-bottom-width: 2px;
+    border-bottom-color: #F0CF86;
+    color: #F0CF86;
+}
+
+.pc-overlay-root .pc-tab-btn--active:hover,
+.pc-overlay-root Button.pc-tab-btn--active:hover {
+    background-color: #262017;
+    border-color: #F0CF86;
+    color: #FFF0C2;
+}
+
+.pc-overlay-root .pc-tab-btn--archon-active,
+.pc-overlay-root Button.pc-tab-btn--archon-active {
+    background-color: #241016;
+    border-width: 1px;
+    border-color: rgba(240, 114, 152, 0.85);
+    border-bottom-width: 2px;
+    border-bottom-color: #F07298;
+    color: #FFD0DE;
+}
+
+.pc-overlay-root .pc-tab-btn--archon-active:hover,
+.pc-overlay-root Button.pc-tab-btn--archon-active:hover {
+    background-color: #2E141C;
+    border-color: #F49BB4;
+    color: #FFF0F4;
+}
+
+.pc-overlay-root .pc-tab-btn--tech-active,
+.pc-overlay-root Button.pc-tab-btn--tech-active {
+    background-color: #131D12;
+    border-width: 1px;
+    border-color: rgba(82, 184, 122, 0.84);
+    border-bottom-width: 2px;
+    border-bottom-color: #6CD093;
+    color: #C8FFE0;
+}
+
+.pc-overlay-root .pc-tab-btn--tech-active:hover,
+.pc-overlay-root Button.pc-tab-btn--tech-active:hover {
+    background-color: #182617;
+    border-color: #6CD093;
+    color: #E8FFF2;
+}
+
+.pc-overlay-root .pc-tab-btn--compact,
+.pc-overlay-root Button.pc-tab-btn--compact {
+    padding: 0 11px;
+    font-size: 10.5px;
+    letter-spacing: 0.7px;
+}
+
+.pc-overlay-root .pc-tab-btn Label,
+.pc-overlay-root Button.pc-tab-btn Label,
+.pc-overlay-root Button.pc-tab-btn .unity-text-element {
+    color: #A89F8F;
+    font-size: 11.5px;
+    letter-spacing: 1px;
+    -unity-font-definition: resource("Fonts/PlanetDiscoverCosmicTitle");
+    -unity-font: resource("Fonts/PlanetDiscoverCosmicTitle");
     -unity-font-style: bold;
 }
 
-.pc-tab-btn:hover {
-    background-color: rgba(28, 28, 30, 0.95);
-    border-color: rgba(122, 224, 255, 0.8);
+.pc-overlay-root .pc-tab-btn:hover Label,
+.pc-overlay-root Button.pc-tab-btn:hover Label,
+.pc-overlay-root Button.pc-tab-btn:hover .unity-text-element {
+    color: #F4EFE4;
 }
 
-.pc-tab-btn--active {
-    background-color: rgba(24, 24, 26, 0.96);
-    border-width: 2px;
-    border-color: rgb(246, 204, 102);
-    color: rgb(255, 232, 158);
+.pc-overlay-root .pc-tab-btn--active Label,
+.pc-overlay-root Button.pc-tab-btn--active Label,
+.pc-overlay-root Button.pc-tab-btn--active .unity-text-element {
+    color: #F0CF86;
 }
 
-.pc-tab-btn--archon-active {
-    background-color: rgba(8, 8, 10, 0.94);
-    border-width: 2px;
-    border-color: rgb(246, 78, 128);
-    color: rgb(255, 198, 224);
+.pc-overlay-root .pc-tab-btn--archon-active Label,
+.pc-overlay-root Button.pc-tab-btn--archon-active Label,
+.pc-overlay-root Button.pc-tab-btn--archon-active .unity-text-element {
+    color: #FFD0DE;
 }
 
-.pc-filter-row {
+.pc-overlay-root .pc-tab-btn--tech-active Label,
+.pc-overlay-root Button.pc-tab-btn--tech-active Label,
+.pc-overlay-root Button.pc-tab-btn--tech-active .unity-text-element {
+    color: #C8FFE0;
+}
+
+.pc-overlay-root .pc-filter-toolbar {
     flex-direction: row;
     align-items: center;
+    justify-content: space-between;
+    flex-shrink: 0;
+    min-width: 0;
     margin-bottom: 10px;
+    flex-wrap: wrap;
+}
+
+.pc-overlay-root .pc-filter-row {
+    flex-direction: row;
+    align-items: center;
+    margin-bottom: 8px;
     flex-wrap: wrap;
     flex-shrink: 1;
     min-width: 0;
 }
 
-.pc-filter-pill {
+.pc-overlay-root .pc-filter-row--compact {
+    margin-bottom: 0;
+}
+
+.pc-overlay-root .pc-filter-pill,
+.pc-overlay-root Button.pc-filter-pill {
     height: 30px;
     padding: 0 12px;
     margin-right: 6px;
     margin-bottom: 4px;
     flex-shrink: 0;
-    background-color: rgba(10, 10, 10, 0.9);
+    background-color: #12100C;
     border-width: 1px;
-    border-color: rgba(98, 152, 194, 0.45);
-    border-radius: 15px;
-    color: rgb(182, 208, 228);
-    font-size: 12px;
+    border-color: #2B241B;
+    border-radius: 999px;
+    color: #CFC5B2;
+    font-size: 11px;
+    letter-spacing: 0.5px;
+    -unity-font-style: bold;
+    transition-property: background-color, border-color, color, translate;
+    transition-duration: 0.14s, 0.14s, 0.14s, 0.12s;
+    transition-timing-function: ease-out, ease-out, ease-out, ease-out;
+}
+
+.pc-overlay-root .pc-filter-pill:hover,
+.pc-overlay-root Button.pc-filter-pill:hover {
+    background-color: #191510;
+    border-color: rgba(216, 180, 108, 0.62);
+    color: #F4EFE4;
+    translate: 0 -1px;
+}
+
+.pc-overlay-root .pc-filter-pill:active,
+.pc-overlay-root Button.pc-filter-pill:active {
+    background-color: #0E0C09;
+    translate: 0 0;
+}
+
+.pc-overlay-root .pc-filter-pill:focus,
+.pc-overlay-root Button.pc-filter-pill:focus {
+    border-color: #F0CF86;
+}
+
+.pc-overlay-root .pc-filter-pill--active,
+.pc-overlay-root Button.pc-filter-pill--active {
+    background-color: #1F1A13;
+    border-width: 1px;
+    border-color: #D8B46C;
+    color: #F0CF86;
+}
+
+.pc-overlay-root .pc-filter-pill Label,
+.pc-overlay-root Button.pc-filter-pill Label,
+.pc-overlay-root Button.pc-filter-pill .unity-text-element {
+    color: #CFC5B2;
+    font-size: 11px;
     -unity-font-style: bold;
 }
 
-.pc-filter-pill--active {
-    background-color: rgba(8, 8, 10, 0.94);
-    border-width: 1.5px;
-    border-color: rgb(118, 242, 255);
-    color: rgb(240, 252, 255);
+.pc-overlay-root .pc-filter-pill:hover Label,
+.pc-overlay-root Button.pc-filter-pill:hover Label,
+.pc-overlay-root Button.pc-filter-pill:hover .unity-text-element {
+    color: #F4EFE4;
 }
 
-/* ── Content Grid & Cards ────────────────────────────────────────────────── */
+.pc-overlay-root .pc-filter-pill--active Label,
+.pc-overlay-root Button.pc-filter-pill--active Label,
+.pc-overlay-root Button.pc-filter-pill--active .unity-text-element {
+    color: #F0CF86;
+}
 
-.pc-scroll {
+/* Search Box (matching GlobalMarketModal.uss) */
+
+.pc-overlay-root .pc-search-wrap {
+    flex-direction: row;
+    align-items: center;
+    flex-grow: 1;
+    flex-shrink: 1;
+    min-width: 210px;
+    max-width: 380px;
+    height: 32px;
+    padding: 0 6px 0 10px;
+    margin-bottom: 4px;
+    border-radius: 7px;
+    background-color: #0C0B09;
+    border-width: 1px;
+    border-color: #382F22;
+    transition-property: background-color, border-color;
+    transition-duration: 0.14s, 0.14s;
+    transition-timing-function: ease-out, ease-out;
+}
+
+.pc-overlay-root .pc-search-wrap:hover {
+    background-color: #12100C;
+    border-color: rgba(216, 180, 108, 0.50);
+}
+
+.pc-overlay-root .pc-search-wrap:focus {
+    background-color: #16130E;
+    border-color: #F0CF86;
+}
+
+.pc-overlay-root .pc-search-icon {
+    width: 15px;
+    height: 15px;
+    min-width: 15px;
+    min-height: 15px;
+    flex-shrink: 0;
+    margin-right: 6px;
+    -unity-background-scale-mode: scale-to-fit;
+    opacity: 0.88;
+}
+
+.pc-overlay-root .pc-search-label,
+.pc-overlay-root Label.pc-search-label {
+    font-size: 11px;
+    color: #A89F8F;
+    -unity-font-style: bold;
+    flex-shrink: 0;
+    margin-right: 6px;
+}
+
+.pc-overlay-root .pc-search-field {
+    flex-grow: 1;
+    flex-shrink: 1;
+    min-width: 96px;
+    height: 28px;
+    margin: 0;
+    --unity-cursor-color: #F0CF86;
+    --unity-selection-color: rgba(216, 180, 108, 0.30);
+}
+
+.pc-overlay-root .pc-search-field > .unity-base-text-field__input,
+.pc-overlay-root .pc-search-field > .unity-text-field__input {
+    background-color: transparent;
+    border-width: 0;
+    border-radius: 0;
+    color: #F4EFE4;
+    font-size: 12px;
+    padding: 2px 4px;
+    margin: 0;
+    -unity-font-definition: resource("Fonts/PlanetDiscoverRunic");
+    -unity-font: resource("Fonts/PlanetDiscoverRunic");
+}
+
+.pc-overlay-root .pc-search-clear,
+.pc-overlay-root Button.pc-search-clear {
+    width: 22px;
+    height: 22px;
+    min-width: 22px;
+    min-height: 22px;
+    flex-shrink: 0;
+    margin-left: 4px;
+    border-radius: 5px;
+    align-items: center;
+    justify-content: center;
+    background-color: #16130E;
+    border-width: 1px;
+    border-color: #2B241B;
+    transition-property: background-color, border-color;
+    transition-duration: 0.14s, 0.14s;
+    transition-timing-function: ease-out, ease-out;
+}
+
+.pc-overlay-root .pc-search-clear:hover,
+.pc-overlay-root Button.pc-search-clear:hover {
+    background-color: #261114;
+    border-color: #E05C68;
+}
+
+.pc-overlay-root .pc-search-clear:active,
+.pc-overlay-root Button.pc-search-clear:active {
+    background-color: #140B0C;
+    border-color: #D45555;
+}
+
+.pc-overlay-root .pc-search-count,
+.pc-overlay-root Label.pc-search-count {
+    font-size: 10.5px;
+    color: #A89F8F;
+    -unity-font-style: bold;
+    flex-shrink: 0;
+    margin-left: 6px;
+    margin-right: 4px;
+    white-space: nowrap;
+}
+
+/* ----------------------------------------------------------------------------
+ * CONTENT SCROLL, GRIDS & CARDS (PR-A 9-slice card slot border 134 @ 0.24px)
+ * ---------------------------------------------------------------------------- */
+
+.pc-overlay-root .pc-scroll {
     flex-grow: 1;
     flex-shrink: 1;
     min-width: 0;
     min-height: 0;
     padding-right: 6px;
+    background-color: transparent;
     overflow: hidden;
 }
 
-.pc-grid-2 {
+.pc-overlay-root .pc-grid-2 {
     flex-direction: row;
     flex-wrap: wrap;
     justify-content: space-between;
+    align-items: stretch;
     min-width: 0;
 }
 
-.pc-grid-3 {
+.pc-overlay-root .pc-grid-3 {
     flex-direction: row;
     flex-wrap: wrap;
     justify-content: flex-start;
+    align-items: stretch;
     min-width: 0;
 }
 
-.pc-card {
-    background-color: rgba(9, 9, 9, 0.92);
+.pc-overlay-root .pc-card {
+    position: relative;
+    background-color: rgba(14, 12, 9, 0.93);
     border-width: 1px;
-    border-color: rgba(84, 186, 226, 0.48);
+    border-color: rgba(216, 180, 108, 0.30);
     border-radius: 10px;
-    padding: 12px;
+    padding: 16px 18px;
     margin-bottom: 12px;
     min-width: 0;
     overflow: hidden;
+    transition-property: background-color, border-color, translate;
+    transition-duration: 0.14s, 0.14s, 0.12s;
+    transition-timing-function: ease-out, ease-out, ease-out;
 }
 
-.pc-card--upgrade {
-    width: 49%;
+.pc-overlay-root .pc-card:hover {
+    background-color: rgba(22, 19, 14, 0.96);
+    border-color: rgba(216, 180, 108, 0.62);
+    translate: 0 -1px;
+}
+
+.pc-overlay-root .pc-card--upgrade {
+    width: 48.8%;
     min-width: 0;
     flex-direction: row;
     align-items: stretch;
 }
 
-.pc-card--troop {
-    width: 32%;
+.pc-overlay-root .pc-card--hero-full {
+    width: 100%;
     min-width: 0;
-    margin-right: 1.3%;
-    flex-direction: column;
+    flex-direction: row;
+    align-items: stretch;
+    border-color: rgba(240, 207, 134, 0.62);
+    background-color: rgba(19, 15, 10, 0.95);
 }
 
-.pc-card--archon {
-    width: 49%;
+.pc-overlay-root .pc-card--hero-full:hover {
+    background-color: rgba(26, 21, 13, 0.97);
+    border-color: #F0CF86;
+}
+
+.pc-overlay-root .pc-card--troop {
+    width: 31.8%;
     min-width: 0;
-    background-color: rgba(8, 8, 10, 0.94);
-    border-color: rgba(226, 62, 118, 0.72);
+    margin-right: 1.2%;
+    flex-direction: column;
+    justify-content: space-between;
+}
+
+.pc-overlay-root .pc-card--troop-archon {
+    background-color: rgba(18, 9, 12, 0.94);
+    border-color: rgba(224, 72, 118, 0.62);
+}
+
+.pc-overlay-root .pc-card--troop-archon:hover {
+    background-color: rgba(28, 12, 17, 0.96);
+    border-color: rgba(244, 114, 152, 0.88);
+}
+
+.pc-overlay-root .pc-card--archon {
+    width: 48.8%;
+    min-width: 0;
+    background-color: rgba(18, 9, 12, 0.94);
+    border-color: rgba(224, 72, 118, 0.64);
     flex-direction: row;
 }
 
-.pc-card-thumb-wrap {
+.pc-overlay-root .pc-card--archon:hover {
+    background-color: rgba(28, 12, 17, 0.96);
+    border-color: #F07298;
+}
+
+.pc-overlay-root .pc-card--full {
+    width: 100%;
+    min-width: 0;
+}
+
+.pc-overlay-root .pc-card--row {
+    flex-direction: row;
+}
+
+.pc-overlay-root .pc-card-slot-frame {
+    position: absolute;
+    left: -4px;
+    top: -4px;
+    right: -4px;
+    bottom: -4px;
+    background-color: transparent;
+    background-image: resource("Textures/UI/PlanetaryConquest/frame_conquest_card_slot");
+    -unity-slice-left: 134;
+    -unity-slice-right: 134;
+    -unity-slice-top: 134;
+    -unity-slice-bottom: 134;
+    -unity-slice-scale: 0.24px;
+    opacity: 0.50;
+}
+
+.pc-overlay-root .pc-card-slot-frame--archon {
+    opacity: 0.58;
+    -unity-background-image-tint-color: rgb(248, 122, 158);
+}
+
+/* Thumbnails: split --general (112x112) from --archon (border ONLY) so --sm stays 68x68! */
+
+.pc-overlay-root .pc-card-thumb-wrap {
     width: 96px;
     height: 96px;
     margin-right: 12px;
     border-radius: 8px;
-    border-width: 2px;
-    border-color: rgba(244, 198, 96, 0.72);
-    background-color: rgba(0, 0, 0, 0.95);
+    border-width: 1px;
+    border-color: rgba(216, 180, 108, 0.68);
+    background-color: #080807;
     overflow: hidden;
     flex-shrink: 0;
 }
 
-.pc-card-thumb-wrap--sm {
+.pc-overlay-root .pc-card-thumb-wrap--general {
+    width: 112px;
+    height: 112px;
+}
+
+.pc-overlay-root .pc-card-thumb-wrap--sm {
     width: 68px;
     height: 68px;
     margin-right: 10px;
 }
 
-.pc-card-thumb-wrap--archon {
-    border-color: rgba(242, 68, 122, 0.85);
-    width: 112px;
-    height: 112px;
+.pc-overlay-root .pc-card-thumb-wrap--archon {
+    border-color: rgba(240, 102, 146, 0.84);
 }
 
-.pc-card-thumb {
+.pc-overlay-root .pc-card-thumb {
     width: 100%;
     height: 100%;
     -unity-background-scale-mode: scale-and-crop;
 }
 
-.pc-card-body {
+.pc-overlay-root .pc-card-body {
     flex-grow: 1;
     flex-shrink: 1;
     min-width: 0;
@@ -338,45 +1423,64 @@
     justify-content: space-between;
 }
 
-.pc-card-title {
-    font-size: 16px;
-    color: rgb(252, 232, 168);
+.pc-overlay-root .pc-card-title-row {
+    flex-direction: row;
+    align-items: center;
+    flex-wrap: wrap;
+    min-width: 0;
+}
+
+.pc-overlay-root .pc-card-title,
+.pc-overlay-root Label.pc-card-title {
+    font-size: 15px;
+    letter-spacing: 0.4px;
+    color: #F0CF86;
+    -unity-font-definition: resource("Fonts/PlanetDiscoverCosmicTitle");
+    -unity-font: resource("Fonts/PlanetDiscoverCosmicTitle");
     -unity-font-style: bold;
     white-space: normal;
     flex-shrink: 1;
     min-width: 0;
 }
 
-.pc-card-title--archon {
-    color: rgb(255, 162, 194);
+.pc-overlay-root .pc-card-title--archon,
+.pc-overlay-root Label.pc-card-title--archon {
+    color: #FFB2C8;
 }
 
-.pc-card-meta {
-    font-size: 12px;
-    color: rgb(124, 214, 240);
+.pc-overlay-root .pc-card-meta,
+.pc-overlay-root Label.pc-card-meta {
+    font-size: 11.5px;
+    color: #88DCF4;
     margin-top: 2px;
     white-space: normal;
     flex-shrink: 1;
     min-width: 0;
 }
 
-.pc-card-desc {
+.pc-overlay-root .pc-card-desc,
+.pc-overlay-root Label.pc-card-desc {
     font-size: 12px;
-    color: rgb(192, 210, 226);
+    color: #CFC5B2;
     white-space: normal;
     flex-shrink: 1;
     min-width: 0;
     margin-top: 4px;
 }
 
-.pc-skills-row {
+.pc-overlay-root .pc-row-top {
+    flex-direction: row;
+    min-width: 0;
+}
+
+.pc-overlay-root .pc-skills-row {
     flex-direction: row;
     flex-wrap: wrap;
     min-width: 0;
     margin-top: 6px;
 }
 
-.pc-pips-row {
+.pc-overlay-root .pc-pips-row {
     flex-direction: row;
     flex-wrap: wrap;
     min-width: 0;
@@ -384,23 +1488,23 @@
     margin-bottom: 4px;
 }
 
-.pc-pip {
-    width: 24px;
-    height: 8px;
+.pc-overlay-root .pc-pip {
+    width: 22px;
+    height: 7px;
     margin-right: 4px;
     margin-bottom: 2px;
     border-radius: 3px;
-    background-color: rgba(22, 22, 22, 0.95);
+    background-color: #191510;
     border-width: 1px;
-    border-color: rgba(120, 160, 196, 0.35);
+    border-color: #382F22;
 }
 
-.pc-pip--filled {
-    background-color: rgb(246, 204, 88);
-    border-color: rgb(255, 240, 180);
+.pc-overlay-root .pc-pip--filled {
+    background-color: #D8B46C;
+    border-color: #FFF0C2;
 }
 
-.pc-actions-row {
+.pc-overlay-root .pc-actions-row {
     flex-direction: row;
     flex-wrap: wrap;
     align-items: center;
@@ -408,12 +1512,125 @@
     margin-top: 8px;
 }
 
-.pc-btn {
+.pc-overlay-root .pc-actions-row--wrap {
+    flex-wrap: wrap;
+}
+
+/* Cost Badges, Counter Line & Delta Preview Box */
+
+.pc-overlay-root .pc-cost-row {
+    flex-direction: row;
+    align-items: center;
+    flex-wrap: wrap;
+    min-width: 0;
+    margin-top: 4px;
+}
+
+.pc-overlay-root .pc-cost-badge {
+    flex-direction: row;
+    align-items: center;
+    background-color: #0C0B09;
+    border-width: 1px;
+    border-color: #382F22;
+    border-radius: 5px;
+    padding: 2px 7px;
+    margin-right: 5px;
+    margin-top: 2px;
+}
+
+.pc-overlay-root .pc-cost-badge-text,
+.pc-overlay-root Label.pc-cost-badge-text {
+    font-size: 11px;
+    -unity-font-style: bold;
+    color: #F4EFE4;
+    margin-left: 3px;
+}
+
+.pc-overlay-root .pc-counter-line,
+.pc-overlay-root Label.pc-counter-line {
+    font-size: 11px;
+    color: #A89F8F;
+    white-space: normal;
+    min-width: 0;
+    margin-top: 3px;
+}
+
+.pc-overlay-root .pc-delta-box {
+    background-color: #12100C;
+    border-width: 1px;
+    border-color: rgba(216, 180, 108, 0.36);
+    border-radius: 6px;
+    padding: 6px 9px;
+    margin-top: 6px;
+    min-width: 0;
+}
+
+.pc-overlay-root .pc-delta-label,
+.pc-overlay-root Label.pc-delta-label {
+    font-size: 11px;
+    color: #CFC5B2;
+    white-space: normal;
+    min-width: 0;
+}
+
+.pc-overlay-root .pc-delta-label--next,
+.pc-overlay-root Label.pc-delta-label--next {
+    color: #8AF0B2;
+    -unity-font-style: bold;
+    margin-top: 2px;
+}
+
+.pc-overlay-root .pc-skill-chip-row {
+    flex-direction: row;
+    align-items: center;
+    flex-shrink: 1;
+    min-width: 0;
+    background-color: #16130E;
+    border-width: 1px;
+    border-color: rgba(216, 180, 108, 0.34);
+    border-radius: 5px;
+    padding: 2px 7px;
+    margin-right: 5px;
+    margin-bottom: 4px;
+}
+
+.pc-overlay-root .pc-skill-chip-row--archon {
+    background-color: #1C0D12;
+    border-color: rgba(240, 102, 146, 0.62);
+}
+
+.pc-overlay-root .pc-skill-chip-text,
+.pc-overlay-root Label.pc-skill-chip-text {
+    font-size: 10.5px;
+    color: #F4EFE4;
+    white-space: normal;
+    flex-shrink: 1;
+    min-width: 0;
+    margin-left: 4px;
+}
+
+.pc-overlay-root .pc-skill-chip-text--archon,
+.pc-overlay-root Label.pc-skill-chip-text--archon {
+    color: #FFD0DE;
+}
+
+/* ----------------------------------------------------------------------------
+ * BUTTONS & CTAS (explicit high-contrast color + child Label selectors)
+ * ---------------------------------------------------------------------------- */
+
+.pc-overlay-root .pc-btn,
+.pc-overlay-root Button.pc-btn {
     min-height: 32px;
-    padding: 4px 11px;
+    padding: 5px 12px;
     border-radius: 7px;
     border-width: 1px;
+    border-color: #382F22;
+    background-color: #16130E;
+    color: #F4EFE4;
     font-size: 11px;
+    letter-spacing: 0.7px;
+    -unity-font-definition: resource("Fonts/PlanetDiscoverCosmicTitle");
+    -unity-font: resource("Fonts/PlanetDiscoverCosmicTitle");
     -unity-font-style: bold;
     white-space: normal;
     flex-shrink: 1;
@@ -423,44 +1640,418 @@
     flex-direction: row;
     align-items: center;
     justify-content: center;
+    transition-property: background-color, border-color, color, translate, scale;
+    transition-duration: 0.14s, 0.14s, 0.14s, 0.12s, 0.12s;
+    transition-timing-function: ease-out, ease-out, ease-out, ease-out, ease-out;
 }
 
-.pc-btn--gold {
-    background-color: rgba(164, 114, 24, 0.95);
-    border-color: rgb(255, 222, 118);
-    color: rgb(255, 250, 232);
+.pc-overlay-root .pc-btn:hover,
+.pc-overlay-root Button.pc-btn:hover {
+    background-color: #1F1A13;
+    border-color: rgba(216, 180, 108, 0.70);
+    color: #FFF0C2;
+    translate: 0 -1px;
 }
 
-.pc-btn--gold:hover {
-    background-color: rgba(204, 146, 36, 0.98);
+.pc-overlay-root .pc-btn:active,
+.pc-overlay-root Button.pc-btn:active {
+    background-color: #0E0C09;
+    scale: 0.98 0.98;
+    translate: 0 0;
 }
 
-.pc-btn--cyan {
-    background-color: rgba(8, 8, 10, 0.94);
-    border-color: rgb(110, 232, 255);
-    color: rgb(236, 252, 255);
+.pc-overlay-root .pc-btn:focus,
+.pc-overlay-root Button.pc-btn:focus {
+    border-color: #F0CF86;
 }
 
-.pc-btn--cyan:hover {
-    background-color: rgba(20, 20, 22, 0.96);
-    border-color: rgb(164, 244, 255);
+.pc-overlay-root .pc-btn:disabled,
+.pc-overlay-root Button.pc-btn:disabled {
+    background-color: #0E0C09;
+    border-color: #2B241B;
+    color: #7D7466;
+    opacity: 0.72;
 }
 
-.pc-btn--emerald {
-    background-color: rgba(24, 24, 26, 0.95);
-    border-color: rgb(104, 244, 164);
-    color: rgb(232, 255, 242);
+.pc-overlay-root .pc-btn--batch,
+.pc-overlay-root Button.pc-btn--batch {
+    min-height: 32px;
+    min-width: 44px;
+    padding: 4px 9px;
 }
 
-.pc-btn--disabled {
-    background-color: rgba(24, 24, 26, 0.82);
-    border-color: rgba(90, 102, 118, 0.45);
-    color: rgb(126, 138, 152);
+.pc-overlay-root .pc-btn-build-now {
+    margin-top: 8px;
 }
 
-/* ── Briefing War Room Specific ──────────────────────────────────────────── */
+/* Gold: dark obsidian text on champagne gold */
 
-.pc-briefing-columns {
+.pc-overlay-root .pc-btn--gold,
+.pc-overlay-root Button.pc-btn--gold {
+    background-color: #D8B46C;
+    border-color: #F0CF86;
+    color: #080807;
+}
+
+.pc-overlay-root .pc-btn--gold:hover,
+.pc-overlay-root Button.pc-btn--gold:hover {
+    background-color: #F0CF86;
+    border-color: #FFF0C2;
+    color: #050504;
+    translate: 0 -1px;
+}
+
+.pc-overlay-root .pc-btn--gold:active,
+.pc-overlay-root Button.pc-btn--gold:active {
+    background-color: #B38E43;
+    border-color: #D8B46C;
+    color: #050504;
+    scale: 0.98 0.98;
+    translate: 0 0;
+}
+
+.pc-overlay-root .pc-btn--gold:focus,
+.pc-overlay-root Button.pc-btn--gold:focus {
+    border-color: #FFF0C2;
+}
+
+.pc-overlay-root .pc-btn--gold Label,
+.pc-overlay-root Button.pc-btn--gold Label,
+.pc-overlay-root Button.pc-btn--gold .unity-text-element {
+    color: #080807;
+    -unity-font-style: bold;
+}
+
+.pc-overlay-root .pc-btn--gold:hover Label,
+.pc-overlay-root Button.pc-btn--gold:hover Label,
+.pc-overlay-root Button.pc-btn--gold:hover .unity-text-element {
+    color: #050504;
+}
+
+/* Cyan: bright ice text & cyan rim on neutral obsidian fill */
+
+.pc-overlay-root .pc-btn--cyan,
+.pc-overlay-root Button.pc-btn--cyan {
+    background-color: #14120E;
+    border-color: #58DCF8;
+    color: #E8FBFF;
+}
+
+.pc-overlay-root .pc-btn--cyan:hover,
+.pc-overlay-root Button.pc-btn--cyan:hover {
+    background-color: #1F1A13;
+    border-color: #9EEEFF;
+    color: #FFFFFF;
+    translate: 0 -1px;
+}
+
+.pc-overlay-root .pc-btn--cyan:active,
+.pc-overlay-root Button.pc-btn--cyan:active {
+    background-color: #0E0C09;
+    border-color: #46B8D4;
+    color: #D4F7FF;
+    scale: 0.98 0.98;
+    translate: 0 0;
+}
+
+.pc-overlay-root .pc-btn--cyan:focus,
+.pc-overlay-root Button.pc-btn--cyan:focus {
+    border-color: #C2F4FF;
+}
+
+.pc-overlay-root .pc-btn--cyan Label,
+.pc-overlay-root Button.pc-btn--cyan Label,
+.pc-overlay-root Button.pc-btn--cyan .unity-text-element {
+    color: #E8FBFF;
+    -unity-font-style: bold;
+}
+
+.pc-overlay-root .pc-btn--cyan:hover Label,
+.pc-overlay-root Button.pc-btn--cyan:hover Label,
+.pc-overlay-root Button.pc-btn--cyan:hover .unity-text-element {
+    color: #FFFFFF;
+}
+
+/* Emerald: crisp mint text on deep emerald-neutral well */
+
+.pc-overlay-root .pc-btn--emerald,
+.pc-overlay-root Button.pc-btn--emerald {
+    background-color: #121A11;
+    border-color: #52B87A;
+    color: #D6FFE6;
+}
+
+.pc-overlay-root .pc-btn--emerald:hover,
+.pc-overlay-root Button.pc-btn--emerald:hover {
+    background-color: #182617;
+    border-color: #74E09F;
+    color: #EEFFF4;
+    translate: 0 -1px;
+}
+
+.pc-overlay-root .pc-btn--emerald:active,
+.pc-overlay-root Button.pc-btn--emerald:active {
+    background-color: #0E140D;
+    border-color: #449E68;
+    color: #C8FFE0;
+    scale: 0.98 0.98;
+    translate: 0 0;
+}
+
+.pc-overlay-root .pc-btn--emerald:focus,
+.pc-overlay-root Button.pc-btn--emerald:focus {
+    border-color: #96F0BC;
+}
+
+.pc-overlay-root .pc-btn--emerald Label,
+.pc-overlay-root Button.pc-btn--emerald Label,
+.pc-overlay-root Button.pc-btn--emerald .unity-text-element {
+    color: #D6FFE6;
+    -unity-font-style: bold;
+}
+
+.pc-overlay-root .pc-btn--emerald:hover Label,
+.pc-overlay-root Button.pc-btn--emerald:hover Label,
+.pc-overlay-root Button.pc-btn--emerald:hover .unity-text-element {
+    color: #EEFFF4;
+}
+
+/* Secondary: clean active neutral obsidian-gold button (Cancel / Back) */
+
+.pc-overlay-root .pc-btn--secondary,
+.pc-overlay-root Button.pc-btn--secondary {
+    background-color: #16130E;
+    border-width: 1px;
+    border-color: rgba(216, 180, 108, 0.44);
+    color: #F4EFE4;
+}
+
+.pc-overlay-root .pc-btn--secondary:hover,
+.pc-overlay-root Button.pc-btn--secondary:hover {
+    background-color: #221D15;
+    border-color: #F0CF86;
+    color: #FFF0C2;
+    translate: 0 -1px;
+}
+
+.pc-overlay-root .pc-btn--secondary:active,
+.pc-overlay-root Button.pc-btn--secondary:active {
+    background-color: #0E0C09;
+    border-color: #B38E43;
+    color: #F0CF86;
+    scale: 0.98 0.98;
+    translate: 0 0;
+}
+
+.pc-overlay-root .pc-btn--secondary:focus,
+.pc-overlay-root Button.pc-btn--secondary:focus {
+    border-color: #F0CF86;
+}
+
+.pc-overlay-root .pc-btn--secondary Label,
+.pc-overlay-root Button.pc-btn--secondary Label,
+.pc-overlay-root Button.pc-btn--secondary .unity-text-element {
+    color: #F4EFE4;
+    -unity-font-style: bold;
+}
+
+.pc-overlay-root .pc-btn--secondary:hover Label,
+.pc-overlay-root Button.pc-btn--secondary:hover Label,
+.pc-overlay-root Button.pc-btn--secondary:hover .unity-text-element {
+    color: #FFF0C2;
+}
+
+/* Archon CTA: ivory on siege crimson */
+
+.pc-overlay-root .pc-btn--archon-cta,
+.pc-overlay-root Button.pc-btn--archon-cta {
+    min-height: 38px;
+    padding: 5px 18px;
+    flex-shrink: 0;
+    background-color: #9E1F3F;
+    border-width: 1px;
+    border-color: #F49BB4;
+    border-radius: 8px;
+    color: #FFF2F5;
+    transition-property: background-color, border-color, color, translate, scale;
+    transition-duration: 0.14s, 0.14s, 0.14s, 0.12s, 0.12s;
+    transition-timing-function: ease-out, ease-out, ease-out, ease-out, ease-out;
+}
+
+.pc-overlay-root .pc-btn--archon-cta:hover,
+.pc-overlay-root Button.pc-btn--archon-cta:hover {
+    background-color: #C42A52;
+    border-color: #F0CF86;
+    color: #FFFFFF;
+    translate: 0 -1px;
+}
+
+.pc-overlay-root .pc-btn--archon-cta:active,
+.pc-overlay-root Button.pc-btn--archon-cta:active {
+    background-color: #7B1630;
+    border-color: #F07298;
+    color: #FFF2F5;
+    scale: 0.98 0.98;
+    translate: 0 0;
+}
+
+.pc-overlay-root .pc-btn--archon-cta:focus,
+.pc-overlay-root Button.pc-btn--archon-cta:focus {
+    border-color: #F0CF86;
+}
+
+.pc-overlay-root .pc-btn--archon-cta Label,
+.pc-overlay-root Button.pc-btn--archon-cta Label,
+.pc-overlay-root Button.pc-btn--archon-cta .unity-text-element {
+    color: #FFF2F5;
+    -unity-font-style: bold;
+}
+
+.pc-overlay-root .pc-btn--archon-cta:hover Label,
+.pc-overlay-root Button.pc-btn--archon-cta:hover Label,
+.pc-overlay-root Button.pc-btn--archon-cta:hover .unity-text-element {
+    color: #FFFFFF;
+}
+
+/* Disabled button */
+
+.pc-overlay-root .pc-btn--disabled,
+.pc-overlay-root Button.pc-btn--disabled {
+    background-color: #0E0C09;
+    border-color: #2B241B;
+    color: #7D7466;
+    opacity: 0.72;
+}
+
+.pc-overlay-root .pc-btn--disabled:hover,
+.pc-overlay-root Button.pc-btn--disabled:hover {
+    background-color: #0E0C09;
+    border-color: #2B241B;
+    color: #7D7466;
+    translate: 0 0;
+}
+
+.pc-overlay-root .pc-btn--disabled Label,
+.pc-overlay-root Button.pc-btn--disabled Label,
+.pc-overlay-root Button.pc-btn--disabled .unity-text-element {
+    color: #7D7466;
+}
+
+/* Primary Launch CTA & Cancel button */
+
+.pc-overlay-root .pc-cta-launch,
+.pc-overlay-root Button.pc-cta-launch {
+    min-height: 50px;
+    padding: 8px 30px;
+    flex-shrink: 0;
+    background-color: #D8B46C;
+    border-width: 1px;
+    border-color: #FFF0C2;
+    border-radius: 9px;
+    color: #080807;
+    font-size: 16px;
+    letter-spacing: 1.4px;
+    -unity-font-definition: resource("Fonts/PlanetDiscoverCosmicTitle");
+    -unity-font: resource("Fonts/PlanetDiscoverCosmicTitle");
+    -unity-font-style: bold;
+    white-space: normal;
+    transition-property: background-color, border-color, color, translate, scale;
+    transition-duration: 0.14s, 0.14s, 0.14s, 0.12s, 0.12s;
+    transition-timing-function: ease-out, ease-out, ease-out, ease-out, ease-out;
+}
+
+.pc-overlay-root .pc-cta-launch:hover,
+.pc-overlay-root Button.pc-cta-launch:hover {
+    background-color: #F0CF86;
+    border-color: #FFFFFF;
+    color: #050504;
+    translate: 0 -1px;
+}
+
+.pc-overlay-root .pc-cta-launch:active,
+.pc-overlay-root Button.pc-cta-launch:active {
+    background-color: #B38E43;
+    border-color: #F0CF86;
+    color: #050504;
+    scale: 0.98 0.98;
+    translate: 0 0;
+}
+
+.pc-overlay-root .pc-cta-launch:focus,
+.pc-overlay-root Button.pc-cta-launch:focus {
+    border-color: #FFFFFF;
+}
+
+.pc-overlay-root .pc-cta-launch:disabled,
+.pc-overlay-root Button.pc-cta-launch:disabled {
+    background-color: #16130E;
+    border-color: #2B241B;
+    color: #7D7466;
+    opacity: 0.72;
+}
+
+.pc-overlay-root .pc-cta-launch Label,
+.pc-overlay-root Button.pc-cta-launch Label,
+.pc-overlay-root Button.pc-cta-launch .unity-text-element {
+    color: #080807;
+    font-size: 16px;
+    letter-spacing: 1.4px;
+    -unity-font-definition: resource("Fonts/PlanetDiscoverCosmicTitle");
+    -unity-font: resource("Fonts/PlanetDiscoverCosmicTitle");
+    -unity-font-style: bold;
+}
+
+.pc-overlay-root .pc-cta-launch:disabled Label,
+.pc-overlay-root Button.pc-cta-launch:disabled Label,
+.pc-overlay-root Button.pc-cta-launch:disabled .unity-text-element {
+    color: #7D7466;
+}
+
+.pc-overlay-root .pc-cancel-btn,
+.pc-overlay-root Button.pc-cancel-btn {
+    min-height: 46px;
+    flex-shrink: 0;
+    padding: 6px 24px;
+    background-color: #16130E;
+    border-width: 1px;
+    border-color: rgba(216, 180, 108, 0.44);
+    border-radius: 8px;
+    color: #F4EFE4;
+    font-size: 12px;
+    letter-spacing: 1px;
+    transition-property: background-color, border-color, color, translate, scale;
+    transition-duration: 0.14s, 0.14s, 0.14s, 0.12s, 0.12s;
+    transition-timing-function: ease-out, ease-out, ease-out, ease-out, ease-out;
+}
+
+.pc-overlay-root .pc-cancel-btn:hover,
+.pc-overlay-root Button.pc-cancel-btn:hover {
+    background-color: #221D15;
+    border-color: #F0CF86;
+    color: #FFF0C2;
+    translate: 0 -1px;
+}
+
+.pc-overlay-root .pc-cancel-btn:active,
+.pc-overlay-root Button.pc-cancel-btn:active {
+    background-color: #0E0C09;
+    border-color: #B38E43;
+    color: #F0CF86;
+    scale: 0.98 0.98;
+    translate: 0 0;
+}
+
+.pc-overlay-root .pc-cancel-btn Label,
+.pc-overlay-root Button.pc-cancel-btn Label,
+.pc-overlay-root Button.pc-cancel-btn .unity-text-element {
+    color: #F4EFE4;
+}
+
+/* ----------------------------------------------------------------------------
+ * BRIEFING WAR ROOM, DIFFICULTY CARDS, PLANET ORB & REWARD CARDS (PR-B)
+ * ---------------------------------------------------------------------------- */
+
+.pc-overlay-root .pc-briefing-columns {
     flex-direction: row;
     flex-grow: 1;
     flex-shrink: 1;
@@ -470,27 +2061,56 @@
     overflow: hidden;
 }
 
-.pc-briefing-col {
-    width: 49%;
+.pc-overlay-root .pc-briefing-col {
+    width: 48.8%;
     min-width: 0;
     min-height: 0;
     flex-shrink: 1;
-    background-color: rgba(8, 8, 8, 0.88);
+    background-color: rgba(12, 11, 9, 0.90);
     border-width: 1px;
-    border-color: rgba(84, 198, 238, 0.5);
-    border-radius: 12px;
+    border-color: rgba(216, 180, 108, 0.34);
+    border-radius: 10px;
     padding: 16px;
     flex-direction: column;
     justify-content: space-between;
     overflow: hidden;
 }
 
-.pc-briefing-col--archon {
-    background-color: rgba(8, 8, 10, 0.94);
-    border-color: rgba(232, 62, 114, 0.72);
+.pc-overlay-root .pc-briefing-col--archon {
+    background-color: rgba(18, 9, 12, 0.92);
+    border-color: rgba(232, 72, 118, 0.62);
 }
 
-.pc-footer-bar {
+.pc-overlay-root .pc-squad-card {
+    background-color: rgba(16, 14, 10, 0.92);
+    border-width: 1px;
+    border-color: rgba(216, 180, 108, 0.28);
+    border-radius: 8px;
+    padding: 10px 12px;
+    margin-bottom: 8px;
+    flex-direction: row;
+    align-items: center;
+    transition-property: background-color, border-color;
+    transition-duration: 0.14s, 0.14s;
+    transition-timing-function: ease-out, ease-out;
+}
+
+.pc-overlay-root .pc-squad-card:hover {
+    background-color: rgba(24, 20, 14, 0.95);
+    border-color: rgba(216, 180, 108, 0.62);
+}
+
+.pc-overlay-root .pc-squad-card--archon {
+    background-color: rgba(22, 10, 14, 0.92);
+    border-color: rgba(232, 72, 118, 0.48);
+}
+
+.pc-overlay-root .pc-squad-card--archon:hover {
+    background-color: rgba(30, 13, 18, 0.96);
+    border-color: #F07298;
+}
+
+.pc-overlay-root .pc-footer-bar {
     flex-direction: row;
     flex-wrap: wrap;
     flex-shrink: 0;
@@ -498,34 +2118,18 @@
     justify-content: space-between;
     min-width: 0;
     padding-top: 12px;
-    margin-top: 12px;
+    margin-top: 10px;
     border-top-width: 1px;
-    border-top-color: rgba(240, 198, 102, 0.35);
+    border-top-color: rgba(216, 180, 108, 0.28);
 }
 
-.pc-cta-launch {
-    min-height: 52px;
-    padding: 6px 28px;
-    flex-shrink: 0;
-    background-color: rgba(188, 126, 22, 0.96);
-    border-width: 2px;
-    border-color: rgb(255, 228, 128);
-    border-radius: 10px;
-    color: rgb(255, 252, 238);
-    font-size: 18px;
-    letter-spacing: 1px;
-    -unity-font-style: bold;
-    white-space: normal;
-}
-
-.pc-cta-launch:hover {
-    background-color: rgba(226, 156, 32, 1);
-}
-
-.pc-section-heading {
-    font-size: 15px;
-    letter-spacing: 1.5px;
-    color: rgb(246, 206, 106);
+.pc-overlay-root .pc-section-heading,
+.pc-overlay-root Label.pc-section-heading {
+    font-size: 13.5px;
+    letter-spacing: 1.6px;
+    color: #F0CF86;
+    -unity-font-definition: resource("Fonts/PlanetDiscoverCosmicTitle");
+    -unity-font: resource("Fonts/PlanetDiscoverCosmicTitle");
     -unity-font-style: bold;
     white-space: normal;
     min-width: 0;
@@ -533,287 +2137,493 @@
     margin-bottom: 8px;
     padding-bottom: 4px;
     border-bottom-width: 1px;
-    border-bottom-color: rgba(246, 206, 106, 0.25);
+    border-bottom-color: rgba(216, 180, 108, 0.28);
 }
 
-.pc-status-banner {
+.pc-overlay-root .pc-status-banner {
     flex-direction: row;
     flex-wrap: wrap;
     flex-shrink: 0;
     align-items: center;
     min-width: 0;
-    background-color: rgba(18, 18, 18, 0.92);
+    background-color: rgba(18, 15, 11, 0.94);
     border-width: 1px;
-    border-color: rgba(94, 222, 255, 0.55);
+    border-color: rgba(216, 180, 108, 0.48);
     border-radius: 8px;
     padding: 8px 14px;
     margin-bottom: 10px;
-    font-size: 13px;
-    color: rgb(216, 244, 255);
+    font-size: 12.5px;
+    color: #F4EFE4;
 }
 
-/* ── Inline PNG Icons & Enhanced Header / Tabs ───────────────────────────── */
+/* Difficulty Segmented Cards */
 
-.pc-res-pill-row {
-    flex-direction: row;
-    align-items: center;
-    flex-shrink: 0;
-    min-width: 0;
-    background-color: rgba(14, 14, 14, 0.92);
-    border-width: 1px;
-    border-color: rgba(84, 204, 240, 0.55);
-    border-radius: 8px;
-    padding: 5px 12px;
-    margin-left: 6px;
-    margin-top: 2px;
-    margin-bottom: 2px;
-}
-
-.pc-res-pill-row--crystal {
-    border-color: rgba(70, 232, 255, 0.78);
-}
-
-.pc-res-pill-row--metal {
-    border-color: rgba(246, 178, 72, 0.78);
-}
-
-.pc-res-pill-row--supply {
-    border-color: rgba(114, 238, 162, 0.75);
-}
-
-.pc-res-pill-row--wave {
-    border-color: rgba(146, 212, 255, 0.65);
-}
-
-.pc-res-pill-text {
-    font-size: 14px;
-    -unity-font-style: bold;
-    color: rgb(228, 246, 255);
-    margin-left: 6px;
-    min-width: 0;
-    flex-shrink: 1;
-}
-
-.pc-res-pill-text--crystal { color: rgb(128, 242, 255); }
-.pc-res-pill-text--metal { color: rgb(255, 208, 122); }
-.pc-res-pill-text--supply { color: rgb(166, 248, 198); }
-
-.pc-kicker-row {
+.pc-overlay-root .pc-diff-row {
     flex-direction: row;
     flex-wrap: wrap;
-    align-items: center;
+    align-items: stretch;
     min-width: 0;
-    margin-bottom: 2px;
+    margin-right: 12px;
 }
 
-.pc-kicker-text {
-    font-size: 12px;
-    letter-spacing: 2.4px;
-    color: rgb(244, 200, 96);
+.pc-overlay-root .pc-diff-label,
+.pc-overlay-root Label.pc-diff-label {
+    font-size: 11px;
+    letter-spacing: 1.2px;
+    color: #D8B46C;
+    -unity-font-definition: resource("Fonts/PlanetDiscoverCosmicTitle");
+    -unity-font: resource("Fonts/PlanetDiscoverCosmicTitle");
     -unity-font-style: bold;
-    white-space: normal;
+    margin-right: 8px;
+    align-self: center;
+}
+
+.pc-overlay-root .pc-diff-card,
+.pc-overlay-root Button.pc-diff-card {
+    flex-direction: column;
+    align-items: flex-start;
+    justify-content: center;
+    min-width: 148px;
+    max-width: 220px;
     flex-shrink: 1;
-    min-width: 0;
-    margin-left: 6px;
-    margin-right: 6px;
+    padding: 8px 12px;
+    margin-right: 8px;
+    margin-bottom: 4px;
+    border-radius: 8px;
+    background-color: #12100C;
+    border-width: 1px;
+    border-color: #382F22;
+    color: #CFC5B2;
+    -unity-text-align: middle-left;
+    transition-property: background-color, border-color, color, translate;
+    transition-duration: 0.14s, 0.14s, 0.14s, 0.12s;
+    transition-timing-function: ease-out, ease-out, ease-out, ease-out;
 }
 
-.pc-tab-btn Label {
-    color: rgb(186, 212, 234);
-    font-size: 12px;
+.pc-overlay-root .pc-diff-card:hover,
+.pc-overlay-root Button.pc-diff-card:hover {
+    background-color: #191510;
+    border-color: rgba(216, 180, 108, 0.65);
+    color: #F4EFE4;
+    translate: 0 -1px;
+}
+
+.pc-overlay-root .pc-diff-card:active,
+.pc-overlay-root Button.pc-diff-card:active {
+    background-color: #0E0C09;
+    translate: 0 0;
+}
+
+.pc-overlay-root .pc-diff-card:focus,
+.pc-overlay-root Button.pc-diff-card:focus {
+    border-color: #F0CF86;
+}
+
+.pc-overlay-root .pc-diff-card--active,
+.pc-overlay-root Button.pc-diff-card--active {
+    background-color: #221B11;
+    border-width: 1px;
+    border-color: #F0CF86;
+    color: #FFF0C2;
+}
+
+.pc-overlay-root .pc-diff-card--active:hover,
+.pc-overlay-root Button.pc-diff-card--active:hover {
+    background-color: #292014;
+    border-color: #FFF0C2;
+}
+
+.pc-overlay-root .pc-modal-shell--archon .pc-diff-card--active,
+.pc-overlay-root .pc-modal-shell--archon Button.pc-diff-card--active {
+    background-color: #261117;
+    border-color: #F07298;
+    color: #FFE8EE;
+}
+
+.pc-overlay-root .pc-diff-card-title,
+.pc-overlay-root Label.pc-diff-card-title {
+    font-size: 11.5px;
+    letter-spacing: 0.9px;
+    color: #F4EFE4;
+    -unity-font-definition: resource("Fonts/PlanetDiscoverCosmicTitle");
+    -unity-font: resource("Fonts/PlanetDiscoverCosmicTitle");
     -unity-font-style: bold;
+    white-space: nowrap;
 }
 
-.pc-tab-btn--active Label {
-    color: rgb(255, 232, 158);
+.pc-overlay-root .pc-diff-card--active .pc-diff-card-title,
+.pc-overlay-root .pc-diff-card--active Label.pc-diff-card-title {
+    color: #F0CF86;
 }
 
-.pc-tab-btn--archon-active Label {
-    color: rgb(255, 198, 224);
+.pc-overlay-root .pc-modal-shell--archon .pc-diff-card--active .pc-diff-card-title {
+    color: #FFB2C8;
 }
 
-.pc-tab-btn--tech-active {
-    background-color: rgba(24, 24, 26, 0.96);
-    border-width: 2px;
-    border-color: rgb(88, 236, 186);
+.pc-overlay-root .pc-diff-card-meta,
+.pc-overlay-root Label.pc-diff-card-meta {
+    font-size: 10px;
+    color: #D8B46C;
+    -unity-font-style: bold;
+    margin-top: 2px;
+    white-space: normal;
 }
 
-.pc-tab-btn--tech-active Label {
-    color: rgb(186, 255, 228);
+.pc-overlay-root .pc-diff-card-desc,
+.pc-overlay-root Label.pc-diff-card-desc {
+    font-size: 10px;
+    color: #A89F8F;
+    margin-top: 2px;
+    white-space: normal;
 }
 
-/* ── Search Toolbar, Batch Buttons & Counter Badges ──────────────────────── */
+/* Intel Bar & Planet Orb (legacy 58px + PR-B 96px halo orb) */
 
-.pc-filter-toolbar {
+.pc-overlay-root .pc-intel-bar {
     flex-direction: row;
+    flex-wrap: wrap;
+    flex-shrink: 0;
     align-items: center;
     justify-content: space-between;
-    flex-shrink: 0;
     min-width: 0;
-    margin-bottom: 10px;
-    flex-wrap: wrap;
+    margin: 4px 0 10px 0;
+    padding: 10px 16px;
+    background-color: rgba(14, 12, 9, 0.92);
+    border-width: 1px;
+    border-color: rgba(216, 180, 108, 0.36);
+    border-radius: 9px;
 }
 
-.pc-search-wrap {
-    flex-direction: row;
-    align-items: center;
+.pc-overlay-root .pc-intel-left {
     flex-grow: 1;
     flex-shrink: 1;
-    min-width: 200px;
-    max-width: 340px;
-    margin-bottom: 4px;
+    min-width: 0;
+    margin-right: 12px;
 }
 
-.pc-search-label {
-    font-size: 12px;
-    color: rgb(156, 198, 226);
+.pc-overlay-root .pc-intel-title,
+.pc-overlay-root Label.pc-intel-title {
+    font-size: 13.5px;
+    color: #F4EFE4;
     -unity-font-style: bold;
-    flex-shrink: 0;
-    margin-right: 6px;
+    white-space: normal;
+    min-width: 0;
 }
 
-.pc-search-field {
-    flex-grow: 1;
-    flex-shrink: 1;
-    min-width: 120px;
-    height: 30px;
-    margin: 0;
-}
-
-.pc-search-field > .unity-base-text-field__input {
-    background-color: rgba(0, 0, 0, 0.94);
-    border-width: 1px;
-    border-color: rgba(94, 194, 232, 0.60);
-    border-radius: 6px;
-    color: rgb(232, 246, 255);
+.pc-overlay-root .pc-intel-hazard,
+.pc-overlay-root Label.pc-intel-hazard {
     font-size: 12px;
-    padding: 2px 8px;
-}
-
-.pc-card-title-row {
-    flex-direction: row;
-    align-items: center;
-    flex-wrap: wrap;
-    min-width: 0;
-}
-
-.pc-cost-row {
-    flex-direction: row;
-    align-items: center;
-    flex-wrap: wrap;
-    min-width: 0;
     margin-top: 3px;
+    white-space: normal;
+    min-width: 0;
 }
 
-.pc-cost-badge {
-    flex-direction: row;
+.pc-overlay-root .pc-intel-hazard--warn,
+.pc-overlay-root Label.pc-intel-hazard--warn {
+    color: #F5B454;
+}
+
+.pc-overlay-root .pc-intel-hazard--safe,
+.pc-overlay-root Label.pc-intel-hazard--safe {
+    color: #6CD093;
+}
+
+.pc-overlay-root .pc-intel-empire-col {
+    justify-content: center;
+    align-items: flex-end;
+    flex-shrink: 1;
+    min-width: 0;
+}
+
+.pc-overlay-root .pc-intel-empire-head,
+.pc-overlay-root Label.pc-intel-empire-head {
+    font-size: 10.5px;
+    letter-spacing: 0.9px;
+    color: #F0CF86;
+    -unity-font-definition: resource("Fonts/PlanetDiscoverCosmicTitle");
+    -unity-font: resource("Fonts/PlanetDiscoverCosmicTitle");
+    -unity-font-style: bold;
+    white-space: normal;
+    min-width: 0;
+}
+
+.pc-overlay-root .pc-intel-empire-vals,
+.pc-overlay-root Label.pc-intel-empire-vals {
+    font-size: 12px;
+    margin-top: 2px;
+    color: #96ECFF;
+    white-space: normal;
+    min-width: 0;
+}
+
+.pc-overlay-root .pc-planet-preview-wrap {
+    width: 68px;
+    margin-right: 14px;
     align-items: center;
-    background-color: rgba(8, 8, 8, 0.88);
+    justify-content: center;
+    flex-shrink: 0;
+}
+
+.pc-overlay-root .pc-planet-preview-img {
+    width: 58px;
+    height: 58px;
+    border-radius: 29px;
+    border-width: 2px;
+    border-color: rgba(216, 180, 108, 0.80);
+    background-color: #080807;
+    -unity-background-scale-mode: scale-and-crop;
+}
+
+.pc-overlay-root .pc-planet-orb-halo {
+    width: 108px;
+    height: 108px;
+    border-radius: 54px;
+    align-items: center;
+    justify-content: center;
+    padding: 4px;
+    margin-right: 14px;
+    flex-shrink: 0;
+    background-color: rgba(24, 19, 11, 0.72);
     border-width: 1px;
-    border-color: rgba(84, 148, 192, 0.42);
+    border-color: rgba(240, 207, 134, 0.52);
+}
+
+.pc-overlay-root .pc-modal-shell--archon .pc-planet-orb-halo {
+    background-color: rgba(28, 11, 16, 0.78);
+    border-color: rgba(240, 114, 152, 0.68);
+}
+
+.pc-overlay-root .pc-planet-orb-lg {
+    width: 96px;
+    height: 96px;
+    min-width: 96px;
+    min-height: 96px;
+    border-radius: 48px;
+    border-width: 2px;
+    border-color: rgba(240, 207, 134, 0.88);
+    background-color: #080807;
+    -unity-background-scale-mode: scale-and-crop;
+    flex-shrink: 0;
+}
+
+.pc-overlay-root .pc-modal-shell--archon .pc-planet-orb-lg {
+    border-color: #F07298;
+}
+
+.pc-overlay-root .pc-planet-preview-tier,
+.pc-overlay-root Label.pc-planet-preview-tier {
+    margin-top: 4px;
+    padding: 1px 7px;
     border-radius: 4px;
-    padding: 1px 6px;
-    margin-right: 5px;
-    margin-top: 2px;
-}
-
-.pc-cost-badge-text {
-    font-size: 11px;
-    -unity-font-style: bold;
-    color: rgb(216, 238, 252);
-    margin-left: 3px;
-}
-
-.pc-counter-line {
-    font-size: 11px;
-    color: rgb(164, 212, 228);
-    white-space: normal;
-    min-width: 0;
-    margin-top: 3px;
-}
-
-.pc-delta-box {
-    background-color: rgba(14, 14, 14, 0.9);
+    background-color: #16130E;
     border-width: 1px;
-    border-color: rgba(244, 198, 96, 0.40);
-    border-radius: 6px;
-    padding: 5px 8px;
-    margin-top: 5px;
+    border-color: rgba(216, 180, 108, 0.72);
+    font-size: 10px;
+    color: #F0CF86;
+    -unity-font-style: bold;
+    letter-spacing: 0.6px;
+    white-space: nowrap;
+}
+
+.pc-overlay-root .pc-planet-biome-pill,
+.pc-overlay-root Label.pc-planet-biome-pill {
+    margin-right: 6px;
+    margin-top: 3px;
+    padding: 2px 8px;
+    border-radius: 999px;
+    background-color: #16130E;
+    border-width: 1px;
+    border-color: #382F22;
+    font-size: 10px;
+    color: #CFC5B2;
+    -unity-font-style: bold;
+    white-space: nowrap;
+}
+
+.pc-overlay-root .pc-planet-rarity-pill,
+.pc-overlay-root Label.pc-planet-rarity-pill {
+    margin-right: 6px;
+    margin-top: 3px;
+    padding: 2px 8px;
+    border-radius: 999px;
+    background-color: #1F180B;
+    border-width: 1px;
+    border-color: #D8B46C;
+    font-size: 10px;
+    color: #F0CF86;
+    -unity-font-style: bold;
+    white-space: nowrap;
+}
+
+/* Rewards Strip, Chips & SOB Hero Reward Card */
+
+.pc-overlay-root .pc-rewards-strip {
+    flex-direction: row;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    min-width: 0;
+    margin: 0 0 10px 0;
+    padding: 8px 16px;
+    background-color: rgba(14, 12, 9, 0.94);
+    border-width: 1px;
+    border-color: rgba(216, 180, 108, 0.50);
+    border-radius: 9px;
+    flex-shrink: 0;
+}
+
+.pc-overlay-root .pc-rewards-header {
+    flex-direction: column;
+    margin-right: 14px;
+    flex-shrink: 1;
     min-width: 0;
 }
 
-.pc-delta-label {
+.pc-overlay-root .pc-rewards-title,
+.pc-overlay-root Label.pc-rewards-title {
     font-size: 11px;
-    color: rgb(198, 236, 255);
+    letter-spacing: 1.4px;
+    color: #F0CF86;
+    -unity-font-definition: resource("Fonts/PlanetDiscoverCosmicTitle");
+    -unity-font: resource("Fonts/PlanetDiscoverCosmicTitle");
+    -unity-font-style: bold;
     white-space: normal;
     min-width: 0;
 }
 
-.pc-delta-label--next {
-    color: rgb(156, 248, 192);
-    -unity-font-style: bold;
+.pc-overlay-root .pc-rewards-sub,
+.pc-overlay-root Label.pc-rewards-sub {
+    font-size: 10.5px;
+    color: #A89F8F;
     margin-top: 2px;
+    white-space: normal;
+    min-width: 0;
 }
 
-.pc-actions-row--wrap {
+.pc-overlay-root .pc-rewards-chips {
+    flex-direction: row;
     flex-wrap: wrap;
+    align-items: center;
+    flex-grow: 1;
+    flex-shrink: 1;
+    min-width: 0;
+    justify-content: flex-end;
 }
 
-.pc-btn--batch {
-    min-height: 32px;
-    min-width: 44px;
-    padding: 4px 9px;
-}
-
-.pc-btn--archon-cta {
-    min-height: 38px;
-    padding: 4px 18px;
-    flex-shrink: 0;
-    background-color: rgba(154, 22, 62, 0.96);
-    border-width: 2px;
-    border-color: rgb(255, 118, 158);
-    border-radius: 8px;
-}
-
-.pc-btn--archon-cta:hover {
-    background-color: rgba(196, 30, 80, 0.98);
-}
-
-.pc-skill-chip-row {
+.pc-overlay-root .pc-reward-card {
     flex-direction: row;
     align-items: center;
-    flex-shrink: 1;
-    min-width: 0;
-    background-color: rgba(22, 22, 22, 0.92);
+    flex-shrink: 0;
+    padding: 6px 11px;
+    margin-left: 6px;
+    margin-top: 2px;
+    margin-bottom: 2px;
+    border-radius: 8px;
+    background-color: #16130E;
     border-width: 1px;
-    border-color: rgba(112, 204, 242, 0.5);
-    border-radius: 5px;
-    padding: 2px 7px;
-    margin-right: 5px;
-    margin-bottom: 4px;
+    border-color: #382F22;
 }
 
-.pc-skill-chip-row--archon {
-    background-color: rgba(8, 8, 10, 0.94);
-    border-color: rgba(244, 88, 134, 0.72);
+.pc-overlay-root .pc-reward-card--hero {
+    padding: 8px 16px;
+    background-color: #241C0C;
+    border-width: 2px;
+    border-color: #F0CF86;
 }
 
-.pc-skill-chip-text {
+.pc-overlay-root .pc-reward-card-label,
+.pc-overlay-root Label.pc-reward-card-label {
+    font-size: 10px;
+    letter-spacing: 0.7px;
+    color: #A89F8F;
+    -unity-font-style: bold;
+    white-space: nowrap;
+}
+
+.pc-overlay-root .pc-reward-card-value,
+.pc-overlay-root Label.pc-reward-card-value {
+    font-size: 13px;
+    color: #F4EFE4;
+    -unity-font-definition: resource("Fonts/PlanetDiscoverCosmicTitle");
+    -unity-font: resource("Fonts/PlanetDiscoverCosmicTitle");
+    -unity-font-style: bold;
+    white-space: nowrap;
+}
+
+.pc-overlay-root .pc-reward-card--hero .pc-reward-card-value,
+.pc-overlay-root .pc-reward-card--hero Label.pc-reward-card-value {
+    font-size: 17px;
+    color: #FFF0C2;
+}
+
+.pc-overlay-root .pc-reward-card-sub,
+.pc-overlay-root Label.pc-reward-card-sub {
+    font-size: 10px;
+    color: #D8B46C;
+    white-space: nowrap;
+}
+
+.pc-overlay-root .pc-reward-chip {
+    flex-direction: row;
+    align-items: center;
+    flex-shrink: 0;
+    max-width: 100%;
+    background-color: #16130E;
+    border-width: 1px;
+    border-color: #382F22;
+    border-radius: 6px;
+    padding: 4px 10px;
+    margin-left: 6px;
+    margin-top: 2px;
+    margin-bottom: 2px;
+}
+
+.pc-overlay-root .pc-reward-chip--sob {
+    background-color: #241C0C;
+    border-color: rgba(240, 207, 134, 0.88);
+}
+.pc-overlay-root .pc-reward-chip--metal {
+    background-color: #16130E;
+    border-color: rgba(208, 198, 180, 0.62);
+}
+.pc-overlay-root .pc-reward-chip--crystal {
+    background-color: #12100C;
+    border-color: rgba(88, 220, 248, 0.72);
+}
+.pc-overlay-root .pc-reward-chip--organic {
+    background-color: #18180D;
+    border-color: rgba(182, 198, 92, 0.74);
+}
+.pc-overlay-root .pc-reward-chip--dust {
+    background-color: #161114;
+    border-color: rgba(196, 132, 240, 0.74);
+}
+.pc-overlay-root .pc-reward-chip--colony {
+    background-color: #1F180B;
+    border-color: rgba(240, 207, 134, 0.84);
+}
+
+.pc-overlay-root .pc-reward-chip-text,
+.pc-overlay-root Label.pc-reward-chip-text {
     font-size: 11px;
-    color: rgb(210, 242, 255);
-    white-space: normal;
-    flex-shrink: 1;
-    min-width: 0;
-    margin-left: 4px;
+    -unity-font-style: bold;
+    color: #F4EFE4;
+    margin-left: 5px;
+    white-space: nowrap;
 }
 
-.pc-skill-chip-text--archon {
-    color: rgb(255, 206, 224);
-}
+.pc-overlay-root .pc-reward-chip--sob .pc-reward-chip-text { color: #FFF0C2; }
+.pc-overlay-root .pc-reward-chip--metal .pc-reward-chip-text { color: #E2DACB; }
+.pc-overlay-root .pc-reward-chip--crystal .pc-reward-chip-text { color: #98ECFF; }
+.pc-overlay-root .pc-reward-chip--organic .pc-reward-chip-text { color: #DCE896; }
+.pc-overlay-root .pc-reward-chip--dust .pc-reward-chip-text { color: #DEB8FF; }
+.pc-overlay-root .pc-reward-chip--colony .pc-reward-chip-text { color: #F0CF86; }
 
-/* ── ABA 4: TechTree, Economia & Bases ───────────────────────────────────── */
+/* ----------------------------------------------------------------------------
+ * TECH TREE, ECONOMY & QUICK BUILD
+ * ---------------------------------------------------------------------------- */
 
-.pc-econ-grid {
+.pc-overlay-root .pc-econ-grid {
     flex-direction: row;
     flex-wrap: wrap;
     justify-content: space-between;
@@ -821,49 +2631,63 @@
     margin-bottom: 10px;
 }
 
-.pc-econ-card {
-    width: 23.5%;
-    min-width: 150px;
+.pc-overlay-root .pc-econ-card {
+    width: 23.6%;
+    min-width: 148px;
     flex-shrink: 1;
-    background-color: rgba(9, 9, 9, 0.94);
+    background-color: rgba(14, 12, 9, 0.94);
     border-width: 1px;
-    border-color: rgba(84, 198, 236, 0.50);
-    border-radius: 8px;
-    padding: 8px 10px;
+    border-color: rgba(216, 180, 108, 0.34);
+    border-radius: 9px;
+    padding: 9px 12px;
     margin-bottom: 8px;
     flex-direction: row;
     align-items: center;
     overflow: hidden;
+    transition-property: background-color, border-color, translate;
+    transition-duration: 0.14s, 0.14s, 0.12s;
+    transition-timing-function: ease-out, ease-out, ease-out;
 }
 
-.pc-econ-card--warn {
-    border-color: rgba(248, 178, 56, 0.85);
+.pc-overlay-root .pc-econ-card:hover {
+    background-color: rgba(22, 19, 14, 0.96);
+    border-color: rgba(216, 180, 108, 0.68);
+    translate: 0 -1px;
 }
 
-.pc-econ-text-col {
+.pc-overlay-root .pc-econ-card--warn {
+    background-color: rgba(28, 19, 10, 0.95);
+    border-color: rgba(238, 168, 56, 0.84);
+}
+
+.pc-overlay-root .pc-econ-text-col {
     margin-left: 8px;
     flex-direction: column;
     flex-shrink: 1;
     min-width: 0;
 }
 
-.pc-econ-value {
-    font-size: 17px;
-    color: rgb(246, 252, 255);
+.pc-overlay-root .pc-econ-value,
+.pc-overlay-root Label.pc-econ-value {
+    font-size: 16.5px;
+    color: #F4EFE4;
+    -unity-font-definition: resource("Fonts/PlanetDiscoverCosmicTitle");
+    -unity-font: resource("Fonts/PlanetDiscoverCosmicTitle");
     -unity-font-style: bold;
     white-space: normal;
     min-width: 0;
 }
 
-.pc-econ-label {
+.pc-overlay-root .pc-econ-label,
+.pc-overlay-root Label.pc-econ-label {
     font-size: 10px;
-    color: rgb(156, 196, 222);
-    letter-spacing: 0.6px;
+    color: #A89F8F;
+    letter-spacing: 0.7px;
     white-space: normal;
     min-width: 0;
 }
 
-.pc-preset-row {
+.pc-overlay-root .pc-preset-row {
     flex-direction: row;
     flex-wrap: wrap;
     align-items: center;
@@ -871,41 +2695,70 @@
     margin-bottom: 10px;
 }
 
-.pc-preset-btn {
+.pc-overlay-root .pc-preset-btn,
+.pc-overlay-root Button.pc-preset-btn {
     height: 34px;
     padding: 0 14px;
     margin-right: 8px;
     margin-bottom: 4px;
     flex-shrink: 0;
-    background-color: rgba(16, 16, 18, 0.92);
+    background-color: #12100C;
     border-width: 1px;
-    border-color: rgba(96, 168, 212, 0.48);
+    border-color: #382F22;
     border-radius: 8px;
     flex-direction: row;
     align-items: center;
+    transition-property: background-color, border-color, color, translate;
+    transition-duration: 0.14s, 0.14s, 0.14s, 0.12s;
+    transition-timing-function: ease-out, ease-out, ease-out, ease-out;
 }
 
-.pc-preset-btn:hover {
-    border-color: rgb(118, 232, 255);
+.pc-overlay-root .pc-preset-btn:hover,
+.pc-overlay-root Button.pc-preset-btn:hover {
+    background-color: #191510;
+    border-color: rgba(216, 180, 108, 0.68);
+    translate: 0 -1px;
 }
 
-.pc-preset-btn--active {
-    background-color: rgba(28, 28, 30, 0.96);
-    border-width: 2px;
-    border-color: rgb(246, 206, 98);
+.pc-overlay-root .pc-preset-btn:active,
+.pc-overlay-root Button.pc-preset-btn:active {
+    background-color: #0E0C09;
+    translate: 0 0;
 }
 
-.pc-preset-btn Label {
-    font-size: 12px;
-    color: rgb(214, 234, 248);
+.pc-overlay-root .pc-preset-btn:focus,
+.pc-overlay-root Button.pc-preset-btn:focus {
+    border-color: #F0CF86;
+}
+
+.pc-overlay-root .pc-preset-btn--active,
+.pc-overlay-root Button.pc-preset-btn--active {
+    background-color: #221B11;
+    border-width: 1px;
+    border-color: #F0CF86;
+}
+
+.pc-overlay-root .pc-preset-btn Label,
+.pc-overlay-root Button.pc-preset-btn Label,
+.pc-overlay-root Button.pc-preset-btn .unity-text-element {
+    font-size: 11px;
+    letter-spacing: 0.6px;
+    color: #CFC5B2;
     -unity-font-style: bold;
 }
 
-.pc-preset-btn--active Label {
-    color: rgb(255, 242, 186);
+.pc-overlay-root .pc-preset-btn:hover Label,
+.pc-overlay-root Button.pc-preset-btn:hover Label {
+    color: #F4EFE4;
 }
 
-.pc-tech-board {
+.pc-overlay-root .pc-preset-btn--active Label,
+.pc-overlay-root Button.pc-preset-btn--active Label,
+.pc-overlay-root Button.pc-preset-btn--active .unity-text-element {
+    color: #F0CF86;
+}
+
+.pc-overlay-root .pc-tech-board {
     flex-direction: row;
     flex-wrap: wrap;
     justify-content: space-between;
@@ -914,120 +2767,263 @@
     margin-bottom: 12px;
 }
 
-.pc-tech-col {
-    width: 19%;
-    min-width: 180px;
-    background-color: rgba(7, 7, 7, 0.88);
+.pc-overlay-root .pc-tech-col {
+    width: 18.8%;
+    min-width: 170px;
+    background-color: rgba(11, 10, 8, 0.90);
     border-width: 1px;
-    border-color: rgba(84, 152, 196, 0.35);
+    border-color: #2B241B;
     border-radius: 10px;
-    padding: 8px;
+    padding: 9px;
     margin-bottom: 8px;
     flex-direction: column;
     overflow: hidden;
 }
 
-.pc-tech-col-header {
-    font-size: 12px;
+.pc-overlay-root .pc-modal-shell--archon .pc-tech-col {
+    background-color: rgba(16, 8, 11, 0.92);
+    border-color: rgba(214, 72, 112, 0.34);
+}
+
+.pc-overlay-root .pc-tech-col-header,
+.pc-overlay-root Label.pc-tech-col-header {
+    font-size: 11.5px;
     letter-spacing: 1.5px;
-    color: rgb(246, 204, 102);
+    color: #F0CF86;
+    -unity-font-definition: resource("Fonts/PlanetDiscoverCosmicTitle");
+    -unity-font: resource("Fonts/PlanetDiscoverCosmicTitle");
     -unity-font-style: bold;
     white-space: normal;
     min-width: 0;
-    padding-bottom: 4px;
-    margin-bottom: 6px;
+    padding-bottom: 5px;
+    margin-bottom: 7px;
     border-bottom-width: 1px;
-    border-bottom-color: rgba(246, 204, 102, 0.30);
+    border-bottom-color: rgba(216, 180, 108, 0.30);
     -unity-text-align: middle-center;
 }
 
-.pc-tech-node {
-    background-color: rgba(10, 10, 10, 0.94);
+.pc-overlay-root .pc-tech-connector {
+    height: 3px;
+    width: 14px;
+    align-self: center;
+    margin-top: 2px;
+    margin-bottom: 2px;
+    border-radius: 2px;
+    background-color: #382F22;
+}
+
+.pc-overlay-root .pc-tech-connector--unlocked {
+    background-color: #58DCF8;
+}
+
+.pc-overlay-root .pc-tech-connector--completed {
+    background-color: #52B87A;
+}
+
+.pc-overlay-root .pc-tech-connector--building {
+    background-color: #F0CF86;
+}
+
+.pc-overlay-root .pc-tech-connector--archon {
+    background-color: #F07298;
+}
+
+.pc-overlay-root .pc-tech-node {
+    background-color: #0E0C09;
     border-width: 1px;
-    border-color: rgba(90, 118, 146, 0.50);
-    border-radius: 7px;
-    padding: 7px 8px;
+    border-color: #2B241B;
+    border-radius: 8px;
+    padding: 8px 9px;
     margin-bottom: 6px;
     min-width: 0;
     overflow: hidden;
+    transition-property: background-color, border-color, translate;
+    transition-duration: 0.14s, 0.14s, 0.12s;
+    transition-timing-function: ease-out, ease-out, ease-out;
 }
 
-.pc-tech-node--completed {
-    background-color: rgba(18, 18, 20, 0.94);
-    border-color: rgb(82, 232, 152);
+.pc-overlay-root .pc-tech-node:hover {
+    background-color: #191510;
+    border-color: rgba(216, 180, 108, 0.62);
+    translate: 0 -1px;
 }
 
-.pc-tech-node--unlocked {
-    background-color: rgba(18, 18, 20, 0.94);
-    border-color: rgb(88, 218, 255);
+.pc-overlay-root .pc-tech-node:active {
+    background-color: #12100C;
+    translate: 0 0;
 }
 
-.pc-tech-node--building {
-    background-color: rgba(62, 48, 16, 0.94);
-    border-color: rgb(246, 198, 72);
+.pc-overlay-root .pc-tech-node:focus {
+    border-color: #F0CF86;
 }
 
-.pc-tech-node--locked {
-    background-color: rgba(8, 8, 8, 0.86);
-    border-color: rgba(96, 98, 118, 0.45);
-    opacity: 0.78;
+.pc-overlay-root .pc-tech-node--completed {
+    background-color: #121A11;
+    border-color: #52B87A;
 }
 
-.pc-tech-node-top {
+.pc-overlay-root .pc-tech-node--completed:hover {
+    background-color: #162415;
+    border-color: #74E09F;
+}
+
+.pc-overlay-root .pc-tech-node--unlocked {
+    background-color: #12100C;
+    border-color: #58DCF8;
+}
+
+.pc-overlay-root .pc-tech-node--unlocked:hover {
+    background-color: #191510;
+    border-color: #9EEEFF;
+}
+
+.pc-overlay-root .pc-tech-node--building {
+    background-color: #241C0C;
+    border-color: #F0CF86;
+}
+
+.pc-overlay-root .pc-tech-node--building:hover {
+    background-color: #2C2210;
+    border-color: #FFF0C2;
+}
+
+.pc-overlay-root .pc-tech-node--locked {
+    background-color: #0B0A08;
+    border-color: #241F17;
+    opacity: 0.72;
+}
+
+.pc-overlay-root .pc-tech-node--locked:hover {
+    background-color: #12100C;
+    border-color: #382F22;
+    opacity: 0.88;
+}
+
+.pc-overlay-root .pc-tech-node-row {
+    flex-direction: row;
+    align-items: center;
+    min-width: 0;
+}
+
+.pc-overlay-root .pc-tech-thumb {
+    width: 30px;
+    height: 30px;
+    min-width: 30px;
+    min-height: 30px;
+    border-radius: 5px;
+    border-width: 1px;
+    border-color: #382F22;
+    background-color: #080807;
+    margin-right: 7px;
+    flex-shrink: 0;
+    -unity-background-scale-mode: scale-and-crop;
+}
+
+.pc-overlay-root .pc-tech-node-top {
     flex-direction: row;
     align-items: center;
     justify-content: space-between;
     min-width: 0;
 }
 
-.pc-tech-node-name {
-    font-size: 12px;
-    color: rgb(242, 248, 255);
+.pc-overlay-root .pc-tech-node-name,
+.pc-overlay-root Label.pc-tech-node-name {
+    font-size: 11.5px;
+    color: #F4EFE4;
     -unity-font-style: bold;
     white-space: normal;
     flex-shrink: 1;
     min-width: 0;
 }
 
-.pc-tech-node-meta {
+.pc-overlay-root .pc-tech-node-meta,
+.pc-overlay-root Label.pc-tech-node-meta {
     font-size: 10px;
-    color: rgb(156, 206, 232);
+    color: #A89F8F;
     margin-top: 2px;
     white-space: normal;
     min-width: 0;
 }
 
-.pc-tech-node-req {
+.pc-overlay-root .pc-tech-node-req,
+.pc-overlay-root Label.pc-tech-node-req {
     font-size: 10px;
-    color: rgb(252, 162, 134);
+    color: #F09C82;
     margin-top: 2px;
     white-space: normal;
     min-width: 0;
 }
 
-.pc-build-grid {
+.pc-overlay-root .pc-tech-progress-track {
+    width: 100%;
+    height: 4px;
+    margin-top: 5px;
+    border-radius: 999px;
+    background-color: #080807;
+    border-width: 0;
+    overflow: hidden;
+}
+
+.pc-overlay-root .pc-tech-progress-fill {
+    height: 100%;
+    border-radius: 999px;
+    background-color: #D8B46C;
+}
+
+.pc-overlay-root .pc-build-grid {
     flex-direction: row;
     flex-wrap: wrap;
     justify-content: flex-start;
+    align-items: stretch;
     min-width: 0;
 }
 
-.pc-build-card {
-    width: 32%;
+.pc-overlay-root .pc-build-card {
+    position: relative;
+    width: 31.8%;
     min-width: 0;
-    margin-right: 1.3%;
-    background-color: rgba(9, 9, 9, 0.92);
+    margin-right: 1.2%;
+    background-color: rgba(14, 12, 9, 0.93);
     border-width: 1px;
-    border-color: rgba(84, 186, 226, 0.50);
+    border-color: rgba(216, 180, 108, 0.34);
     border-radius: 10px;
-    padding: 10px;
+    padding: 14px 16px;
     margin-bottom: 10px;
     flex-direction: column;
     justify-content: space-between;
     overflow: hidden;
+    transition-property: background-color, border-color, translate;
+    transition-duration: 0.14s, 0.14s, 0.12s;
+    transition-timing-function: ease-out, ease-out, ease-out;
 }
 
-.pc-archon-header-row {
+.pc-overlay-root .pc-build-card:hover {
+    background-color: rgba(22, 19, 14, 0.96);
+    border-color: rgba(216, 180, 108, 0.68);
+    translate: 0 -1px;
+}
+
+.pc-overlay-root .pc-build-thumb-wrap {
+    width: 52px;
+    height: 52px;
+    min-width: 52px;
+    min-height: 52px;
+    margin-right: 10px;
+    border-radius: 7px;
+    border-width: 1px;
+    border-color: rgba(216, 180, 108, 0.56);
+    background-color: #080807;
+    overflow: hidden;
+    flex-shrink: 0;
+}
+
+.pc-overlay-root .pc-build-thumb {
+    width: 100%;
+    height: 100%;
+    -unity-background-scale-mode: scale-and-crop;
+}
+
+.pc-overlay-root .pc-archon-header-row {
     flex-direction: row;
     flex-wrap: wrap;
     align-items: center;
@@ -1036,23 +3032,35 @@
     margin-bottom: 10px;
 }
 
-.pc-archon-banner-flex {
+.pc-overlay-root .pc-archon-banner-flex {
     flex-grow: 1;
     flex-shrink: 1;
     min-width: 240px;
     margin-bottom: 4px;
     margin-right: 12px;
-    border-color: rgba(242, 72, 122, 0.85);
+    background-color: rgba(24, 10, 14, 0.94);
+    border-color: rgba(240, 102, 146, 0.78);
 }
 
-/* ── Global Production Queue Strip (Bottom of Modal) ─────────────────────── */
+.pc-overlay-root .pc-archon-banner-text,
+.pc-overlay-root Label.pc-archon-banner-text {
+    margin-left: 8px;
+    color: #FFD0DE;
+    white-space: normal;
+    flex-shrink: 1;
+    min-width: 0;
+}
 
-.pc-global-queue-strip {
+/* ----------------------------------------------------------------------------
+ * GLOBAL PRODUCTION QUEUE STRIP (bottom of modal)
+ * ---------------------------------------------------------------------------- */
+
+.pc-overlay-root .pc-global-queue-strip {
     margin-top: 8px;
-    padding: 8px 12px;
-    background-color: rgba(7, 7, 7, 0.96);
+    padding: 8px 14px;
+    background-color: rgba(11, 10, 8, 0.95);
     border-width: 1px;
-    border-color: rgba(94, 210, 246, 0.50);
+    border-color: rgba(216, 180, 108, 0.36);
     border-radius: 9px;
     flex-direction: row;
     flex-wrap: wrap;
@@ -1064,7 +3072,7 @@
     overflow: hidden;
 }
 
-.pc-global-queue-head {
+.pc-overlay-root .pc-global-queue-head {
     flex-direction: row;
     align-items: center;
     margin-right: 12px;
@@ -1073,17 +3081,20 @@
     min-width: 0;
 }
 
-.pc-global-queue-title {
+.pc-overlay-root .pc-global-queue-title,
+.pc-overlay-root Label.pc-global-queue-title {
     font-size: 11px;
-    letter-spacing: 1px;
-    color: rgb(244, 202, 102);
+    letter-spacing: 1.1px;
+    color: #F0CF86;
+    -unity-font-definition: resource("Fonts/PlanetDiscoverCosmicTitle");
+    -unity-font: resource("Fonts/PlanetDiscoverCosmicTitle");
     -unity-font-style: bold;
     white-space: normal;
     min-width: 0;
     margin-left: 6px;
 }
 
-.pc-global-queue-list {
+.pc-overlay-root .pc-global-queue-list {
     flex-direction: row;
     flex-wrap: wrap;
     align-items: center;
@@ -1093,38 +3104,48 @@
     overflow: hidden;
 }
 
-.pc-global-queue-empty {
-    font-size: 12px;
-    color: rgb(142, 168, 192);
+.pc-overlay-root .pc-global-queue-empty,
+.pc-overlay-root Label.pc-global-queue-empty {
+    font-size: 11.5px;
+    color: #827A6C;
     white-space: normal;
     min-width: 0;
 }
 
-.pc-queue-chip {
+.pc-overlay-root .pc-queue-chip {
     flex-direction: column;
     align-items: stretch;
     justify-content: center;
-    min-width: 128px;
-    max-width: 185px;
+    min-width: 132px;
+    max-width: 192px;
     flex-shrink: 1;
-    padding: 4px 8px;
+    padding: 5px 9px;
     margin-right: 6px;
     margin-bottom: 2px;
-    background-color: rgba(21, 21, 21, 0.95);
+    background-color: #16130E;
     border-width: 1px;
-    border-color: rgba(96, 224, 255, 0.65);
+    border-color: rgba(216, 180, 108, 0.44);
     border-radius: 6px;
     overflow: hidden;
+    transition-property: background-color, border-color;
+    transition-duration: 0.14s, 0.14s;
+    transition-timing-function: ease-out, ease-out;
 }
 
-.pc-queue-chip:hover {
-    background-color: rgba(74, 26, 38, 0.95);
-    border-color: rgb(255, 114, 138);
+.pc-overlay-root .pc-queue-chip:hover {
+    background-color: #261114;
+    border-color: #E05C68;
 }
 
-.pc-queue-chip-text {
+.pc-overlay-root .pc-queue-chip:active {
+    background-color: #1A0B0D;
+    border-color: #F49BB4;
+}
+
+.pc-overlay-root .pc-queue-chip-text,
+.pc-overlay-root Label.pc-queue-chip-text {
     font-size: 10px;
-    color: rgb(232, 246, 255);
+    color: #F4EFE4;
     -unity-font-style: bold;
     min-width: 0;
     white-space: nowrap;
@@ -1132,179 +3153,83 @@
     text-overflow: ellipsis;
 }
 
-.pc-queue-chip-bar {
+.pc-overlay-root .pc-queue-chip-bar {
     height: 4px;
     margin-top: 3px;
-    border-radius: 2px;
-    background-color: rgba(0, 0, 0, 0.95);
+    border-radius: 999px;
+    background-color: #080807;
     overflow: hidden;
 }
 
-.pc-queue-chip-fill {
+.pc-overlay-root .pc-queue-chip-fill {
     height: 100%;
-    background-color: rgb(88, 240, 166);
+    border-radius: 999px;
+    background-color: #6CD093;
 }
 
-/* ── Card Slot Frame (9-slice PNG real: frame_conquest_card_slot) ────────── */
+/* ----------------------------------------------------------------------------
+ * FLOATING FEEDBACK TOAST (absolute, zero layout jump!)
+ * ---------------------------------------------------------------------------- */
 
-.pc-card-slot-frame {
+.pc-overlay-root .pc-feedback-toast {
     position: absolute;
-    left: 0;
-    top: 0;
-    right: 0;
-    bottom: 0;
-    background-image: resource("Textures/UI/PlanetaryConquest/frame_conquest_card_slot");
-    -unity-slice-left: 44;
-    -unity-slice-right: 44;
-    -unity-slice-top: 44;
-    -unity-slice-bottom: 44;
-    -unity-slice-scale: 0.45px;
-    opacity: 0.42;
-}
-
-.pc-card-slot-frame--archon {
-    opacity: 0.50;
-    -unity-background-image-tint-color: rgb(255, 132, 168);
-}
-
-/* ── Briefing Modal (estilos migrados de C# inline) ──────────────────────── */
-
-.pc-intel-bar {
+    bottom: 96px;
+    left: 22%;
+    right: 22%;
     flex-direction: row;
-    flex-wrap: wrap;
-    flex-shrink: 0;
-    justify-content: space-between;
-    min-width: 0;
-    margin-left: 4px;
-    margin-right: 4px;
-    margin-top: 6px;
-    margin-bottom: 10px;
-    padding: 8px 14px;
-    background-color: rgba(9, 9, 9, 0.92);
-    border-width: 1px;
-    border-color: rgba(82, 134, 200, 0.55);
-    border-radius: 8px;
-}
-
-.pc-intel-left {
-    flex-grow: 1;
-    flex-shrink: 1;
-    min-width: 0;
-    margin-right: 12px;
-}
-
-.pc-intel-title {
-    font-size: 13px;
-    white-space: normal;
-    min-width: 0;
-}
-
-.pc-intel-hazard {
-    font-size: 12px;
-    margin-top: 2px;
-    white-space: normal;
-    min-width: 0;
-}
-
-.pc-intel-hazard--warn {
-    color: rgb(255, 174, 88);
-}
-
-.pc-intel-hazard--safe {
-    color: rgb(148, 230, 184);
-}
-
-.pc-intel-empire-col {
+    align-items: center;
     justify-content: center;
-    align-items: flex-end;
-    flex-shrink: 1;
-    min-width: 0;
+    padding: 9px 18px;
+    border-radius: 9px;
+    background-color: rgba(18, 15, 11, 0.96);
+    border-width: 1px;
+    border-color: rgba(216, 180, 108, 0.72);
+    overflow: hidden;
+    transition-property: opacity, translate;
+    transition-duration: 0.16s, 0.16s;
+    transition-timing-function: ease-out, ease-out;
 }
 
-.pc-intel-empire-head {
-    font-size: 11px;
-    color: rgb(250, 214, 108);
-    -unity-font-style: bold;
-    white-space: normal;
-    min-width: 0;
+.pc-overlay-root .pc-feedback-toast--warn {
+    background-color: rgba(28, 19, 10, 0.97);
+    border-color: #E89B35;
 }
 
-.pc-intel-empire-vals {
+.pc-overlay-root .pc-feedback-toast--success {
+    background-color: rgba(16, 24, 15, 0.97);
+    border-color: #52B87A;
+}
+
+.pc-overlay-root .pc-feedback-toast--error {
+    background-color: rgba(30, 12, 14, 0.97);
+    border-color: #E05C68;
+}
+
+.pc-overlay-root .pc-feedback-toast--archon {
+    background-color: rgba(28, 11, 16, 0.97);
+    border-color: #F07298;
+}
+
+.pc-overlay-root .pc-feedback-text,
+.pc-overlay-root Label.pc-feedback-text {
+    margin-left: 8px;
     font-size: 12px;
-    margin-top: 2px;
-    color: rgb(140, 242, 255);
-    white-space: normal;
-    min-width: 0;
-}
-
-.pc-card--full {
-    width: 100%;
-    min-width: 0;
-}
-
-.pc-card--row {
-    flex-direction: row;
-}
-
-.pc-diff-label {
-    margin-right: 8px;
-}
-
-.pc-cancel-btn {
-    min-height: 48px;
-    flex-shrink: 0;
-    padding-left: 22px;
-    padding-right: 22px;
-}
-
-.pc-feedback-text {
-    margin-left: 8px;
-    color: rgb(214, 245, 255);
+    color: #F4EFE4;
     white-space: normal;
     flex-shrink: 1;
     min-width: 0;
 }
 
-.pc-feedback-text--warn {
-    color: rgb(255, 214, 142);
+.pc-overlay-root .pc-feedback-text--warn,
+.pc-overlay-root Label.pc-feedback-text--warn {
+    color: #F5C878;
 }
 
-.pc-archon-banner-text {
-    margin-left: 8px;
-    color: rgb(255, 204, 224);
-    white-space: normal;
-    flex-shrink: 1;
-    min-width: 0;
-}
+/* ----------------------------------------------------------------------------
+ * LAYER BADGES, UNIT TAGS, COMBAT TYPE BADGES & BESTIARY TIERS
+ * ---------------------------------------------------------------------------- */
 
-.pc-btn-build-now {
-    margin-top: 8px;
-}
-
-/* ── Upkeep Header Pills ─────────────────────────────────────────────────── */
-
-.pc-res-pill-row--upkeep-none {
-    border-color: rgba(86, 238, 152, 0.80);
-    background-color: rgba(14, 14, 16, 0.92);
-}
-
-.pc-res-pill-row--upkeep-low {
-    border-color: rgba(248, 198, 72, 0.85);
-    background-color: rgba(42, 32, 10, 0.92);
-}
-
-.pc-res-pill-row--upkeep-high {
-    border-color: rgba(252, 88, 96, 0.90);
-    background-color: rgba(48, 14, 18, 0.92);
-}
-
-.pc-res-pill-text--upkeep-none { color: rgb(132, 252, 176); }
-.pc-res-pill-text--upkeep-low { color: rgb(255, 218, 112); }
-.pc-res-pill-text--upkeep-high { color: rgb(255, 142, 148); }
-
-/* ── Layer Badges (SOLO / AEREA / COSMICA) & SC2 Unit Tags & Spell/Divine ── */
-
-.pc-layer-badge {
+.pc-overlay-root .pc-layer-badge {
     flex-direction: row;
     align-items: center;
     border-width: 1px;
@@ -1314,33 +3239,37 @@
     margin-top: 2px;
 }
 
-.pc-layer-badge--ground {
-    background-color: rgba(34, 42, 32, 0.92);
+.pc-overlay-root .pc-layer-badge--ground {
+    background-color: #1A1E14;
     border-color: rgba(154, 194, 128, 0.65);
 }
 
-.pc-layer-badge--air {
-    background-color: rgba(22, 22, 24, 0.92);
+.pc-overlay-root .pc-layer-badge--air {
+    background-color: #12100C;
     border-color: rgba(96, 228, 255, 0.72);
 }
 
-.pc-layer-badge--cosmic {
-    background-color: rgba(22, 22, 24, 0.94);
-    border-color: rgba(196, 132, 255, 0.84);
+.pc-overlay-root .pc-layer-badge--cosmic {
+    background-color: #161114;
+    border-color: rgba(196, 132, 248, 0.80);
 }
 
-.pc-layer-badge-text {
-    font-size: 9px;
+.pc-overlay-root .pc-layer-badge-text,
+.pc-overlay-root Label.pc-layer-badge-text {
+    font-size: 10px;
     -unity-font-style: bold;
     margin-left: 3px;
-    color: rgb(232, 244, 255);
+    color: #F4EFE4;
 }
 
-.pc-layer-badge-text--ground { color: rgb(206, 232, 176); }
-.pc-layer-badge-text--air { color: rgb(168, 244, 255); }
-.pc-layer-badge-text--cosmic { color: rgb(228, 192, 255); }
+.pc-overlay-root .pc-layer-badge-text--ground,
+.pc-overlay-root Label.pc-layer-badge-text--ground { color: #CEE8B0; }
+.pc-overlay-root .pc-layer-badge-text--air,
+.pc-overlay-root Label.pc-layer-badge-text--air { color: #A8F4FF; }
+.pc-overlay-root .pc-layer-badge-text--cosmic,
+.pc-overlay-root Label.pc-layer-badge-text--cosmic { color: #E4C0FF; }
 
-.pc-tags-row {
+.pc-overlay-root .pc-tags-row {
     flex-direction: row;
     flex-wrap: wrap;
     min-width: 0;
@@ -1348,223 +3277,126 @@
     align-items: center;
 }
 
-.pc-unit-tag-chip {
+.pc-overlay-root .pc-unit-tag-chip {
     flex-direction: row;
     align-items: center;
-    background-color: rgba(14, 14, 14, 0.90);
+    background-color: #12100C;
     border-width: 1px;
-    border-color: rgba(112, 168, 214, 0.45);
+    border-color: #382F22;
     border-radius: 4px;
-    padding: 1px 5px;
+    padding: 1px 6px;
     margin-right: 4px;
     margin-bottom: 3px;
 }
 
-.pc-unit-tag-chip--archon {
-    background-color: rgba(8, 8, 10, 0.94);
-    border-color: rgba(232, 92, 136, 0.65);
+.pc-overlay-root .pc-unit-tag-chip--archon {
+    background-color: #1C0D12;
+    border-color: rgba(232, 92, 136, 0.62);
 }
 
-.pc-unit-tag-text {
-    font-size: 9px;
-    color: rgb(198, 226, 248);
+.pc-overlay-root .pc-unit-tag-text,
+.pc-overlay-root Label.pc-unit-tag-text {
+    font-size: 10px;
+    color: #CFC5B2;
     margin-left: 3px;
     -unity-font-style: bold;
 }
 
-.pc-combat-type-badge {
+.pc-overlay-root .pc-combat-type-badge {
     flex-direction: row;
     align-items: center;
     border-width: 1px;
     border-radius: 4px;
-    padding: 1px 5px;
+    padding: 1px 6px;
     margin-right: 4px;
     margin-bottom: 3px;
 }
 
-.pc-combat-type-badge--spell {
-    background-color: rgba(20, 20, 22, 0.92);
-    border-color: rgba(178, 128, 255, 0.78);
+.pc-overlay-root .pc-combat-type-badge--spell {
+    background-color: #161114;
+    border-color: rgba(186, 132, 248, 0.78);
 }
 
-.pc-combat-type-badge--divine {
-    background-color: rgba(74, 54, 14, 0.92);
-    border-color: rgba(255, 222, 118, 0.85);
+.pc-overlay-root .pc-combat-type-badge--divine {
+    background-color: #241B0B;
+    border-color: rgba(240, 207, 134, 0.88);
 }
 
-/* ── Bestiario / Creeps Tier Styling ─────────────────────────────────────── */
+/* Bestiary / Creeps Tier Styling */
 
-.pc-card--creep-green {
-    border-color: rgba(82, 232, 136, 0.72);
-    background-color: rgba(12, 12, 14, 0.92);
+.pc-overlay-root .pc-card--creep-green {
+    border-color: rgba(82, 184, 122, 0.72);
+    background-color: rgba(13, 18, 13, 0.94);
 }
 
-.pc-card--creep-orange {
-    border-color: rgba(248, 166, 62, 0.78);
-    background-color: rgba(30, 20, 12, 0.92);
+.pc-overlay-root .pc-card--creep-green:hover {
+    background-color: rgba(18, 25, 18, 0.96);
+    border-color: #6CD093;
 }
 
-.pc-card--creep-red {
-    border-color: rgba(246, 76, 86, 0.82);
-    background-color: rgba(34, 12, 16, 0.93);
+.pc-overlay-root .pc-card--creep-orange {
+    border-color: rgba(232, 155, 53, 0.78);
+    background-color: rgba(26, 18, 10, 0.94);
 }
 
-.pc-card--creep-boss {
+.pc-overlay-root .pc-card--creep-orange:hover {
+    background-color: rgba(34, 24, 13, 0.96);
+    border-color: #F5B454;
+}
+
+.pc-overlay-root .pc-card--creep-red {
+    border-color: rgba(232, 76, 86, 0.82);
+    background-color: rgba(28, 11, 14, 0.94);
+}
+
+.pc-overlay-root .pc-card--creep-red:hover {
+    background-color: rgba(36, 14, 18, 0.96);
+    border-color: #FF8892;
+}
+
+.pc-overlay-root .pc-card--creep-boss {
     border-width: 2px;
-    border-color: rgba(252, 206, 88, 0.92);
-    background-color: rgba(16, 16, 18, 0.95);
+    border-color: rgba(240, 207, 134, 0.92);
+    background-color: rgba(22, 17, 10, 0.96);
 }
 
-.pc-creep-tier-badge {
-    padding: 1px 6px;
+.pc-overlay-root .pc-card--creep-boss:hover {
+    background-color: rgba(30, 23, 13, 0.98);
+    border-color: #FFF0C2;
+}
+
+.pc-overlay-root .pc-creep-tier-badge {
+    padding: 1px 7px;
     border-radius: 4px;
-    font-size: 9px;
-    -unity-font-style: bold;
-    margin-left: 6px;
-}
-
-.pc-creep-tier-badge--green { background-color: rgba(22, 22, 24, 0.92); color: rgb(176, 255, 204); }
-.pc-creep-tier-badge--orange { background-color: rgba(138, 82, 18, 0.92); color: rgb(255, 224, 152); }
-.pc-creep-tier-badge--red { background-color: rgba(138, 28, 38, 0.92); color: rgb(255, 192, 198); }
-.pc-creep-tier-badge--boss { background-color: rgba(8, 8, 10, 0.94); border-width: 1px; border-color: rgba(252, 206, 88, 0.88); color: rgb(255, 228, 132); }
-
-.pc-card--troop-archon {
-    background-color: rgba(8, 8, 10, 0.94);
-    border-color: rgba(226, 62, 118, 0.72);
-}
-
-.pc-row-top {
-    flex-direction: row;
-    min-width: 0;
-}
-
-.pc-filter-row--compact {
-    margin-bottom: 0;
-}
-
-.pc-tab-btn--compact {
-    padding: 0 10px;
-    font-size: 11px;
-}
-
-/* ── Briefing Planet Preview & Expected Conquest Rewards ─────────────────── */
-
-.pc-planet-preview-wrap {
-    width: 68px;
-    margin-right: 14px;
-    align-items: center;
-    justify-content: center;
-    flex-shrink: 0;
-}
-
-.pc-planet-preview-img {
-    width: 58px;
-    height: 58px;
-    border-radius: 29px;
-    border-width: 2px;
-    border-color: rgba(96, 228, 255, 0.82);
-    background-color: rgba(8, 8, 10, 0.94);
-    -unity-background-scale-mode: scale-and-crop;
-}
-
-.pc-planet-preview-tier {
-    margin-top: 3px;
-    padding: 1px 6px;
-    border-radius: 4px;
-    background-color: rgba(8, 8, 10, 0.94);
-    border-width: 1px;
-    border-color: rgba(246, 204, 102, 0.78);
-    font-size: 9px;
-    color: rgb(255, 232, 152);
-    -unity-font-style: bold;
-    letter-spacing: 0.6px;
-    white-space: nowrap;
-}
-
-.pc-rewards-strip {
-    flex-direction: row;
-    flex-wrap: wrap;
-    align-items: center;
-    justify-content: space-between;
-    min-width: 0;
-    margin-left: 4px;
-    margin-right: 4px;
-    margin-bottom: 10px;
-    padding: 7px 14px;
-    background-color: rgba(8, 8, 10, 0.94);
-    border-width: 1px;
-    border-color: rgba(244, 198, 96, 0.62);
-    border-radius: 8px;
-    flex-shrink: 0;
-}
-
-.pc-rewards-header {
-    flex-direction: column;
-    margin-right: 14px;
-    flex-shrink: 1;
-    min-width: 0;
-}
-
-.pc-rewards-title {
-    font-size: 11px;
-    letter-spacing: 1.2px;
-    color: rgb(252, 220, 122);
-    -unity-font-style: bold;
-    white-space: normal;
-    min-width: 0;
-}
-
-.pc-rewards-sub {
     font-size: 10px;
-    color: rgb(168, 204, 226);
-    margin-top: 1px;
-    white-space: normal;
-    min-width: 0;
-}
-
-.pc-rewards-chips {
-    flex-direction: row;
-    flex-wrap: wrap;
-    align-items: center;
-    flex-grow: 1;
-    flex-shrink: 1;
-    min-width: 0;
-    justify-content: flex-end;
-}
-
-.pc-reward-chip {
-    flex-direction: row;
-    align-items: center;
-    flex-shrink: 0;
-    max-width: 100%;
-    background-color: rgba(14, 14, 16, 0.94);
-    border-width: 1px;
-    border-color: rgba(112, 198, 232, 0.56);
-    border-radius: 6px;
-    padding: 3px 9px;
-    margin-left: 6px;
-    margin-top: 2px;
-    margin-bottom: 2px;
-}
-
-.pc-reward-chip--sob { border-color: rgba(246, 204, 96, 0.80); }
-.pc-reward-chip--metal { border-color: rgba(164, 202, 240, 0.72); }
-.pc-reward-chip--crystal { border-color: rgba(74, 232, 255, 0.78); }
-.pc-reward-chip--organic { border-color: rgba(82, 238, 148, 0.78); }
-.pc-reward-chip--dust { border-color: rgba(196, 132, 255, 0.80); }
-.pc-reward-chip--colony { border-color: rgba(246, 204, 102, 0.86); }
-
-.pc-reward-chip-text {
-    font-size: 11px;
     -unity-font-style: bold;
-    color: rgb(238, 248, 255);
-    margin-left: 5px;
-    white-space: nowrap;
+    margin-left: 6px;
 }
 
-.pc-reward-chip--sob .pc-reward-chip-text { color: rgb(255, 224, 124); }
-.pc-reward-chip--metal .pc-reward-chip-text { color: rgb(206, 226, 250); }
-.pc-reward-chip--crystal .pc-reward-chip-text { color: rgb(138, 244, 255); }
-.pc-reward-chip--organic .pc-reward-chip-text { color: rgb(146, 252, 184); }
-.pc-reward-chip--dust .pc-reward-chip-text { color: rgb(224, 184, 255); }
-.pc-reward-chip--colony .pc-reward-chip-text { color: rgb(255, 236, 168); }
+.pc-overlay-root .pc-creep-tier-badge--green {
+    background-color: #121A11;
+    border-width: 1px;
+    border-color: rgba(82, 184, 122, 0.65);
+    color: #B0FFCC;
+}
+
+.pc-overlay-root .pc-creep-tier-badge--orange {
+    background-color: #2B1A0A;
+    border-width: 1px;
+    border-color: rgba(232, 155, 53, 0.72);
+    color: #FFE098;
+}
+
+.pc-overlay-root .pc-creep-tier-badge--red {
+    background-color: #2C0E13;
+    border-width: 1px;
+    border-color: rgba(232, 76, 86, 0.78);
+    color: #FFC0C6;
+}
+
+.pc-overlay-root .pc-creep-tier-badge--boss {
+    background-color: #241C0C;
+    border-width: 1px;
+    border-color: #F0CF86;
+    color: #FFF0C2;
+}

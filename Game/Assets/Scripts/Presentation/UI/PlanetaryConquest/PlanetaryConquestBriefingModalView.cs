@@ -5,6 +5,7 @@ using PlanetDiscover.Core;
 using PlanetDiscover.Core.Base;
 using PlanetDiscover.Core.Cosmos;
 using PlanetDiscover.Core.SquadBattle;
+using PlanetDiscover.Core.World;
 using PlanetDiscover.Presentation.Input;
 using UnityEngine;
 using UnityEngine.InputSystem;
@@ -22,9 +23,11 @@ namespace PlanetDiscover.Presentation.UI.PlanetaryConquest
     public sealed class PlanetaryConquestBriefingModalView : MonoBehaviour
     {
         public const string InputOwner = "planetary-conquest-briefing";
+        public const string CursorOwnerId = "pc_briefing_modal";
         public const string StylesheetPath = "UI/PlanetaryConquestModals";
         private const string IconStarPath = "Textures/UI/PlanetaryConquest/Icons/icon_pc_star";
-        private const string IconClosePath = "Textures/UI/PlanetaryConquest/Icons/icon_pc_close";
+        private const string IconClosePath = "Textures/UI/ConquestHud/Icons/icon_pc_close_x";
+        private const string IconCloseFallbackPath = "Textures/UI/PlanetaryConquest/Icons/icon_pc_close";
         private const string IconSobPath = "Textures/UI/GemSanctuary/icon_sob";
         private const string IconMetalPath = "Textures/UI/PlanetaryConquest/Icons/icon_pc_metal";
         private const string IconCrystalPath = "Textures/UI/PlanetaryConquest/Icons/icon_pc_crystal";
@@ -34,6 +37,12 @@ namespace PlanetDiscover.Presentation.UI.PlanetaryConquest
         private const string IconRelayPath = "Textures/UI/PlanetaryConquest/Modules/icon_mod_anu_relay_beacon";
         private const string IconWarningPath = "Textures/UI/PlanetaryConquest/Icons/icon_pc_warning";
         private const string IconBossFallbackPath = "Textures/UI/PlanetaryConquest/Icons/icon_pc_tag_massive";
+        private const string IconArmyPath = "Textures/UI/PlanetaryConquest/Icons/icon_pc_army";
+        private const string IconLayerGroundPath = "Textures/UI/PlanetaryConquest/Icons/icon_pc_layer_ground";
+        private const string IconLayerAirPath = "Textures/UI/PlanetaryConquest/Icons/icon_pc_layer_air";
+        private const string IconLayerCosmicPath = "Textures/UI/PlanetaryConquest/Icons/icon_pc_layer_cosmic";
+
+        private static PanelSettings s_sharedPanelSettings;
 
         private static GameLanguage ActiveLang => LocalizationCatalog.ActiveLanguage;
 
@@ -84,7 +93,6 @@ namespace PlanetDiscover.Presentation.UI.PlanetaryConquest
         }
 
         private UIDocument _document;
-        private PanelSettings _fallbackPanelSettings;
         private VisualElement _root;
         private GameSession _session;
         private PlanetNode _planet;
@@ -92,6 +100,7 @@ namespace PlanetDiscover.Presentation.UI.PlanetaryConquest
         private Action<string, SquadAiDifficulty> _onLaunch;
         private Action _onClose;
         private bool _isOpen;
+        private readonly List<(SquadAiDifficulty diff, Button card)> _difficultyCards = new List<(SquadAiDifficulty, Button)>(3);
 
         public bool IsOpen => _isOpen;
 
@@ -114,7 +123,19 @@ namespace PlanetDiscover.Presentation.UI.PlanetaryConquest
             _onClose = onClose;
             _isOpen = true;
 
+            GameCursorTheme.SetUiPointerRequired(CursorOwnerId, true);
+            GameCursorTheme.ForceUnlockAndShow(CursorOwnerId);
+
             EnsureDocument();
+            if (_root == null)
+            {
+                _isOpen = false;
+                _onLaunch = null;
+                _onClose = null;
+                GameCursorTheme.SetUiPointerRequired(CursorOwnerId, false);
+                return;
+            }
+
             RebuildUi();
             _root.style.display = DisplayStyle.Flex;
             if (!wasOpen)
@@ -126,38 +147,78 @@ namespace PlanetDiscover.Presentation.UI.PlanetaryConquest
         {
             if (!_isOpen) return;
             _isOpen = false;
+            _difficultyCards.Clear();
             if (_root != null)
             {
                 _root.style.display = DisplayStyle.None;
                 UIInputBlocker.UnregisterPanelRoot(_root);
             }
             UIInputBlocker.CloseModal(InputOwner);
+            GameCursorTheme.SetUiPointerRequired(CursorOwnerId, false);
             _onLaunch = null;
             var cb = _onClose;
             _onClose = null;
             cb?.Invoke();
         }
 
+        private void OnDisable()
+        {
+            if (_isOpen)
+            {
+                _isOpen = false;
+                _difficultyCards.Clear();
+                if (_root != null)
+                {
+                    _root.style.display = DisplayStyle.None;
+                    UIInputBlocker.UnregisterPanelRoot(_root);
+                }
+                UIInputBlocker.CloseModal(InputOwner);
+                _onLaunch = null;
+                _onClose = null;
+            }
+            GameCursorTheme.SetUiPointerRequired(CursorOwnerId, false);
+        }
+
         private void OnDestroy()
         {
             _onLaunch = null;
             _onClose = null;
+            _difficultyCards.Clear();
             if (_isOpen)
+            {
+                _isOpen = false;
                 UIInputBlocker.CloseModal(InputOwner);
+            }
             if (_root != null)
                 UIInputBlocker.UnregisterPanelRoot(_root);
-            if (_fallbackPanelSettings != null)
-            {
-                Destroy(_fallbackPanelSettings);
-                _fallbackPanelSettings = null;
-            }
+            GameCursorTheme.SetUiPointerRequired(CursorOwnerId, false);
         }
 
         private void Update()
         {
             if (!_isOpen) return;
+            EnforceCursorUnlocked();
             if (Keyboard.current != null && Keyboard.current.escapeKey.wasPressedThisFrame)
                 Close();
+        }
+
+        private static void EnforceCursorUnlocked()
+        {
+            if (Cursor.lockState != CursorLockMode.None)
+            {
+                GameCursorTheme.SetUiPointerRequired(CursorOwnerId, true);
+                GameCursorTheme.ForceUnlockAndShow(CursorOwnerId);
+                return;
+            }
+
+            bool overlayDrawing = CelestialManaCursorOverlay.Instance != null
+                && CelestialManaCursorOverlay.Instance.IsShown
+                && CelestialManaCursorOverlay.Instance.IsHidingOsCursor;
+            if (!overlayDrawing && !Cursor.visible)
+            {
+                GameCursorTheme.SetUiPointerRequired(CursorOwnerId, true);
+                GameCursorTheme.ForceUnlockAndShow(CursorOwnerId);
+            }
         }
 
         private void EnsureDocument()
@@ -167,15 +228,20 @@ namespace PlanetDiscover.Presentation.UI.PlanetaryConquest
             var ps = Resources.Load<PanelSettings>("UI/RuntimePanelSettings");
             if (ps == null)
             {
-                ps = ScriptableObject.CreateInstance<PanelSettings>();
-                var defaultTheme = Resources.Load<ThemeStyleSheet>("UI/UnityDefaultRuntimeTheme");
-                if (defaultTheme != null)
-                    ps.themeStyleSheet = defaultTheme;
-                ps.scaleMode = PanelScaleMode.ScaleWithScreenSize;
-                ps.referenceResolution = new Vector2Int(1920, 1080);
-                ps.screenMatchMode = PanelScreenMatchMode.MatchWidthOrHeight;
-                ps.match = 0.5f;
-                _fallbackPanelSettings = ps;
+                if (s_sharedPanelSettings == null)
+                {
+                    s_sharedPanelSettings = ScriptableObject.CreateInstance<PanelSettings>();
+                    s_sharedPanelSettings.name = "PCBriefingSharedPanelSettings";
+                    s_sharedPanelSettings.hideFlags = HideFlags.HideAndDontSave;
+                    var defaultTheme = Resources.Load<ThemeStyleSheet>("UI/UnityDefaultRuntimeTheme");
+                    if (defaultTheme != null)
+                        s_sharedPanelSettings.themeStyleSheet = defaultTheme;
+                    s_sharedPanelSettings.scaleMode = PanelScaleMode.ScaleWithScreenSize;
+                    s_sharedPanelSettings.referenceResolution = new Vector2Int(1920, 1080);
+                    s_sharedPanelSettings.screenMatchMode = PanelScreenMatchMode.MatchWidthOrHeight;
+                    s_sharedPanelSettings.match = 0.5f;
+                }
+                ps = s_sharedPanelSettings;
             }
             _document.panelSettings = ps;
             _document.sortingOrder = 540;
@@ -189,6 +255,7 @@ namespace PlanetDiscover.Presentation.UI.PlanetaryConquest
         private void RebuildUi()
         {
             _root.Clear();
+            _difficultyCards.Clear();
             SquadConquestCatalog.EnsureInitialized();
 
             string planetId = _planet != null ? _planet.PlanetId : PlanetConquestManager.RecommendedFirstBasePlanetId;
@@ -216,14 +283,16 @@ namespace PlanetDiscover.Presentation.UI.PlanetaryConquest
 
             var shell = new VisualElement();
             shell.AddToClassList("pc-modal-shell");
+            if (underSiege)
+                shell.AddToClassList("pc-modal-shell--archon");
             overlay.Add(shell);
 
             var frame = new VisualElement();
-            frame.AddToClassList("pc-modal-frame-anu");
+            frame.AddToClassList(underSiege ? "pc-modal-frame-archon" : "pc-modal-frame-anu");
             frame.pickingMode = PickingMode.Ignore;
             shell.Add(frame);
 
-            // Header
+            // Header (close button pinned top-right via pc-header-close)
             var header = new VisualElement();
             header.AddToClassList("pc-header-bar");
             shell.Add(header);
@@ -234,7 +303,7 @@ namespace PlanetDiscover.Presentation.UI.PlanetaryConquest
 
             var kickerRow = new VisualElement();
             kickerRow.AddToClassList("pc-kicker-row");
-            AddPngIcon(kickerRow, IconStarPath, 14f);
+            AddPngIcon(kickerRow, underSiege ? IconWarningPath : IconStarPath, 14f);
             var kicker = new Label(underSiege
                 ? Loc("briefing.kicker_siege",
                     "DEFESA DE COLÔNIA | CERCO ARCONDE ATIVO",
@@ -244,7 +313,7 @@ namespace PlanetDiscover.Presentation.UI.PlanetaryConquest
                     "PLANETARY CONQUEST | STARCRAFT + LOL + WARCRAFT"));
             kicker.AddToClassList("pc-kicker-text");
             kickerRow.Add(kicker);
-            AddPngIcon(kickerRow, IconStarPath, 14f);
+            AddPngIcon(kickerRow, underSiege ? IconWarningPath : IconStarPath, 14f);
             hLeft.Add(kickerRow);
 
             string layoutLabel = theater != null
@@ -266,7 +335,7 @@ namespace PlanetDiscover.Presentation.UI.PlanetaryConquest
                 ? LocFmt("briefing.biome_meta",
                     "{0} | Raridade {1} | Nível Mín. {2}",
                     "{0} | Rarity {1} | Min Lv. {2}",
-                    _planet.Biome, _planet.Rarity, _planet.RequiredMinLevel)
+                    FormatBiomeLabel(_planet.Biome), FormatRarityLabel(_planet.Rarity), _planet.RequiredMinLevel)
                 : Loc("briefing.frontier_sector", "Setor Frontier", "Frontier Sector");
             var sub = new Label(underSiege
                 ? LocFmt("briefing.sub_defend",
@@ -280,37 +349,36 @@ namespace PlanetDiscover.Presentation.UI.PlanetaryConquest
             sub.AddToClassList("pc-subtitle");
             hLeft.Add(sub);
 
-            var closeBtn = new Button(Close);
+            var closeBtn = new Button(Close) { tooltip = Loc("hud.close", "Fechar", "Close") };
             closeBtn.AddToClassList("pc-close-btn");
-            var closeIcon = CosmicUi.CreateInlineImageIcon(IconClosePath, 22f, "pc_close_icon");
+            closeBtn.AddToClassList("pc-header-close");
+            var closeIcon = CosmicUi.CreateInlineImageIcon(IconClosePath, 20f, "pc_close_icon")
+                ?? CosmicUi.CreateInlineImageIcon(IconCloseFallbackPath, 20f, "pc_close_icon");
             if (closeIcon != null) closeBtn.Add(closeIcon);
             else closeBtn.text = "X";
             header.Add(closeBtn);
 
-            // Faixa tática do teatro com preview real do planeta (100% USS)
+            // Faixa tática do teatro com preview orbital 96x96 do planeta e pills de bioma/raridade (100% USS)
             var intelBar = new VisualElement();
             intelBar.AddToClassList("pc-intel-bar");
             shell.Add(intelBar);
 
-            var previewWrap = new VisualElement();
-            previewWrap.AddToClassList("pc-planet-preview-wrap");
-            var previewImg = new VisualElement();
-            previewImg.AddToClassList("pc-planet-preview-img");
+            var orbHalo = new VisualElement();
+            orbHalo.AddToClassList("pc-planet-orb-halo");
+            var previewOrb = new VisualElement();
+            previewOrb.AddToClassList("pc-planet-orb-lg");
             Texture2D planetTex = ResolvePlanetPreviewTexture(_session, _planet, planetId);
             if (planetTex != null)
             {
-                previewImg.style.backgroundImage = new StyleBackground(planetTex);
+                previewOrb.style.backgroundImage = new StyleBackground(planetTex);
             }
             else
             {
                 var fbTex = Resources.Load<Texture2D>(IconPlanetFallbackPath);
-                if (fbTex != null) previewImg.style.backgroundImage = new StyleBackground(fbTex);
+                if (fbTex != null) previewOrb.style.backgroundImage = new StyleBackground(fbTex);
             }
-            previewWrap.Add(previewImg);
-            var tierBadge = new Label(LocFmt("hud.tier_fmt", "TIER {0}", "TIER {0}", tier).ToUpperInvariant());
-            tierBadge.AddToClassList("pc-planet-preview-tier");
-            previewWrap.Add(tierBadge);
-            intelBar.Add(previewWrap);
+            orbHalo.Add(previewOrb);
+            intelBar.Add(orbHalo);
 
             var theaterInfoCol = new VisualElement();
             theaterInfoCol.AddToClassList("pc-intel-left");
@@ -324,12 +392,45 @@ namespace PlanetDiscover.Presentation.UI.PlanetaryConquest
             theaterNameLbl.AddToClassList("pc-intel-title");
             theaterInfoCol.Add(theaterNameLbl);
 
+            // Tier / Rarity / Biome / Min Level / Siege Pills
+            var planetPillsRow = new VisualElement();
+            planetPillsRow.AddToClassList("pc-tags-row");
+            var tierBadge = new Label(LocFmt("hud.tier_fmt", "TIER {0}", "TIER {0}", tier).ToUpperInvariant());
+            tierBadge.AddToClassList("pc-planet-preview-tier");
+            planetPillsRow.Add(tierBadge);
+            if (_planet != null)
+            {
+                AddMetaPill(planetPillsRow, IconPlanetFallbackPath, FormatBiomeLabel(_planet.Biome).ToUpperInvariant(), "pc-unit-tag-chip");
+                string rarityClass = _planet.Rarity == PlanetRarity.Legendary
+                    ? "pc-combat-type-badge--divine"
+                    : _planet.Rarity == PlanetRarity.Rare
+                        ? "pc-layer-badge--air"
+                        : "pc-layer-badge--ground";
+                AddMetaPill(planetPillsRow, IconStarPath, FormatRarityLabel(_planet.Rarity).ToUpperInvariant(), rarityClass);
+                AddMetaPill(
+                    planetPillsRow,
+                    IconArmyPath,
+                    LocFmt("briefing.min_level_pill", "NV. MÍN. {0}", "MIN LV. {0}", _planet.RequiredMinLevel),
+                    "pc-unit-tag-chip");
+            }
+            else
+            {
+                AddMetaPill(planetPillsRow, IconPlanetFallbackPath, Loc("briefing.frontier_sector", "Setor Frontier", "Frontier Sector").ToUpperInvariant(), "pc-unit-tag-chip");
+            }
+            if (underSiege)
+            {
+                var siegePill = new Label(Loc("briefing.siege_pill", "EM CERCO", "UNDER SIEGE"));
+                siegePill.AddToClassList("pc-creep-tier-badge");
+                siegePill.AddToClassList("pc-creep-tier-badge--red");
+                planetPillsRow.Add(siegePill);
+            }
+            theaterInfoCol.Add(planetPillsRow);
+
             string relayNamesText = theater != null ? FormatRelayNames(theater.RelayNamesPt) : string.Empty;
             if (!string.IsNullOrEmpty(relayNamesText))
             {
                 var relayRow = new VisualElement();
                 relayRow.AddToClassList("pc-kicker-row");
-                relayRow.style.flexWrap = Wrap.NoWrap;
                 AddPngIcon(relayRow, IconRelayPath, 13f);
                 var relayLbl = new Label(LocFmt("briefing.intel_relays",
                     "Relés: {0}",
@@ -346,7 +447,6 @@ namespace PlanetDiscover.Presentation.UI.PlanetaryConquest
             {
                 var bossRow = new VisualElement();
                 bossRow.AddToClassList("pc-kicker-row");
-                bossRow.style.flexWrap = Wrap.NoWrap;
                 AddPngIcon(bossRow, ResolveBossCreepIconPath(theater.BossCreepId), 13f);
                 var bossLbl = new Label(LocFmt("briefing.intel_boss",
                     "Chefe Neutro: {0}",
@@ -373,13 +473,10 @@ namespace PlanetDiscover.Presentation.UI.PlanetaryConquest
                     "Stable climate — no periodic environmental hazard in this theater.");
             var hazardRow = new VisualElement();
             hazardRow.AddToClassList("pc-kicker-row");
-            hazardRow.style.flexWrap = Wrap.NoWrap;
             AddPngIcon(hazardRow, hasHazard ? IconWarningPath : IconStarPath, 13f);
             var hazardLbl = new Label(hazardText);
             hazardLbl.AddToClassList("pc-intel-hazard");
             hazardLbl.AddToClassList(hasHazard ? "pc-intel-hazard--warn" : "pc-intel-hazard--safe");
-            hazardLbl.style.flexShrink = 1f;
-            hazardLbl.style.marginLeft = 8f;
             hazardRow.Add(hazardLbl);
             theaterInfoCol.Add(hazardRow);
 
@@ -406,7 +503,7 @@ namespace PlanetDiscover.Presentation.UI.PlanetaryConquest
             empireVals.AddToClassList("pc-intel-empire-vals");
             empireCol.Add(empireVals);
 
-            // Faixa de Recompensas Esperadas da Conquista (SOB / Metal / Cristal / Orgânico / Pó de Estrela / Bônus de Colônia)
+            // Faixa de Recompensas Esperadas da Conquista (SOB destaque herói + recursos secundários)
             shell.Add(BuildExpectedRewardsPanel(planetId, tier, underSiege));
 
             // 2 Columns: Base ANU vs Base Arconde
@@ -441,21 +538,74 @@ namespace PlanetDiscover.Presentation.UI.PlanetaryConquest
             int anuMonsterBase = SquadConquestCatalog.AnuMonsters.Count;
             int anuShipBase = SquadConquestCatalog.AnuShips.Count;
             CountShipsByLayer(SquadConquestCatalog.AnuShips, out int anuBaseAirShips, out int anuBaseCosmicShips);
+            int totalAnuGround = anuGroundBase + anuUniqueBase + anuExtraGround;
             int totalAnuMonsters = anuMonsterBase + anuExtraMonsters;
             int totalAnuShips = anuShipBase + anuExtraShips;
             int totalAnuAirShips = anuBaseAirShips + anuExtraAirShips;
             int totalAnuCosmicShips = anuBaseCosmicShips + anuExtraCosmicShips;
 
-            AddModuleSummaryRow(anuModulesScroll,
+            // ANU Force Composition Strip (balances Archon right column richness)
+            var anuRosterCard = new VisualElement();
+            anuRosterCard.AddToClassList("pc-card");
+            anuRosterCard.AddToClassList("pc-card--full");
+            var anuRosterFrame = new VisualElement { pickingMode = PickingMode.Ignore };
+            anuRosterFrame.AddToClassList("pc-card-slot-frame");
+            anuRosterCard.Add(anuRosterFrame);
+            var anuRosterTitle = new Label(Loc("briefing.anu_roster_title",
+                "COMPOSIÇÃO DA FORÇA EXPEDICIONÁRIA ANU",
+                "ANU EXPEDITION FORCE COMPOSITION"));
+            anuRosterTitle.AddToClassList("pc-card-title");
+            anuRosterCard.Add(anuRosterTitle);
+            var anuRosterTags = new VisualElement();
+            anuRosterTags.AddToClassList("pc-tags-row");
+            AddLayerStatBadge(
+                anuRosterTags,
+                IconLayerGroundPath,
+                LocFmt("briefing.comp_ground", "{0} TERRENAS", "{0} GROUND", totalAnuGround),
+                "ground");
+            AddLayerStatBadge(
+                anuRosterTags,
+                IconArmyPath,
+                LocFmt("briefing.comp_monsters", "{0} MONSTROS", "{0} MONSTERS", totalAnuMonsters),
+                "ground");
+            AddLayerStatBadge(
+                anuRosterTags,
+                IconLayerAirPath,
+                LocFmt("briefing.comp_air", "{0} AÉREAS", "{0} AIR", totalAnuAirShips),
+                "air");
+            AddLayerStatBadge(
+                anuRosterTags,
+                IconLayerCosmicPath,
+                LocFmt("briefing.comp_cosmic", "{0} CÓSMICAS", "{0} COSMIC", totalAnuCosmicShips),
+                "cosmic");
+            anuRosterCard.Add(anuRosterTags);
+            anuModulesScroll.Add(anuRosterCard);
+
+            var anuDivSection = new Label(Loc("briefing.anu_modules_head",
+                "MÓDULOS E DIVISÕES DA BASE ANU (5)",
+                "ANU BASE MODULES & DIVISIONS (5)"));
+            anuDivSection.AddToClassList("pc-section-heading");
+            anuModulesScroll.Add(anuDivSection);
+
+            AddAnuModuleCard(anuModulesScroll,
                 "Textures/UI/PlanetaryConquest/Modules/icon_mod_anu_citadel",
                 Loc("briefing.mod_citadel_title",
                     "Cidadela ANU + Torres Evoluíveis (Nv.1 a Nv.5)",
                     "ANU Citadel + Upgradeable Towers (Lv.1 to Lv.5)"),
+                Loc("briefing.mod_citadel_meta",
+                    "Estruturas: 6  |  Torres: Nv.1 a Nv.5  |  Anti-Cósmico: Nv.4+",
+                    "Structures: 6  |  Towers: Lv.1 to Lv.5  |  Anti-Cosmic: Lv.4+"),
                 Loc("briefing.mod_citadel_desc",
                     "Construída com os assets 3D de Terra Nova e Áurea-Nexo. Evolua Torres (anti-Cósmico no Nv.4!), Cidadela, Quartel, Covil, Hangar e Mina!",
-                    "Built with Terra Nova & Aurea-Nexo 3D assets. Upgrade Towers (anti-Cosmic at Lv.4!), Citadel, Barracks, Den, Hangar & Mine!"));
+                    "Built with Terra Nova & Aurea-Nexo 3D assets. Upgrade Towers (anti-Cosmic at Lv.4!), Citadel, Barracks, Den, Hangar & Mine!"),
+                new[]
+                {
+                    Loc("briefing.chip_towers_l5", "Torres Nv.5", "Lv.5 Towers"),
+                    Loc("briefing.chip_anti_cosmic", "Anti-Cósmico", "Anti-Cosmic"),
+                    Loc("briefing.chip_core_buildings", "Cidadela e Hangar", "Citadel & Hangar")
+                });
 
-            AddModuleSummaryRow(anuModulesScroll,
+            AddAnuModuleCard(anuModulesScroll,
                 "Textures/UI/PlanetaryConquest/Modules/icon_mod_barracks_classes",
                 LocFmt("briefing.mod_barracks_ground_title",
                     "Tropas Terrenas: {0} Classes + {1} Únicos + {2} Táticas",
@@ -463,44 +613,83 @@ namespace PlanetDiscover.Presentation.UI.PlanetaryConquest
                     anuGroundBase,
                     anuUniqueBase,
                     anuExtraGround),
+                LocFmt("briefing.mod_barracks_meta",
+                    "Total: {0}  |  Classes: {1}  |  Heróis Únicos: {2}  |  Táticas: {3}",
+                    "Total: {0}  |  Classes: {1}  |  Unique Heroes: {2}  |  Tactical: {3}",
+                    totalAnuGround, anuGroundBase, anuUniqueBase, anuExtraGround),
                 Loc("briefing.mod_barracks_ground_desc",
                     "Todas as Classes Arcanas, Heróis Únicos, infiltradores furtivos e baterias antiaéreas/antiorbitais terrestres nas 3 rotas (Topo/Meio/Baixo)!",
-                    "All Arcana Classes, Unique Heroes, stealth infiltrators, and ground anti-air/anti-orbital batteries across 3 lanes!"));
+                    "All Arcana Classes, Unique Heroes, stealth infiltrators, and ground anti-air/anti-orbital batteries across 3 lanes!"),
+                new[]
+                {
+                    Loc("briefing.chip_three_lanes", "3 Rotas", "3 Lanes"),
+                    Loc("briefing.chip_stealth", "Furtividade", "Stealth"),
+                    Loc("briefing.chip_anti_air", "Antiaéreo", "Anti-Air")
+                });
 
-            AddModuleSummaryRow(anuModulesScroll,
+            AddAnuModuleCard(anuModulesScroll,
                 "Textures/UI/PlanetaryConquest/Modules/icon_mod_monster_den",
                 LocFmt("briefing.mod_monster_title",
                     "Santuário de Monstros ANU ({0} Criaturas Aliadas)",
                     "ANU Monster Sanctuary ({0} Allied Creatures)",
                     totalAnuMonsters),
+                LocFmt("briefing.mod_monster_meta",
+                    "Total: {0}  |  Base: {1}  |  Táticas: {2}",
+                    "Total: {0}  |  Base: {1}  |  Tactical: {2}",
+                    totalAnuMonsters, anuMonsterBase, anuExtraMonsters),
                 LocFmt("briefing.mod_monster_desc_counts",
                     "{0} base + {1} táticas (Guaxinim, Vespa, Sapo, Flamingo, Guardião Micélio, Planta de Vyr, Serpe, Hidra, Titã, Garça, Vespa EMP, Purificador e Cão de Basalto) com skills reais!",
                     "{0} base + {1} tactical (Mecha-Raccoon, Sentinel Bee, Marsh Frog, Prism Flamingo, Warden, Carnivore Plant, Wyvern, Hydra, Titan, Heron, EMP Wasp, Purifier & Basalt Hound) with real skills!",
                     anuMonsterBase,
-                    anuExtraMonsters));
+                    anuExtraMonsters),
+                new[]
+                {
+                    Loc("briefing.chip_real_skills", "Skills Reais", "Real Skills"),
+                    Loc("briefing.chip_frontline", "Tanques e Área", "Tanks & AoE"),
+                    Loc("briefing.chip_emp", "EMP / Suporte", "EMP / Support")
+                });
 
-            AddModuleSummaryRow(anuModulesScroll,
+            AddAnuModuleCard(anuModulesScroll,
                 "Textures/UI/PlanetaryConquest/Modules/icon_mod_ship_hangar",
                 LocFmt("briefing.mod_ship_title",
                     "Hangar Estelar ANU ({0} Naves Aéreas/Cósmicas)",
                     "ANU Star Hangar ({0} Air/Cosmic Ships)",
                     totalAnuShips),
+                LocFmt("briefing.mod_ship_meta",
+                    "Total: {0}  |  Aéreas: {1}  |  Cósmicas: {2}  |  Táticas: {3}",
+                    "Total: {0}  |  Air: {1}  |  Cosmic: {2}  |  Tactical: {3}",
+                    totalAnuShips, totalAnuAirShips, totalAnuCosmicShips, anuExtraShips),
                 LocFmt("briefing.mod_ship_desc_counts",
                     "{0} Aéreas + {1} Cósmicas ({2} base + {3} táticas/orbitais: inclui Sonda Detectora, Porta-Drones, Dardo EMP, Caça Serafim e Corveta Gravitacional).",
                     "{0} Air + {1} Cosmic ({2} base + {3} tactical/orbital: includes Detector Probe, Drone Carrier, EMP Dart, Seraph Fighter & Gravity Corvette).",
                     totalAnuAirShips,
                     totalAnuCosmicShips,
                     anuShipBase,
-                    anuExtraShips));
+                    anuExtraShips),
+                new[]
+                {
+                    Loc("briefing.chip_air_layer", "Camada Aérea", "Air Layer"),
+                    Loc("briefing.chip_cosmic_layer", "Camada Cósmica", "Cosmic Layer"),
+                    Loc("briefing.chip_detector", "Sonda Detectora", "Detector Probe")
+                });
 
-            AddModuleSummaryRow(anuModulesScroll,
+            AddAnuModuleCard(anuModulesScroll,
                 "Textures/UI/PlanetaryConquest/Modules/icon_mod_harvester_mine",
                 Loc("briefing.mod_worker_title",
                     "Coletores Warcraft (Rover Aranha | Hover Drone | Golem)",
                     "Warcraft Harvesters (Spider Rover | Hover Drone | Golem)"),
+                Loc("briefing.mod_worker_meta",
+                    "Recursos: Cristal e Metal  |  Upkeep: 50 / 80  |  3 Coletores",
+                    "Resources: Crystal & Metal  |  Upkeep: 50 / 80  |  3 Harvesters"),
                 Loc("briefing.mod_worker_desc",
                     "Coletam Cristais e Metais automaticamente para financiar upgrades Nv.1 a 5 da base (Matéria Orgânica é exclusiva para tropas vivas; atenção ao Upkeep 50/80!).",
-                    "Automatically harvest Crystals & Metals to fund Lv.1 to Lv.5 base upgrades (Organic Matter is exclusive for living troops; watch Upkeep tiers 50/80!)."));
+                    "Automatically harvest Crystals & Metals to fund Lv.1 to Lv.5 base upgrades (Organic Matter is exclusive for living troops; watch Upkeep tiers 50/80!)."),
+                new[]
+                {
+                    Loc("briefing.chip_auto_harvest", "Auto-Coleta", "Auto-Harvest"),
+                    Loc("briefing.chip_upkeep", "Upkeep 50/80", "Upkeep 50/80"),
+                    Loc("briefing.chip_organic_troops", "Orgânico (Vivos)", "Organic (Living)")
+                });
 
             // Right: Base Arconde + Defending Generals
             var colArc = new VisualElement();
@@ -567,6 +756,7 @@ namespace PlanetDiscover.Presentation.UI.PlanetaryConquest
 
                 var tw = new VisualElement();
                 tw.AddToClassList("pc-card-thumb-wrap");
+                tw.AddToClassList("pc-card-thumb-wrap--general");
                 tw.AddToClassList("pc-card-thumb-wrap--archon");
                 var img = new VisualElement();
                 img.AddToClassList("pc-card-thumb");
@@ -620,7 +810,7 @@ namespace PlanetDiscover.Presentation.UI.PlanetaryConquest
                 body.Add(skRow);
             }
 
-            // Footer: Difficulty + Launch CTA
+            // Footer: 3 Rich Difficulty Cards (in-place toggle) + Cancel / Launch CTA
             var footer = new VisualElement();
             footer.AddToClassList("pc-footer-bar");
             shell.Add(footer);
@@ -636,9 +826,36 @@ namespace PlanetDiscover.Presentation.UI.PlanetaryConquest
             diffLbl.AddToClassList("pc-diff-label");
             diffRow.Add(diffLbl);
 
-            AddDifficultyButton(diffRow, Loc("briefing.diff_easy", "FÁCIL", "EASY"), SquadAiDifficulty.Easy);
-            AddDifficultyButton(diffRow, Loc("briefing.diff_normal", "NORMAL", "NORMAL"), SquadAiDifficulty.Normal);
-            AddDifficultyButton(diffRow, Loc("briefing.diff_hard", "DIFÍCIL", "HARD"), SquadAiDifficulty.Hard);
+            AddDifficultyCard(
+                diffRow,
+                SquadAiDifficulty.Easy,
+                Loc("briefing.diff_easy", "FÁCIL", "EASY"),
+                "hud.difficulty_normal_desc",
+                "Economia e ritmo inimigos equilibrados para ataques planetários padrão.",
+                "Balanced enemy economy and pacing for standard planetary assaults.",
+                Loc("briefing.diff_meta_easy",
+                    "IA 0.8x  |  1a onda 190s  |  12 trab.  |  Recomp. 100%",
+                    "AI 0.8x  |  Wave 190s  |  12 wrk.  |  Reward 100%"));
+            AddDifficultyCard(
+                diffRow,
+                SquadAiDifficulty.Normal,
+                Loc("briefing.diff_normal", "NORMAL", "NORMAL"),
+                "hud.difficulty_hard_desc",
+                "Ondas Arcondes mais rápidas, guarnições resistentes e maior pressão tática.",
+                "Faster Archon waves, tougher garrisons, and stronger tactical pressure.",
+                Loc("briefing.diff_meta_normal",
+                    "IA 1.0x  |  1a onda 140s  |  16 trab.  |  Recomp. 100%",
+                    "AI 1.0x  |  Wave 140s  |  16 wrk.  |  Reward 100%"));
+            AddDifficultyCard(
+                diffRow,
+                SquadAiDifficulty.Hard,
+                Loc("briefing.diff_hard", "DIFÍCIL", "HARD"),
+                "hud.difficulty_brutal_desc",
+                "Ataques implacáveis da armada, economia inimiga máxima e margem mínima para erro.",
+                "Relentless armada assaults, peak enemy economy, and minimal room for error.",
+                Loc("briefing.diff_meta_hard",
+                    "IA 1.25x  |  1a onda 95s  |  22 trab.  |  Recomp. 100%",
+                    "AI 1.25x  |  Wave 95s  |  22 wrk.  |  Reward 100%"));
 
             var ctaRow = new VisualElement();
             ctaRow.AddToClassList("pc-tabs-group");
@@ -646,7 +863,7 @@ namespace PlanetDiscover.Presentation.UI.PlanetaryConquest
 
             var cancelBtn = new Button(Close) { text = Loc("hud.cancel", "CANCELAR", "CANCEL").ToUpperInvariant() };
             cancelBtn.AddToClassList("pc-btn");
-            cancelBtn.AddToClassList("pc-btn--disabled");
+            cancelBtn.AddToClassList("pc-btn--secondary");
             cancelBtn.AddToClassList("pc-cancel-btn");
             ctaRow.Add(cancelBtn);
 
@@ -839,12 +1056,112 @@ namespace PlanetDiscover.Presentation.UI.PlanetaryConquest
             }
         }
 
-        private void AddDifficultyButton(VisualElement parent, string label, SquadAiDifficulty d)
+        private static string FormatBiomeLabel(PlanetBiome biome)
         {
-            var btn = new Button(() => { _difficulty = d; RebuildUi(); }) { text = label };
-            btn.AddToClassList("pc-filter-pill");
-            if (_difficulty == d) btn.AddToClassList("pc-filter-pill--active");
-            parent.Add(btn);
+            switch (biome)
+            {
+                case PlanetBiome.Temperate:
+                    return Loc("briefing.biome_temperate", "Temperado", "Temperate");
+                case PlanetBiome.Oceanic:
+                    return Loc("briefing.biome_oceanic", "Oceânico", "Oceanic");
+                case PlanetBiome.Volcanic:
+                    return Loc("briefing.biome_volcanic", "Vulcânico", "Volcanic");
+                case PlanetBiome.Crystalline:
+                    return Loc("briefing.biome_crystalline", "Cristalino", "Crystalline");
+                case PlanetBiome.Arid:
+                    return Loc("briefing.biome_arid", "Árido", "Arid");
+                case PlanetBiome.Glacial:
+                    return Loc("briefing.biome_glacial", "Glacial", "Glacial");
+                default:
+                    return biome.ToString();
+            }
+        }
+
+        private static string FormatRarityLabel(PlanetRarity rarity)
+        {
+            switch (rarity)
+            {
+                case PlanetRarity.Legendary:
+                    return Loc("briefing.rarity_legendary", "Lendário", "Legendary");
+                case PlanetRarity.Rare:
+                    return Loc("briefing.rarity_rare", "Raro", "Rare");
+                default:
+                    return Loc("briefing.rarity_common", "Comum", "Common");
+            }
+        }
+
+        private static void AddMetaPill(VisualElement parent, string iconPath, string text, string pillModifierClass)
+        {
+            var pill = new VisualElement();
+            pill.AddToClassList("pc-layer-badge");
+            if (!string.IsNullOrEmpty(pillModifierClass))
+                pill.AddToClassList(pillModifierClass);
+            AddPngIcon(pill, iconPath, 11f);
+            var lbl = new Label(text);
+            lbl.AddToClassList("pc-unit-tag-text");
+            pill.Add(lbl);
+            parent.Add(pill);
+        }
+
+        private static void AddLayerStatBadge(VisualElement parent, string iconPath, string text, string layerKey)
+        {
+            var badge = new VisualElement();
+            badge.AddToClassList("pc-layer-badge");
+            badge.AddToClassList("pc-layer-badge--" + layerKey);
+            AddPngIcon(badge, iconPath, 12f);
+            var lbl = new Label(text);
+            lbl.AddToClassList("pc-layer-badge-text");
+            lbl.AddToClassList("pc-layer-badge-text--" + layerKey);
+            badge.Add(lbl);
+            parent.Add(badge);
+        }
+
+        private void AddDifficultyCard(
+            VisualElement parent,
+            SquadAiDifficulty diff,
+            string title,
+            string descKey,
+            string descPtFallback,
+            string descEnFallback,
+            string metaText)
+        {
+            var card = new Button(() =>
+            {
+                if (_difficulty == diff) return;
+                _difficulty = diff;
+                UpdateDifficultySelectionVisuals();
+            });
+            card.AddToClassList("pc-diff-card");
+            if (_difficulty == diff)
+                card.AddToClassList("pc-diff-card--active");
+
+            var topRow = new VisualElement { pickingMode = PickingMode.Ignore };
+            topRow.AddToClassList("pc-card-title-row");
+            var titleLbl = new Label(title) { pickingMode = PickingMode.Ignore };
+            titleLbl.AddToClassList("pc-diff-card-title");
+            topRow.Add(titleLbl);
+
+            var metaLbl = new Label(metaText) { pickingMode = PickingMode.Ignore };
+            metaLbl.AddToClassList("pc-diff-card-meta");
+
+            var descLbl = new Label(Loc(descKey, descPtFallback, descEnFallback)) { pickingMode = PickingMode.Ignore };
+            descLbl.AddToClassList("pc-diff-card-desc");
+
+            card.Add(topRow);
+            card.Add(metaLbl);
+            card.Add(descLbl);
+            parent.Add(card);
+            _difficultyCards.Add((diff, card));
+        }
+
+        private void UpdateDifficultySelectionVisuals()
+        {
+            for (int i = 0; i < _difficultyCards.Count; i++)
+            {
+                var (diff, card) = _difficultyCards[i];
+                if (card == null) continue;
+                card.EnableInClassList("pc-diff-card--active", diff == _difficulty);
+            }
         }
 
         private static void AddPngIcon(VisualElement parent, string resourcePath, float sizePx)
@@ -1023,7 +1340,11 @@ namespace PlanetDiscover.Presentation.UI.PlanetaryConquest
 
             var chips = new VisualElement();
             chips.AddToClassList("pc-rewards-chips");
-            AddRewardStripChip(chips, IconSobPath, $"+{expSov:N0} {Loc("res.sovereigns", "SOB", "SOB")}", "pc-reward-chip--sob");
+            AddRewardHeroCard(
+                chips,
+                IconSobPath,
+                $"+{expSov:N0} {Loc("res.sovereigns", "SOB", "SOB")}",
+                Loc("briefing.rewards_primary", "Recompensa Principal", "Primary Reward"));
             AddRewardStripChip(chips, IconMetalPath, $"+{expMet} {Loc("res.metals", "Metal", "Metals")}", "pc-reward-chip--metal");
             AddRewardStripChip(chips, IconCrystalPath, $"+{expMin} {Loc("res.minerals", "Cristal", "Minerals")}", "pc-reward-chip--crystal");
             AddRewardStripChip(chips, IconOrganicPath, $"+{expOrg} {Loc("res.organic", "Orgânico", "Organic")}", "pc-reward-chip--organic");
@@ -1032,6 +1353,27 @@ namespace PlanetDiscover.Presentation.UI.PlanetaryConquest
             strip.Add(chips);
 
             return strip;
+        }
+
+        private static void AddRewardHeroCard(VisualElement parent, string iconPath, string valueText, string captionText)
+        {
+            var hero = new VisualElement();
+            hero.AddToClassList("pc-reward-card");
+            hero.AddToClassList("pc-reward-card--hero");
+            AddPngIcon(hero, iconPath, 24f);
+
+            var textCol = new VisualElement();
+            textCol.AddToClassList("pc-econ-text-col");
+            var valLbl = new Label(valueText);
+            valLbl.AddToClassList("pc-reward-card-value");
+            textCol.Add(valLbl);
+
+            var capLbl = new Label(captionText);
+            capLbl.AddToClassList("pc-reward-card-sub");
+            textCol.Add(capLbl);
+
+            hero.Add(textCol);
+            parent.Add(hero);
         }
 
         private static void AddRewardStripChip(VisualElement parent, string iconPath, string text, string modifierClass)
@@ -1044,6 +1386,71 @@ namespace PlanetDiscover.Presentation.UI.PlanetaryConquest
             lbl.AddToClassList("pc-reward-chip-text");
             chip.Add(lbl);
             parent.Add(chip);
+        }
+
+        private static void AddAnuModuleCard(
+            VisualElement parent,
+            string thumbPath,
+            string title,
+            string meta,
+            string desc,
+            IReadOnlyList<string> chips)
+        {
+            var card = new VisualElement();
+            card.AddToClassList("pc-card");
+            card.AddToClassList("pc-card--full");
+            card.AddToClassList("pc-card--row");
+            parent.Add(card);
+
+            var slotFrame = new VisualElement { pickingMode = PickingMode.Ignore };
+            slotFrame.AddToClassList("pc-card-slot-frame");
+            card.Add(slotFrame);
+
+            var tw = new VisualElement();
+            tw.AddToClassList("pc-card-thumb-wrap");
+            var img = new VisualElement();
+            img.AddToClassList("pc-card-thumb");
+            var tex = Resources.Load<Texture2D>(thumbPath);
+            if (tex != null) img.style.backgroundImage = new StyleBackground(tex);
+            tw.Add(img);
+            card.Add(tw);
+
+            var body = new VisualElement();
+            body.AddToClassList("pc-card-body");
+            card.Add(body);
+
+            var lbl = new Label(title);
+            lbl.AddToClassList("pc-card-title");
+            body.Add(lbl);
+
+            if (!string.IsNullOrEmpty(meta))
+            {
+                var ml = new Label(meta);
+                ml.AddToClassList("pc-card-meta");
+                body.Add(ml);
+            }
+
+            var dl = new Label(desc);
+            dl.AddToClassList("pc-card-desc");
+            body.Add(dl);
+
+            if (chips != null && chips.Count > 0)
+            {
+                var chipRow = new VisualElement();
+                chipRow.AddToClassList("pc-skills-row");
+                for (int i = 0; i < chips.Count; i++)
+                {
+                    if (string.IsNullOrEmpty(chips[i])) continue;
+                    var chip = new VisualElement();
+                    chip.AddToClassList("pc-skill-chip-row");
+                    AddPngIcon(chip, IconStarPath, 11f);
+                    var chipTxt = new Label(chips[i]);
+                    chipTxt.AddToClassList("pc-skill-chip-text");
+                    chip.Add(chipTxt);
+                    chipRow.Add(chip);
+                }
+                body.Add(chipRow);
+            }
         }
 
         private static void AddModuleSummaryRow(VisualElement parent, string thumbPath, string title, string desc, bool isArchon = false)

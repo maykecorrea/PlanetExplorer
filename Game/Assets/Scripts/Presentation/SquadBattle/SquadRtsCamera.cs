@@ -28,6 +28,9 @@ namespace PlanetDiscover.Presentation.SquadBattle
         public bool GamepadLeftStickPanEnabled { get; set; } = true;
         public bool FreeHeroMoveActive { get; set; }
         public bool FollowHero { get; private set; }
+        public bool ConfineCursorWhenFocused { get; set; }
+        public bool MatchPaused { get; set; }
+        public bool IsMiddleDragging => _middleDragging;
 
         public const int BookmarkSlotCount = 4;
         public event Action<int, bool> OnBookmarkChanged;
@@ -37,6 +40,7 @@ namespace PlanetDiscover.Presentation.SquadBattle
         private Vector3? _flyTo;
         private Vector2 _middleDragLast;
         private bool _middleDragging;
+        private bool _appliedCursorConfine;
         private Func<Vector3?> _followPosProvider;
         private float _yawVelocity;
         private float _shakeIntensity;
@@ -54,9 +58,19 @@ namespace PlanetDiscover.Presentation.SquadBattle
         public const float MinPitch = 50f, MaxPitch = 62f;
         public const float MinCameraHeight = 20.5f;
         private const float DefaultFieldOfView = 38f;
-        private const float ReferenceScreenHeight = 1080f;
-        private const float DragSensitivityPerScreenHeight = 0.0022f * ReferenceScreenHeight;
         private const float DragDeadzoneHeightFraction = 0.0005f;
+        private const float MaxDragWorldDeltaFactor = 2.5f;
+        private const float MinDragWorldDeltaClamp = 8f;
+        private const float ScrollDeadzone = 0.05f;
+        private const float RawScrollThreshold = 10f;
+        private const float RawScrollNotch = 120f;
+        private const float MaxScrollStepsPerFrame = 3f;
+        private const float ZoomStepPerScroll = 0.08f;
+        private const float AltScrollYawDegreesPerNotch = 7.5f;
+        private const float YawDampingRate = 12f;
+        private const float AltScrollYawImpulseDegPerSec = AltScrollYawDegreesPerNotch * YawDampingRate;
+        private const float MaxYawVelocityDegPerSec = 300f;
+        private const float EdgeBorderMarginPx = 1f;
         private const float EdgePanZoneHeightFraction = 0.012f;
         private const float MinEdgePanPixels = 6f;
         private const float MaxEdgePanPixels = 48f;
@@ -216,12 +230,65 @@ namespace PlanetDiscover.Presentation.SquadBattle
             Apply();
         }
 
-        public void Tick(float dt, bool pointerOverUi, bool allowKeys)
+        /// <summary>Cancela imediatamente qualquer arraste de câmera em andamento (ex.: perda de foco ou abertura de modal).</summary>
+        public void CancelAllDrags()
         {
-            Tick(dt, pointerOverUi, allowKeys, false);
+            _middleDragging = false;
+            _middleDragLast = Vector2.zero;
         }
 
-        public void Tick(float dt, bool pointerOverUi, bool allowKeys, bool freeHeroMove)
+        private void OnApplicationFocus(bool hasFocus)
+        {
+            if (!hasFocus)
+            {
+                CancelAllDrags();
+                _yawVelocity = 0f;
+                ReleaseCursorConfine();
+            }
+        }
+
+        private void OnDisable()
+        {
+            CancelAllDrags();
+            ReleaseCursorConfine();
+        }
+
+        private void OnDestroy()
+        {
+            CancelAllDrags();
+            ReleaseCursorConfine();
+        }
+
+        private void ApplyCursorConfine(bool shouldConfine)
+        {
+            if (shouldConfine)
+            {
+                if (Cursor.lockState == CursorLockMode.None)
+                {
+                    Cursor.lockState = CursorLockMode.Confined;
+                    _appliedCursorConfine = true;
+                }
+            }
+            else
+            {
+                ReleaseCursorConfine();
+            }
+        }
+
+        private void ReleaseCursorConfine()
+        {
+            if (!_appliedCursorConfine) return;
+            _appliedCursorConfine = false;
+            if (Cursor.lockState == CursorLockMode.Confined)
+                Cursor.lockState = CursorLockMode.None;
+        }
+
+        public void Tick(float dt, bool pointerOverUi, bool allowKeys)
+        {
+            Tick(dt, pointerOverUi, allowKeys, false, false, false);
+        }
+
+        public void Tick(float dt, bool pointerOverUi, bool allowKeys, bool freeHeroMove, bool suppressEdgePan = false, bool matchPaused = false)
         {
             float safeDt = (float.IsNaN(dt) || float.IsInfinity(dt)) ? 0f : Mathf.Max(0f, dt);
             var kb = Keyboard.current;
@@ -229,6 +296,8 @@ namespace PlanetDiscover.Presentation.SquadBattle
             var gp = Gamepad.current;
             bool allowInput = allowKeys && !SquadBattleController.IsExternalModalOpen();
             bool allowPan = allowInput && !pointerOverUi;
+            bool isPaused = matchPaused || MatchPaused;
+            ApplyCursorConfine(ConfineCursorWhenFocused && allowInput && Application.isFocused);
             // FollowHero é desacoplado de freeHeroMove: [Y] apenas acompanha suavemente e cede ao pan/arraste manual.
             bool _unusedFreeHero = freeHeroMove || FreeHeroMoveActive;
             _ = _unusedFreeHero;
@@ -292,59 +361,81 @@ namespace PlanetDiscover.Presentation.SquadBattle
                     _targetZoom = Mathf.Clamp01(_targetZoom + zoomTrigger * GamepadZoomSpeed * safeDt);
             }
 
-            _yawVelocity = Mathf.Lerp(_yawVelocity, targetYawSpeed, 1f - Mathf.Exp(-safeDt * 12f));
-            if (Mathf.Abs(_yawVelocity) > 0.05f)
-                Yaw += _yawVelocity * safeDt;
+            _yawVelocity = Mathf.Lerp(_yawVelocity, targetYawSpeed, 1f - Mathf.Exp(-safeDt * YawDampingRate));
 
             float screenHeight = Mathf.Max(1f, Screen.height);
             float dist = Mathf.Lerp(MinDist, MaxDist, Mathf.Clamp01(Zoom));
 
             // Atualiza arraste com botão do meio antes do edge-pan para pausar edge-pan no mesmo frame do clique.
-            if (mouse != null && allowPan)
+            // Uma vez iniciado na viewport (!pointerOverUi), mantém o arraste vivo mesmo cruzando a HUD até soltar o botão.
+            if (mouse != null && allowInput)
             {
-                if (mouse.middleButton.wasPressedThisFrame)
+                if (allowPan && mouse.middleButton.wasPressedThisFrame)
                 {
                     _middleDragging = true;
                     _middleDragLast = mouse.position.ReadValue();
                 }
-                if (mouse.middleButton.isPressed && _middleDragging)
+
+                if (_middleDragging && mouse.middleButton.isPressed)
                 {
                     var mp = mouse.position.ReadValue();
                     var d = mp - _middleDragLast;
-                    _middleDragLast = mp;
                     float minDragPx = Mathf.Max(0.25f, screenHeight * DragDeadzoneHeightFraction);
                     if (d.sqrMagnitude > minDragPx * minDragPx)
                     {
-                        var rot = Quaternion.Euler(0f, Yaw, 0f);
-                        Vector2 nd = d / screenHeight;
-                        Focus -= rot * new Vector3(nd.x, 0f, nd.y) * dist * DragSensitivityPerScreenHeight;
-                        _flyTo = null;
-                        _focusVelocity = Vector3.zero;
-                        FollowHero = false;
+                        Vector3 worldDelta = ComputeMiddleDragWorldDelta(_middleDragLast, mp, d, screenHeight, dist);
+                        _middleDragLast = mp;
+                        if (worldDelta.sqrMagnitude > 0f)
+                        {
+                            Focus += worldDelta;
+                            _flyTo = null;
+                            _focusVelocity = Vector3.zero;
+                            FollowHero = false;
+                        }
                     }
                 }
                 else if (!mouse.middleButton.isPressed)
                 {
-                    _middleDragging = false;
+                    CancelAllDrags();
                 }
-                float scroll = mouse.scroll.ReadValue().y;
-                if (Mathf.Abs(scroll) > 0.01f)
+
+                if (allowPan)
                 {
-                    if (kb != null && kb.altKey.isPressed) Yaw += Mathf.Sign(scroll) * 7.5f;
-                    else _targetZoom = Mathf.Clamp01(_targetZoom - Mathf.Sign(scroll) * 0.08f);
+                    float scroll = mouse.scroll.ReadValue().y;
+                    if (Mathf.Abs(scroll) > ScrollDeadzone)
+                    {
+                        float normalizedScroll = Mathf.Abs(scroll) > RawScrollThreshold ? (scroll / RawScrollNotch) : scroll;
+                        float scaledScroll = Mathf.Clamp(normalizedScroll, -MaxScrollStepsPerFrame, MaxScrollStepsPerFrame);
+                        if (kb != null && kb.altKey.isPressed)
+                        {
+                            _yawVelocity = Mathf.Clamp(
+                                _yawVelocity + scaledScroll * AltScrollYawImpulseDegPerSec,
+                                -MaxYawVelocityDegPerSec,
+                                MaxYawVelocityDegPerSec);
+                        }
+                        else
+                        {
+                            _targetZoom = Mathf.Clamp01(_targetZoom - scaledScroll * ZoomStepPerScroll);
+                        }
+                    }
                 }
             }
             else
             {
-                _middleDragging = false;
+                CancelAllDrags();
             }
 
+            if (Mathf.Abs(_yawVelocity) > 0.05f)
+                Yaw += _yawVelocity * safeDt;
+
             Vector3 edgeMove = Vector3.zero;
-            if (EdgePanEnabled && allowPan && !_middleDragging && mouse != null && Application.isFocused
-                && Screen.width > 0 && Screen.height > 0)
+            if (EdgePanEnabled && allowPan && !suppressEdgePan && !_middleDragging && mouse != null && Application.isFocused
+                && Screen.width > 2 && Screen.height > 2)
             {
                 var mp = mouse.position.ReadValue();
-                if (mp.x >= 0f && mp.y >= 0f && mp.x <= Screen.width && mp.y <= Screen.height)
+                // Margem interna de 1px evita EdgePan preso quando o cursor congela na borda da janela (0 / Screen.width).
+                if (mp.x >= EdgeBorderMarginPx && mp.y >= EdgeBorderMarginPx
+                    && mp.x <= Screen.width - EdgeBorderMarginPx && mp.y <= Screen.height - EdgeBorderMarginPx)
                 {
                     float edge = Mathf.Clamp(screenHeight * EdgePanZoneHeightFraction, MinEdgePanPixels, MaxEdgePanPixels);
                     if (mp.x <= edge)
@@ -408,7 +499,11 @@ namespace PlanetDiscover.Presentation.SquadBattle
                 _focusVelocity = Vector3.zero;
             }
 
-            if (_shakeTimer > 0f && safeDt > 0f)
+            if (isPaused)
+            {
+                _shakeOffset = Vector3.zero;
+            }
+            else if (_shakeTimer > 0f && safeDt > 0f)
             {
                 _shakeTimer = Mathf.Max(0f, _shakeTimer - safeDt);
                 float decay = _shakeDuration > 0.001f ? (_shakeTimer / _shakeDuration) : 0f;
@@ -427,6 +522,45 @@ namespace PlanetDiscover.Presentation.SquadBattle
             Zoom = Mathf.Clamp01(Mathf.Lerp(Zoom, Mathf.Clamp01(_targetZoom), 1f - Mathf.Exp(-safeDt * 10f)));
             ClampFocusToMap();
             Apply();
+        }
+
+        private Vector3 ComputeMiddleDragWorldDelta(Vector2 prevScreen, Vector2 currScreen, Vector2 screenDelta, float screenHeight, float dist)
+        {
+            Vector3 worldDelta;
+            if (ScreenToGround(prevScreen, out Vector3 prevWorld) && ScreenToGround(currScreen, out Vector3 currWorld)
+                && IsFinite(prevWorld) && IsFinite(currWorld))
+            {
+                worldDelta = prevWorld - currWorld;
+                worldDelta.y = 0f;
+            }
+            else
+            {
+                // Fallback normalizado por Screen.height (escala derivada do FOV) quando o raio fica paralelo ao horizonte ou Cam == null.
+                float fovDeg = (Cam != null && Cam.fieldOfView > 1f) ? Cam.fieldOfView : DefaultFieldOfView;
+                float visibleHeightAtDist = 2f * dist * Mathf.Tan(Mathf.Clamp(fovDeg * 0.5f, 5f, 40f) * Mathf.Deg2Rad);
+                float pitchRad = Mathf.Lerp(MinPitch, MaxPitch, Mathf.Clamp01(Zoom)) * Mathf.Deg2Rad;
+                float sinPitch = Mathf.Max(0.25f, Mathf.Sin(pitchRad));
+                Vector2 nd = screenDelta / screenHeight;
+                var rot = Quaternion.Euler(0f, Yaw, 0f);
+                worldDelta = -(rot * new Vector3(nd.x, 0f, nd.y / sinPitch)) * visibleHeightAtDist;
+            }
+
+            if (!IsFinite(worldDelta))
+                return Vector3.zero;
+
+            float maxDelta = Mathf.Max(MinDragWorldDeltaClamp, dist * MaxDragWorldDeltaFactor);
+            float sqrMag = worldDelta.sqrMagnitude;
+            if (sqrMag > maxDelta * maxDelta)
+                worldDelta *= maxDelta / Mathf.Sqrt(sqrMag);
+
+            return worldDelta;
+        }
+
+        private static bool IsFinite(Vector3 v)
+        {
+            return !float.IsNaN(v.x) && !float.IsInfinity(v.x)
+                && !float.IsNaN(v.y) && !float.IsInfinity(v.y)
+                && !float.IsNaN(v.z) && !float.IsInfinity(v.z);
         }
 
         private static float ApplyTriggerDeadzone(float raw, float deadzone)

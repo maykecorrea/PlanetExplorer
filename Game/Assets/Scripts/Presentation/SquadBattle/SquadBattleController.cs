@@ -49,11 +49,28 @@ namespace PlanetDiscover.Presentation.SquadBattle
         private int _launchInitialBonusSupply;
         private bool _launchIsSiegeDefense;
 
+        private const string PrefEdgePanKey = "pd_rts_edge_pan";
+        private const string PrefCamSpeedKey = "pd_rts_cam_speed";
+        private const string PrefConfineCursorKey = "pd_rts_confine_cursor";
+
         private SquadRtsAudioRouter _audio;
         private bool _audioMuted;
         private readonly Dictionary<int, float> _knownShieldHp = new Dictionary<int, float>();
         private bool _edgePanEnabled = true;
         private float _camSpeedMultiplier = 1f;
+        private bool _confineCursorWhenFocused;
+        private bool _gridOverlayEnabled = true;
+
+        private static readonly Dictionary<RtsCursorContext, Texture2D> _cursorTexCache = new Dictionary<RtsCursorContext, Texture2D>();
+        private static readonly HashSet<RtsCursorContext> _cursorTexAttempted = new HashSet<RtsCursorContext>();
+        private int _hoveredEntityId;
+        private bool _hasActiveCursorOverride;
+        private RtsCursorContext _lastCursorContext = (RtsCursorContext)(-1);
+        private GameObject _hoverRingGo;
+        private MeshRenderer _hoverRingRenderer;
+        private Material _hoverRingMat;
+        private MaterialPropertyBlock _hoverRingMpb;
+        private readonly Vector2[] _minimapFrustumCorners = new Vector2[4];
 
         private static GameObject _cachedBoltPrefab;
         private static bool _boltPrefabLoaded;
@@ -212,10 +229,22 @@ namespace PlanetDiscover.Presentation.SquadBattle
         private int _cachedArmyCount;
         private int _peakSupplyUsed;
         private int _structuresBuilt;
+        private sealed class SettingsSliderRowRefs
+        {
+            public UnityEngine.UI.Slider Slider;
+            public UnityEngine.UI.Text LabelText;
+            public UnityEngine.UI.Text ValueText;
+            public Func<string> LabelProvider;
+        }
         private GameObject _settingsSliderPanel;
+        private Transform _settingsSliderParent;
+        private SettingsSliderRowRefs _musicSliderRow;
+        private SettingsSliderRowRefs _ambientSliderRow;
+        private SettingsSliderRowRefs _sfxSliderRow;
         private UnityEngine.UI.Slider _musicSlider;
         private UnityEngine.UI.Slider _ambientSlider;
         private UnityEngine.UI.Slider _sfxSlider;
+        private GameLanguage _lastSettingsSliderLang = (GameLanguage)(-1);
         private readonly List<HazardTelegraphVisual> _hazardTelegraphs = new List<HazardTelegraphVisual>();
         private Material _hazardTelegraphMat;
         private MaterialPropertyBlock _fxMpb;
@@ -239,6 +268,7 @@ namespace PlanetDiscover.Presentation.SquadBattle
             public float Size;
             public FxPoolKind PoolKind;
             public bool HeavyImpact;
+            public bool UseUnscaledTime;
         }
 
         public void Init(IList<string> partyIds, string protagonistName, SquadAiDifficulty difficulty)
@@ -437,6 +467,7 @@ namespace PlanetDiscover.Presentation.SquadBattle
                 _audio.StartBattleAmbience(Sim.ActiveTheater, isArchonBase: false);
             }
 
+            LoadPersistedRtsSettings();
             BuildWorld();
             EnsureFloatingPopupPool();
             foreach (var e in Sim.Entities) EnsureView(e);
@@ -447,6 +478,7 @@ namespace PlanetDiscover.Presentation.SquadBattle
             _cam.SetSkyboxMode(_hasBiomeSkybox);
             _cam.EdgePanEnabled = _edgePanEnabled;
             _cam.PanSpeedMultiplier = _camSpeedMultiplier;
+            _cam.ConfineCursorWhenFocused = _confineCursorWhenFocused;
             _cam.OnBookmarkChanged += OnCameraBookmarkChanged;
             _audio?.SetListenerFocusProvider(() => _cam != null ? (Vector3?)_cam.Focus : null);
             SquadRtsCamera.CreatePostVolume(transform, Sim.ActiveTheater);
@@ -499,7 +531,19 @@ namespace PlanetDiscover.Presentation.SquadBattle
             {
                 _terraNovaHud = null;
             }
+            if (_fog != null)
+            {
+                _fog.ExternalFrustumOverlayActive = true;
+                _fog.SkipTextureRelays = true;
+            }
             _hud.MinimapImage.texture = _fog.MinimapTexture;
+            _hud.OnMinimapPingClicked = HandleMinimapPingButton;
+            _hud.OnMinimapCenterBaseClicked = HandleMinimapCenterBaseButton;
+            _hud.OnMinimapCameraLockToggled = HandleMinimapCameraLockToggle;
+            _hud.OnMinimapGridToggled = HandleMinimapGridToggle;
+            _hud.SetMinimapCameraLocked(_cam != null && _cam.FollowHero);
+            _hud.SetMinimapGridVisible(_gridOverlayEnabled);
+            _hud.OnModalClosedByUser = HideSettingsSliderPanel;
             _hud.OnHeroCardClicked = OnHeroCard;
             _hud.OnSelectionCardClicked = id => { ActiveSelection.SetSingle(id); };
             _hud.OnQueueSlotClicked = OnQueueSlot;
@@ -801,6 +845,10 @@ namespace PlanetDiscover.Presentation.SquadBattle
         {
             _dragging = false;
             _fog?.EndDrag();
+            _cam?.CancelAllDrags();
+            _hoveredEntityId = 0;
+            UpdateHoverRingVisual(0);
+            ClearContextualCursorIfOwned();
             SetGhostGroupVisible(false);
             SetTargetReticleVisible(false);
             SetGamepadCursorVisible(false);
@@ -815,7 +863,11 @@ namespace PlanetDiscover.Presentation.SquadBattle
             else
                 GameSettingsManager.SetMusicVolume(clamped);
             if (_musicSlider != null)
+            {
                 _musicSlider.SetValueWithoutNotify(clamped);
+                if (_musicSliderRow != null && _musicSliderRow.ValueText != null)
+                    _musicSliderRow.ValueText.text = Mathf.RoundToInt(clamped * 100f) + "%";
+            }
         }
 
         public void OpenConquestCommandModal(int tabIndex)
@@ -897,6 +949,7 @@ namespace PlanetDiscover.Presentation.SquadBattle
 
         private void CleanupCurrentMatch()
         {
+            ClearContextualCursorIfOwned();
             UnsubscribeTutorialEvents();
             _audio?.StopAmbience();
             _audio?.StopMusic();
@@ -904,14 +957,31 @@ namespace PlanetDiscover.Presentation.SquadBattle
             _audio?.SetPaused(false);
             _lastAudioPaused = false;
             ResetPointLightPool(destroyAll: false);
+            if (_hoverRingGo != null)
+            {
+                SquadVisualKit.SafeDestroy(_hoverRingGo);
+                _hoverRingGo = null;
+                _hoverRingRenderer = null;
+            }
+            if (_hoverRingMat != null)
+            {
+                SquadVisualKit.SafeDestroy(_hoverRingMat);
+                _hoverRingMat = null;
+            }
+            _hoverRingMpb = null;
             if (_settingsSliderPanel != null)
             {
                 SquadVisualKit.SafeDestroy(_settingsSliderPanel);
                 _settingsSliderPanel = null;
-                _musicSlider = null;
-                _ambientSlider = null;
-                _sfxSlider = null;
             }
+            _settingsSliderParent = null;
+            _musicSliderRow = null;
+            _ambientSliderRow = null;
+            _sfxSliderRow = null;
+            _musicSlider = null;
+            _ambientSlider = null;
+            _sfxSlider = null;
+            _lastSettingsSliderLang = (GameLanguage)(-1);
             if (_conquestModal != null)
             {
                 _conquestModal.OnRequestBuildStructure = null;
@@ -941,6 +1011,11 @@ namespace PlanetDiscover.Presentation.SquadBattle
             DisposeGamepadReticle();
             if (_hud != null)
             {
+                _hud.OnMinimapPingClicked = null;
+                _hud.OnMinimapCenterBaseClicked = null;
+                _hud.OnMinimapCameraLockToggled = null;
+                _hud.OnMinimapGridToggled = null;
+                _hud.OnModalClosedByUser = null;
                 _hud.OnHeroCardClicked = null;
                 _hud.OnSelectionCardClicked = null;
                 _hud.OnQueueSlotClicked = null;
@@ -964,6 +1039,7 @@ namespace PlanetDiscover.Presentation.SquadBattle
             }
             if (_cam != null)
             {
+                _cam.CancelAllDrags();
                 _cam.OnBookmarkChanged -= OnCameraBookmarkChanged;
                 SquadVisualKit.SafeDestroy(_cam.gameObject);
                 _cam = null;
@@ -972,6 +1048,7 @@ namespace PlanetDiscover.Presentation.SquadBattle
             if (postVol != null) SquadVisualKit.SafeDestroy(postVol.gameObject);
             if (_fog != null)
             {
+                _fog.EndDrag();
                 _fog.OnPingSoundRequested -= HandleMinimapPingSound;
                 _fog.Dispose();
                 _fog = null;
@@ -1087,11 +1164,52 @@ namespace PlanetDiscover.Presentation.SquadBattle
             _lastHeroKeyTime = 0f;
             _underAttackCycleOffset = 0;
             _lastAlertCycleTime = -99f;
+            _gamepadCursorActive = false;
+            _hasLastMousePos = false;
+            _lastMousePos = Vector2.zero;
+            _gamepadCursorOffset = Vector2.zero;
+            _gamepadCommandIndex = -1;
+            _lastGamepadSelVersion = -1;
+            _hoveredEntityId = 0;
+            _timeSinceMouseInput = 0f;
+            _lastCursorContext = (RtsCursorContext)(-1);
+            _hasActiveCursorOverride = false;
+            _gridOverlayEnabled = true;
             Array.Clear(_groupTapTime, 0, _groupTapTime.Length);
+        }
+
+        private void OnApplicationFocus(bool hasFocus)
+        {
+            if (!hasFocus)
+            {
+                _dragging = false;
+                _fog?.EndDrag();
+                _cam?.CancelAllDrags();
+                _hud?.SetSelectionBox(false, Vector2.zero, Vector2.zero);
+                _hoveredEntityId = 0;
+                UpdateHoverRingVisual(0);
+                ClearContextualCursorIfOwned();
+            }
+            else
+            {
+                GameCursorTheme.ForceUnlockAndShow(SquadBattleLauncher.InputOwner);
+                _lastCursorContext = (RtsCursorContext)(-1);
+            }
+        }
+
+        private void OnDisable()
+        {
+            _dragging = false;
+            _fog?.EndDrag();
+            _cam?.CancelAllDrags();
+            _hoveredEntityId = 0;
+            UpdateHoverRingVisual(0);
+            ClearContextualCursorIfOwned();
         }
 
         private void OnDestroy()
         {
+            ClearContextualCursorIfOwned();
             if (Active == this) Active = null;
             CleanupCurrentMatch();
             ResetPointLightPool(destroyAll: true);
@@ -1103,6 +1221,8 @@ namespace PlanetDiscover.Presentation.SquadBattle
             if (Active == null)
             {
                 _portraitCache.Clear();
+                _cursorTexCache.Clear();
+                _cursorTexAttempted.Clear();
                 _cachedBoltPrefab = null;
                 _boltPrefabLoaded = false;
                 _cachedPillarPrefab = null;
@@ -2827,8 +2947,12 @@ namespace PlanetDiscover.Presentation.SquadBattle
             {
                 SyncRelayVisuals(dt);
                 SyncBiomeHazardVisual(dt);
-                TickFx(dt);
+                TickFx(dt, dt, pausedOnlyUnscaled: false);
                 TickFloatingPopups(dt);
+            }
+            else
+            {
+                TickFx(0f, dt, pausedOnlyUnscaled: true);
             }
             if (_ended || extModalOpen)
             {
@@ -2841,10 +2965,16 @@ namespace PlanetDiscover.Presentation.SquadBattle
             RefreshQueuedBuildMarkers();
             UpdateRallyBeam();
             _cam.FreeHeroMoveActive = _heroFreeMoveEnabled;
-            _cam.Tick(dt, _hud.IsPointerOverHud(MousePos()), !AnyModalOpen && !extModalOpen && !_ended, _heroFreeMoveEnabled);
+            _cam.Tick(dt, _hud.IsPointerOverHud(MousePos()), !AnyModalOpen && !extModalOpen && !_ended, _heroFreeMoveEnabled, suppressEdgePan: IsEdgePanSuppressed, matchPaused: matchPaused);
+            UpdateContextualCursorAndHover(extModalOpen);
             RefreshHud(dt);
-            if (_settingsSliderPanel != null && _settingsSliderPanel.activeSelf && (_hud == null || !_hud.ModalOpen))
-                HideSettingsSliderPanel();
+            if (_settingsSliderPanel != null && _settingsSliderPanel.activeSelf)
+            {
+                if (_hud == null || !_hud.ModalOpen)
+                    HideSettingsSliderPanel();
+                else if (LocalizationCatalog.ActiveLanguage != _lastSettingsSliderLang)
+                    RefreshSettingsSliderLabels();
+            }
             _conquestModalWasOpen = _conquestModal != null && _conquestModal.IsOpen;
         }
 
@@ -3549,13 +3679,15 @@ namespace PlanetDiscover.Presentation.SquadBattle
             }
         }
 
-        private void TickFx(float dt)
+        private void TickFx(float scaledDt, float unscaledDt, bool pausedOnlyUnscaled)
         {
-            _currentFxDt = dt;
             for (int i = _fx.Count - 1; i >= 0; i--)
             {
                 var f = _fx[i];
-                f.T += dt;
+                if (pausedOnlyUnscaled && !f.UseUnscaledTime) continue;
+                float stepDt = f.UseUnscaledTime ? unscaledDt : scaledDt;
+                _currentFxDt = stepDt;
+                f.T += stepDt;
                 if (f.Go == null || f.T >= f.Life)
                 {
                     var expireCb = f.OnExpire;
@@ -3708,10 +3840,10 @@ namespace PlanetDiscover.Presentation.SquadBattle
             });
         }
 
-        private void SpawnRing(Vector3 at, Color c, float size, float life)
+        private void SpawnRing(Vector3 at, Color c, float size, float life, bool useUnscaledTime = false)
         {
             if (_sharedRingMat == null)
-                _sharedRingMat = SquadVisualKit.Transparent(Color.white, SquadVisualKit.RingTexture, true, 20);
+                _sharedRingMat = SquadVisualKit.Transparent(Color.white, SquadVisualKit.RingTexture, true, 14);
             GameObject go = null;
             while (_ringPool.Count > 0 && go == null) go = _ringPool.Pop();
             if (go == null)
@@ -3721,7 +3853,7 @@ namespace PlanetDiscover.Presentation.SquadBattle
                 SquadVisualKit.GroundQuad("R", go.transform, 1f, _sharedRingMat, 0f);
                 SetLayerRecursive(go, WorldLayer);
             }
-            go.transform.position = at + Vector3.up * 0.06f;
+            go.transform.position = at + Vector3.up * 0.42f;
             go.transform.localScale = new Vector3(size * 0.3f, 1f, size * 0.3f);
             go.SetActive(true);
             var mr = go.GetComponentInChildren<MeshRenderer>();
@@ -3733,7 +3865,8 @@ namespace PlanetDiscover.Presentation.SquadBattle
                 Life = life,
                 Color = c,
                 Size = size,
-                PoolKind = FxPoolKind.Ring
+                PoolKind = FxPoolKind.Ring,
+                UseUnscaledTime = useUnscaledTime
             });
         }
 
@@ -3778,7 +3911,16 @@ namespace PlanetDiscover.Presentation.SquadBattle
             SpawnRing(at, c, 5f, 1f);
         }
 
-        public void SpawnOrderMarker(Vector3 at, Color c) => SpawnRing(at, c, 1.8f, 0.45f);
+        public void SpawnOrderMarker(Vector3 at, Color c)
+        {
+            bool isAttack = c.r >= 0.78f && c.g <= 0.48f && c.b <= 0.48f;
+            bool isUtility = (c.b >= 0.68f && c.r < 0.60f) || (c.r >= 0.75f && c.g >= 0.65f && c.b <= 0.55f);
+            float outerSize = isAttack ? 3.1f : (isUtility ? 2.6f : 2.8f);
+            float outerLife = isAttack ? 0.58f : (isUtility ? 0.52f : 0.50f);
+            SpawnRing(at, c, outerSize, outerLife, useUnscaledTime: true);
+            Color innerColor = Color.Lerp(c, Color.white, isAttack ? 0.42f : 0.34f);
+            SpawnRing(at + Vector3.up * 0.03f, innerColor, outerSize * 0.56f, outerLife * 0.66f, useUnscaledTime: true);
+        }
 
         private void SpawnVerticalBeam(Vector3 top, Vector3 bottom, Color c, float width, float life)
         {
@@ -3967,6 +4109,15 @@ namespace PlanetDiscover.Presentation.SquadBattle
             }
             _fogTimer -= dt;
             if (_fogTimer <= 0f) { _fogTimer = 0.08f; _fog.UpdateFog(0.08f); }
+            if (_fog != null && _cam != null && _hud != null)
+            {
+                _fog.SetCameraYawDegrees(_cam.Yaw);
+                _hud.SetMinimapCameraLocked(_cam.FollowHero);
+                if (_fog.TryGetFrustumNormalizedCorners(_cam, _minimapFrustumCorners))
+                    _hud.SetMinimapFrustumQuad(_minimapFrustumCorners);
+                else
+                    _hud.SetMinimapFrustumQuad(null);
+            }
             _miniTimer -= dt;
             if (_miniTimer <= 0f)
             {
@@ -3983,7 +4134,11 @@ namespace PlanetDiscover.Presentation.SquadBattle
             if (_rallyMarker != null)
             {
                 _rallyMarker.SetActive(show);
-                if (show) _rallyMarker.transform.position = ToWorld(prim.RallyPoint);
+                if (show)
+                {
+                    Vector3 cur = _rallyMarker.transform.position;
+                    _rallyMarker.transform.position = new Vector3(prim.RallyPoint.X, cur.y, prim.RallyPoint.Z);
+                }
             }
         }
 
@@ -4534,6 +4689,273 @@ namespace PlanetDiscover.Presentation.SquadBattle
             };
         }
 
+        private void LoadPersistedRtsSettings()
+        {
+            _edgePanEnabled = PlayerPrefs.GetInt(PrefEdgePanKey, 1) != 0;
+            float spd = PlayerPrefs.GetFloat(PrefCamSpeedKey, 1f);
+            if (float.IsNaN(spd) || float.IsInfinity(spd)) spd = 1f;
+            _camSpeedMultiplier = Mathf.Clamp(spd, 0.75f, 2.0f);
+            _confineCursorWhenFocused = PlayerPrefs.GetInt(PrefConfineCursorKey, 0) != 0;
+        }
+
+        private void HandleMinimapPingButton()
+        {
+            if (_ended || _fog == null) return;
+            Vector3 target = _cam != null
+                ? _cam.Focus
+                : new Vector3(ActiveMap != null ? ActiveMap.WorldSize * 0.5f : 0f, 0f, ActiveMap != null ? ActiveMap.WorldSize * 0.5f : 0f);
+            Color pingCol = new Color(0.35f, 0.88f, 1f, 1f);
+            _fog.TriggerPing(new Vec2(target.x, target.z), pingCol);
+            _audio?.PlayMinimapPing();
+            _lastAlertPos = target;
+            _hud?.SetCenterHint(T7(
+                "ctrl.minimap_ping_sent",
+                "Tactical ping sent.",
+                "Ping tático enviado.",
+                "Ping tático enviado.",
+                "已发送战术标记。",
+                "Ping tactique envoyé.",
+                "Taktischer Ping gesendet.",
+                "تم إرسال إشارة تكتيكية."));
+        }
+
+        private void HandleMinimapCenterBaseButton()
+        {
+            if (_ended || _cam == null || Sim == null) return;
+            _audio?.PlayUiClick();
+            var mb = Sim.GetMainBase(Human);
+            Vector3 dest = mb != null
+                ? ToWorld(mb.Pos)
+                : (ActiveMap != null ? ToWorld(ActiveMap.ExpeditionStart) : Vector3.zero);
+            _cam.FlyTo(dest);
+        }
+
+        private void HandleMinimapCameraLockToggle()
+        {
+            if (_ended || _cam == null) return;
+            ToggleCameraFollow();
+            _hud?.SetMinimapCameraLocked(_cam.FollowHero);
+        }
+
+        private void HandleMinimapGridToggle()
+        {
+            if (_ended) return;
+            _audio?.PlayUiClick();
+            _gridOverlayEnabled = !_gridOverlayEnabled;
+            _hud?.SetMinimapGridVisible(_gridOverlayEnabled);
+            _hud?.SetCenterHint(_gridOverlayEnabled
+                ? T7("ctrl.minimap_grid_on", "Minimap grid ON.", "Grade do minimapa ATIVADA.", "Grelha do minimapa ATIVADA.", "小地图网格已开启。", "Grille de la minicarte ACTIVÉE.", "Minimap-Raster EIN.", "شبكة الخريطة المصغرة مفعلة.")
+                : T7("ctrl.minimap_grid_off", "Minimap grid OFF.", "Grade do minimapa DESATIVADA.", "Grelha do minimapa DESATIVADA.", "小地图网格已关闭。", "Grille de la minicarte DÉSACTIVÉE.", "Minimap-Raster AUS.", "شبكة الخريطة المصغرة معطلة."));
+        }
+
+        private static Texture2D LoadCursorTextureCached(RtsCursorContext ctx)
+        {
+            if (_cursorTexCache.TryGetValue(ctx, out var cached) && cached != null)
+                return cached;
+            if (_cursorTexAttempted.Contains(ctx))
+                return null;
+            _cursorTexAttempted.Add(ctx);
+            string path = RtsCursorStateRules.GetResourcePath(ctx);
+            if (string.IsNullOrEmpty(path)) return null;
+            var tex = Resources.Load<Texture2D>(path);
+            if (tex != null) _cursorTexCache[ctx] = tex;
+            return tex;
+        }
+
+        private static Color ResolveCursorTint(RtsCursorContext ctx)
+        {
+            switch (ctx)
+            {
+                case RtsCursorContext.HoverEnemy:
+                case RtsCursorContext.AttackMove:
+                case RtsCursorContext.OrbitalStrike:
+                case RtsCursorContext.BuildInvalid:
+                    return new Color(1.00f, 0.34f, 0.38f, 1f);
+                case RtsCursorContext.MoveOrder:
+                case RtsCursorContext.BuildValid:
+                    return new Color(0.28f, 0.96f, 0.62f, 1f);
+                case RtsCursorContext.Gather:
+                    return new Color(1.00f, 0.84f, 0.30f, 1f);
+                case RtsCursorContext.Repair:
+                    return new Color(0.42f, 0.92f, 0.98f, 1f);
+                case RtsCursorContext.Rally:
+                case RtsCursorContext.Patrol:
+                case RtsCursorContext.CastAbility:
+                    return new Color(0.46f, 0.88f, 1.00f, 1f);
+                case RtsCursorContext.CameraPan:
+                    return new Color(0.95f, 0.82f, 0.45f, 1f);
+                default:
+                    return Color.white;
+            }
+        }
+
+        private void ClearContextualCursorIfOwned()
+        {
+            if (_hasActiveCursorOverride)
+            {
+                CelestialManaCursorOverlay.ClearContextualCursorOverride();
+                _hasActiveCursorOverride = false;
+            }
+            _lastCursorContext = (RtsCursorContext)(-1);
+        }
+
+        private void UpdateContextualCursorAndHover(bool extModalOpen)
+        {
+            bool isModal = AnyModalOpen || extModalOpen || _ended;
+            var mouse = UnityEngine.InputSystem.Mouse.current;
+            if (isModal || mouse == null || _gamepadCursorActive || Sim == null)
+            {
+                _hoveredEntityId = 0;
+                UpdateHoverRingVisual(0);
+                ClearContextualCursorIfOwned();
+                return;
+            }
+
+            _hoveredEntityId = PickHoverCandidate(MousePos());
+            bool isMiddleDrag = _cam != null && _cam.IsMiddleDragging;
+            bool isTarget = _mode == Mode.Target;
+            bool isPlace = _mode == Mode.Place;
+            bool canPlace = isPlace && LastGhostCanPlace;
+            bool hoverEnemy = false;
+            bool hoverAlly = false;
+            bool hoverResource = false;
+            bool hoverDamagedAllyBuilding = false;
+
+            if (!isMiddleDrag && !isTarget && !isPlace && _hoveredEntityId != 0)
+            {
+                var he = Sim.GetAlive(_hoveredEntityId);
+                if (he != null && Sim.IsVisibleTo(Human, he))
+                {
+                    if (he.IsResource)
+                    {
+                        hoverResource = true;
+                    }
+                    else if (he.Faction == Human)
+                    {
+                        hoverAlly = true;
+                        if (he.IsBuilding && he.Hp < he.MaxHp - 0.5f && !he.UnderConstruction)
+                            hoverDamagedAllyBuilding = true;
+                    }
+                    else
+                    {
+                        hoverEnemy = true;
+                    }
+                }
+                else
+                {
+                    _hoveredEntityId = 0;
+                }
+            }
+
+            var query = new RtsCursorQuery(
+                isModalOpen: false,
+                isMiddleDragging: isMiddleDrag,
+                isTargetMode: isTarget,
+                targetKind: (RtsTargetCursorKind)(int)_targetKind,
+                isPlaceMode: isPlace,
+                canPlace: canPlace,
+                isHoveringEnemy: hoverEnemy,
+                isHoveringAlly: hoverAlly,
+                isHoveringResource: hoverResource,
+                isHoveringDamagedAllyBuilding: hoverDamagedAllyBuilding);
+
+            RtsCursorContext ctx = RtsCursorStateRules.ResolveContext(query);
+            if (ctx != _lastCursorContext)
+            {
+                var tex = LoadCursorTextureCached(ctx);
+                if (tex != null)
+                {
+                    var hs = RtsCursorStateRules.GetHotspotPx(ctx);
+                    CelestialManaCursorOverlay.SetContextualCursorOverride(tex, new Vector2(hs.x, hs.y), ResolveCursorTint(ctx));
+                    _hasActiveCursorOverride = true;
+                    _lastCursorContext = ctx;
+                }
+                else
+                {
+                    ClearContextualCursorIfOwned();
+                }
+            }
+
+            UpdateHoverRingVisual(isMiddleDrag ? 0 : _hoveredEntityId);
+        }
+
+        private void UpdateHoverRingVisual(int entityId)
+        {
+            if (entityId == 0 || Sim == null || _world == null || !_views.TryGetValue(entityId, out var hv) || hv == null || hv.IsDying || !hv.gameObject.activeInHierarchy)
+            {
+                if (_hoverRingGo != null && _hoverRingGo.activeSelf)
+                    _hoverRingGo.SetActive(false);
+                return;
+            }
+
+            var he = Sim.GetAlive(entityId);
+            if (he == null || !Sim.IsVisibleTo(Human, he))
+            {
+                if (_hoverRingGo != null && _hoverRingGo.activeSelf)
+                    _hoverRingGo.SetActive(false);
+                return;
+            }
+
+            if (_hoverRingGo == null)
+            {
+                _hoverRingMat = SquadVisualKit.CreateOwnedTransparent(Color.white, SquadVisualKit.RingTexture, true, 14);
+                _hoverRingGo = SquadVisualKit.GroundQuad("HoverEntityRing", _world, 1f, _hoverRingMat, 0.40f);
+                _hoverRingRenderer = _hoverRingGo != null ? _hoverRingGo.GetComponent<MeshRenderer>() : null;
+                if (_hoverRingMpb == null) _hoverRingMpb = new MaterialPropertyBlock();
+                SetLayerRecursive(_hoverRingGo, WorldLayer);
+            }
+
+            if (_hoverRingGo == null) return;
+            bool selected = ActiveSelection != null && ActiveSelection.Selected.Contains(entityId);
+            float baseDiam = he.IsBuilding
+                ? Mathf.Max(2.2f, he.Footprint * SquadGrid.TileSize * 1.18f)
+                : Mathf.Max(1.6f, hv.PickRadius * 2.25f);
+            if (selected) baseDiam *= 1.14f;
+            float pulse = 1f + 0.05f * Mathf.Sin(Time.unscaledTime * 6f);
+            float diam = baseDiam * pulse;
+
+            Vector3 p = hv.transform.position;
+            _hoverRingGo.transform.position = new Vector3(p.x, 0.40f, p.z);
+            _hoverRingGo.transform.localScale = new Vector3(diam, diam, 1f);
+            if (!_hoverRingGo.activeSelf) _hoverRingGo.SetActive(true);
+
+            Color col;
+            if (he.IsResource)
+                col = new Color(1.00f, 0.84f, 0.30f, selected ? 0.44f : 0.78f);
+            else if (he.Faction == Human && he.IsBuilding && he.Hp < he.MaxHp - 0.5f && !he.UnderConstruction)
+                col = new Color(0.42f, 0.94f, 1.00f, selected ? 0.46f : 0.82f);
+            else if (he.Faction == Human)
+                col = new Color(0.28f, 0.96f, 0.62f, selected ? 0.40f : 0.74f);
+            else
+                col = new Color(1.00f, 0.28f, 0.34f, selected ? 0.48f : 0.84f);
+
+            if (_hoverRingRenderer != null)
+            {
+                if (_hoverRingMpb == null) _hoverRingMpb = new MaterialPropertyBlock();
+                _hoverRingRenderer.GetPropertyBlock(_hoverRingMpb);
+                _hoverRingMpb.SetColor("_BaseColor", col);
+                _hoverRingMpb.SetColor("_Color", col);
+                _hoverRingRenderer.SetPropertyBlock(_hoverRingMpb);
+            }
+        }
+
+        private sealed class SettingsSliderRowHover : MonoBehaviour, UnityEngine.EventSystems.IPointerEnterHandler, UnityEngine.EventSystems.IPointerExitHandler
+        {
+            public UnityEngine.UI.Image Target;
+            public Color NormalColor;
+            public Color HoverColor;
+
+            public void OnPointerEnter(UnityEngine.EventSystems.PointerEventData eventData)
+            {
+                if (Target != null) Target.color = HoverColor;
+            }
+
+            public void OnPointerExit(UnityEngine.EventSystems.PointerEventData eventData)
+            {
+                if (Target != null) Target.color = NormalColor;
+            }
+        }
+
         private void HideSettingsSliderPanel()
         {
             if (_settingsSliderPanel != null)
@@ -4542,76 +4964,168 @@ namespace PlanetDiscover.Presentation.SquadBattle
             }
         }
 
+        private void RefreshSettingsSliderLabels()
+        {
+            _lastSettingsSliderLang = LocalizationCatalog.ActiveLanguage;
+            if (_musicSliderRow != null && _musicSliderRow.LabelText != null && _musicSliderRow.LabelProvider != null)
+                _musicSliderRow.LabelText.text = _musicSliderRow.LabelProvider();
+            if (_ambientSliderRow != null && _ambientSliderRow.LabelText != null && _ambientSliderRow.LabelProvider != null)
+                _ambientSliderRow.LabelText.text = _ambientSliderRow.LabelProvider();
+            if (_sfxSliderRow != null && _sfxSliderRow.LabelText != null && _sfxSliderRow.LabelProvider != null)
+                _sfxSliderRow.LabelText.text = _sfxSliderRow.LabelProvider();
+        }
+
+        private static void SyncSettingsSliderRowValue(SettingsSliderRowRefs refs, float value)
+        {
+            if (refs == null || refs.Slider == null) return;
+            float clamped = Mathf.Clamp01(value);
+            refs.Slider.SetValueWithoutNotify(clamped);
+            if (refs.ValueText != null)
+                refs.ValueText.text = Mathf.RoundToInt(clamped * 100f) + "%";
+        }
+
+        private void SyncSettingsSliderValues()
+        {
+            SyncSettingsSliderRowValue(_musicSliderRow, GameSettingsManager.MusicVolume);
+            SyncSettingsSliderRowValue(_ambientSliderRow, GameSettingsManager.AmbientVolume);
+            SyncSettingsSliderRowValue(_sfxSliderRow, GameSettingsManager.SfxVolume);
+        }
+
         private void ShowSettingsSliderPanel()
         {
             if (_hud == null || _hud.Root == null) return;
+            Transform desiredParent = _hud.ModalSettingsContainer != null ? (Transform)_hud.ModalSettingsContainer : _hud.Root;
+            if (_settingsSliderPanel != null && _settingsSliderParent != desiredParent)
+            {
+                SquadVisualKit.SafeDestroy(_settingsSliderPanel);
+                _settingsSliderPanel = null;
+                _musicSliderRow = null;
+                _ambientSliderRow = null;
+                _sfxSliderRow = null;
+                _musicSlider = null;
+                _ambientSlider = null;
+                _sfxSlider = null;
+            }
+
             if (_settingsSliderPanel == null)
             {
+                bool embeddedInModal = _hud.ModalSettingsContainer != null && desiredParent == _hud.ModalSettingsContainer;
                 var panel = new GameObject("RtsPauseVolumeSliders", typeof(RectTransform), typeof(UnityEngine.UI.Image));
-                panel.transform.SetParent(_hud.Root, false);
+                panel.transform.SetParent(desiredParent, false);
                 var prt = panel.GetComponent<RectTransform>();
                 prt.anchorMin = new Vector2(0.5f, 0.5f);
                 prt.anchorMax = new Vector2(0.5f, 0.5f);
                 prt.pivot = new Vector2(0.5f, 0.5f);
-                prt.anchoredPosition = new Vector2(0f, -20f);
+                prt.anchoredPosition = embeddedInModal ? Vector2.zero : new Vector2(0f, -28f);
                 prt.sizeDelta = new Vector2(540f, 168f);
                 var pImg = panel.GetComponent<UnityEngine.UI.Image>();
-                pImg.color = new Color(0.03f, 0.03f, 0.05f, 0.90f);
+                pImg.color = new Color(0.04f, 0.04f, 0.035f, 0.90f);
+                pImg.raycastTarget = true;
                 var pOut = panel.AddComponent<UnityEngine.UI.Outline>();
-                pOut.effectColor = new Color(0.36f, 0.78f, 0.96f, 0.45f);
+                pOut.effectColor = new Color(0.85f, 0.71f, 0.42f, 0.50f);
 
-                _musicSlider = CreateSettingsSliderRow(panel.transform, 1f, LocalizationCatalog.Get("music", LocalizationCatalog.ActiveLanguage), 48f, val =>
-                {
-                    GameSettingsManager.SetMusicVolume(val);
-                    _audio?.SetMusicVolume(val);
-                    _hud?.SetMusicVolumeDisplay(val);
-                });
-                _ambientSlider = CreateSettingsSliderRow(panel.transform, 1f, T7("settings.ambient", "Ambient", "Ambiente", "Ambiente", "环境音", "Ambiance", "Umgebung", "المحيط"), 0f, val =>
-                {
-                    GameSettingsManager.SetAmbientVolume(val);
-                    _audio?.SetAmbientVolume(val);
-                });
-                _sfxSlider = CreateSettingsSliderRow(panel.transform, 1f, "SFX", -48f, val =>
-                {
-                    GameSettingsManager.SetSfxVolume(val);
-                    _audio?.SetSfxVolume(val);
-                });
+                _musicSliderRow = CreateSettingsSliderRow(
+                    panel.transform,
+                    "Music",
+                    GameSettingsManager.MusicVolume,
+                    () => LocalizationCatalog.Get("music", LocalizationCatalog.ActiveLanguage),
+                    48f,
+                    val =>
+                    {
+                        float c = Mathf.Clamp01(val);
+                        if (_audio != null) _audio.SetMusicVolume(c);
+                        else GameSettingsManager.SetMusicVolume(c);
+                        _hud?.SetMusicVolumeDisplay(c);
+                    });
+                _ambientSliderRow = CreateSettingsSliderRow(
+                    panel.transform,
+                    "Ambient",
+                    GameSettingsManager.AmbientVolume,
+                    () => T7("settings.ambient", "Ambient", "Ambiente", "Ambiente", "环境音", "Ambiance", "Umgebung", "المحيط"),
+                    0f,
+                    val =>
+                    {
+                        float c = Mathf.Clamp01(val);
+                        if (_audio != null) _audio.SetAmbientVolume(c);
+                        else GameSettingsManager.SetAmbientVolume(c);
+                    });
+                _sfxSliderRow = CreateSettingsSliderRow(
+                    panel.transform,
+                    "SFX",
+                    GameSettingsManager.SfxVolume,
+                    () => LocalizationCatalog.Get("sfx", LocalizationCatalog.ActiveLanguage),
+                    -48f,
+                    val =>
+                    {
+                        float c = Mathf.Clamp01(val);
+                        if (_audio != null) _audio.SetSfxVolume(c);
+                        else GameSettingsManager.SetSfxVolume(c);
+                    });
+                _musicSlider = _musicSliderRow.Slider;
+                _ambientSlider = _ambientSliderRow.Slider;
+                _sfxSlider = _sfxSliderRow.Slider;
                 _settingsSliderPanel = panel;
+                _settingsSliderParent = desiredParent;
             }
 
-            if (_musicSlider != null) _musicSlider.SetValueWithoutNotify(GameSettingsManager.MusicVolume);
-            if (_ambientSlider != null) _ambientSlider.SetValueWithoutNotify(GameSettingsManager.AmbientVolume);
-            if (_sfxSlider != null) _sfxSlider.SetValueWithoutNotify(GameSettingsManager.SfxVolume);
+            RefreshSettingsSliderLabels();
+            SyncSettingsSliderValues();
             _settingsSliderPanel.transform.SetAsLastSibling();
             _settingsSliderPanel.SetActive(true);
         }
 
-        private static UnityEngine.UI.Slider CreateSettingsSliderRow(Transform parent, float initialVal, string labelText, float yPos, Action<float> onChanged)
+        private static SettingsSliderRowRefs CreateSettingsSliderRow(
+            Transform parent,
+            string rowKey,
+            float initialVal,
+            Func<string> labelProvider,
+            float yPos,
+            Action<float> onChanged)
         {
-            var row = new GameObject("SliderRow_" + labelText, typeof(RectTransform));
+            string labelText = labelProvider != null ? labelProvider() : rowKey;
+            float clampedInit = Mathf.Clamp01(initialVal);
+
+            var row = new GameObject("SliderRow_" + rowKey, typeof(RectTransform), typeof(UnityEngine.UI.Image));
             row.transform.SetParent(parent, false);
             var rrt = row.GetComponent<RectTransform>();
             rrt.anchorMin = new Vector2(0.5f, 0.5f);
             rrt.anchorMax = new Vector2(0.5f, 0.5f);
             rrt.pivot = new Vector2(0.5f, 0.5f);
             rrt.anchoredPosition = new Vector2(0f, yPos);
-            rrt.sizeDelta = new Vector2(490f, 36f);
+            rrt.sizeDelta = new Vector2(504f, 40f);
+            var rowBg = row.GetComponent<UnityEngine.UI.Image>();
+            Color normalBg = new Color(0.08f, 0.07f, 0.06f, 0.0f);
+            Color hoverBg = new Color(0.85f, 0.71f, 0.42f, 0.14f);
+            rowBg.color = normalBg;
+            rowBg.raycastTarget = true;
+            var hover = row.AddComponent<SettingsSliderRowHover>();
+            hover.Target = rowBg;
+            hover.NormalColor = normalBg;
+            hover.HoverColor = hoverBg;
 
-            var font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf") ?? Resources.GetBuiltinResource<Font>("Arial.ttf");
+            var font = PlanetDiscover.Presentation.Party.PartyUiKit.BodyFont
+                ?? Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf")
+                ?? Resources.GetBuiltinResource<Font>("Arial.ttf");
             var lblGo = new GameObject("Label", typeof(RectTransform), typeof(UnityEngine.UI.Text));
             lblGo.transform.SetParent(row.transform, false);
             var lrt = lblGo.GetComponent<RectTransform>();
             lrt.anchorMin = new Vector2(0f, 0.5f);
             lrt.anchorMax = new Vector2(0f, 0.5f);
             lrt.pivot = new Vector2(0f, 0.5f);
-            lrt.anchoredPosition = new Vector2(0f, 0f);
-            lrt.sizeDelta = new Vector2(110f, 30f);
+            lrt.anchoredPosition = new Vector2(10f, 0f);
+            lrt.sizeDelta = new Vector2(124f, 32f);
             var lbl = lblGo.GetComponent<UnityEngine.UI.Text>();
             lbl.text = labelText;
             lbl.font = font;
-            lbl.fontSize = 16;
-            lbl.color = new Color(0.92f, 0.95f, 1f, 1f);
+            lbl.fontSize = 15;
+            lbl.resizeTextForBestFit = true;
+            lbl.resizeTextMinSize = 10;
+            lbl.resizeTextMaxSize = 15;
+            lbl.horizontalOverflow = HorizontalWrapMode.Wrap;
+            lbl.verticalOverflow = VerticalWrapMode.Overflow;
+            lbl.color = new Color(0.95f, 0.93f, 0.88f, 1f);
             lbl.alignment = TextAnchor.MiddleLeft;
+            lbl.raycastTarget = false;
 
             var valGo = new GameObject("Value", typeof(RectTransform), typeof(UnityEngine.UI.Text));
             valGo.transform.SetParent(row.transform, false);
@@ -4619,74 +5133,93 @@ namespace PlanetDiscover.Presentation.SquadBattle
             vrt.anchorMin = new Vector2(1f, 0.5f);
             vrt.anchorMax = new Vector2(1f, 0.5f);
             vrt.pivot = new Vector2(1f, 0.5f);
-            vrt.anchoredPosition = new Vector2(0f, 0f);
-            vrt.sizeDelta = new Vector2(56f, 30f);
+            vrt.anchoredPosition = new Vector2(-10f, 0f);
+            vrt.sizeDelta = new Vector2(54f, 32f);
             var valTxt = valGo.GetComponent<UnityEngine.UI.Text>();
-            valTxt.text = Mathf.RoundToInt(initialVal * 100f) + "%";
+            valTxt.text = Mathf.RoundToInt(clampedInit * 100f) + "%";
             valTxt.font = font;
             valTxt.fontSize = 15;
-            valTxt.color = new Color(1f, 0.86f, 0.42f, 1f);
+            valTxt.horizontalOverflow = HorizontalWrapMode.Overflow;
+            valTxt.verticalOverflow = VerticalWrapMode.Overflow;
+            valTxt.color = new Color(0.92f, 0.78f, 0.44f, 1f);
             valTxt.alignment = TextAnchor.MiddleRight;
+            valTxt.raycastTarget = false;
 
-            var sliderGo = new GameObject("Slider", typeof(RectTransform), typeof(UnityEngine.UI.Slider));
+            var sliderGo = new GameObject("Slider", typeof(RectTransform), typeof(UnityEngine.UI.Image), typeof(UnityEngine.UI.Slider));
             sliderGo.transform.SetParent(row.transform, false);
             var srt = sliderGo.GetComponent<RectTransform>();
             srt.anchorMin = new Vector2(0.5f, 0.5f);
             srt.anchorMax = new Vector2(0.5f, 0.5f);
             srt.pivot = new Vector2(0.5f, 0.5f);
-            srt.anchoredPosition = new Vector2(22f, 0f);
-            srt.sizeDelta = new Vector2(290f, 24f);
+            srt.anchoredPosition = new Vector2(34f, 0f);
+            srt.sizeDelta = new Vector2(288f, 34f);
+            var sliderCatcher = sliderGo.GetComponent<UnityEngine.UI.Image>();
+            sliderCatcher.color = new Color(1f, 1f, 1f, 0f);
+            sliderCatcher.raycastTarget = true;
 
             var bgGo = new GameObject("Background", typeof(RectTransform), typeof(UnityEngine.UI.Image));
             bgGo.transform.SetParent(sliderGo.transform, false);
             var bgrt = bgGo.GetComponent<RectTransform>();
-            bgrt.anchorMin = new Vector2(0f, 0.35f);
-            bgrt.anchorMax = new Vector2(1f, 0.65f);
+            bgrt.anchorMin = new Vector2(0f, 0.36f);
+            bgrt.anchorMax = new Vector2(1f, 0.64f);
             bgrt.offsetMin = Vector2.zero;
             bgrt.offsetMax = Vector2.zero;
-            bgGo.GetComponent<UnityEngine.UI.Image>().color = new Color(0.18f, 0.22f, 0.28f, 1f);
+            var bgImg = bgGo.GetComponent<UnityEngine.UI.Image>();
+            bgImg.color = new Color(0.16f, 0.15f, 0.13f, 1f);
+            bgImg.raycastTarget = false;
 
             var fillArea = new GameObject("FillArea", typeof(RectTransform));
             fillArea.transform.SetParent(sliderGo.transform, false);
             var fart = fillArea.GetComponent<RectTransform>();
-            fart.anchorMin = new Vector2(0f, 0.35f);
-            fart.anchorMax = new Vector2(1f, 0.65f);
-            fart.offsetMin = Vector2.zero;
-            fart.offsetMax = Vector2.zero;
+            fart.anchorMin = new Vector2(0f, 0.36f);
+            fart.anchorMax = new Vector2(1f, 0.64f);
+            fart.offsetMin = new Vector2(9f, 0f);
+            fart.offsetMax = new Vector2(-9f, 0f);
 
             var fillGo = new GameObject("Fill", typeof(RectTransform), typeof(UnityEngine.UI.Image));
             fillGo.transform.SetParent(fillArea.transform, false);
             var flrt = fillGo.GetComponent<RectTransform>();
             flrt.offsetMin = Vector2.zero;
             flrt.offsetMax = Vector2.zero;
-            fillGo.GetComponent<UnityEngine.UI.Image>().color = new Color(0.28f, 0.88f, 1f, 1f);
+            var fillImg = fillGo.GetComponent<UnityEngine.UI.Image>();
+            fillImg.color = new Color(0.32f, 0.86f, 0.98f, 1f);
+            fillImg.raycastTarget = false;
 
             var handleArea = new GameObject("HandleArea", typeof(RectTransform));
             handleArea.transform.SetParent(sliderGo.transform, false);
             var hart = handleArea.GetComponent<RectTransform>();
             hart.anchorMin = Vector2.zero;
             hart.anchorMax = Vector2.one;
-            hart.offsetMin = Vector2.zero;
-            hart.offsetMax = Vector2.zero;
+            hart.offsetMin = new Vector2(9f, 0f);
+            hart.offsetMax = new Vector2(-9f, 0f);
 
             var handleGo = new GameObject("Handle", typeof(RectTransform), typeof(UnityEngine.UI.Image));
             handleGo.transform.SetParent(handleArea.transform, false);
             var hdrt = handleGo.GetComponent<RectTransform>();
             hdrt.sizeDelta = new Vector2(18f, 22f);
-            handleGo.GetComponent<UnityEngine.UI.Image>().color = new Color(1f, 0.86f, 0.42f, 1f);
+            var handleImg = handleGo.GetComponent<UnityEngine.UI.Image>();
+            handleImg.color = new Color(0.95f, 0.80f, 0.44f, 1f);
+            handleImg.raycastTarget = true;
 
             var slider = sliderGo.GetComponent<UnityEngine.UI.Slider>();
             slider.minValue = 0f;
             slider.maxValue = 1f;
             slider.fillRect = flrt;
             slider.handleRect = hdrt;
-            slider.targetGraphic = handleGo.GetComponent<UnityEngine.UI.Image>();
+            slider.targetGraphic = handleImg;
+            slider.SetValueWithoutNotify(clampedInit);
             slider.onValueChanged.AddListener(v =>
             {
-                valTxt.text = Mathf.RoundToInt(v * 100f) + "%";
+                valTxt.text = Mathf.RoundToInt(Mathf.Clamp01(v) * 100f) + "%";
                 onChanged?.Invoke(v);
             });
-            return slider;
+            return new SettingsSliderRowRefs
+            {
+                Slider = slider,
+                LabelText = lbl,
+                ValueText = valTxt,
+                LabelProvider = labelProvider
+            };
         }
 
         private void OpenPauseMenu()
@@ -4730,10 +5263,21 @@ namespace PlanetDiscover.Presentation.SquadBattle
                 + ": " + (_edgePanEnabled ? "ON" : "OFF");
             string speedLabel = ConquestLocalization.T("modal.cam_speed", "Velocidade da Câmera", "Camera Speed")
                 + ": " + _camSpeedMultiplier.ToString("0.00") + "x";
+            string confineLabel = T7(
+                "modal.confine_cursor",
+                "Confine Cursor",
+                "Confinar Cursor",
+                "Confinar Cursor",
+                "锁定光标于窗口",
+                "Confiner le curseur",
+                "Cursor binden",
+                "حصر المؤشر")
+                + ": " + (_confineCursorWhenFocused ? "ON" : "OFF");
             string body = ConquestLocalization.T("ctrl.settings_body",
                 "Ajuste áudio e controles de câmera para esta partida.",
                 "Adjust audio and camera controls for this match.");
 
+            ShowSettingsSliderPanel();
             _hud.ShowModal(
                 ConquestLocalization.T("modal.settings", "Configurações", "Settings"),
                 body,
@@ -4746,6 +5290,8 @@ namespace PlanetDiscover.Presentation.SquadBattle
                 (edgeLabel, () =>
                 {
                     _edgePanEnabled = !_edgePanEnabled;
+                    PlayerPrefs.SetInt(PrefEdgePanKey, _edgePanEnabled ? 1 : 0);
+                    PlayerPrefs.Save();
                     if (_cam != null) _cam.EdgePanEnabled = _edgePanEnabled;
                     OpenPauseSettingsMenu();
                 }),
@@ -4755,11 +5301,20 @@ namespace PlanetDiscover.Presentation.SquadBattle
                     else if (_camSpeedMultiplier < 1.3f) _camSpeedMultiplier = 1.5f;
                     else if (_camSpeedMultiplier < 1.8f) _camSpeedMultiplier = 2.0f;
                     else _camSpeedMultiplier = 0.75f;
+                    PlayerPrefs.SetFloat(PrefCamSpeedKey, _camSpeedMultiplier);
+                    PlayerPrefs.Save();
                     if (_cam != null) _cam.PanSpeedMultiplier = _camSpeedMultiplier;
                     OpenPauseSettingsMenu();
                 }),
+                (confineLabel, () =>
+                {
+                    _confineCursorWhenFocused = !_confineCursorWhenFocused;
+                    PlayerPrefs.SetInt(PrefConfineCursorKey, _confineCursorWhenFocused ? 1 : 0);
+                    PlayerPrefs.Save();
+                    if (_cam != null) _cam.ConfineCursorWhenFocused = _confineCursorWhenFocused;
+                    OpenPauseSettingsMenu();
+                }),
                 (ConquestLocalization.T("cmd.back", "Voltar", "Back"), OpenPauseMenuFromHelp));
-            ShowSettingsSliderPanel();
         }
 
         private void OpenConfirmSurrenderModal()

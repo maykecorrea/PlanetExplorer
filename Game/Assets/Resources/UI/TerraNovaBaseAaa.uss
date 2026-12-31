@@ -1,6 +1,6 @@
 /* ============================================================================
    PLANET DISCOVER — TERRA NOVA: CONQUISTA & MODO CONSTRUÇÃO AAA (UI TOOLKIT)
-   Paleta: Obsidiana #040914 · Verde-Água Holográfico #24E5D2 · Ciano #3CE0FF · Ouro ANU #F4C84E
+   Paleta: Obsidiana Neutra #080807 · #0C0B09 · #14120E · Ouro ANU #F4C84E · Ciano #3CE0FF · Esmeralda #4EE69E
    Usado por: PlanetConquestHudOverlay.cs e BaseBuildModeController.cs
    ============================================================================ */
 
@@ -19,7 +19,7 @@
 
 .tn-tracker-anchor {
     position: absolute;
-    top: 10px;
+    top: 8px;
     left: 0;
     right: 0;
     padding-left: 12px;
@@ -32,46 +32,53 @@
     width: 100%;
     min-width: 0;
     max-width: 880px;
-    padding: 2px;
+    padding: 6px 8px;
     overflow: hidden;
-    background-color: rgba(0, 0, 0, 0.94);
-    border-width: 1.5px;
-    border-color: rgba(36, 229, 210, 0.72);
-    border-top-color: rgba(132, 248, 238, 0.94);
-    border-bottom-color: rgba(244, 200, 78, 0.74);
-    border-radius: 10px;
-    transition-property: opacity, translate, border-color;
+    background-color: rgba(7, 7, 6, 0.94);
+    background-image: resource("Textures/UI/ConquestHud/Frames/frame_pc_glass_panel_9s");
+    -unity-slice-left: 112;
+    -unity-slice-right: 112;
+    -unity-slice-top: 112;
+    -unity-slice-bottom: 112;
+    -unity-slice-scale: 0.22;
+    border-width: 0;
+    border-radius: 4px;
+    transition-property: opacity, translate, background-color;
     transition-duration: 0.22s;
     transition-timing-function: ease-out;
 }
 
 .tn-tracker-card--conquest {
-    border-color: rgba(244, 200, 78, 0.84);
-    border-top-color: rgba(255, 232, 148, 0.96);
-    border-bottom-color: rgba(36, 229, 210, 0.68);
+    background-color: rgba(12, 10, 7, 0.96);
+    -unity-background-image-tint-color: rgb(255, 240, 198);
 }
 
 .tn-tracker-inner {
     flex-direction: column;
     min-width: 0;
     overflow: hidden;
-    padding: 6px 14px 8px 14px;
-    background-color: rgba(0, 0, 0, 0.92);
+    padding: 5px 12px 6px 12px;
+    background-color: rgba(10, 9, 7, 0.90);
     border-width: 1px;
-    border-color: rgba(244, 200, 78, 0.30);
-    border-top-color: rgba(244, 200, 78, 0.44);
-    border-radius: 7px;
+    border-color: rgba(212, 174, 92, 0.28);
+    border-top-color: rgba(244, 208, 124, 0.44);
+    border-radius: 5px;
+}
+
+.tn-tracker-card--conquest .tn-tracker-inner {
+    border-color: rgba(244, 200, 78, 0.46);
+    border-top-color: rgba(255, 232, 148, 0.68);
 }
 
 .tn-tracker-accent-bar {
     height: 2px;
-    margin-bottom: 5px;
-    background-color: rgba(36, 229, 210, 0.78);
+    margin-bottom: 4px;
+    background-color: rgba(60, 224, 255, 0.80);
     border-radius: 1px;
 }
 
 .tn-tracker-accent-bar--gold {
-    background-color: rgba(244, 200, 78, 0.88);
+    background-color: rgba(244, 200, 78, 0.90);
 }
 
 /* Row 1: Kicker + Império à direita, Título full-width + pill NV.X/5 logo abaixo */
@@ -90,17 +97,17 @@
     min-width: 0;
     max-width: 100%;
     padding: 1px 8px 1px 6px;
-    background-color: rgba(14, 14, 16, 0.88);
+    background-color: rgba(16, 14, 10, 0.92);
     border-width: 1px;
-    border-color: rgba(36, 229, 210, 0.46);
+    border-color: rgba(60, 224, 255, 0.48);
     border-radius: 4px;
     margin-right: 12px;
     margin-bottom: 2px;
 }
 
 .tn-tracker-kicker-pill--gold {
-    background-color: rgba(54, 38, 10, 0.90);
-    border-color: rgba(244, 200, 78, 0.56);
+    background-color: rgba(46, 33, 10, 0.94);
+    border-color: rgba(244, 200, 78, 0.62);
 }
 
 .tn-tracker-kicker-icon {
@@ -109,9 +116,9 @@
 }
 
 .tn-tracker-kicker {
-    font-size: 9.5px;
+    font-size: 10px;
     -unity-font-style: bold;
-    letter-spacing: 1.2px;
+    letter-spacing: 1.1px;
     color: rgb(90, 244, 232);
     white-space: normal;
     flex-shrink: 1;
@@ -132,9 +139,10 @@
     max-width: 100%;
     padding: 1px 8px 1px 6px;
     margin-bottom: 2px;
-    background-color: rgba(9, 9, 9, 0.92);
+    background-color: rgba(12, 11, 9, 0.94);
     border-width: 1px;
-    border-color: rgba(74, 182, 232, 0.52);
+    border-color: rgba(212, 174, 92, 0.46);
+    border-top-color: rgba(244, 212, 132, 0.64);
     border-radius: 4px;
 }
 
@@ -147,7 +155,42 @@
     font-size: 10px;
     -unity-font-style: bold;
     letter-spacing: 0.3px;
-    color: rgb(146, 234, 255);
+    color: rgb(242, 224, 176);
+    white-space: normal;
+    flex-shrink: 1;
+    min-width: 0;
+    margin: 0;
+    padding: 0;
+}
+
+/* Pill dedicado de Bônus de Colônia (Obsidiana-Ouro, espelha .tn-empire-chip) */
+.tn-colony-pill {
+    flex-direction: row;
+    align-items: center;
+    align-self: flex-start;
+    flex-shrink: 1;
+    min-width: 0;
+    max-width: 100%;
+    padding: 2px 9px 2px 6px;
+    margin-top: 4px;
+    margin-bottom: 1px;
+    background-color: rgba(20, 18, 14, 0.94);
+    border-width: 1px;
+    border-color: rgba(244, 200, 78, 0.50);
+    border-top-color: rgba(255, 228, 142, 0.70);
+    border-radius: 5px;
+}
+
+.tn-colony-pill-icon {
+    flex-shrink: 0;
+    margin-right: 5px;
+}
+
+.tn-colony-pill-label {
+    font-size: 10px;
+    -unity-font-style: bold;
+    letter-spacing: 0.35px;
+    color: rgb(252, 222, 128);
     white-space: normal;
     flex-shrink: 1;
     min-width: 0;
@@ -160,34 +203,35 @@
     align-items: center;
     flex-wrap: wrap;
     min-width: 0;
-    margin-top: 3px;
+    margin-top: 2px;
 }
 
 .tn-tracker-title {
     font-size: 15.5px;
     -unity-font-style: bold;
     letter-spacing: 0.8px;
-    color: rgb(244, 250, 255);
+    color: rgb(248, 244, 234);
     white-space: normal;
     flex-shrink: 1;
     min-width: 0;
     margin: 0 10px 0 0;
     padding: 0;
-    text-shadow: 0 1px 4px rgba(0, 0, 0, 0.72);
+    text-shadow: 0 1px 4px rgba(0, 0, 0, 0.78);
 }
 
 .tn-level-pill {
     flex-shrink: 0;
     margin-left: 0;
-    margin-top: 2px;
+    margin-top: 1px;
     padding: 1px 8px;
     font-size: 10px;
     -unity-font-style: bold;
     letter-spacing: 0.6px;
     color: rgb(255, 232, 146);
-    background-color: rgba(78, 52, 10, 0.94);
+    background-color: rgba(68, 46, 10, 0.94);
     border-width: 1px;
-    border-color: rgba(244, 200, 78, 0.78);
+    border-color: rgba(244, 200, 78, 0.80);
+    border-top-color: rgba(255, 236, 156, 0.94);
     border-radius: 5px;
     white-space: nowrap;
 }
@@ -199,10 +243,10 @@
     align-items: center;
     flex-wrap: wrap;
     min-width: 0;
-    margin-top: 6px;
-    padding-top: 6px;
+    margin-top: 5px;
+    padding-top: 5px;
     border-top-width: 1px;
-    border-top-color: rgba(36, 229, 210, 0.18);
+    border-top-color: rgba(212, 174, 92, 0.22);
 }
 
 .tn-tracker-actions-left {
@@ -213,13 +257,60 @@
     min-width: 0;
 }
 
+/* Chips compactos de recursos faltantes ao lado/abaixo de Evoluir desabilitado */
+.tn-missing-chip-row {
+    flex-direction: row;
+    flex-wrap: wrap;
+    align-items: center;
+    flex-shrink: 1;
+    min-width: 0;
+    margin-top: 3px;
+}
+
+.tn-missing-chip {
+    flex-direction: row;
+    align-items: center;
+    flex-shrink: 1;
+    min-width: 0;
+    max-width: 100%;
+    padding: 1px 6px 1px 5px;
+    margin-right: 5px;
+    margin-top: 2px;
+    margin-bottom: 1px;
+    font-size: 10px;
+    -unity-font-style: bold;
+    color: rgb(255, 168, 156);
+    background-color: rgba(52, 16, 14, 0.94);
+    border-width: 1px;
+    border-color: rgba(242, 98, 86, 0.72);
+    border-top-color: rgba(255, 156, 142, 0.86);
+    border-radius: 4px;
+    white-space: normal;
+}
+
+.tn-missing-chip-icon {
+    flex-shrink: 0;
+    margin-right: 4px;
+}
+
+.tn-missing-chip-text {
+    font-size: 10px;
+    -unity-font-style: bold;
+    color: rgb(255, 176, 164);
+    white-space: normal;
+    flex-shrink: 1;
+    min-width: 0;
+    margin: 0;
+    padding: 0;
+}
+
 /* Botões AAA do HUD de Terra Nova (compatível com BaseBuildModeController.cs) */
 .tn-btn {
     min-height: 29px;
     min-width: 0;
     max-width: 100%;
     flex-shrink: 1;
-    padding: 3px 11px;
+    padding: 3px 12px;
     margin-left: 7px;
     margin-right: 0;
     margin-top: 0;
@@ -227,14 +318,17 @@
     font-size: 11px;
     -unity-font-style: bold;
     letter-spacing: 0.6px;
-    color: rgb(244, 251, 255);
-    background-color: rgba(14, 14, 16, 0.94);
+    color: rgb(246, 244, 238);
+    background-color: rgba(14, 13, 10, 0.96);
     border-width: 1px;
-    border-color: rgba(60, 224, 255, 0.62);
-    border-radius: 6px;
+    border-top-width: 1.5px;
+    border-color: rgba(212, 174, 92, 0.56);
+    border-top-color: rgba(248, 224, 156, 0.82);
+    border-bottom-color: rgba(102, 82, 42, 0.84);
+    border-radius: 5px;
     white-space: normal;
     -unity-text-align: middle-center;
-    transition-property: background-color, border-color, color, translate, scale;
+    transition-property: background-color, border-color, color, translate, scale, opacity;
     transition-duration: 0.14s;
     transition-timing-function: ease-out;
 }
@@ -257,18 +351,26 @@
     font-size: 11px;
     -unity-font-style: bold;
     letter-spacing: 0.6px;
-    color: rgb(244, 251, 255);
+    color: rgb(246, 244, 238);
     white-space: normal;
     flex-shrink: 1;
     min-width: 0;
     -unity-text-align: middle-center;
+    transition-property: color;
+    transition-duration: 0.14s;
+    transition-timing-function: ease-out;
 }
 
 .tn-btn:hover {
-    background-color: rgba(26, 26, 28, 0.98);
-    border-color: rgba(120, 248, 255, 0.95);
+    background-color: rgba(26, 22, 16, 0.98);
+    border-color: rgba(244, 200, 78, 0.92);
+    border-top-color: rgb(255, 238, 178);
     color: rgb(255, 255, 255);
     translate: 0 -1px;
+}
+
+.tn-btn:focus {
+    border-color: rgb(255, 228, 132);
 }
 
 .tn-btn:active {
@@ -277,23 +379,30 @@
 }
 
 .tn-btn:disabled {
-    opacity: 0.45;
+    opacity: 0.44;
 }
 
+/* Semântico Aqua/Ciano (#3CE0FF): Construção & Manipulação (fill obsidiana neutro zero-blue) */
 .tn-btn--aqua {
-    background-color: rgba(20, 20, 22, 0.96);
-    border-color: rgba(36, 229, 210, 0.90);
-    color: rgb(214, 255, 248);
-    text-shadow: 0 1px 3px rgba(0, 0, 0, 0.5);
+    background-color: rgba(13, 12, 10, 0.96);
+    border-width: 1px;
+    border-top-width: 2px;
+    border-color: rgb(60, 224, 255);
+    border-top-color: rgb(164, 246, 255);
+    border-bottom-color: rgb(22, 148, 178);
+    color: rgb(206, 248, 255);
+    text-shadow: 0 1px 3px rgba(0, 0, 0, 0.62);
 }
 
 .tn-btn--aqua .pd-btn-png-label {
-    color: rgb(214, 255, 248);
+    color: rgb(206, 248, 255);
 }
 
 .tn-btn--aqua:hover {
-    background-color: rgba(32, 32, 34, 0.98);
-    border-color: rgba(132, 255, 242, 1.0);
+    background-color: rgba(24, 22, 18, 0.98);
+    border-color: rgb(118, 242, 255);
+    border-top-color: rgb(216, 252, 255);
+    border-bottom-color: rgb(48, 196, 224);
     color: rgb(255, 255, 255);
 }
 
@@ -301,20 +410,35 @@
     color: rgb(255, 255, 255);
 }
 
+.tn-btn--aqua:focus {
+    border-color: rgb(180, 250, 255);
+}
+
+/* CTA Primário Ouro ANU (9-slice real metálico, interior escuro obsidiana-bronze) */
 .tn-btn--gold {
-    background-color: rgba(126, 84, 14, 0.96);
-    border-color: rgba(252, 214, 96, 0.95);
-    color: rgb(255, 248, 222);
-    text-shadow: 0 1px 3px rgba(0, 0, 0, 0.55);
+    background-color: transparent;
+    background-image: resource("Textures/UI/ConquestHud/Frames/frame_pc_btn_gold_9s");
+    -unity-slice-left: 78;
+    -unity-slice-right: 78;
+    -unity-slice-top: 28;
+    -unity-slice-bottom: 28;
+    -unity-slice-scale: 0.20;
+    -unity-background-image-tint-color: rgb(246, 238, 220);
+    border-width: 0;
+    border-radius: 3px;
+    min-height: 30px;
+    padding: 4px 16px;
+    color: rgb(255, 246, 212);
+    text-shadow: 0 1px 3px rgba(0, 0, 0, 0.72);
 }
 
 .tn-btn--gold .pd-btn-png-label {
-    color: rgb(255, 248, 222);
+    color: rgb(255, 246, 212);
 }
 
 .tn-btn--gold:hover {
-    background-color: rgba(162, 110, 20, 0.98);
-    border-color: rgba(255, 236, 148, 1.0);
+    background-color: transparent;
+    -unity-background-image-tint-color: rgb(255, 252, 240);
     color: rgb(255, 255, 255);
 }
 
@@ -322,57 +446,106 @@
     color: rgb(255, 255, 255);
 }
 
+.tn-btn--gold:active {
+    -unity-background-image-tint-color: rgb(218, 200, 168);
+}
+
+.tn-btn--gold:focus {
+    -unity-background-image-tint-color: rgb(255, 252, 232);
+}
+
+/* Semântico Esmeralda (#4EE69E): Batalha RTS & Coleta (fill obsidiana neutro zero-blue) */
 .tn-btn--emerald {
-    background-color: rgba(22, 22, 24, 0.96);
-    border-color: rgba(68, 242, 166, 0.92);
-    color: rgb(224, 255, 240);
+    background-color: rgba(12, 13, 10, 0.96);
+    border-width: 1px;
+    border-top-width: 2px;
+    border-color: rgb(78, 230, 158);
+    border-top-color: rgb(172, 255, 214);
+    border-bottom-color: rgb(28, 142, 92);
+    color: rgb(214, 255, 234);
+    text-shadow: 0 1px 3px rgba(0, 0, 0, 0.62);
 }
 
 .tn-btn--emerald .pd-btn-png-label {
-    color: rgb(224, 255, 240);
+    color: rgb(214, 255, 234);
 }
 
 .tn-btn--emerald:hover {
-    background-color: rgba(34, 34, 36, 0.98);
-    border-color: rgba(132, 255, 200, 1.0);
+    background-color: rgba(22, 24, 18, 0.98);
+    border-color: rgb(124, 248, 188);
+    border-top-color: rgb(220, 255, 236);
+    border-bottom-color: rgb(52, 196, 128);
+    color: rgb(255, 255, 255);
 }
 
 .tn-btn--emerald:hover .pd-btn-png-label {
     color: rgb(255, 255, 255);
 }
 
+.tn-btn--emerald:focus {
+    border-color: rgb(186, 255, 220);
+}
+
+/* CTA Perigo/Cerco Carmesim (9-slice real metálico, interior escuro carmesim) */
 .tn-btn--danger {
-    background-color: rgba(102, 24, 34, 0.96);
-    border-color: rgba(248, 96, 112, 0.88);
-    color: rgb(255, 228, 232);
+    background-color: transparent;
+    background-image: resource("Textures/UI/ConquestHud/Frames/frame_pc_btn_crimson_9s");
+    -unity-slice-left: 94;
+    -unity-slice-right: 94;
+    -unity-slice-top: 30;
+    -unity-slice-bottom: 30;
+    -unity-slice-scale: 0.20;
+    -unity-background-image-tint-color: rgb(246, 234, 234);
+    border-width: 0;
+    border-radius: 3px;
+    min-height: 30px;
+    padding: 4px 16px;
+    color: rgb(255, 232, 232);
+    text-shadow: 0 1px 3px rgba(0, 0, 0, 0.72);
 }
 
 .tn-btn--danger .pd-btn-png-label {
-    color: rgb(255, 228, 232);
+    color: rgb(255, 232, 232);
 }
 
 .tn-btn--danger:hover {
-    background-color: rgba(138, 32, 46, 0.98);
-    border-color: rgba(255, 138, 148, 1.0);
+    background-color: transparent;
+    -unity-background-image-tint-color: rgb(255, 248, 248);
+    color: rgb(255, 255, 255);
 }
 
 .tn-btn--danger:hover .pd-btn-png-label {
     color: rgb(255, 255, 255);
 }
 
+.tn-btn--danger:active {
+    -unity-background-image-tint-color: rgb(214, 186, 186);
+}
+
+.tn-btn--danger:focus {
+    -unity-background-image-tint-color: rgb(255, 240, 232);
+}
+
+/* Neutro Obsidiana-Champagne */
 .tn-btn--neutral {
-    background-color: rgba(18, 18, 20, 0.96);
-    border-color: rgba(126, 168, 214, 0.62);
-    color: rgb(218, 232, 250);
+    background-color: rgba(16, 14, 11, 0.96);
+    border-width: 1px;
+    border-top-width: 1.5px;
+    border-color: rgba(186, 162, 118, 0.58);
+    border-top-color: rgba(232, 210, 168, 0.78);
+    border-bottom-color: rgba(96, 80, 52, 0.85);
+    color: rgb(242, 234, 218);
 }
 
 .tn-btn--neutral .pd-btn-png-label {
-    color: rgb(218, 232, 250);
+    color: rgb(242, 234, 218);
 }
 
 .tn-btn--neutral:hover {
-    background-color: rgba(30, 30, 32, 0.98);
-    border-color: rgba(176, 216, 255, 0.90);
+    background-color: rgba(28, 24, 18, 0.98);
+    border-color: rgba(236, 206, 140, 0.88);
+    border-top-color: rgb(255, 238, 192);
+    color: rgb(255, 255, 255);
 }
 
 .tn-btn--neutral:hover .pd-btn-png-label {
@@ -386,12 +559,12 @@
     justify-content: space-between;
     align-items: center;
     min-width: 0;
-    margin-top: 6px;
-    padding: 5px 12px;
-    background-color: rgba(8, 8, 8, 0.82);
+    margin-top: 5px;
+    padding: 4px 10px;
+    background-color: rgba(8, 8, 7, 0.86);
     border-width: 1px;
-    border-color: rgba(60, 164, 210, 0.30);
-    border-radius: 6px;
+    border-color: rgba(212, 174, 92, 0.24);
+    border-radius: 5px;
 }
 
 .tn-step-item {
@@ -400,8 +573,8 @@
     flex-shrink: 1;
     min-width: 0;
     margin-right: 10px;
-    margin-top: 2px;
-    margin-bottom: 2px;
+    margin-top: 1px;
+    margin-bottom: 1px;
 }
 
 .tn-step-item--last {
@@ -415,22 +588,22 @@
     border-radius: 5px;
     margin-right: 6px;
     border-width: 1px;
-    border-color: rgba(255, 255, 255, 0.35);
+    border-color: rgba(255, 248, 230, 0.35);
 }
 
 .tn-step-dot--done {
-    background-color: rgb(52, 238, 152);
-    border-color: rgb(164, 255, 210);
+    background-color: rgb(78, 230, 158);
+    border-color: rgb(176, 255, 218);
 }
 
 .tn-step-dot--active {
-    background-color: rgb(255, 206, 64);
-    border-color: rgb(255, 240, 168);
+    background-color: rgb(244, 200, 78);
+    border-color: rgb(255, 238, 168);
 }
 
 .tn-step-dot--idle {
-    background-color: rgb(76, 76, 78);
-    border-color: rgba(130, 156, 192, 0.45);
+    background-color: rgb(78, 72, 62);
+    border-color: rgba(164, 146, 114, 0.45);
 }
 
 .tn-step-check {
@@ -439,7 +612,7 @@
 }
 
 .tn-step-label {
-    font-size: 11px;
+    font-size: 10.5px;
     -unity-font-style: bold;
     letter-spacing: 0.4px;
     white-space: normal;
@@ -447,9 +620,9 @@
     min-width: 0;
 }
 
-.tn-step-label--done { color: rgb(124, 250, 186); }
-.tn-step-label--active { color: rgb(255, 228, 126); }
-.tn-step-label--idle { color: rgb(138, 160, 192); }
+.tn-step-label--done { color: rgb(128, 250, 192); }
+.tn-step-label--active { color: rgb(255, 226, 124); }
+.tn-step-label--idle { color: rgb(168, 158, 138); }
 
 /* Row 3: Barra de Progresso da Colônia + Chips PNG de Recursos no HUD */
 .tn-colony-meta-row {
@@ -458,10 +631,10 @@
     align-items: center;
     flex-wrap: wrap;
     min-width: 0;
-    margin-top: 6px;
-    padding-top: 6px;
+    margin-top: 5px;
+    padding-top: 5px;
     border-top-width: 1px;
-    border-top-color: rgba(36, 229, 210, 0.18);
+    border-top-color: rgba(212, 174, 92, 0.20);
 }
 
 .tn-progress-wrap {
@@ -472,14 +645,14 @@
     flex-shrink: 1;
     min-width: 0;
     margin-right: 12px;
-    margin-bottom: 2px;
+    margin-bottom: 1px;
 }
 
 .tn-progress-label {
     font-size: 10.5px;
     -unity-font-style: bold;
     letter-spacing: 0.5px;
-    color: rgb(146, 236, 228);
+    color: rgb(232, 220, 190);
     margin-right: 6px;
     white-space: normal;
     flex-shrink: 1;
@@ -497,9 +670,9 @@
     min-width: 64px;
     max-width: 150px;
     height: 8px;
-    background-color: rgba(0, 0, 0, 0.95);
+    background-color: rgba(7, 7, 6, 0.96);
     border-width: 1px;
-    border-color: rgba(36, 229, 210, 0.48);
+    border-color: rgba(212, 174, 92, 0.46);
     border-radius: 4px;
     overflow: hidden;
     padding: 1px;
@@ -507,10 +680,10 @@
 
 .tn-progress-fill {
     height: 100%;
-    background-color: rgb(36, 229, 210);
+    background-color: rgb(78, 230, 158);
     border-radius: 3px;
     border-top-width: 1px;
-    border-top-color: rgb(180, 255, 248);
+    border-top-color: rgb(196, 255, 226);
     transition-property: width;
     transition-duration: 0.35s;
     transition-timing-function: ease-out;
@@ -522,31 +695,10 @@
     flex-wrap: wrap;
     flex-shrink: 1;
     min-width: 0;
-    margin-top: 2px;
+    margin-top: 1px;
 }
 
-/* Mantido para compatibilidade com BaseBuildModeController.cs */
-.tn-res-chip {
-    font-size: 10.5px;
-    -unity-font-style: bold;
-    padding: 2px 7px;
-    margin-left: 0;
-    margin-right: 5px;
-    margin-bottom: 2px;
-    background-color: rgba(9, 9, 9, 0.90);
-    border-width: 1px;
-    border-color: rgba(60, 180, 216, 0.35);
-    border-radius: 5px;
-    white-space: normal;
-    flex-shrink: 1;
-    min-width: 0;
-}
-
-.tn-res-chip--sob { color: rgb(255, 216, 98); border-color: rgba(244, 200, 78, 0.52); }
-.tn-res-chip--met { color: rgb(186, 218, 255); border-color: rgba(140, 186, 242, 0.45); }
-.tn-res-chip--min { color: rgb(96, 240, 255); border-color: rgba(60, 224, 255, 0.48); }
-
-/* Chips compostos (PNG real + Label) do PlanetConquestHudOverlay */
+/* Chips compostos (PNG real + Label) de PlanetConquestHudOverlay e BaseBuildModeController */
 .tn-res-chip-item {
     flex-direction: row;
     align-items: center;
@@ -554,12 +706,19 @@
     min-width: 0;
     max-width: 100%;
     padding: 2px 7px 2px 5px;
-    margin-right: 6px;
-    margin-bottom: 2px;
-    background-color: rgba(9, 9, 9, 0.92);
+    margin-right: 5px;
+    margin-bottom: 1px;
+    background-color: rgba(12, 11, 9, 0.94);
     border-width: 1px;
-    border-color: rgba(60, 180, 216, 0.38);
+    border-color: rgba(212, 174, 92, 0.34);
     border-radius: 5px;
+    transition-property: background-color, border-color;
+    transition-duration: 0.14s;
+    transition-timing-function: ease-out;
+}
+
+.tn-res-chip-item:hover {
+    background-color: rgba(22, 19, 14, 0.96);
 }
 
 .tn-res-chip-item--last {
@@ -581,19 +740,19 @@
     padding: 0;
 }
 
-.tn-res-chip-item--sob { border-color: rgba(244, 200, 78, 0.56); }
+.tn-res-chip-item--sob { border-color: rgba(244, 200, 78, 0.58); }
 .tn-res-chip-item--sob .tn-res-chip-text { color: rgb(255, 220, 108); }
-.tn-res-chip-item--met { border-color: rgba(140, 186, 242, 0.48); }
-.tn-res-chip-item--met .tn-res-chip-text { color: rgb(196, 222, 255); }
-.tn-res-chip-item--min { border-color: rgba(60, 224, 255, 0.52); }
-.tn-res-chip-item--min .tn-res-chip-text { color: rgb(108, 242, 255); }
-.tn-res-chip-item--org { border-color: rgba(68, 224, 134, 0.52); }
-.tn-res-chip-item--org .tn-res-chip-text { color: rgb(116, 246, 168); }
+.tn-res-chip-item--met { border-color: rgba(196, 186, 168, 0.50); }
+.tn-res-chip-item--met .tn-res-chip-text { color: rgb(232, 226, 214); }
+.tn-res-chip-item--min { border-color: rgba(60, 224, 255, 0.56); }
+.tn-res-chip-item--min .tn-res-chip-text { color: rgb(116, 240, 255); }
+.tn-res-chip-item--org { border-color: rgba(78, 230, 158, 0.56); }
+.tn-res-chip-item--org .tn-res-chip-text { color: rgb(124, 248, 186); }
 
 .tn-tracker-objective {
     font-size: 10.5px;
-    margin-top: 5px;
-    color: rgb(198, 228, 246);
+    margin-top: 4px;
+    color: rgb(224, 222, 212);
     white-space: normal;
     flex-shrink: 1;
     min-width: 0;
@@ -606,12 +765,22 @@
     align-items: center;
     justify-content: space-between;
     min-width: 0;
-    margin-top: 6px;
-    padding: 5px 8px 5px 9px;
-    background-color: rgba(72, 14, 22, 0.94);
+    margin-top: 5px;
+    padding: 4px 8px 4px 9px;
+    background-color: rgba(64, 14, 18, 0.94);
     border-width: 1px;
-    border-color: rgba(255, 88, 94, 0.90);
+    border-color: rgba(248, 88, 92, 0.88);
+    border-top-color: rgba(255, 162, 148, 0.92);
     border-radius: 5px;
+    transition-property: background-color, border-color;
+    transition-duration: 0.35s;
+    transition-timing-function: ease-in-out;
+}
+
+.tn-siege-banner--pulse {
+    background-color: rgba(98, 18, 22, 0.97);
+    border-color: rgb(255, 134, 118);
+    border-top-color: rgb(255, 206, 164);
 }
 
 .tn-siege-icon {
@@ -622,13 +791,13 @@
 .tn-siege-label {
     font-size: 11px;
     -unity-font-style: bold;
-    color: rgb(255, 214, 214);
+    color: rgb(255, 220, 216);
     flex-grow: 1;
     flex-shrink: 1;
     min-width: 0;
     margin-right: 10px;
-    margin-top: 2px;
-    margin-bottom: 2px;
+    margin-top: 1px;
+    margin-bottom: 1px;
     white-space: normal;
 }
 
@@ -643,14 +812,19 @@
     width: 100%;
     min-width: 0;
     max-width: 820px;
-    margin-top: 14px;
+    margin-top: 10px;
     padding: 16px 28px;
     overflow: hidden;
-    background-color: rgba(5, 5, 5, 0.96);
-    border-width: 2px;
-    border-color: rgba(252, 206, 76, 0.94);
-    border-bottom-color: rgba(36, 229, 210, 0.85);
-    border-radius: 12px;
+    background-color: rgba(8, 8, 7, 0.96);
+    background-image: resource("Textures/UI/ConquestHud/Frames/frame_pc_glass_panel_9s");
+    -unity-slice-left: 112;
+    -unity-slice-right: 112;
+    -unity-slice-top: 112;
+    -unity-slice-bottom: 112;
+    -unity-slice-scale: 0.26;
+    -unity-background-image-tint-color: rgb(255, 240, 196);
+    border-width: 0;
+    border-radius: 5px;
     align-items: center;
 }
 
@@ -678,7 +852,7 @@
     letter-spacing: 1.8px;
     -unity-font-style: bold;
     color: rgb(255, 218, 102);
-    text-shadow: 0 1px 4px rgba(244, 200, 78, 0.4);
+    text-shadow: 0 1px 4px rgba(244, 200, 78, 0.42);
     white-space: normal;
     flex-shrink: 1;
     min-width: 0;
@@ -686,12 +860,12 @@
 }
 
 .tn-victory-title {
-    font-size: 23px;
+    font-size: 22px;
     -unity-font-style: bold;
     letter-spacing: 0.9px;
-    margin-top: 4px;
-    color: rgb(255, 255, 255);
-    text-shadow: 0 2px 8px rgba(36, 229, 210, 0.35);
+    margin-top: 3px;
+    color: rgb(255, 252, 244);
+    text-shadow: 0 2px 8px rgba(244, 200, 78, 0.32);
     white-space: normal;
     flex-shrink: 1;
     min-width: 0;
@@ -702,15 +876,15 @@
 .tn-victory-divider {
     width: 68%;
     height: 2px;
-    margin-top: 8px;
-    margin-bottom: 6px;
-    background-color: rgba(36, 229, 210, 0.65);
+    margin-top: 7px;
+    margin-bottom: 5px;
+    background-color: rgba(244, 200, 78, 0.68);
     border-radius: 1px;
 }
 
 .tn-victory-subtitle {
-    font-size: 13px;
-    color: rgb(166, 244, 240);
+    font-size: 12.5px;
+    color: rgb(232, 224, 204);
     white-space: normal;
     flex-shrink: 1;
     min-width: 0;
@@ -724,7 +898,7 @@
     justify-content: center;
     min-width: 0;
     max-width: 100%;
-    margin-top: 10px;
+    margin-top: 8px;
 }
 
 .tn-reward-chip {
@@ -733,12 +907,13 @@
     flex-shrink: 1;
     min-width: 0;
     max-width: 100%;
-    padding: 4px 10px 4px 7px;
-    margin: 4px 5px 0 5px;
-    background-color: rgba(10, 10, 10, 0.94);
+    padding: 3px 10px 3px 7px;
+    margin: 3px 5px 0 5px;
+    background-color: rgba(14, 12, 9, 0.94);
     border-width: 1px;
-    border-color: rgba(244, 200, 78, 0.50);
-    border-radius: 7px;
+    border-color: rgba(244, 200, 78, 0.56);
+    border-top-color: rgba(255, 232, 148, 0.72);
+    border-radius: 6px;
 }
 
 .tn-reward-chip-icon {
@@ -747,7 +922,7 @@
 }
 
 .tn-reward-chip-label {
-    font-size: 12px;
+    font-size: 11.5px;
     -unity-font-style: bold;
     white-space: normal;
     flex-shrink: 1;
@@ -758,6 +933,7 @@
 
 /* ============================================================================
    2. PALETE DO MODO CONSTRUÇÃO AAA (BASE TERRA NOVA · STARCRAFT STYLE)
+   Calibrado para caber sem aperto vertical em 5120x1440 (dockH=560) e 3440x1440
    ============================================================================ */
 
 .tn-build-dock {
@@ -766,42 +942,52 @@
     bottom: 198px;
     left: 0;
     right: 0;
-    padding: 6px 16px;
+    padding: 4px 14px;
     justify-content: flex-end;
     align-items: center;
     overflow: hidden;
+    background-color: transparent;
 }
 
 .tn-build-panel {
     max-width: 96%;
     max-height: 100%;
     min-width: 0;
-    padding: 11px 16px 10px 16px;
-    background-color: rgba(5, 5, 6, 0.96);
+    padding: 8px 14px 8px 14px;
+    background-color: rgba(8, 8, 7, 0.96);
+    background-image: resource("Textures/UI/ConquestHud/Frames/frame_pc_glass_panel_9s");
+    -unity-slice-left: 112;
+    -unity-slice-right: 112;
+    -unity-slice-top: 112;
+    -unity-slice-bottom: 112;
+    -unity-slice-scale: 0.26;
     border-width: 1.5px;
-    border-color: rgba(36, 229, 210, 0.80);
-    border-top-color: rgba(130, 252, 242, 0.96);
-    border-bottom-color: rgba(244, 200, 78, 0.62);
-    border-radius: 12px;
+    border-color: rgba(212, 174, 92, 0.56);
+    border-top-color: rgba(252, 224, 142, 0.86);
+    border-bottom-color: rgba(112, 88, 42, 0.72);
+    border-radius: 6px;
+    transition-property: border-color, background-color;
+    transition-duration: 0.14s;
+    transition-timing-function: ease-out;
 }
 
 .tn-build-panel--main {
     min-width: 0;
-    width: 1020px;
+    width: 1120px;
     max-width: 96%;
 }
 
 .tn-build-panel--move {
-    border-color: rgba(74, 196, 255, 0.90);
-    border-top-color: rgba(154, 226, 255, 0.98);
-    border-bottom-color: rgba(36, 229, 210, 0.52);
+    border-color: rgb(60, 224, 255);
+    border-top-color: rgb(176, 246, 255);
+    border-bottom-color: rgba(36, 172, 198, 0.72);
 }
 
 .tn-build-panel--demolish {
-    background-color: rgba(10, 4, 6, 0.97);
-    border-color: rgba(245, 92, 104, 0.92);
-    border-top-color: rgba(255, 148, 156, 0.98);
-    border-bottom-color: rgba(244, 200, 78, 0.45);
+    background-color: rgba(14, 7, 7, 0.97);
+    border-color: rgba(245, 92, 98, 0.92);
+    border-top-color: rgba(255, 162, 152, 0.98);
+    border-bottom-color: rgba(212, 162, 74, 0.48);
 }
 
 .tn-build-header {
@@ -810,9 +996,9 @@
     justify-content: space-between;
     align-items: center;
     min-width: 0;
-    padding-bottom: 8px;
+    padding-bottom: 5px;
     border-bottom-width: 1px;
-    border-bottom-color: rgba(36, 229, 210, 0.28);
+    border-bottom-color: rgba(212, 174, 92, 0.28);
 }
 
 .tn-build-title-block {
@@ -820,21 +1006,21 @@
     flex-shrink: 1;
     min-width: 0;
     margin-right: 10px;
-    margin-bottom: 2px;
+    margin-bottom: 1px;
 }
 
 .tn-build-kicker {
-    font-size: 9.5px;
+    font-size: 10px;
     -unity-font-style: bold;
-    letter-spacing: 1.6px;
-    color: rgb(36, 229, 210);
+    letter-spacing: 1.4px;
+    color: rgb(60, 224, 255);
     white-space: normal;
     flex-shrink: 1;
     min-width: 0;
 }
 
 .tn-build-title {
-    font-size: 15.5px;
+    font-size: 15px;
     -unity-font-style: bold;
     letter-spacing: 0.9px;
     color: rgb(255, 222, 114);
@@ -851,32 +1037,33 @@
     flex-shrink: 1;
     min-width: 0;
     max-width: 100%;
-    margin-bottom: 2px;
-    background-color: rgba(7, 7, 7, 0.92);
-    padding: 3px;
+    margin-bottom: 1px;
+    background-color: rgba(7, 7, 6, 0.94);
+    padding: 2px;
     border-width: 1px;
-    border-color: rgba(36, 229, 210, 0.32);
-    border-radius: 8px;
+    border-color: rgba(212, 174, 92, 0.32);
+    border-radius: 6px;
 }
 
 .tn-mode-tab {
-    min-height: 27px;
+    min-height: 26px;
     min-width: 0;
     max-width: 100%;
     flex-shrink: 1;
-    padding: 3px 12px;
-    margin: 2px;
+    padding: 2px 11px;
+    margin: 1px 2px;
     font-size: 10.5px;
     -unity-font-style: bold;
     letter-spacing: 0.7px;
-    color: rgb(166, 194, 222);
-    background-color: rgba(0, 0, 0, 0);
+    color: rgb(198, 188, 166);
+    background-color: transparent;
     border-width: 1px;
-    border-color: rgba(0, 0, 0, 0);
-    border-radius: 6px;
+    border-color: transparent;
+    border-radius: 5px;
     white-space: normal;
-    transition-property: background-color, border-color, color;
+    transition-property: background-color, border-color, color, scale;
     transition-duration: 0.14s;
+    transition-timing-function: ease-out;
 }
 
 .tn-mode-tab .pd-btn-png-label {
@@ -887,26 +1074,113 @@
 }
 
 .tn-mode-tab:hover {
-    background-color: rgba(24, 24, 26, 0.72);
-    color: rgb(236, 248, 255);
+    background-color: rgba(26, 22, 16, 0.88);
+    color: rgb(252, 246, 232);
+}
+
+.tn-mode-tab:active {
+    scale: 0.97 0.97;
 }
 
 .tn-mode-tab--active {
-    background-color: rgba(24, 24, 26, 0.96);
-    border-color: rgba(36, 229, 210, 0.92);
-    color: rgb(230, 255, 252);
+    background-color: rgba(20, 18, 14, 0.98);
+    border-color: rgb(78, 230, 158);
+    border-top-color: rgb(172, 255, 214);
+    color: rgb(224, 255, 238);
 }
 
 .tn-mode-tab--active-move {
-    background-color: rgba(24, 24, 26, 0.96);
-    border-color: rgba(94, 204, 255, 0.94);
-    color: rgb(230, 246, 255);
+    background-color: rgba(20, 18, 14, 0.98);
+    border-color: rgb(60, 224, 255);
+    border-top-color: rgb(176, 246, 255);
+    color: rgb(218, 250, 255);
 }
 
 .tn-mode-tab--active-demolish {
-    background-color: rgba(114, 26, 38, 0.96);
-    border-color: rgba(252, 102, 114, 0.94);
-    color: rgb(255, 232, 236);
+    background-color: rgba(98, 22, 28, 0.96);
+    border-color: rgba(252, 102, 110, 0.94);
+    border-top-color: rgba(255, 174, 166, 0.96);
+    color: rgb(255, 232, 232);
+}
+
+/* Abas de Filtro de Categoria (Todas / Núcleo / Defesas / Construídas) */
+.tn-cat-tab-bar,
+.tn-build-cat-tabs {
+    flex-direction: row;
+    flex-wrap: wrap;
+    align-items: center;
+    flex-shrink: 0;
+    min-width: 0;
+    max-width: 100%;
+    margin-top: 4px;
+    padding: 2px 3px;
+    background-color: rgba(7, 7, 6, 0.90);
+    border-width: 1px;
+    border-color: rgba(212, 174, 92, 0.24);
+    border-radius: 5px;
+}
+
+.tn-cat-tab {
+    min-height: 23px;
+    min-width: 0;
+    max-width: 100%;
+    flex-shrink: 1;
+    padding: 2px 10px;
+    margin: 1px 2px;
+    font-size: 10px;
+    -unity-font-style: bold;
+    letter-spacing: 0.6px;
+    color: rgb(192, 182, 158);
+    background-color: rgba(14, 12, 9, 0.86);
+    border-width: 1px;
+    border-color: rgba(164, 140, 96, 0.26);
+    border-radius: 4px;
+    white-space: normal;
+    -unity-text-align: middle-center;
+    transition-property: background-color, border-color, color, translate, scale;
+    transition-duration: 0.14s;
+    transition-timing-function: ease-out;
+}
+
+.tn-cat-tab .pd-btn-png-label {
+    font-size: 10px;
+    -unity-font-style: bold;
+    letter-spacing: 0.6px;
+    color: rgb(192, 182, 158);
+    white-space: normal;
+    flex-shrink: 1;
+    min-width: 0;
+    -unity-text-align: middle-center;
+}
+
+.tn-cat-tab:hover {
+    background-color: rgba(28, 24, 17, 0.96);
+    border-color: rgba(244, 200, 78, 0.66);
+    color: rgb(252, 244, 224);
+    translate: 0 -1px;
+}
+
+.tn-cat-tab:hover .pd-btn-png-label {
+    color: rgb(252, 244, 224);
+}
+
+.tn-cat-tab:active {
+    scale: 0.97 0.97;
+}
+
+.tn-cat-tab:focus {
+    border-color: rgb(255, 228, 132);
+}
+
+.tn-cat-tab--active {
+    background-color: rgba(46, 34, 12, 0.96);
+    border-color: rgb(244, 200, 78);
+    border-top-color: rgb(255, 236, 160);
+    color: rgb(255, 238, 176);
+}
+
+.tn-cat-tab--active .pd-btn-png-label {
+    color: rgb(255, 238, 176);
 }
 
 .tn-build-header-actions {
@@ -918,8 +1192,8 @@
 }
 
 .tn-build-header-actions .tn-btn {
-    margin-top: 2px;
-    margin-bottom: 2px;
+    margin-top: 1px;
+    margin-bottom: 1px;
 }
 
 /* Faixa de Recursos + Progresso dentro do Modo Construção */
@@ -930,12 +1204,12 @@
     align-items: center;
     min-width: 0;
     overflow: hidden;
-    margin-top: 8px;
-    padding: 6px 10px;
-    background-color: rgba(7, 7, 7, 0.86);
+    margin-top: 5px;
+    padding: 4px 10px;
+    background-color: rgba(8, 8, 7, 0.90);
     border-width: 1px;
-    border-color: rgba(36, 229, 210, 0.24);
-    border-radius: 8px;
+    border-color: rgba(212, 174, 92, 0.24);
+    border-radius: 6px;
 }
 
 .tn-build-palette {
@@ -944,7 +1218,7 @@
     justify-content: center;
     min-width: 0;
     overflow: hidden;
-    margin-top: 10px;
+    margin-top: 6px;
 }
 
 /* Card de Estrutura AAA */
@@ -952,23 +1226,25 @@
     width: 146px;
     min-width: 0;
     max-width: 100%;
-    margin: 0 5px 4px 5px;
-    padding: 7px 7px 8px 7px;
+    margin: 0 4px 3px 4px;
+    padding: 5px 6px 6px 6px;
     overflow: hidden;
     flex-direction: column;
     align-items: center;
-    background-color: rgba(9, 9, 9, 0.96);
+    background-color: rgba(12, 11, 9, 0.96);
     border-width: 1.5px;
-    border-color: rgba(46, 134, 186, 0.72);
-    border-radius: 10px;
-    transition-property: background-color, border-color, translate, scale;
+    border-color: rgba(176, 148, 92, 0.56);
+    border-top-color: rgba(232, 202, 132, 0.72);
+    border-radius: 8px;
+    transition-property: background-color, border-color, translate, scale, opacity;
     transition-duration: 0.14s;
     transition-timing-function: ease-out;
 }
 
 .tn-build-card:hover {
-    background-color: rgba(19, 19, 19, 0.98);
-    border-color: rgba(36, 229, 210, 0.95);
+    background-color: rgba(24, 21, 16, 0.98);
+    border-color: rgb(60, 224, 255);
+    border-top-color: rgb(184, 248, 255);
     translate: 0 -2px;
 }
 
@@ -977,88 +1253,100 @@
 }
 
 .tn-build-card--selected {
-    background-color: rgba(22, 22, 22, 0.99);
+    background-color: rgba(28, 23, 14, 0.99);
     border-width: 2px;
     border-color: rgb(255, 214, 84);
+    border-top-color: rgb(255, 242, 178);
     translate: 0 -3px;
 }
 
 .tn-build-card--built {
-    background-color: rgba(12, 12, 14, 0.92);
-    border-color: rgba(56, 218, 152, 0.65);
+    background-color: rgba(12, 13, 10, 0.94);
+    border-color: rgba(78, 230, 158, 0.68);
+    border-top-color: rgba(164, 255, 212, 0.80);
+}
+
+.tn-build-card--built:hover {
+    border-color: rgb(118, 250, 188);
 }
 
 .tn-build-card--built-demolish {
-    background-color: rgba(44, 14, 24, 0.95);
-    border-color: rgba(248, 92, 106, 0.85);
+    background-color: rgba(44, 14, 18, 0.96);
+    border-color: rgba(248, 92, 98, 0.88);
+    border-top-color: rgba(255, 162, 156, 0.92);
 }
 
 .tn-build-card--built-demolish:hover {
-    background-color: rgba(74, 18, 30, 0.98);
-    border-color: rgb(255, 134, 146);
+    background-color: rgba(72, 18, 24, 0.98);
+    border-color: rgb(255, 134, 140);
 }
 
 .tn-build-card--locked {
-    opacity: 0.56;
-    border-color: rgba(100, 122, 154, 0.45);
+    opacity: 0.62;
+    border-color: rgba(128, 114, 92, 0.44);
+}
+
+.tn-build-card--locked:hover {
+    opacity: 0.92;
+    border-color: rgba(212, 174, 92, 0.78);
 }
 
 .tn-card-thumb {
-    width: 128px;
+    width: 130px;
     max-width: 100%;
-    height: 80px;
+    height: 70px;
     flex-shrink: 0;
     justify-content: center;
     align-items: center;
     overflow: hidden;
-    background-color: rgba(0, 0, 0, 1.0);
+    background-color: rgba(7, 7, 6, 1.0);
     border-width: 1px;
-    border-color: rgba(36, 229, 210, 0.55);
-    border-radius: 7px;
+    border-color: rgba(212, 174, 92, 0.44);
+    border-radius: 6px;
 }
 
 .tn-card-hotkey {
     position: absolute;
-    left: 4px;
-    top: 4px;
+    left: 3px;
+    top: 3px;
     padding: 1px 5px;
-    font-size: 9px;
+    font-size: 10px;
     -unity-font-style: bold;
-    background-color: rgba(0, 0, 0, 0.86);
+    background-color: rgba(7, 7, 6, 0.90);
     color: rgb(255, 220, 110);
     border-width: 1px;
-    border-color: rgba(244, 200, 78, 0.62);
+    border-color: rgba(244, 200, 78, 0.66);
     border-radius: 4px;
 }
 
 .tn-card-size-badge {
     position: absolute;
-    right: 4px;
+    right: 3px;
     bottom: 3px;
     padding: 1px 5px;
-    font-size: 9px;
+    font-size: 10px;
     -unity-font-style: bold;
-    background-color: rgba(0, 0, 0, 0.86);
+    background-color: rgba(7, 7, 6, 0.90);
     color: rgb(144, 245, 240);
     border-width: 1px;
-    border-color: rgba(36, 229, 210, 0.55);
+    border-color: rgba(60, 224, 255, 0.56);
     border-radius: 4px;
 }
 
 .tn-card-name {
-    font-size: 11.5px;
+    font-size: 11px;
     -unity-font-style: bold;
-    color: rgb(244, 250, 255);
+    color: rgb(248, 244, 234);
     width: 100%;
     min-width: 0;
-    margin-top: 5px;
+    margin-top: 3px;
     white-space: normal;
     -unity-text-align: middle-center;
-    min-height: 28px;
+    min-height: 24px;
 }
 
 .tn-card-cost {
-    font-size: 9.5px;
+    font-size: 10px;
     color: rgb(252, 216, 124);
     width: 100%;
     min-width: 0;
@@ -1068,52 +1356,135 @@
 }
 
 .tn-card-cost--lack {
-    color: rgb(255, 134, 128);
+    color: rgb(255, 134, 124);
+}
+
+/* Linha de custos com ícones PNG dentro do card */
+.tn-card-cost-row {
+    flex-direction: row;
+    flex-wrap: wrap;
+    justify-content: center;
+    align-items: center;
+    width: 100%;
+    min-width: 0;
+    margin-top: 2px;
+}
+
+.tn-card-cost-item {
+    flex-direction: row;
+    align-items: center;
+    flex-shrink: 1;
+    min-width: 0;
+    margin: 0 3px 1px 3px;
+}
+
+.tn-card-cost-icon {
+    width: 12px;
+    height: 12px;
+    flex-shrink: 0;
+    margin-right: 2px;
+}
+
+.tn-card-cost-text {
+    font-size: 10px;
+    -unity-font-style: bold;
+    color: rgb(252, 222, 136);
+    white-space: nowrap;
+    margin: 0;
+    padding: 0;
+}
+
+.tn-card-cost-item--lack .tn-card-cost-text {
+    color: rgb(255, 134, 124);
+}
+
+/* Chip de Bônus de Colônia / Raio de Visão no card */
+.tn-card-bonus-chip {
+    flex-direction: row;
+    align-items: center;
+    justify-content: center;
+    max-width: 100%;
+    min-width: 0;
+    margin-top: 2px;
+    padding: 1px 6px;
+    font-size: 10px;
+    -unity-font-style: bold;
+    color: rgb(246, 214, 118);
+    background-color: rgba(34, 26, 12, 0.92);
+    border-width: 1px;
+    border-color: rgba(244, 200, 78, 0.44);
+    border-radius: 4px;
+    white-space: normal;
+    -unity-text-align: middle-center;
+}
+
+.tn-card-bonus-chip--reveal {
+    color: rgb(146, 240, 255);
+    background-color: rgba(14, 13, 10, 0.92);
+    border-color: rgba(60, 224, 255, 0.48);
+}
+
+.tn-card-bonus-chip-icon {
+    width: 11px;
+    height: 11px;
+    flex-shrink: 0;
+    margin-right: 3px;
+}
+
+.tn-card-bonus-chip-text {
+    font-size: 10px;
+    -unity-font-style: bold;
+    color: rgb(246, 214, 118);
+    white-space: normal;
+    flex-shrink: 1;
+    min-width: 0;
+    margin: 0;
+    padding: 0;
 }
 
 .tn-card-state {
-    font-size: 9.5px;
+    font-size: 10px;
     -unity-font-style: bold;
-    letter-spacing: 0.5px;
+    letter-spacing: 0.45px;
     max-width: 100%;
     min-width: 0;
     white-space: normal;
-    margin-top: 4px;
-    padding: 2px 7px;
+    margin-top: 3px;
+    padding: 1px 6px;
     border-radius: 4px;
     -unity-text-align: middle-center;
-    background-color: rgba(6, 6, 6, 0.84);
+    background-color: rgba(8, 8, 7, 0.90);
 }
 
 .tn-card-state--avail { color: rgb(90, 240, 232); }
-.tn-card-state--selected { color: rgb(255, 224, 96); background-color: rgba(72, 54, 12, 0.85); }
-.tn-card-state--built { color: rgb(92, 246, 168); background-color: rgba(18, 18, 20, 0.85); }
-.tn-card-state--lack { color: rgb(255, 122, 118); background-color: rgba(68, 18, 24, 0.82); }
-.tn-card-state--move { color: rgb(124, 218, 255); background-color: rgba(18, 18, 20, 0.88); }
-.tn-card-state--demolish { color: rgb(255, 144, 152); background-color: rgba(88, 18, 28, 0.90); }
+.tn-card-state--selected { color: rgb(255, 226, 104); background-color: rgba(66, 48, 12, 0.92); }
+.tn-card-state--built { color: rgb(98, 246, 174); background-color: rgba(16, 18, 14, 0.92); }
+.tn-card-state--lack { color: rgb(255, 130, 122); background-color: rgba(64, 18, 18, 0.90); }
+.tn-card-state--move { color: rgb(132, 228, 255); background-color: rgba(16, 14, 11, 0.92); }
+.tn-card-state--demolish { color: rgb(255, 148, 148); background-color: rgba(84, 18, 24, 0.92); }
 
 /* Rodapé de Detalhes, Status & Atalhos */
 .tn-build-detail-strip {
-    margin-top: 8px;
-    padding: 6px 12px;
+    margin-top: 5px;
+    padding: 5px 10px;
     min-width: 0;
     overflow: hidden;
-    background-color: rgba(7, 7, 7, 0.88);
+    background-color: rgba(8, 8, 7, 0.92);
     border-width: 1px;
-    border-color: rgba(36, 229, 210, 0.28);
-    border-radius: 7px;
+    border-color: rgba(212, 174, 92, 0.24);
+    border-radius: 6px;
     flex-direction: column;
     align-items: center;
 }
 
 .tn-build-status {
-    font-size: 12.5px;
+    font-size: 12px;
     -unity-font-style: bold;
     -unity-text-align: middle-center;
     white-space: normal;
     max-width: 100%;
     min-width: 0;
-    color: rgb(118, 248, 184);
+    color: rgb(122, 248, 186);
 }
 
 .tn-build-status--err {
@@ -1121,8 +1492,8 @@
 }
 
 .tn-build-role-desc {
-    font-size: 11px;
-    color: rgb(172, 214, 238);
+    font-size: 10.5px;
+    color: rgb(224, 218, 204);
     margin-top: 2px;
     white-space: normal;
     max-width: 100%;
@@ -1131,9 +1502,9 @@
 }
 
 .tn-build-hint {
-    margin-top: 4px;
-    font-size: 10.5px;
-    color: rgb(146, 188, 218);
+    margin-top: 2px;
+    font-size: 10px;
+    color: rgb(186, 176, 154);
     white-space: normal;
     max-width: 100%;
     min-width: 0;
@@ -1146,27 +1517,34 @@
     align-items: center;
     flex-shrink: 0;
     margin-right: 10px;
-    margin-top: 2px;
-    margin-bottom: 2px;
+    margin-top: 1px;
+    margin-bottom: 1px;
 }
 
 .tn-page-btn {
-    width: 28px;
-    height: 24px;
+    width: 26px;
+    height: 22px;
     flex-shrink: 0;
     padding: 2px;
     margin: 0;
     align-items: center;
     justify-content: center;
-    background-color: rgba(11, 11, 12, 0.94);
+    background-color: rgba(14, 12, 9, 0.94);
     border-width: 1px;
-    border-color: rgba(36, 229, 210, 0.48);
+    border-color: rgba(212, 174, 92, 0.50);
     border-radius: 5px;
+    transition-property: background-color, border-color, scale;
+    transition-duration: 0.14s;
+    transition-timing-function: ease-out;
 }
 
 .tn-page-btn:hover {
-    background-color: rgba(24, 24, 26, 0.98);
-    border-color: rgba(130, 252, 242, 0.92);
+    background-color: rgba(28, 24, 16, 0.98);
+    border-color: rgb(244, 200, 78);
+}
+
+.tn-page-btn:active {
+    scale: 0.94 0.94;
 }
 
 .tn-page-btn:disabled {
@@ -1174,8 +1552,8 @@
 }
 
 .tn-page-icon {
-    width: 16px;
-    height: 16px;
+    width: 15px;
+    height: 15px;
     flex-shrink: 0;
 }
 
@@ -1196,8 +1574,8 @@
     justify-content: space-between;
     align-items: center;
     min-width: 0;
-    margin-top: 6px;
-    padding-top: 6px;
+    margin-top: 4px;
+    padding-top: 4px;
     border-top-width: 1px;
     border-top-color: rgba(244, 200, 78, 0.24);
 }
@@ -1207,7 +1585,7 @@
     flex-shrink: 1;
     min-width: 0;
     margin-right: 10px;
-    margin-bottom: 2px;
+    margin-bottom: 1px;
 }
 
 .tn-build-module-name {
@@ -1220,17 +1598,17 @@
 
 .tn-build-module-cost {
     font-size: 10px;
-    color: rgb(166, 218, 232);
+    color: rgb(214, 208, 194);
     white-space: normal;
     min-width: 0;
 }
 
 .tn-build-module-btn {
-    min-height: 25px;
-    padding: 2px 10px;
+    min-height: 26px;
+    padding: 3px 14px;
     margin-left: 0;
-    margin-top: 2px;
-    margin-bottom: 2px;
+    margin-top: 1px;
+    margin-bottom: 1px;
     font-size: 10.5px;
 }
 
@@ -1243,17 +1621,29 @@
     bottom: 0;
     padding: 12px;
     overflow: hidden;
-    background-color: rgba(2, 1, 3, 0.80);
+    background-color: rgba(4, 3, 2, 0.82);
     align-items: center;
     justify-content: center;
 }
 
-.tn-build-demolish-card {
+.tn-build-demolish-card,
+.tn-confirm-card {
     width: 100%;
     min-width: 0;
     max-width: 540px;
+    padding: 12px 18px;
     overflow: hidden;
     align-items: center;
+    background-color: rgba(12, 8, 7, 0.96);
+    background-image: resource("Textures/UI/ConquestHud/Frames/frame_pc_glass_panel_9s");
+    -unity-slice-left: 112;
+    -unity-slice-right: 112;
+    -unity-slice-top: 112;
+    -unity-slice-bottom: 112;
+    -unity-slice-scale: 0.24;
+    -unity-background-image-tint-color: rgb(255, 194, 188);
+    border-width: 0;
+    border-radius: 5px;
 }
 
 .tn-build-demolish-head {
@@ -1263,14 +1653,14 @@
     justify-content: center;
     min-width: 0;
     max-width: 100%;
-    margin-bottom: 8px;
+    margin-bottom: 6px;
 }
 
 .tn-build-demolish-meta {
     font-size: 10.5px;
     -unity-font-style: bold;
     color: rgb(252, 218, 122);
-    margin-bottom: 6px;
+    margin-bottom: 5px;
     white-space: normal;
     max-width: 100%;
     min-width: 0;
@@ -1283,7 +1673,7 @@
     justify-content: center;
     min-width: 0;
     max-width: 100%;
-    margin-top: 8px;
+    margin-top: 6px;
 }
 
 .tn-build-demolish-actions .tn-btn {
@@ -1291,19 +1681,25 @@
     margin-bottom: 2px;
 }
 
-/* Tutorial de 5 passos do Modo Base (Obsidiana #040508 + Ouro ANU + Ciano) */
-.tn-build-tut-card {
+/* Tutorial de 5 passos do Modo Base (Obsidiana Neutra #080807 + Ouro ANU + Ciano) */
+.tn-build-tut-card,
+.tn-tut-card {
     width: 680px;
     min-width: 0;
     max-width: 94%;
     overflow: hidden;
-    margin-bottom: 8px;
-    padding: 10px 14px;
-    background-color: rgba(5, 5, 6, 0.96);
-    border-width: 1.5px;
-    border-color: rgba(244, 200, 78, 0.72);
-    border-top-color: rgba(130, 252, 242, 0.90);
-    border-radius: 10px;
+    margin-bottom: 5px;
+    padding: 8px 13px;
+    background-color: rgba(8, 8, 7, 0.96);
+    background-image: resource("Textures/UI/ConquestHud/Frames/frame_pc_glass_panel_9s");
+    -unity-slice-left: 112;
+    -unity-slice-right: 112;
+    -unity-slice-top: 112;
+    -unity-slice-bottom: 112;
+    -unity-slice-scale: 0.20;
+    -unity-background-image-tint-color: rgb(255, 244, 214);
+    border-width: 0;
+    border-radius: 5px;
 }
 
 .tn-build-tut-head {
@@ -1312,7 +1708,7 @@
     align-items: center;
     justify-content: space-between;
     min-width: 0;
-    margin-bottom: 4px;
+    margin-bottom: 3px;
 }
 
 .tn-build-tut-head-left {
@@ -1326,34 +1722,34 @@
 .tn-build-tut-step {
     padding: 1px 7px;
     margin-right: 8px;
-    margin-bottom: 2px;
+    margin-bottom: 1px;
     flex-shrink: 0;
-    font-size: 9.5px;
+    font-size: 10px;
     -unity-font-style: bold;
     color: rgb(255, 224, 114);
-    background-color: rgba(48, 36, 10, 0.92);
+    background-color: rgba(46, 33, 10, 0.94);
     border-width: 1px;
     border-color: rgba(244, 200, 78, 0.68);
     border-radius: 4px;
 }
 
 .tn-build-tut-title {
-    font-size: 12.5px;
+    font-size: 12px;
     -unity-font-style: bold;
-    color: rgb(232, 250, 255);
+    color: rgb(248, 244, 232);
     white-space: normal;
     flex-shrink: 1;
     min-width: 0;
 }
 
 .tn-build-tut-body {
-    font-size: 11px;
-    color: rgb(192, 224, 238);
+    font-size: 10.5px;
+    color: rgb(220, 214, 200);
     white-space: normal;
     min-width: 0;
     max-width: 100%;
     margin-top: 2px;
-    margin-bottom: 8px;
+    margin-bottom: 5px;
 }
 
 .tn-build-tut-actions {
@@ -1373,11 +1769,11 @@
 
 .tn-build-tut-btn {
     min-height: 24px;
-    padding: 2px 10px;
+    padding: 2px 12px;
     margin-left: 6px;
     margin-right: 0;
-    margin-top: 2px;
-    margin-bottom: 2px;
+    margin-top: 1px;
+    margin-bottom: 1px;
     font-size: 10px;
 }
 
