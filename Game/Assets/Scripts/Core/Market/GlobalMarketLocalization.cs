@@ -143,6 +143,62 @@ namespace PlanetDiscover.Core.Market
             return Get(lang, "market.listing.status." + GlobalMarketRules.ToServerStatus(status));
         }
 
+        public static string SlotFilterLabel(MarketEquipSlotFilter filter)
+        {
+            return SlotFilterLabel(LocalizationCatalog.ActiveLanguage, filter);
+        }
+
+        public static string SlotFilterLabel(GameLanguage lang, MarketEquipSlotFilter filter)
+        {
+            return Get(lang, "market.slot." + GlobalMarketRules.ToServerSlotFilter(filter));
+        }
+
+        public static string EquipSlotLabel(EquipmentSlot slot)
+        {
+            return EquipSlotLabel(LocalizationCatalog.ActiveLanguage, slot);
+        }
+
+        public static string EquipSlotLabel(GameLanguage lang, EquipmentSlot slot)
+        {
+            switch (slot)
+            {
+                case EquipmentSlot.Weapon: return Get(lang, "market.equip_slot.weapon");
+                case EquipmentSlot.Shield: return Get(lang, "market.equip_slot.shield");
+                case EquipmentSlot.Armor: return Get(lang, "market.equip_slot.armor");
+                case EquipmentSlot.Headpiece: return Get(lang, "market.equip_slot.headpiece");
+                case EquipmentSlot.Gloves: return Get(lang, "market.equip_slot.gloves");
+                case EquipmentSlot.LegShinKnee: return Get(lang, "market.equip_slot.legs");
+                case EquipmentSlot.Feet: return Get(lang, "market.equip_slot.feet");
+                case EquipmentSlot.Forearm: return Get(lang, "market.equip_slot.forearm");
+                case EquipmentSlot.Arm: return Get(lang, "market.equip_slot.arm");
+                case EquipmentSlot.HiddenWeapon: return Get(lang, "market.equip_slot.hidden_weapon");
+                case EquipmentSlot.Ring:
+                case EquipmentSlot.Ring2:
+                    return Get(lang, "market.equip_slot.ring");
+                case EquipmentSlot.Necklace: return Get(lang, "market.equip_slot.necklace");
+                default: return Get(lang, "market.cat.other");
+            }
+        }
+
+        public static string RarityTierLabel(EquipmentRarityTier tier)
+        {
+            return RarityTierLabel(LocalizationCatalog.ActiveLanguage, tier);
+        }
+
+        public static string RarityTierLabel(GameLanguage lang, EquipmentRarityTier tier)
+        {
+            switch (tier)
+            {
+                case EquipmentRarityTier.Rare: return Get(lang, "market.rarity.rare");
+                case EquipmentRarityTier.Epic: return Get(lang, "market.rarity.epic");
+                case EquipmentRarityTier.Legendary: return Get(lang, "market.rarity.legendary");
+                case EquipmentRarityTier.UltraLegendary: return Get(lang, "market.rarity.ultra");
+                case EquipmentRarityTier.Unique: return Get(lang, "market.rarity.unique");
+                case EquipmentRarityTier.BossUnique: return Get(lang, "market.rarity.boss_unique");
+                default: return Get(lang, "market.rarity.normal");
+            }
+        }
+
         private static int ToIndex(GameLanguage lang)
         {
             switch (lang)
@@ -197,7 +253,7 @@ namespace PlanetDiscover.Core.Market
 
         private static Dictionary<string, string[]> BuildTable()
         {
-            var d = new Dictionary<string, string[]>(140, StringComparer.Ordinal);
+            var d = new Dictionary<string, string[]>(200, StringComparer.Ordinal);
 
             // Titulo, cabecalho, ponto de entrada e redirecionamento
             Add(d, "market.title",
@@ -499,6 +555,128 @@ namespace PlanetDiscover.Core.Market
                 "Redirected from legacy exchange to Global Market.", "Redirecionado da bolsa antiga para o Mercado Global.", "Redirecionado da bolsa antiga para o Mercado Global.", "已从旧交易所跳转至全球市场。", "Redirigé de l'ancienne bourse vers le Marché Mondial.", "Von der alten Börse zum Globalen Markt weitergeleitet.", "تم التحويل من البورصة القديمة إلى السوق العالمية.");
             Add(d, "market.msg.nothing_to_claim",
                 "Nothing to claim in mailbox.", "Nada para resgatar no correio.", "Nada para resgatar no correio.", "邮箱中暂无可领取内容。", "Rien à récupérer dans la messagerie.", "Nichts im Postfach abzuholen.", "لا يوجد ما يمكن استلامه في البريد.");
+
+            // Sub-filtros de slot de equipamentos (6)
+            Add(d, "market.slot.all",
+                "All", "Todos", "Todos", "全部", "Tous", "Alle", "الكل");
+            Add(d, "market.slot.weapons",
+                "Weapons", "Armas", "Armas", "武器", "Armes", "Waffen", "أسلحة");
+            Add(d, "market.slot.shields",
+                "Shields", "Escudos", "Escudos", "盾牌", "Boucliers", "Schilde", "دروع");
+            Add(d, "market.slot.armor",
+                "Armor", "Armaduras", "Armaduras", "护甲", "Armures", "Rüstungen", "دروع جسد");
+            Add(d, "market.slot.accessories",
+                "Accessories", "Acessórios", "Acessórios", "防具配件", "Accessoires", "Zubehör", "إكسسوارات");
+            Add(d, "market.slot.jewelry",
+                "Jewelry", "Joias", "Joias", "饰品", "Bijoux", "Schmuck", "مجوهرات");
+
+            // Nomes de slots de equipamento (12)
+            Add(d, "market.equip_slot.weapon",
+                "Weapon", "Arma", "Arma", "武器", "Arme", "Waffe", "سلاح");
+            Add(d, "market.equip_slot.shield",
+                "Shield", "Escudo", "Escudo", "盾牌", "Bouclier", "Schild", "ترس");
+            Add(d, "market.equip_slot.armor",
+                "Armor", "Armadura", "Armadura", "护甲", "Armure", "Rüstung", "درع");
+            Add(d, "market.equip_slot.headpiece",
+                "Headpiece", "Elmo", "Elmo", "头饰", "Casque", "Kopfbedeckung", "خوذة");
+            Add(d, "market.equip_slot.gloves",
+                "Gloves", "Luvas", "Luvas", "手套", "Gants", "Handschuhe", "قفازات");
+            Add(d, "market.equip_slot.legs",
+                "Legs", "Pernas", "Pernas", "护腿", "Jambières", "Beinschutz", "واقي الساق");
+            Add(d, "market.equip_slot.feet",
+                "Feet", "Botas", "Botas", "靴子", "Bottes", "Stiefel", "أحذية");
+            Add(d, "market.equip_slot.forearm",
+                "Forearm", "Antebraço", "Antebraço", "护腕", "Avant-bras", "Unterarm", "ساعد");
+            Add(d, "market.equip_slot.arm",
+                "Arm", "Braço", "Braço", "护臂", "Bras", "Armschutz", "ذراع");
+            Add(d, "market.equip_slot.hidden_weapon",
+                "Hidden Weapon", "Arma Oculta", "Arma Oculta", "暗器", "Arme Cachée", "Versteckte Waffe", "سلاح مخفي");
+            Add(d, "market.equip_slot.ring",
+                "Ring", "Anel", "Anel", "戒指", "Anneau", "Ring", "خاتم");
+            Add(d, "market.equip_slot.necklace",
+                "Necklace", "Colar", "Colar", "项链", "Collier", "Halskette", "قلادة");
+
+            // Raridades de equipamento (7)
+            Add(d, "market.rarity.normal",
+                "Normal", "Normal", "Normal", "普通", "Normal", "Normal", "عادي");
+            Add(d, "market.rarity.rare",
+                "Rare", "Raro", "Raro", "稀有", "Rare", "Selten", "نادر");
+            Add(d, "market.rarity.epic",
+                "Epic", "Épico", "Épico", "史诗", "Épique", "Episch", "ملحمي");
+            Add(d, "market.rarity.legendary",
+                "Legendary", "Lendário", "Lendário", "传说", "Légendaire", "Legendär", "أسطوري");
+            Add(d, "market.rarity.ultra",
+                "Ultra Legendary", "Ultra Lendário", "Ultra Lendário", "超传说", "Ultra Légendaire", "Ultra-Legendär", "فائق الأسطورة");
+            Add(d, "market.rarity.unique",
+                "Unique", "Único", "Único", "唯一", "Unique", "Einzigartig", "فريد");
+            Add(d, "market.rarity.boss_unique",
+                "Boss Unique", "Único de Chefe", "Único de Chefe", "首领专属", "Unique de Boss", "Boss-Einzigartig", "فريد الزعيم");
+
+            // Rotulos de inspecao e comparacao de equipamento (18)
+            Add(d, "market.equip.level_fmt",
+                "Lv. {0}", "Nv. {0}", "Nv. {0}", "等级 {0}", "Niv. {0}", "St. {0}", "مستوى {0}");
+            Add(d, "market.equip.sockets_fmt",
+                "{0} sockets", "{0} engastes", "{0} engastes", "{0} 宝石孔", "{0} chasses", "{0} Fassungen", "{0} مقابس");
+            Add(d, "market.equip.equipped_copy_hint",
+                "Equipped", "Equipado", "Equipado", "已装备", "Équipé", "Ausgerüstet", "مجهز");
+            Add(d, "market.equip.inspect",
+                "Inspect", "Inspecionar", "Inspecionar", "检视", "Inspecter", "Prüfen", "فحص");
+            Add(d, "market.equip.view_2d",
+                "2D Icon", "Ícone 2D", "Ícone 2D", "2D 图标", "Icône 2D", "2D-Symbol", "أيقونة 2D");
+            Add(d, "market.equip.view_3d",
+                "3D View", "Modelo 3D", "Modelo 3D", "3D 预览", "Vue 3D", "3D-Ansicht", "عرض 3D");
+            Add(d, "market.equip.compare_title",
+                "Compare vs Equipped", "Comparar com Equipado", "Comparar com Equipado", "与当前装备对比", "Comparer à l'équipé", "Vergleich mit Ausrüstung", "مقارنة بالمجهز");
+            Add(d, "market.equip.compare_better",
+                "Upgrade", "Superior", "Superior", "提升", "Amélioration", "Verbesserung", "أفضل");
+            Add(d, "market.equip.compare_worse",
+                "Downgrade", "Inferior", "Inferior", "降低", "Inférieur", "Schwächer", "أقل");
+            Add(d, "market.equip.compare_equal",
+                "Equivalent", "Equivalente", "Equivalente", "持平", "Équivalent", "Gleichwertig", "مكافئ");
+            Add(d, "market.equip.compare_empty_slot",
+                "Empty Slot", "Slot Vazio", "Slot Vazio", "空栏位", "Emplacement vide", "Leerer Platz", "خانة فارغة");
+            Add(d, "market.equip.two_handed",
+                "Two-Handed", "Duas Mãos", "Duas Mãos", "双手", "Deux mains", "Zweihändig", "بيدين");
+            Add(d, "market.equip.weight_fmt",
+                "{0:0.#} kg", "{0:0.#} kg", "{0:0.#} kg", "{0:0.#} kg", "{0:0.#} kg", "{0:0.#} kg", "{0:0.#} كجم");
+            Add(d, "market.equip.no_stats",
+                "No attribute bonuses", "Sem bônus de atributos", "Sem bónus de atributos", "无属性加成", "Aucun bonus d'attribut", "Keine Attributboni", "لا توجد مكافآت سمات");
+            Add(d, "market.equip.passive_label",
+                "Passive", "Passiva", "Passiva", "被动", "Passif", "Passiv", "سلبي");
+            Add(d, "market.equip.buy_selected",
+                "Buy Item", "Comprar Item", "Comprar Item", "购买装备", "Acheter l'objet", "Gegenstand kaufen", "شراء العنصر");
+            Add(d, "market.equip.slot_label",
+                "Slot", "Slot", "Slot", "部位", "Emplacement", "Platz", "الخانة");
+            Add(d, "market.equip.rarity_label",
+                "Rarity", "Raridade", "Raridade", "稀有度", "Rareté", "Seltenheit", "الندرة");
+
+            // Rotulos compactos de atributos (13)
+            Add(d, "market.stat.atk",
+                "ATK", "ATK", "ATK", "攻击", "ATK", "ANG", "هجوم");
+            Add(d, "market.stat.mag",
+                "MAG", "MAG", "MAG", "魔攻", "MAG", "MAG", "سحر");
+            Add(d, "market.stat.def",
+                "DEF", "DEF", "DEF", "防御", "DEF", "VER", "دفاع");
+            Add(d, "market.stat.mdef",
+                "MDEF", "MDEF", "MDEF", "魔防", "MDEF", "MVER", "دفاع سحري");
+            Add(d, "market.stat.hp",
+                "HP", "HP", "HP", "生命", "PV", "LP", "صحة");
+            Add(d, "market.stat.mp",
+                "MP", "MP", "MP", "法力", "PM", "MP", "طاقة");
+            Add(d, "market.stat.str",
+                "STR", "FOR", "FOR", "力量", "FOR", "STR", "قوة");
+            Add(d, "market.stat.int",
+                "INT", "INT", "INT", "智力", "INT", "INT", "ذكاء");
+            Add(d, "market.stat.dex",
+                "DEX", "DES", "DES", "敏捷", "DEX", "GES", "براعة");
+            Add(d, "market.stat.sta",
+                "STA", "VIT", "VIT", "体力", "END", "AUS", "تحمل");
+            Add(d, "market.stat.spd",
+                "SPD", "VEL", "VEL", "速度", "VIT", "TEM", "سرعة");
+            Add(d, "market.stat.crit",
+                "CRIT", "CRIT", "CRIT", "暴击", "CRIT", "KRIT", "حرج");
+            Add(d, "market.stat.hit",
+                "HIT", "HIT", "HIT", "命中", "PRÉ", "TRF", "دقة");
 
             return d;
         }

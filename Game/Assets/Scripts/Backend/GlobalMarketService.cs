@@ -13,7 +13,7 @@ namespace PlanetDiscover.Backend
     /// - Em sessao online ativa (<see cref="VpsAccountBackend.ActiveBackend"/>), sincroniza com <c>/api/market/*</c>.
     /// - Em modo local/offline ou falha transitoria (status 0, 5xx ou 404 generico de rota ausente),
     ///   opera em fallback local persistido por conta (FNV-1a em <c>PlayerPrefs</c>), semeado com os
-    ///   14 anuncios do Consorcio Aurea.
+    ///   26 anuncios do Consorcio Aurea.
     /// - Garante seguranca atomica de inventario e Soberanos (SOB), com rollback imediato se o servidor
     ///   rejeitar uma listagem e encaminhamento para <see cref="InventorySystem.OverflowMailbox"/> quando
     ///   a mochila estiver cheia.
@@ -454,6 +454,12 @@ namespace PlanetDiscover.Backend
             string category = GlobalMarketRules.ToServerCategory(GlobalMarketRules.ClassifyItem(def));
             string itemName = !string.IsNullOrWhiteSpace(def.Name) ? def.Name : def.Id;
             string sellerName = ResolveHeroName();
+            string equipSlot = def.EquipSlot != EquipmentSlot.None ? def.EquipSlot.ToString() : string.Empty;
+            int rarityTier = (def.Category == ItemCategory.Equipment || def.EquipSlot != EquipmentSlot.None)
+                ? Math.Max(0, (int)def.RarityTier)
+                : 0;
+            int requiredLevel = Math.Max(0, def.RequiredLevel);
+            string metaJson = "{}";
 
             void RollbackRemovedItem()
             {
@@ -478,7 +484,19 @@ namespace PlanetDiscover.Backend
 
             if (string.IsNullOrEmpty(token))
             {
-                if (!TryCreateListingLocalFallback(def.Id, itemName, category, (int)effectiveQuality, quantity, unitPriceSob, sellerName, out string localErr))
+                if (!TryCreateListingLocalFallback(
+                    def.Id,
+                    itemName,
+                    category,
+                    (int)effectiveQuality,
+                    quantity,
+                    unitPriceSob,
+                    sellerName,
+                    equipSlot,
+                    rarityTier,
+                    requiredLevel,
+                    metaJson,
+                    out string localErr))
                 {
                     RollbackRemovedItem();
                     EmitToast(localErr, true);
@@ -531,7 +549,19 @@ namespace PlanetDiscover.Backend
                         IsOnlineMode = false;
                         EnsureLocalFallbackInitialized();
                         ExpireStaleLocalListings();
-                        if (!TryCreateListingLocalFallback(def.Id, itemName, category, (int)effectiveQuality, quantity, unitPriceSob, sellerName, out string localErr))
+                        if (!TryCreateListingLocalFallback(
+                            def.Id,
+                            itemName,
+                            category,
+                            (int)effectiveQuality,
+                            quantity,
+                            unitPriceSob,
+                            sellerName,
+                            equipSlot,
+                            rarityTier,
+                            requiredLevel,
+                            metaJson,
+                            out string localErr))
                         {
                             RollbackRemovedItem();
                             EmitToast(localErr, true);
@@ -556,7 +586,11 @@ namespace PlanetDiscover.Backend
                     EmitToast(err, true);
                     done?.Invoke(false, err);
                 },
-                token);
+                token,
+                equipSlot,
+                rarityTier,
+                requiredLevel,
+                metaJson);
         }
 
         public void BuyListing(MarketListing listing, int quantity, Action<bool, string> done = null)
@@ -637,9 +671,18 @@ namespace PlanetDiscover.Backend
                         _session.Inventory.Gold = Math.Max(0, _session.Inventory.Gold - deduct);
 
                         bool deliveredToOverflow = false;
-                        string itemName = !string.IsNullOrEmpty(listing.ItemName) ? listing.ItemName : listing.ItemId;
-                        if (res.Body.sale != null && !string.IsNullOrEmpty(res.Body.sale.itemName))
-                            itemName = res.Body.sale.itemName;
+                        var sale = res.Body.sale;
+                        string deliveredItemId = !string.IsNullOrEmpty(sale?.itemId)
+                            ? sale.itemId
+                            : (!string.IsNullOrEmpty(res.Body.listing?.itemId) ? res.Body.listing.itemId : listing.ItemId);
+                        ItemQuality deliveredQuality = sale != null
+                            ? GlobalMarketRules.ClampQuality(sale.quality)
+                            : (res.Body.listing != null ? GlobalMarketRules.ClampQuality(res.Body.listing.quality) : listing.QualityEnum);
+                        int deliveredQty = (sale != null && sale.quantity > 0) ? sale.quantity : quantity;
+
+                        string itemName = !string.IsNullOrEmpty(listing.ItemName) ? listing.ItemName : deliveredItemId;
+                        if (sale != null && !string.IsNullOrEmpty(sale.itemName))
+                            itemName = sale.itemName;
 
                         if (res.Body.deliveredToMailbox)
                         {
@@ -647,7 +690,7 @@ namespace PlanetDiscover.Backend
                         }
                         else
                         {
-                            DeliverItemToSession(listing.ItemId, quantity, listing.QualityEnum, out deliveredToOverflow);
+                            DeliverItemToSession(deliveredItemId, deliveredQty, deliveredQuality, out deliveredToOverflow);
                         }
 
                         _session.NotifyStateChanged();
@@ -657,12 +700,12 @@ namespace PlanetDiscover.Backend
                                 "market.msg.bought_overflow",
                                 "Comprou {0} x{1:N0}. Enviado ao correio do mercado.",
                                 "Purchased {0} x{1:N0}. Delivered to market mailbox.",
-                                itemName, quantity)
+                                itemName, deliveredQty)
                             : GlobalMarketLocalization.Format(
                                 "market.msg.bought",
                                 "Comprou {0} x{1:N0} por {2:N0} SOB.",
                                 "Purchased {0} x{1:N0} for {2:N0} SOB.",
-                                itemName, quantity, confirmedTotal);
+                                itemName, deliveredQty, confirmedTotal);
                         EmitToast(msg, false);
 
                         RefreshListings();
@@ -900,6 +943,8 @@ namespace PlanetDiscover.Backend
                         _localNextListingSeq = Math.Max(1L, snap.NextListingSeq);
                         _localNextSaleSeq = Math.Max(1L, snap.NextSaleSeq);
                         _localNextMailSeq = Math.Max(1L, snap.NextMailSeq);
+                        if (TopUpMissingEquipmentStarterState())
+                            SaveLocalFallback();
                         return;
                     }
                 }
@@ -911,6 +956,77 @@ namespace PlanetDiscover.Backend
 
             SeedLocalStarterState();
             SaveLocalFallback();
+        }
+
+        private bool TopUpMissingEquipmentStarterState()
+        {
+            long nowMs = NowUnixMs();
+            bool changed = false;
+
+            int equipStarterCount = 0;
+            var existingListingIds = new HashSet<string>(StringComparer.Ordinal);
+            for (int i = 0; i < _localListings.Count; i++)
+            {
+                var l = _localListings[i];
+                if (l == null || string.IsNullOrEmpty(l.Id))
+                    continue;
+                if (l.EquipSlot == null) l.EquipSlot = string.Empty;
+                if (string.IsNullOrWhiteSpace(l.MetaJson)) l.MetaJson = "{}";
+                existingListingIds.Add(l.Id);
+                if (l.Id.StartsWith("mkt_seed_", StringComparison.OrdinalIgnoreCase) &&
+                    string.Equals(l.Category, "equipment", StringComparison.OrdinalIgnoreCase))
+                {
+                    equipStarterCount++;
+                }
+            }
+
+            if (equipStarterCount < 1)
+            {
+                var defaults = GlobalMarketRules.CreateDefaultStarterListings(nowMs);
+                for (int i = 0; i < defaults.Count; i++)
+                {
+                    var d = defaults[i];
+                    if (d == null || !string.Equals(d.Category, "equipment", StringComparison.OrdinalIgnoreCase))
+                        continue;
+                    if (existingListingIds.Add(d.Id))
+                    {
+                        _localListings.Add(d);
+                        changed = true;
+                    }
+                }
+            }
+
+            var existingSaleIds = new HashSet<string>(StringComparer.Ordinal);
+            for (int i = 0; i < _localSales.Count; i++)
+            {
+                var s = _localSales[i];
+                if (s == null || string.IsNullOrEmpty(s.Id))
+                    continue;
+                if (s.EquipSlot == null) s.EquipSlot = string.Empty;
+                if (string.IsNullOrWhiteSpace(s.MetaJson)) s.MetaJson = "{}";
+                existingSaleIds.Add(s.Id);
+            }
+
+            if (existingSaleIds.Add("mks_seed_05"))
+            {
+                AddStarterSale("mks_seed_05", "mkt_seed_16", "w1m_t2_sabre_foton", "Sabre de Fótons Safira", "equipment", 1, 1, 675, nowMs - 90L * 60L * 1000L, "Weapon", 2, 15);
+                changed = true;
+            }
+            if (existingSaleIds.Add("mks_seed_06"))
+            {
+                AddStarterSale("mks_seed_06", "mkt_seed_22", "eq_t2_hv_colosso", "Couraça Pesada do Colosso Safira", "equipment", 2, 1, 840, nowMs - 45L * 60L * 1000L, "Armor", 2, 15);
+                changed = true;
+            }
+
+            for (int i = 0; i < _localMailbox.Count; i++)
+            {
+                var m = _localMailbox[i];
+                if (m == null) continue;
+                if (m.EquipSlot == null) m.EquipSlot = string.Empty;
+                if (string.IsNullOrWhiteSpace(m.MetaJson)) m.MetaJson = "{}";
+            }
+
+            return changed;
         }
 
         private void SeedLocalStarterState()
@@ -925,21 +1041,45 @@ namespace PlanetDiscover.Backend
             AddStarterSale("mks_seed_02", "mkt_seed_04", "ore_iron", "Minério de Ferro", "minerals", 0, 10, 34, nowMs - 8L * 60L * 60L * 1000L);
             AddStarterSale("mks_seed_03", "mkt_seed_05", "ore_crystal", "Cristal Aether", "minerals", 1, 4, 98, nowMs - 5L * 60L * 60L * 1000L);
             AddStarterSale("mks_seed_04", "mkt_seed_12", "gem_rubi_t1", "Gema Rubi Bruta (T1)", "gems", 0, 2, 132, nowMs - 2L * 60L * 60L * 1000L);
+            AddStarterSale("mks_seed_05", "mkt_seed_16", "w1m_t2_sabre_foton", "Sabre de Fótons Safira", "equipment", 1, 1, 675, nowMs - 90L * 60L * 1000L, "Weapon", 2, 15);
+            AddStarterSale("mks_seed_06", "mkt_seed_22", "eq_t2_hv_colosso", "Couraça Pesada do Colosso Safira", "equipment", 2, 1, 840, nowMs - 45L * 60L * 1000L, "Armor", 2, 15);
 
             _localNextListingSeq = 1;
             _localNextSaleSeq = 1;
             _localNextMailSeq = 1;
         }
 
-        private void AddStarterSale(string id, string listingId, string itemId, string itemName, string category, int quality, int qty, int unitPrice, long soldAtMs)
+        private void AddStarterSale(
+            string id,
+            string listingId,
+            string itemId,
+            string itemName,
+            string category,
+            int quality,
+            int qty,
+            int unitPrice,
+            long soldAtMs,
+            string fallbackEquipSlot = "",
+            int fallbackRarityTier = 0,
+            int fallbackRequiredLevel = 0)
         {
+            ItemDefinition def = ItemCatalog.Get(itemId);
+            string resolvedName = (def != null && !string.IsNullOrWhiteSpace(def.Name)) ? def.Name : itemName;
+            string equipSlot = def != null
+                ? (def.EquipSlot != EquipmentSlot.None ? def.EquipSlot.ToString() : string.Empty)
+                : (fallbackEquipSlot ?? string.Empty);
+            int rarityTier = def != null
+                ? ((def.Category == ItemCategory.Equipment || def.EquipSlot != EquipmentSlot.None) ? Math.Max(0, (int)def.RarityTier) : 0)
+                : Math.Max(0, fallbackRarityTier);
+            int requiredLevel = def != null ? Math.Max(0, def.RequiredLevel) : Math.Max(0, fallbackRequiredLevel);
+
             long total = GlobalMarketRules.ComputeTotalSob(unitPrice, qty);
             _localSales.Add(new MarketSaleRecord
             {
                 Id = id,
                 ListingId = listingId,
                 ItemId = itemId,
-                ItemName = itemName,
+                ItemName = resolvedName,
                 Category = category,
                 Quality = quality,
                 Quantity = qty,
@@ -950,7 +1090,11 @@ namespace PlanetDiscover.Backend
                 SellerName = GlobalMarketRules.NpcSellerName,
                 BuyerAccountId = NpcArchiveBuyerId,
                 BuyerName = NpcArchiveBuyerName,
-                SoldAtMs = soldAtMs
+                SoldAtMs = soldAtMs,
+                EquipSlot = equipSlot,
+                RarityTier = rarityTier,
+                RequiredLevel = requiredLevel,
+                MetaJson = "{}"
             });
         }
 
@@ -1018,7 +1162,11 @@ namespace PlanetDiscover.Backend
                         SobAmount = 0,
                         Note = "Anúncio expirado — item devolvido.",
                         CreatedAtMs = nowMs,
-                        ClaimedAtMs = 0L
+                        ClaimedAtMs = 0L,
+                        EquipSlot = l.EquipSlot ?? string.Empty,
+                        RarityTier = Math.Max(0, l.RarityTier),
+                        RequiredLevel = Math.Max(0, l.RequiredLevel),
+                        MetaJson = string.IsNullOrWhiteSpace(l.MetaJson) ? "{}" : l.MetaJson
                     });
                 }
             }
@@ -1035,6 +1183,10 @@ namespace PlanetDiscover.Backend
             int quantity,
             int unitPriceSob,
             string sellerName,
+            string equipSlot,
+            int rarityTier,
+            int requiredLevel,
+            string metaJson,
             out string errorMessage)
         {
             if (CountLocalActiveListingsForCurrentAccount() >= GlobalMarketRules.MaxActiveListingsPerAccount)
@@ -1060,7 +1212,11 @@ namespace PlanetDiscover.Backend
                 Status = "active",
                 ExpiresAtMs = nowMs + GlobalMarketRules.DefaultExpiryMs,
                 CreatedAtMs = nowMs,
-                UpdatedAtMs = nowMs
+                UpdatedAtMs = nowMs,
+                EquipSlot = equipSlot ?? string.Empty,
+                RarityTier = Math.Max(0, rarityTier),
+                RequiredLevel = Math.Max(0, requiredLevel),
+                MetaJson = string.IsNullOrWhiteSpace(metaJson) ? "{}" : metaJson
             });
 
             SaveLocalFallback();
@@ -1137,7 +1293,11 @@ namespace PlanetDiscover.Backend
                 SellerName = target.SellerName,
                 BuyerAccountId = buyerId,
                 BuyerName = ResolveHeroName(),
-                SoldAtMs = nowMs
+                SoldAtMs = nowMs,
+                EquipSlot = target.EquipSlot ?? string.Empty,
+                RarityTier = Math.Max(0, target.RarityTier),
+                RequiredLevel = Math.Max(0, target.RequiredLevel),
+                MetaJson = string.IsNullOrWhiteSpace(target.MetaJson) ? "{}" : target.MetaJson
             });
 
             if (!target.IsNpcListing)
@@ -1158,7 +1318,11 @@ namespace PlanetDiscover.Backend
                         ? $"Venda concluída (taxa de 5%: {feeSob} SOB descontados)."
                         : "Venda concluída (isento de taxa).",
                     CreatedAtMs = nowMs,
-                    ClaimedAtMs = 0L
+                    ClaimedAtMs = 0L,
+                    EquipSlot = target.EquipSlot ?? string.Empty,
+                    RarityTier = Math.Max(0, target.RarityTier),
+                    RequiredLevel = Math.Max(0, target.RequiredLevel),
+                    MetaJson = string.IsNullOrWhiteSpace(target.MetaJson) ? "{}" : target.MetaJson
                 });
             }
 
@@ -1229,7 +1393,11 @@ namespace PlanetDiscover.Backend
                     SobAmount = 0,
                     Note = "Anúncio cancelado — item devolvido.",
                     CreatedAtMs = nowMs,
-                    ClaimedAtMs = 0L
+                    ClaimedAtMs = 0L,
+                    EquipSlot = target.EquipSlot ?? string.Empty,
+                    RarityTier = Math.Max(0, target.RarityTier),
+                    RequiredLevel = Math.Max(0, target.RequiredLevel),
+                    MetaJson = string.IsNullOrWhiteSpace(target.MetaJson) ? "{}" : target.MetaJson
                 });
             }
 
@@ -1783,6 +1951,7 @@ namespace PlanetDiscover.Backend
             return new MarketFilterQuery
             {
                 Category = source.Category,
+                SlotFilter = source.SlotFilter,
                 Search = source.Search ?? string.Empty,
                 Sort = source.Sort,
                 Limit = source.Limit > 0 ? source.Limit : 100,

@@ -54,7 +54,7 @@ namespace PlanetDiscover.Tests.EditMode
             RegexOptions.Compiled);
 
         private static readonly Regex StarterSeedEntryRx = new Regex(
-            @"\{\s*id:\s*'(?<id>[^']+)'\s*,\s*itemId:\s*'(?<itemId>[^']+)'\s*,\s*itemName:\s*'(?<itemName>[^']*)'\s*,\s*category:\s*'(?<category>[^']+)'\s*,\s*quality:\s*(?<quality>\d+)\s*,\s*quantity:\s*(?<quantity>\d+)\s*,\s*unitPriceSob:\s*(?<price>\d+)\s*\}",
+            @"\{\s*id:\s*'(?<id>[^']+)'\s*,\s*itemId:\s*'(?<itemId>[^']+)'\s*,\s*itemName:\s*'(?<itemName>[^']*)'\s*,\s*category:\s*'(?<category>[^']+)'(?:\s*,\s*equipSlot:\s*'(?<equipSlot>[^']*)'\s*,\s*rarityTier:\s*(?<rarityTier>\d+)\s*,\s*requiredLevel:\s*(?<requiredLevel>\d+))?\s*,\s*quality:\s*(?<quality>\d+)\s*,\s*quantity:\s*(?<quantity>\d+)\s*,\s*unitPriceSob:\s*(?<price>\d+)\s*\}",
             RegexOptions.Compiled);
 
         private struct CssColor
@@ -70,6 +70,9 @@ namespace PlanetDiscover.Tests.EditMode
             public string Id;
             public string ItemId;
             public string Category;
+            public string EquipSlot;
+            public int RarityTier;
+            public int RequiredLevel;
             public int Quality;
             public int Quantity;
             public int UnitPriceSob;
@@ -511,6 +514,9 @@ namespace PlanetDiscover.Tests.EditMode
                     Id = m.Groups["id"].Value,
                     ItemId = m.Groups["itemId"].Value,
                     Category = m.Groups["category"].Value,
+                    EquipSlot = m.Groups["equipSlot"].Success ? m.Groups["equipSlot"].Value : string.Empty,
+                    RarityTier = m.Groups["rarityTier"].Success ? int.Parse(m.Groups["rarityTier"].Value, CultureInfo.InvariantCulture) : 0,
+                    RequiredLevel = m.Groups["requiredLevel"].Success ? int.Parse(m.Groups["requiredLevel"].Value, CultureInfo.InvariantCulture) : 0,
                     Quality = int.Parse(m.Groups["quality"].Value, CultureInfo.InvariantCulture),
                     Quantity = int.Parse(m.Groups["quantity"].Value, CultureInfo.InvariantCulture),
                     UnitPriceSob = int.Parse(m.Groups["price"].Value, CultureInfo.InvariantCulture)
@@ -919,10 +925,13 @@ namespace PlanetDiscover.Tests.EditMode
         {
             const long nowMs = 1767170000000L;
             List<MarketListing> starter = GlobalMarketRules.CreateDefaultStarterListings(nowMs);
-            Assert.AreEqual(14, starter.Count, "Starter market must contain exactly 14 listings.");
+            Assert.AreEqual(26, starter.Count, "Starter market must contain exactly 26 listings (14 original + 12 equipment).");
 
+            string assetsRoot = ResolveGameAssetsRoot();
             var seenIds = new HashSet<string>(StringComparer.Ordinal);
             var byId = new Dictionary<string, MarketListing>(StringComparer.Ordinal);
+            int equipmentCount = 0;
+
             for (int i = 0; i < starter.Count; i++)
             {
                 MarketListing item = starter[i];
@@ -936,6 +945,7 @@ namespace PlanetDiscover.Tests.EditMode
                 Assert.AreEqual(item.Quantity, item.RemainingQty, "RemainingQty must start equal to Quantity: " + item.Id);
                 Assert.Greater(item.UnitPriceSob, 0, "UnitPriceSob must be positive: " + item.Id);
                 Assert.Greater(item.ExpiresAtMs, item.CreatedAtMs, "ExpiresAtMs must exceed CreatedAtMs: " + item.Id);
+                Assert.AreEqual("{}", item.MetaJson, "Starter MetaJson must default to empty object JSON: " + item.Id);
 
                 ItemDefinition def = ItemCatalog.Get(item.ItemId);
                 Assert.IsNotNull(def, "Starter listing itemId missing from ItemCatalog: " + item.ItemId);
@@ -945,17 +955,42 @@ namespace PlanetDiscover.Tests.EditMode
                         "Starter gem ID missing from GemSocketCatalog: " + item.ItemId);
                 }
 
+                if (string.Equals(item.Category, "equipment", StringComparison.OrdinalIgnoreCase))
+                {
+                    equipmentCount++;
+                    Assert.AreEqual(EquipmentSlot.None == def.EquipSlot ? string.Empty : def.EquipSlot.ToString(),
+                        item.EquipSlot, "Equipment starter EquipSlot mismatch for " + item.Id);
+                    Assert.AreEqual((int)def.RarityTier, item.RarityTier,
+                        "Equipment starter RarityTier mismatch for " + item.Id);
+                    Assert.AreEqual(def.RequiredLevel, item.RequiredLevel,
+                        "Equipment starter RequiredLevel mismatch for " + item.Id);
+                    Assert.IsNotEmpty(item.EquipSlot, "Equipment starter EquipSlot must not be empty: " + item.Id);
+                    Assert.Greater(item.RarityTier, 0, "Equipment starter RarityTier must be positive: " + item.Id);
+                    Assert.Greater(item.RequiredLevel, 0, "Equipment starter RequiredLevel must be positive: " + item.Id);
+
+                    string thumbRel = def.GetThumbnailResourcePath();
+                    string thumbFull = Path.Combine(assetsRoot, "Resources", thumbRel.Replace('/', Path.DirectorySeparatorChar) + ".png");
+                    Assert.IsTrue(File.Exists(thumbFull), "Starter equipment thumbnail missing on disk: " + item.Id + " -> " + thumbFull);
+                }
+                else
+                {
+                    Assert.AreEqual(string.Empty, item.EquipSlot, "Non-equipment starter EquipSlot must be empty: " + item.Id);
+                    Assert.AreEqual(0, item.RarityTier, "Non-equipment starter RarityTier must be 0: " + item.Id);
+                    Assert.AreEqual(0, item.RequiredLevel, "Non-equipment starter RequiredLevel must be 0: " + item.Id);
+                }
+
                 string reasonKey;
                 Assert.IsTrue(GlobalMarketRules.CanListOnMarket(def, out reasonKey),
                     "Starter listing must pass CanListOnMarket: " + item.ItemId + " (" + reasonKey + ")");
             }
 
-            // Verify 1:1 parity against Server/global_market.mjs STARTER_LISTINGS (mkt_seed_01..14).
-            string assetsRoot = ResolveGameAssetsRoot();
+            Assert.AreEqual(12, equipmentCount, "Starter market must contain exactly 12 equipment listings (mkt_seed_15..26).");
+
+            // Verify 1:1 parity against Server/global_market.mjs STARTER_LISTINGS (mkt_seed_01..26).
             string repoRoot = ResolveRepoRoot(assetsRoot);
             string serverMarketJs = ReadRepoText(repoRoot, "Server/global_market.mjs");
             List<ServerStarterSeed> serverSeeds = ParseServerStarterSeeds(serverMarketJs);
-            Assert.AreEqual(14, serverSeeds.Count, "Server STARTER_LISTINGS must contain exactly 14 entries.");
+            Assert.AreEqual(26, serverSeeds.Count, "Server STARTER_LISTINGS must contain exactly 26 entries.");
 
             for (int i = 0; i < serverSeeds.Count; i++)
             {
@@ -967,6 +1002,9 @@ namespace PlanetDiscover.Tests.EditMode
                 MarketListing c = byId[s.Id];
                 Assert.AreEqual(s.ItemId, c.ItemId, "ItemId mismatch for " + s.Id);
                 Assert.AreEqual(s.Category, c.Category, "Category mismatch for " + s.Id);
+                Assert.AreEqual(s.EquipSlot, c.EquipSlot, "EquipSlot mismatch for " + s.Id);
+                Assert.AreEqual(s.RarityTier, c.RarityTier, "RarityTier mismatch for " + s.Id);
+                Assert.AreEqual(s.RequiredLevel, c.RequiredLevel, "RequiredLevel mismatch for " + s.Id);
                 Assert.AreEqual(s.Quality, c.Quality, "Quality mismatch for " + s.Id);
                 Assert.AreEqual(s.Quantity, c.Quantity, "Quantity mismatch for " + s.Id);
                 Assert.AreEqual(s.UnitPriceSob, c.UnitPriceSob, "UnitPriceSob mismatch for " + s.Id);
@@ -974,11 +1012,285 @@ namespace PlanetDiscover.Tests.EditMode
         }
 
         [Test]
+        public void GlobalMarketRules_FullEquipmentCatalogSweep_AllNonBlockedEquipmentListableWithThumbnails()
+        {
+            ItemCatalog.EnsureAllSkillNecklacesLoaded();
+            string assetsRoot = ResolveGameAssetsRoot();
+            string resourcesRoot = Path.Combine(assetsRoot, "Resources");
+
+            int listableCount = 0;
+            int skillNecklaceCount = 0;
+            int bossUniqueEquipCount = 0;
+            var slotCounts = new Dictionary<EquipmentSlot, int>();
+            var listableFailures = new List<string>();
+            var categoryFailures = new List<string>();
+            var missingThumbs = new List<string>();
+            var thumbExistsCache = new Dictionary<string, bool>(StringComparer.Ordinal);
+
+            foreach (ItemDefinition def in ItemCatalog.All)
+            {
+                if (def == null || def.Category != ItemCategory.Equipment)
+                    continue;
+
+                if (def.EquipSlot == EquipmentSlot.Pet
+                    || def.EquipSlot == EquipmentSlot.Backpack
+                    || def.IsHistorical
+                    || def.IsStoryBound
+                    || HistoricalItemRules.IsProtected(def))
+                {
+                    string blockedReason;
+                    Assert.IsFalse(GlobalMarketRules.CanListOnMarket(def, out blockedReason),
+                        "Blocked equipment item must not be listable: " + def.Id);
+                    continue;
+                }
+
+                listableCount++;
+                if (def.Id.StartsWith("neck_", StringComparison.OrdinalIgnoreCase))
+                    skillNecklaceCount++;
+                if (def.IsBossUnique)
+                    bossUniqueEquipCount++;
+
+                int prevCount;
+                slotCounts.TryGetValue(def.EquipSlot, out prevCount);
+                slotCounts[def.EquipSlot] = prevCount + 1;
+
+                string reasonKey;
+                if (!GlobalMarketRules.CanListOnMarket(def, out reasonKey) || !string.IsNullOrEmpty(reasonKey))
+                {
+                    listableFailures.Add(def.Id + " (slot=" + def.EquipSlot + ", reason=" + reasonKey + ")");
+                }
+
+                MarketCategory classified = GlobalMarketRules.ClassifyItem(def);
+                if (classified != MarketCategory.Equipment)
+                {
+                    categoryFailures.Add(def.Id + " classified as " + classified);
+                }
+
+                string thumbRel = def.GetThumbnailResourcePath();
+                bool exists;
+                if (!thumbExistsCache.TryGetValue(thumbRel, out exists))
+                {
+                    string fullPng = Path.Combine(resourcesRoot, thumbRel.Replace('/', Path.DirectorySeparatorChar) + ".png");
+                    exists = File.Exists(fullPng) && new FileInfo(fullPng).Length > 0L;
+                    thumbExistsCache[thumbRel] = exists;
+                }
+
+                if (!exists)
+                {
+                    missingThumbs.Add(def.Id + " -> " + thumbRel + ".png");
+                }
+            }
+
+            Assert.GreaterOrEqual(listableCount, 1987,
+                "Expected at least 1,987 listable Equipment items after EnsureAllSkillNecklacesLoaded().");
+            Assert.Greater(skillNecklaceCount, 0, "Expected lazy neck_* skill necklaces registered and swept.");
+            Assert.Greater(bossUniqueEquipCount, 0, "Expected BossUnique equipment items registered and swept.");
+
+            EquipmentSlot[] expectedSlots =
+            {
+                EquipmentSlot.Weapon,
+                EquipmentSlot.Shield,
+                EquipmentSlot.Armor,
+                EquipmentSlot.Headpiece,
+                EquipmentSlot.Gloves,
+                EquipmentSlot.LegShinKnee,
+                EquipmentSlot.Feet,
+                EquipmentSlot.Ring,
+                EquipmentSlot.Necklace
+            };
+            for (int i = 0; i < expectedSlots.Length; i++)
+            {
+                int count;
+                slotCounts.TryGetValue(expectedSlots[i], out count);
+                Assert.Greater(count, 0, "Expected at least one listable item for EquipmentSlot." + expectedSlots[i]);
+            }
+
+            Assert.IsEmpty(listableFailures,
+                "Equipment items rejected by CanListOnMarket (" + listableFailures.Count + "):\n"
+                + string.Join("\n", listableFailures.GetRange(0, Math.Min(30, listableFailures.Count))));
+            Assert.IsEmpty(categoryFailures,
+                "Equipment items misclassified (" + categoryFailures.Count + "):\n"
+                + string.Join("\n", categoryFailures.GetRange(0, Math.Min(30, categoryFailures.Count))));
+            Assert.IsEmpty(missingThumbs,
+                "Equipment items missing thumbnail PNG on disk (" + missingThumbs.Count + "):\n"
+                + string.Join("\n", missingThumbs.GetRange(0, Math.Min(30, missingThumbs.Count))));
+        }
+
+        [Test]
+        public void GlobalMarketRules_EquipSlotFilter_RoundtripMatchingFilteringAndCompactStats()
+        {
+            // 1) Server slug roundtrip + tolerant parsing.
+            foreach (MarketEquipSlotFilter filter in Enum.GetValues(typeof(MarketEquipSlotFilter)))
+            {
+                string slug = GlobalMarketRules.ToServerSlotFilter(filter);
+                Assert.AreEqual(filter, GlobalMarketRules.ParseServerSlotFilter(slug),
+                    "Slot filter roundtrip failed for " + slug);
+            }
+
+            Assert.AreEqual(MarketEquipSlotFilter.All, GlobalMarketRules.ParseServerSlotFilter(null));
+            Assert.AreEqual(MarketEquipSlotFilter.All, GlobalMarketRules.ParseServerSlotFilter(""));
+            Assert.AreEqual(MarketEquipSlotFilter.All, GlobalMarketRules.ParseServerSlotFilter("unknown_slot"));
+            Assert.AreEqual(MarketEquipSlotFilter.Weapons, GlobalMarketRules.ParseServerSlotFilter("  WEAPONS "));
+            Assert.AreEqual(MarketEquipSlotFilter.Jewelry, GlobalMarketRules.ParseServerSlotFilter("JeWeLrY"));
+
+            // 2) MatchesEquipSlotFilter truth table.
+            Assert.IsTrue(GlobalMarketRules.MatchesEquipSlotFilter("", MarketEquipSlotFilter.All));
+            Assert.IsTrue(GlobalMarketRules.MatchesEquipSlotFilter(null, MarketEquipSlotFilter.All));
+            Assert.IsTrue(GlobalMarketRules.MatchesEquipSlotFilter("Weapon", MarketEquipSlotFilter.Weapons));
+            Assert.IsTrue(GlobalMarketRules.MatchesEquipSlotFilter("HiddenWeapon", MarketEquipSlotFilter.Weapons));
+            Assert.IsFalse(GlobalMarketRules.MatchesEquipSlotFilter("Shield", MarketEquipSlotFilter.Weapons));
+            Assert.IsTrue(GlobalMarketRules.MatchesEquipSlotFilter("shield", MarketEquipSlotFilter.Shields));
+            Assert.IsFalse(GlobalMarketRules.MatchesEquipSlotFilter("Armor", MarketEquipSlotFilter.Shields));
+            Assert.IsTrue(GlobalMarketRules.MatchesEquipSlotFilter("Armor", MarketEquipSlotFilter.Armor));
+            Assert.IsFalse(GlobalMarketRules.MatchesEquipSlotFilter("Headpiece", MarketEquipSlotFilter.Armor));
+
+            string[] accessorySlots = { "Headpiece", "Gloves", "LegShinKnee", "Feet", "Forearm", "Arm" };
+            for (int i = 0; i < accessorySlots.Length; i++)
+            {
+                Assert.IsTrue(GlobalMarketRules.MatchesEquipSlotFilter(accessorySlots[i], MarketEquipSlotFilter.Accessories),
+                    accessorySlots[i] + " must match Accessories.");
+                Assert.IsFalse(GlobalMarketRules.MatchesEquipSlotFilter(accessorySlots[i], MarketEquipSlotFilter.Jewelry),
+                    accessorySlots[i] + " must not match Jewelry.");
+            }
+
+            Assert.IsTrue(GlobalMarketRules.MatchesEquipSlotFilter("Ring", MarketEquipSlotFilter.Jewelry));
+            Assert.IsTrue(GlobalMarketRules.MatchesEquipSlotFilter("Necklace", MarketEquipSlotFilter.Jewelry));
+            Assert.IsFalse(GlobalMarketRules.MatchesEquipSlotFilter("Weapon", MarketEquipSlotFilter.Jewelry));
+            Assert.IsFalse(GlobalMarketRules.MatchesEquipSlotFilter("None", MarketEquipSlotFilter.Weapons));
+            Assert.IsFalse(GlobalMarketRules.MatchesEquipSlotFilter("", MarketEquipSlotFilter.Armor));
+
+            // 3) FilterAndSort slot filtering across the 26 starter listings.
+            List<MarketListing> starter = GlobalMarketRules.CreateDefaultStarterListings(1767170000000L);
+            Assert.AreEqual(12, GlobalMarketRules.FilterAndSort(starter, new MarketFilterQuery
+            {
+                Category = MarketCategory.Equipment,
+                SlotFilter = MarketEquipSlotFilter.All
+            }).Count);
+            Assert.AreEqual(5, GlobalMarketRules.FilterAndSort(starter, new MarketFilterQuery
+            {
+                Category = MarketCategory.Equipment,
+                SlotFilter = MarketEquipSlotFilter.Weapons
+            }).Count);
+            Assert.AreEqual(1, GlobalMarketRules.FilterAndSort(starter, new MarketFilterQuery
+            {
+                Category = MarketCategory.Equipment,
+                SlotFilter = MarketEquipSlotFilter.Shields
+            }).Count);
+            Assert.AreEqual(2, GlobalMarketRules.FilterAndSort(starter, new MarketFilterQuery
+            {
+                Category = MarketCategory.Equipment,
+                SlotFilter = MarketEquipSlotFilter.Armor
+            }).Count);
+            Assert.AreEqual(2, GlobalMarketRules.FilterAndSort(starter, new MarketFilterQuery
+            {
+                Category = MarketCategory.Equipment,
+                SlotFilter = MarketEquipSlotFilter.Accessories
+            }).Count);
+            Assert.AreEqual(2, GlobalMarketRules.FilterAndSort(starter, new MarketFilterQuery
+            {
+                Category = MarketCategory.Equipment,
+                SlotFilter = MarketEquipSlotFilter.Jewelry
+            }).Count);
+
+            // SlotFilter falls back to ItemCatalog.Get(listing.ItemId)?.EquipSlot when listing.EquipSlot is empty.
+            var fallbackTest = new List<MarketListing>
+            {
+                new MarketListing { Id = "eq_w", ItemId = "w1m_t2_sabre_foton", Category = "equipment", EquipSlot = "", Status = "active", Quantity = 1, RemainingQty = 1, UnitPriceSob = 500 },
+                new MarketListing { Id = "eq_r", ItemId = "anl_t2_anel_foco_ciano", Category = "equipment", EquipSlot = "", Status = "active", Quantity = 1, RemainingQty = 1, UnitPriceSob = 300 },
+                new MarketListing { Id = "pot", ItemId = "pot_heal", Category = "potions", EquipSlot = "", Status = "active", Quantity = 5, RemainingQty = 5, UnitPriceSob = 40 }
+            };
+            CollectionAssert.AreEqual(new[] { "eq_w" }, IdsOf(GlobalMarketRules.FilterAndSort(fallbackTest, new MarketFilterQuery
+            {
+                Category = MarketCategory.Equipment,
+                SlotFilter = MarketEquipSlotFilter.Weapons
+            })));
+            CollectionAssert.AreEqual(new[] { "eq_r" }, IdsOf(GlobalMarketRules.FilterAndSort(fallbackTest, new MarketFilterQuery
+            {
+                Category = MarketCategory.Equipment,
+                SlotFilter = MarketEquipSlotFilter.Jewelry
+            })));
+            // Ignored when Category != Equipment.
+            Assert.AreEqual(3, GlobalMarketRules.FilterAndSort(fallbackTest, new MarketFilterQuery
+            {
+                Category = MarketCategory.All,
+                SlotFilter = MarketEquipSlotFilter.Shields
+            }).Count);
+
+            // 4) Default DTO fields (JsonUtility compatibility).
+            var emptyListing = new MarketListing();
+            var emptySale = new MarketSaleRecord();
+            var emptyMail = new MarketMailboxItem();
+            Assert.AreEqual("", emptyListing.EquipSlot);
+            Assert.AreEqual(0, emptyListing.RarityTier);
+            Assert.AreEqual(0, emptyListing.RequiredLevel);
+            Assert.AreEqual("{}", emptyListing.MetaJson);
+            Assert.AreEqual("", emptySale.EquipSlot);
+            Assert.AreEqual("{}", emptySale.MetaJson);
+            Assert.AreEqual("", emptyMail.EquipSlot);
+            Assert.AreEqual("{}", emptyMail.MetaJson);
+
+            // 5) FormatCompactEquipmentStats on null, zero-stat item, and real weapon/shield/armor/ring/necklace.
+            Assert.AreEqual(string.Empty, GlobalMarketRules.FormatCompactEquipmentStats(null));
+            Assert.AreEqual(string.Empty, GlobalMarketRules.FormatCompactEquipmentStats(new ItemDefinition { Id = "no_stats" }));
+
+            string weaponStats = GlobalMarketRules.FormatCompactEquipmentStats(RequireItem("w1m_t2_sabre_foton"));
+            StringAssert.Contains("ATK", weaponStats);
+            Assert.IsEmpty(FindForbiddenUnicodeInText(weaponStats, "weaponStats"));
+
+            string shieldStats = GlobalMarketRules.FormatCompactEquipmentStats(RequireItem("esc_t2_escudo_safira"));
+            StringAssert.Contains("DEF", shieldStats);
+            Assert.IsEmpty(FindForbiddenUnicodeInText(shieldStats, "shieldStats"));
+
+            string armorStats = GlobalMarketRules.FormatCompactEquipmentStats(RequireItem("eq_t2_hv_colosso"));
+            StringAssert.Contains("DEF", armorStats);
+            Assert.IsEmpty(FindForbiddenUnicodeInText(armorStats, "armorStats"));
+
+            string ringStats = GlobalMarketRules.FormatCompactEquipmentStats(RequireItem("anl_t2_anel_foco_ciano"));
+            Assert.IsFalse(string.IsNullOrWhiteSpace(ringStats), "Ring compact stats must not be empty.");
+            Assert.IsTrue(ringStats.Contains("MAG") || ringStats.Contains("ATK") || ringStats.Contains("MP"),
+                "Unexpected ring compact stats: " + ringStats);
+            Assert.IsEmpty(FindForbiddenUnicodeInText(ringStats, "ringStats"));
+
+            string neckStats = GlobalMarketRules.FormatCompactEquipmentStats(RequireItem("col_t2_colar_prisma_azul"));
+            StringAssert.Contains("MAG", neckStats);
+            Assert.IsEmpty(FindForbiddenUnicodeInText(neckStats, "neckStats"));
+        }
+
+        [Test]
         public void GlobalMarketLocalization_AllKeysAllSevenLanguages_ValidPlaceholdersAndZeroForbiddenUnicode()
         {
-            Assert.GreaterOrEqual(GlobalMarketLocalization.KeyCount, 137, "Expected at least 137 localization keys.");
+            Assert.GreaterOrEqual(GlobalMarketLocalization.KeyCount, 193, "Expected at least 193 localization keys (137 base + 56 equipment).");
             IReadOnlyCollection<string> keys = GlobalMarketLocalization.AllKeys;
             Assert.AreEqual(GlobalMarketLocalization.KeyCount, keys.Count);
+
+            var keySet = new HashSet<string>(keys, StringComparer.Ordinal);
+            string[] requiredEquipmentKeys =
+            {
+                "market.slot.all", "market.slot.weapons", "market.slot.shields",
+                "market.slot.armor", "market.slot.accessories", "market.slot.jewelry",
+                "market.equip_slot.weapon", "market.equip_slot.shield", "market.equip_slot.armor",
+                "market.equip_slot.headpiece", "market.equip_slot.gloves", "market.equip_slot.legs",
+                "market.equip_slot.feet", "market.equip_slot.forearm", "market.equip_slot.arm",
+                "market.equip_slot.hidden_weapon", "market.equip_slot.ring", "market.equip_slot.necklace",
+                "market.rarity.normal", "market.rarity.rare", "market.rarity.epic",
+                "market.rarity.legendary", "market.rarity.ultra", "market.rarity.unique",
+                "market.rarity.boss_unique",
+                "market.equip.level_fmt", "market.equip.sockets_fmt", "market.equip.equipped_copy_hint",
+                "market.equip.inspect", "market.equip.view_2d", "market.equip.view_3d",
+                "market.equip.compare_title", "market.equip.compare_better", "market.equip.compare_worse",
+                "market.equip.compare_equal", "market.equip.compare_empty_slot", "market.equip.two_handed",
+                "market.equip.weight_fmt", "market.equip.no_stats", "market.equip.passive_label",
+                "market.equip.buy_selected", "market.equip.slot_label", "market.equip.rarity_label",
+                "market.stat.atk", "market.stat.mag", "market.stat.def", "market.stat.mdef",
+                "market.stat.hp", "market.stat.mp", "market.stat.str", "market.stat.int",
+                "market.stat.dex", "market.stat.sta", "market.stat.spd", "market.stat.crit",
+                "market.stat.hit"
+            };
+            for (int i = 0; i < requiredEquipmentKeys.Length; i++)
+            {
+                Assert.IsTrue(keySet.Contains(requiredEquipmentKeys[i]),
+                    "GlobalMarketLocalization missing required equipment key: " + requiredEquipmentKeys[i]);
+            }
 
             var errors = new List<string>();
             foreach (string key in keys)
@@ -1020,6 +1332,14 @@ namespace PlanetDiscover.Tests.EditMode
             }
 
             // Enum helpers across all 7 languages.
+            EquipmentSlot[] mappedSlots =
+            {
+                EquipmentSlot.Weapon, EquipmentSlot.Shield, EquipmentSlot.Armor,
+                EquipmentSlot.Headpiece, EquipmentSlot.Gloves, EquipmentSlot.LegShinKnee,
+                EquipmentSlot.Feet, EquipmentSlot.Forearm, EquipmentSlot.Arm,
+                EquipmentSlot.HiddenWeapon, EquipmentSlot.Ring, EquipmentSlot.Ring2,
+                EquipmentSlot.Necklace
+            };
             for (int i = 0; i < AllLanguages.Length; i++)
             {
                 GameLanguage lang = AllLanguages[i];
@@ -1034,16 +1354,45 @@ namespace PlanetDiscover.Tests.EditMode
                 foreach (MarketListingStatus st in Enum.GetValues(typeof(MarketListingStatus)))
                     Assert.IsFalse(string.IsNullOrWhiteSpace(GlobalMarketLocalization.GetStatusLabel(st, lang)));
 
+                foreach (MarketEquipSlotFilter sf in Enum.GetValues(typeof(MarketEquipSlotFilter)))
+                {
+                    string lbl = GlobalMarketLocalization.SlotFilterLabel(lang, sf);
+                    Assert.IsFalse(string.IsNullOrWhiteSpace(lbl));
+                    Assert.IsEmpty(FindForbiddenUnicodeInText(lbl, "SlotFilterLabel[" + lang + "," + sf + "]"));
+                }
+
+                for (int s = 0; s < mappedSlots.Length; s++)
+                {
+                    string lbl = GlobalMarketLocalization.EquipSlotLabel(lang, mappedSlots[s]);
+                    Assert.IsFalse(string.IsNullOrWhiteSpace(lbl));
+                    Assert.IsEmpty(FindForbiddenUnicodeInText(lbl, "EquipSlotLabel[" + lang + "," + mappedSlots[s] + "]"));
+                }
+
+                Assert.AreEqual(
+                    GlobalMarketLocalization.EquipSlotLabel(lang, EquipmentSlot.Ring),
+                    GlobalMarketLocalization.EquipSlotLabel(lang, EquipmentSlot.Ring2),
+                    "Ring2 must localize identically to Ring for " + lang);
+
+                foreach (EquipmentRarityTier tier in Enum.GetValues(typeof(EquipmentRarityTier)))
+                {
+                    string lbl = GlobalMarketLocalization.RarityTierLabel(lang, tier);
+                    Assert.IsFalse(string.IsNullOrWhiteSpace(lbl));
+                    Assert.IsEmpty(FindForbiddenUnicodeInText(lbl, "RarityTierLabel[" + lang + "," + tier + "]"));
+                }
+
                 string formatted = GlobalMarketLocalization.FormatLang(lang, "market.msg.listed", "", "", "Ore", 5, 100);
                 StringAssert.Contains("Ore", formatted);
                 StringAssert.Contains("5", formatted);
                 StringAssert.Contains("100", formatted);
+
+                StringAssert.Contains("15", GlobalMarketLocalization.FormatLang(lang, "market.equip.level_fmt", "", "", 15));
+                StringAssert.Contains("2", GlobalMarketLocalization.FormatLang(lang, "market.equip.sockets_fmt", "", "", 2));
+                StringAssert.Contains("1.5", GlobalMarketLocalization.FormatLang(lang, "market.equip.weight_fmt", "", "", "1.5"));
             }
 
             // Every market.err.* literal referenced in GlobalMarketModels.cs must exist in the catalog.
             string assetsRoot = ResolveGameAssetsRoot();
             string modelsSrc = ReadAssetText(assetsRoot, "Scripts/Core/Market/GlobalMarketModels.cs");
-            var keySet = new HashSet<string>(keys, StringComparer.Ordinal);
             foreach (Match m in Regex.Matches(modelsSrc, @"""(market\.err\.[a-z0-9_]+)"""))
             {
                 string errKey = m.Groups[1].Value;
@@ -1104,7 +1453,43 @@ namespace PlanetDiscover.Tests.EditMode
                 ".gm-quickbuy-card",
                 ".gm-sell-layout",
                 ".gm-mine-layout",
-                ".gm-toast"
+                ".gm-toast",
+                ".gm-slot-bar",
+                ".gm-slot-btn",
+                ".gm-slot-btn--active",
+                ".gm-equip-meta-row",
+                ".gm-rarity-chip",
+                ".gm-rarity-chip--normal",
+                ".gm-rarity-chip--rare",
+                ".gm-rarity-chip--epic",
+                ".gm-rarity-chip--legendary",
+                ".gm-rarity-chip--ultra",
+                ".gm-rarity-chip--unique",
+                ".gm-rarity-chip--boss",
+                ".gm-level-chip",
+                ".gm-stat-summary",
+                ".gm-equipped-hint",
+                ".gm-inspect-btn",
+                ".gm-inspect-backdrop",
+                ".gm-inspect-card",
+                ".gm-inspect-body",
+                ".gm-inspect-left",
+                ".gm-inspect-visual-frame",
+                ".gm-inspect-visual-2d",
+                ".gm-inspect-3d-host",
+                ".gm-inspect-mode-row",
+                ".gm-inspect-mode-btn",
+                ".gm-inspect-mode-btn--active",
+                ".gm-inspect-right",
+                ".gm-inspect-stats-box",
+                ".gm-inspect-stat-line",
+                ".gm-inspect-compare-box",
+                ".gm-inspect-verdict",
+                ".gm-inspect-verdict--better",
+                ".gm-inspect-verdict--worse",
+                ".gm-inspect-verdict--equal",
+                ".gm-inspect-passive",
+                ".gm-inspect-actions"
             };
             for (int i = 0; i < requiredSelectors.Length; i++)
             {
@@ -1267,6 +1652,51 @@ namespace PlanetDiscover.Tests.EditMode
             Assert.IsEmpty(FindForbiddenUnicodeInText(serverTest, "Server/tests/global_market.test.mjs"));
             StringAssert.Contains("./global_market.mjs", serverMain, "Server/server.mjs must import ./global_market.mjs.");
             StringAssert.Contains("/api/market", serverMain, "Server/server.mjs must route /api/market.");
+        }
+
+        [Test]
+        public void GlobalMarketPanel_Wires3DPreviewComparisonSlotFilterAndZeroForbiddenUnicode()
+        {
+            string assetsRoot = ResolveGameAssetsRoot();
+            string panelRaw = ReadAssetText(assetsRoot, "Scripts/Presentation/UI/GlobalMarketPanel.cs");
+            Assert.IsFalse(string.IsNullOrWhiteSpace(panelRaw), "GlobalMarketPanel.cs must not be empty.");
+
+            List<string> unicodeViolations = FindForbiddenUnicodeInCSharpCode(panelRaw, "GlobalMarketPanel.cs");
+            Assert.IsEmpty(unicodeViolations,
+                "Forbidden Unicode glyphs/escapes in GlobalMarketPanel.cs:\n" + string.Join("\n", unicodeViolations));
+
+            string panel = StripCSharpComments(panelRaw);
+            AssertBalancedBraces(panel, "GlobalMarketPanel.cs");
+
+            string[] requiredWirings =
+            {
+                "Item3DViewportFactory.TryCreateInteractive3DViewport",
+                "Item3DModelResolver.IsEligibleForUi3DPreview",
+                "Item3DInspectionStage.ReleaseOwnerIfExists",
+                "ItemHoverComparisonEngine.BuildComparison",
+                "MarketEquipSlotFilter",
+                "MarketEquipSlotFilter.Weapons",
+                "MarketEquipSlotFilter.Shields",
+                "MarketEquipSlotFilter.Armor",
+                "MarketEquipSlotFilter.Accessories",
+                "MarketEquipSlotFilter.Jewelry",
+                "GlobalMarketRules.FormatCompactEquipmentStats",
+                "gm-slot-bar",
+                "gm-slot-btn",
+                "gm-equip-meta-row",
+                "gm-rarity-chip",
+                "gm-equipped-hint",
+                "gm-inspect-btn",
+                "gm-inspect-backdrop",
+                "gm-inspect-card",
+                "gm-inspect-3d-host",
+                "gm-inspect-compare-box"
+            };
+            for (int i = 0; i < requiredWirings.Length; i++)
+            {
+                StringAssert.Contains(requiredWirings[i], panel,
+                    "GlobalMarketPanel.cs missing required equipment marketplace wiring: " + requiredWirings[i]);
+            }
         }
     }
 }

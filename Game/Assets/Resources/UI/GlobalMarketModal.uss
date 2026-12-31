@@ -2022,3 +2022,698 @@
     height: 0;
     visibility: hidden;
 }
+
+/* ----------------------------------------------------------------------------
+ * EQUIPMENT SLOT SUB-FILTER BAR (COMPRAR > EQUIPAMENTOS)
+ * ---------------------------------------------------------------------------- */
+
+.gm-overlay .gm-slot-bar {
+    flex-direction: row;
+    align-items: center;
+    justify-content: flex-start;
+    flex-wrap: wrap;
+    flex-shrink: 0;
+    width: 100%;
+    min-height: 32px;
+    padding-left: 2px;
+    padding-right: 2px;
+    padding-top: 2px;
+    padding-bottom: 6px;
+    margin-bottom: 6px;
+    border-top-width: 0;
+    border-left-width: 0;
+    border-right-width: 0;
+    border-bottom-width: 1px;
+    border-bottom-color: #1E1E1E;
+}
+
+.gm-overlay .gm-slot-btn,
+.gm-overlay Button.gm-slot-btn {
+    flex-direction: row;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+    height: 28px;
+    min-height: 26px;
+    padding-left: 12px;
+    padding-right: 12px;
+    margin-right: 6px;
+    margin-bottom: 4px;
+    border-radius: 999px;
+    background-color: #121212;
+    border-width: 1px;
+    border-color: #282828;
+    color: #A6A29A;
+    font-size: 10.5px;
+    letter-spacing: 0.6px;
+    -unity-font-definition: resource("Fonts/PlanetDiscoverRunic");
+    -unity-font: resource("Fonts/PlanetDiscoverRunic");
+    -unity-font-style: bold;
+    -unity-text-align: middle-center;
+    white-space: nowrap;
+    transition-property: background-color, border-color, color;
+    transition-duration: 0.12s, 0.12s, 0.12s;
+    transition-timing-function: ease-out, ease-out, ease-out;
+}
+
+.gm-overlay .gm-slot-btn:hover,
+.gm-overlay Button.gm-slot-btn:hover {
+    background-color: #171717;
+    border-color: rgba(168, 137, 40, 0.65);
+    color: #F0EBE1;
+}
+
+.gm-overlay .gm-slot-btn:active,
+.gm-overlay Button.gm-slot-btn:active {
+    background-color: #0D0D0D;
+    border-color: #A88928;
+    color: #E5C564;
+}
+
+.gm-overlay .gm-slot-btn--active,
+.gm-overlay Button.gm-slot-btn--active {
+    background-color: #18150C;
+    border-color: #D4AF37;
+    color: #E5C564;
+}
+
+.gm-overlay .gm-slot-btn--active:hover,
+.gm-overlay Button.gm-slot-btn--active:hover {
+    background-color: #1F1B0F;
+    border-color: #E5C564;
+    color: #E5C564;
+}
+
+.gm-overlay .gm-slot-btn Label,
+.gm-overlay Button.gm-slot-btn Label,
+.gm-overlay Button.gm-slot-btn .unity-text-element {
+    color: #A6A29A;
+    font-size: 10.5px;
+    letter-spacing: 0.6px;
+    -unity-font-style: bold;
+    margin: 0;
+    padding: 0;
+}
+
+.gm-overlay .gm-slot-btn:hover Label,
+.gm-overlay Button.gm-slot-btn:hover Label,
+.gm-overlay Button.gm-slot-btn:hover .unity-text-element {
+    color: #F0EBE1;
+}
+
+.gm-overlay .gm-slot-btn--active Label,
+.gm-overlay Button.gm-slot-btn--active Label,
+.gm-overlay Button.gm-slot-btn--active .unity-text-element {
+    color: #E5C564;
+}
+
+/* ----------------------------------------------------------------------------
+ * EQUIPMENT RARITY, LEVEL, STAT CHIPS & INSPECT BUTTON ON ROWS
+ * ---------------------------------------------------------------------------- */
+
+.gm-overlay .gm-equip-meta-row {
+    flex-direction: row;
+    align-items: center;
+    justify-content: flex-start;
+    flex-wrap: wrap;
+    flex-shrink: 1;
+    min-width: 0;
+    max-width: 100%;
+    margin-top: 4px;
+}
+
+.gm-overlay .gm-rarity-chip,
+.gm-overlay Label.gm-rarity-chip {
+    flex-shrink: 0;
+    height: 18px;
+    padding-left: 7px;
+    padding-right: 7px;
+    margin-right: 6px;
+    margin-bottom: 2px;
+    border-radius: 999px;
+    background-color: #121212;
+    border-width: 1px;
+    border-color: #8A8A8A;
+    color: #C8C8C8;
+    font-size: 9.5px;
+    letter-spacing: 0.65px;
+    -unity-font-style: bold;
+    -unity-text-align: middle-center;
+    white-space: nowrap;
+}
+
+.gm-overlay .gm-rarity-chip--normal,
+.gm-overlay Label.gm-rarity-chip--normal {
+    background-color: #121212;
+    border-color: #8A8A8A;
+    color: #C8C8C8;
+}
+
+.gm-overlay .gm-rarity-chip--rare,
+.gm-overlay Label.gm-rarity-chip--rare {
+    background-color: #121212;
+    border-color: #4FC8FF;
+    color: #4FC8FF;
+}
+
+.gm-overlay .gm-rarity-chip--epic,
+.gm-overlay Label.gm-rarity-chip--epic {
+    background-color: #161216;
+    border-color: #C27BFF;
+    color: #C27BFF;
+}
+
+.gm-overlay .gm-rarity-chip--legendary,
+.gm-overlay Label.gm-rarity-chip--legendary {
+    background-color: #18150C;
+    border-color: #FFC44A;
+    color: #FFC44A;
+}
+
+.gm-overlay .gm-rarity-chip--ultra,
+.gm-overlay Label.gm-rarity-chip--ultra {
+    background-color: #1D130D;
+    border-color: #FF8A3C;
+    color: #FF8A3C;
+}
+
+.gm-overlay .gm-rarity-chip--unique,
+.gm-overlay Label.gm-rarity-chip--unique {
+    background-color: #1F1B0F;
+    border-color: #FFD23C;
+    color: #FFD23C;
+}
+
+.gm-overlay .gm-rarity-chip--boss,
+.gm-overlay Label.gm-rarity-chip--boss {
+    background-color: #1E0E12;
+    border-color: #F53D5C;
+    color: #FFCC47;
+}
+
+.gm-overlay .gm-level-chip,
+.gm-overlay Label.gm-level-chip {
+    flex-shrink: 0;
+    height: 18px;
+    padding-left: 6px;
+    padding-right: 6px;
+    margin-right: 6px;
+    margin-bottom: 2px;
+    border-radius: 4px;
+    background-color: #0D0D0D;
+    border-width: 1px;
+    border-color: #282828;
+    color: #F0EBE1;
+    font-size: 9.5px;
+    letter-spacing: 0.45px;
+    -unity-font-style: bold;
+    -unity-text-align: middle-center;
+    white-space: nowrap;
+}
+
+.gm-overlay .gm-stat-summary,
+.gm-overlay Label.gm-stat-summary {
+    flex-shrink: 1;
+    min-width: 0;
+    max-width: 100%;
+    margin-right: 6px;
+    margin-bottom: 2px;
+    font-size: 10.5px;
+    letter-spacing: 0.2px;
+    color: #C8C8C8;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.gm-overlay .gm-equipped-hint,
+.gm-overlay Label.gm-equipped-hint {
+    flex-shrink: 0;
+    height: 18px;
+    padding-left: 7px;
+    padding-right: 7px;
+    margin-right: 6px;
+    margin-bottom: 2px;
+    border-radius: 999px;
+    background-color: #18150C;
+    border-width: 1px;
+    border-color: #A88928;
+    color: #E5B842;
+    font-size: 9.5px;
+    letter-spacing: 0.45px;
+    -unity-font-style: bold;
+    -unity-text-align: middle-center;
+    white-space: nowrap;
+}
+
+.gm-overlay .gm-inspect-btn,
+.gm-overlay Button.gm-inspect-btn {
+    flex-shrink: 0;
+    min-width: 60px;
+    height: 34px;
+    padding-left: 11px;
+    padding-right: 11px;
+    margin-right: 8px;
+    border-radius: 6px;
+    background-color: #171717;
+    border-width: 1px;
+    border-color: #282828;
+    color: #F0EBE1;
+    font-size: 10.5px;
+    letter-spacing: 0.9px;
+    -unity-font-style: bold;
+    -unity-text-align: middle-center;
+    white-space: nowrap;
+    transition-property: background-color, border-color, color, translate;
+    transition-duration: 0.13s, 0.13s, 0.13s, 0.12s;
+    transition-timing-function: ease-out, ease-out, ease-out, ease-out;
+}
+
+.gm-overlay .gm-inspect-btn:hover,
+.gm-overlay Button.gm-inspect-btn:hover {
+    background-color: #18150C;
+    border-color: #D4AF37;
+    color: #E5C564;
+    translate: 0 -1px;
+}
+
+.gm-overlay .gm-inspect-btn:active,
+.gm-overlay Button.gm-inspect-btn:active {
+    background-color: #0D0D0D;
+    border-color: #A88928;
+    color: #E5C564;
+    translate: 0 0;
+}
+
+.gm-overlay .gm-inspect-btn:disabled,
+.gm-overlay Button.gm-inspect-btn:disabled {
+    background-color: #121212;
+    border-color: #1E1E1E;
+    color: #8A8A8A;
+    opacity: 0.68;
+}
+
+.gm-overlay .gm-inspect-btn Label,
+.gm-overlay Button.gm-inspect-btn Label,
+.gm-overlay Button.gm-inspect-btn .unity-text-element {
+    color: #F0EBE1;
+    font-size: 10.5px;
+    letter-spacing: 0.9px;
+    -unity-font-style: bold;
+    margin: 0;
+    padding: 0;
+}
+
+.gm-overlay .gm-inspect-btn:hover Label,
+.gm-overlay Button.gm-inspect-btn:hover Label,
+.gm-overlay Button.gm-inspect-btn:hover .unity-text-element {
+    color: #E5C564;
+}
+
+.gm-overlay .gm-inspect-btn:disabled Label,
+.gm-overlay Button.gm-inspect-btn:disabled Label,
+.gm-overlay Button.gm-inspect-btn:disabled .unity-text-element {
+    color: #8A8A8A;
+}
+
+/* ----------------------------------------------------------------------------
+ * EQUIPMENT INSPECTOR & COMPARISON MODAL (2D / LIVE 3D PREVIEW)
+ * ---------------------------------------------------------------------------- */
+
+.gm-overlay .gm-inspect-backdrop {
+    position: absolute;
+    left: 0;
+    top: 0;
+    right: 0;
+    bottom: 0;
+    width: 100%;
+    height: 100%;
+    align-items: center;
+    justify-content: center;
+    padding-left: 18px;
+    padding-right: 18px;
+    padding-top: 16px;
+    padding-bottom: 16px;
+    background-color: rgba(5, 5, 5, 0.84);
+}
+
+.gm-overlay .gm-inspect-card {
+    flex-direction: column;
+    align-items: stretch;
+    justify-content: flex-start;
+    width: 820px;
+    max-width: 94%;
+    max-height: 92%;
+    min-width: 0;
+    min-height: 0;
+    padding-left: 20px;
+    padding-right: 20px;
+    padding-top: 18px;
+    padding-bottom: 16px;
+    border-radius: 10px;
+    background-color: #080808;
+    border-top-width: 1px;
+    border-bottom-width: 1px;
+    border-left-width: 1px;
+    border-right-width: 1px;
+    border-top-color: rgba(212, 175, 55, 0.60);
+    border-bottom-color: rgba(212, 175, 55, 0.40);
+    border-left-color: rgba(212, 175, 55, 0.34);
+    border-right-color: rgba(212, 175, 55, 0.34);
+    overflow: hidden;
+}
+
+.gm-overlay .gm-inspect-body {
+    flex-direction: row;
+    align-items: stretch;
+    justify-content: flex-start;
+    flex-grow: 1;
+    flex-shrink: 1;
+    min-width: 0;
+    min-height: 0;
+    width: 100%;
+    margin-bottom: 12px;
+    overflow: hidden;
+}
+
+.gm-overlay .gm-inspect-left {
+    flex-direction: column;
+    align-items: stretch;
+    justify-content: flex-start;
+    flex-shrink: 0;
+    width: 304px;
+    min-width: 240px;
+    max-width: 340px;
+    margin-right: 18px;
+}
+
+.gm-overlay .gm-inspect-visual-frame {
+    position: relative;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    flex-grow: 1;
+    flex-shrink: 1;
+    width: 100%;
+    min-height: 240px;
+    max-height: 360px;
+    margin-bottom: 10px;
+    border-radius: 9px;
+    background-color: #000000;
+    border-width: 1px;
+    border-color: rgba(212, 175, 55, 0.38);
+    overflow: hidden;
+}
+
+.gm-overlay .gm-inspect-visual-2d {
+    width: 100%;
+    height: 100%;
+    flex-grow: 1;
+    flex-shrink: 1;
+    padding-left: 20px;
+    padding-right: 20px;
+    padding-top: 20px;
+    padding-bottom: 20px;
+    background-color: transparent;
+    -unity-background-scale-mode: scale-to-fit;
+}
+
+.gm-overlay .gm-inspect-3d-host {
+    position: relative;
+    width: 100%;
+    height: 100%;
+    flex-grow: 1;
+    flex-shrink: 1;
+    min-width: 0;
+    min-height: 0;
+    background-color: #000000;
+    overflow: hidden;
+}
+
+.gm-overlay .gm-inspect-mode-row {
+    flex-direction: row;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+    width: 100%;
+}
+
+.gm-overlay .gm-inspect-mode-btn,
+.gm-overlay Button.gm-inspect-mode-btn {
+    flex-grow: 1;
+    flex-shrink: 1;
+    flex-basis: 0;
+    height: 32px;
+    min-height: 30px;
+    padding-left: 10px;
+    padding-right: 10px;
+    margin-left: 3px;
+    margin-right: 3px;
+    border-radius: 6px;
+    background-color: #121212;
+    border-width: 1px;
+    border-color: #282828;
+    color: #A6A29A;
+    font-size: 11px;
+    letter-spacing: 1.0px;
+    -unity-font-style: bold;
+    -unity-text-align: middle-center;
+    white-space: nowrap;
+    transition-property: background-color, border-color, color;
+    transition-duration: 0.12s, 0.12s, 0.12s;
+    transition-timing-function: ease-out, ease-out, ease-out;
+}
+
+.gm-overlay .gm-inspect-mode-btn:hover,
+.gm-overlay Button.gm-inspect-mode-btn:hover {
+    background-color: #171717;
+    border-color: rgba(168, 137, 40, 0.65);
+    color: #F0EBE1;
+}
+
+.gm-overlay .gm-inspect-mode-btn:active,
+.gm-overlay Button.gm-inspect-mode-btn:active {
+    background-color: #0D0D0D;
+    border-color: #A88928;
+    color: #E5C564;
+}
+
+.gm-overlay .gm-inspect-mode-btn:disabled,
+.gm-overlay Button.gm-inspect-mode-btn:disabled {
+    background-color: #0D0D0D;
+    border-color: #1E1E1E;
+    color: #8A8A8A;
+    opacity: 0.62;
+}
+
+.gm-overlay .gm-inspect-mode-btn--active,
+.gm-overlay Button.gm-inspect-mode-btn--active {
+    background-color: #18150C;
+    border-color: #D4AF37;
+    color: #E5C564;
+}
+
+.gm-overlay .gm-inspect-mode-btn--active:hover,
+.gm-overlay Button.gm-inspect-mode-btn--active:hover {
+    background-color: #1F1B0F;
+    border-color: #E5C564;
+    color: #E5C564;
+}
+
+.gm-overlay .gm-inspect-mode-btn Label,
+.gm-overlay Button.gm-inspect-mode-btn Label,
+.gm-overlay Button.gm-inspect-mode-btn .unity-text-element {
+    color: #A6A29A;
+    font-size: 11px;
+    letter-spacing: 1.0px;
+    -unity-font-style: bold;
+    margin: 0;
+    padding: 0;
+}
+
+.gm-overlay .gm-inspect-mode-btn:hover Label,
+.gm-overlay Button.gm-inspect-mode-btn:hover Label,
+.gm-overlay Button.gm-inspect-mode-btn:hover .unity-text-element {
+    color: #F0EBE1;
+}
+
+.gm-overlay .gm-inspect-mode-btn--active Label,
+.gm-overlay Button.gm-inspect-mode-btn--active Label,
+.gm-overlay Button.gm-inspect-mode-btn--active .unity-text-element {
+    color: #E5C564;
+}
+
+.gm-overlay .gm-inspect-right {
+    flex-direction: column;
+    align-items: stretch;
+    justify-content: flex-start;
+    flex-grow: 1;
+    flex-shrink: 1;
+    min-width: 0;
+    min-height: 0;
+    overflow: hidden;
+}
+
+.gm-overlay .gm-inspect-stats-box {
+    flex-direction: column;
+    align-items: stretch;
+    justify-content: flex-start;
+    flex-shrink: 0;
+    width: 100%;
+    padding-left: 12px;
+    padding-right: 12px;
+    padding-top: 10px;
+    padding-bottom: 6px;
+    margin-bottom: 10px;
+    border-radius: 7px;
+    background-color: #0D0D0D;
+    border-width: 1px;
+    border-color: #1E1E1E;
+}
+
+.gm-overlay .gm-inspect-stat-line,
+.gm-overlay Label.gm-inspect-stat-line {
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-between;
+    width: 100%;
+    min-height: 20px;
+    margin-bottom: 4px;
+    font-size: 12px;
+    letter-spacing: 0.25px;
+    color: #F0EBE1;
+    white-space: normal;
+}
+
+.gm-overlay .gm-inspect-compare-box {
+    flex-direction: column;
+    align-items: stretch;
+    justify-content: flex-start;
+    flex-shrink: 0;
+    width: 100%;
+    padding-left: 12px;
+    padding-right: 12px;
+    padding-top: 10px;
+    padding-bottom: 8px;
+    margin-bottom: 10px;
+    border-radius: 7px;
+    background-color: #0D0D0D;
+    border-width: 1px;
+    border-color: rgba(212, 175, 55, 0.28);
+}
+
+.gm-overlay .gm-inspect-verdict,
+.gm-overlay Label.gm-inspect-verdict {
+    flex-direction: row;
+    align-items: center;
+    justify-content: flex-start;
+    flex-shrink: 0;
+    width: 100%;
+    min-height: 28px;
+    padding-left: 10px;
+    padding-right: 10px;
+    padding-top: 5px;
+    padding-bottom: 5px;
+    margin-bottom: 8px;
+    border-radius: 6px;
+    background-color: #121212;
+    border-top-width: 1px;
+    border-right-width: 1px;
+    border-bottom-width: 1px;
+    border-left-width: 3px;
+    border-top-color: #282828;
+    border-right-color: #282828;
+    border-bottom-color: #282828;
+    border-left-color: #8A8A8A;
+    color: #A6A29A;
+    font-size: 11px;
+    letter-spacing: 0.65px;
+    -unity-font-style: bold;
+    -unity-text-align: middle-left;
+    white-space: normal;
+}
+
+.gm-overlay .gm-inspect-verdict--better,
+.gm-overlay Label.gm-inspect-verdict--better {
+    background-color: #121612;
+    border-top-color: rgba(82, 184, 122, 0.36);
+    border-right-color: rgba(82, 184, 122, 0.36);
+    border-bottom-color: rgba(82, 184, 122, 0.36);
+    border-left-color: #52B87A;
+    color: #52B87A;
+}
+
+.gm-overlay .gm-inspect-verdict--better Label {
+    color: #52B87A;
+}
+
+.gm-overlay .gm-inspect-verdict--worse,
+.gm-overlay Label.gm-inspect-verdict--worse {
+    background-color: #1E1110;
+    border-top-color: rgba(217, 88, 74, 0.36);
+    border-right-color: rgba(217, 88, 74, 0.36);
+    border-bottom-color: rgba(217, 88, 74, 0.36);
+    border-left-color: #D9584A;
+    color: #D9584A;
+}
+
+.gm-overlay .gm-inspect-verdict--worse Label {
+    color: #D9584A;
+}
+
+.gm-overlay .gm-inspect-verdict--equal,
+.gm-overlay Label.gm-inspect-verdict--equal {
+    background-color: #141414;
+    border-top-color: #282828;
+    border-right-color: #282828;
+    border-bottom-color: #282828;
+    border-left-color: #A6A29A;
+    color: #F0EBE1;
+}
+
+.gm-overlay .gm-inspect-verdict--equal Label {
+    color: #F0EBE1;
+}
+
+.gm-overlay .gm-inspect-passive,
+.gm-overlay Label.gm-inspect-passive {
+    flex-direction: column;
+    align-items: stretch;
+    justify-content: flex-start;
+    flex-shrink: 0;
+    width: 100%;
+    padding-left: 11px;
+    padding-right: 11px;
+    padding-top: 8px;
+    padding-bottom: 8px;
+    margin-bottom: 10px;
+    border-radius: 7px;
+    background-color: #18150C;
+    border-top-width: 1px;
+    border-right-width: 1px;
+    border-bottom-width: 1px;
+    border-left-width: 3px;
+    border-top-color: rgba(212, 175, 55, 0.34);
+    border-right-color: rgba(212, 175, 55, 0.28);
+    border-bottom-color: rgba(212, 175, 55, 0.34);
+    border-left-color: #D4AF37;
+    font-size: 11.5px;
+    letter-spacing: 0.25px;
+    color: #E5C564;
+    white-space: normal;
+}
+
+.gm-overlay .gm-inspect-passive Label {
+    color: #E5C564;
+}
+
+.gm-overlay .gm-inspect-actions {
+    flex-direction: row;
+    align-items: center;
+    justify-content: flex-end;
+    flex-shrink: 0;
+    width: 100%;
+    padding-top: 10px;
+    border-top-width: 1px;
+    border-top-color: #1E1E1E;
+}

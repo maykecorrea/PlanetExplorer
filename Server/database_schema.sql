@@ -640,10 +640,15 @@ CREATE TABLE IF NOT EXISTS market_listings (
     status                      TEXT NOT NULL,          -- active | sold | cancelled | expired
     expires_at                  INTEGER NOT NULL,
     created_at                  INTEGER NOT NULL,
-    updated_at                  INTEGER NOT NULL
+    updated_at                  INTEGER NOT NULL,
+    equip_slot                  TEXT NOT NULL DEFAULT '',
+    rarity_tier                 INTEGER NOT NULL DEFAULT 0,
+    required_level              INTEGER NOT NULL DEFAULT 0,
+    meta_json                   TEXT NOT NULL DEFAULT '{}'
 );
 
 CREATE INDEX IF NOT EXISTS idx_market_listings_status_cat_price ON market_listings(status, category, unit_price_sob);
+CREATE INDEX IF NOT EXISTS idx_market_listings_browse_slot ON market_listings(status, category, equip_slot, unit_price_sob);
 CREATE INDEX IF NOT EXISTS idx_market_listings_seller_status ON market_listings(seller_account_id, status);
 CREATE INDEX IF NOT EXISTS idx_market_listings_item_status ON market_listings(item_id, status);
 
@@ -662,7 +667,11 @@ CREATE TABLE IF NOT EXISTS market_sales_history (
     seller_name                 TEXT NOT NULL,
     buyer_account_id            TEXT NOT NULL,
     buyer_name                  TEXT NOT NULL,
-    sold_at                     INTEGER NOT NULL
+    sold_at                     INTEGER NOT NULL,
+    equip_slot                  TEXT NOT NULL DEFAULT '',
+    rarity_tier                 INTEGER NOT NULL DEFAULT 0,
+    required_level              INTEGER NOT NULL DEFAULT 0,
+    meta_json                   TEXT NOT NULL DEFAULT '{}'
 );
 
 CREATE INDEX IF NOT EXISTS idx_market_sales_item_sold_at ON market_sales_history(item_id, sold_at);
@@ -682,7 +691,11 @@ CREATE TABLE IF NOT EXISTS market_mailbox (
     sob_amount                  INTEGER NOT NULL DEFAULT 0,
     note                        TEXT NOT NULL DEFAULT '',
     created_at                  INTEGER NOT NULL,
-    claimed_at                  INTEGER
+    claimed_at                  INTEGER,
+    equip_slot                  TEXT NOT NULL DEFAULT '',
+    rarity_tier                 INTEGER NOT NULL DEFAULT 0,
+    required_level              INTEGER NOT NULL DEFAULT 0,
+    meta_json                   TEXT NOT NULL DEFAULT '{}'
 );
 
 CREATE INDEX IF NOT EXISTS idx_market_mailbox_account_claimed ON market_mailbox(account_id, claimed_at);
