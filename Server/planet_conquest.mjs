@@ -318,7 +318,7 @@ export const PLANET_CONQUEST_CATALOG = Object.freeze([
   Object.freeze({
     planetId: 'cosmos_planet_18',
     name: 'Tálassa Gelada',
-    biome: 'Oceanic',
+    biome: 'Glacial',
     rarity: 'Rare',
     dangerLevel: 3,
     requiredMinLevel: 48,
@@ -730,7 +730,7 @@ export function ensurePlanetConquestSchema(db) {
     CREATE TABLE IF NOT EXISTS player_planet_conquests (
       account_id TEXT NOT NULL,
       planet_id TEXT NOT NULL,
-      stage INTEGER NOT NULL DEFAULT 0,
+      stage INTEGER NOT NULL DEFAULT 0 CHECK (stage BETWEEN 0 AND 5),
       orbit_cleared INTEGER NOT NULL DEFAULT 0,
       ground_battle_won INTEGER NOT NULL DEFAULT 0,
       ground_battles_won_count INTEGER NOT NULL DEFAULT 0,
@@ -739,14 +739,14 @@ export function ensurePlanetConquestSchema(db) {
       landing_tile_z INTEGER NOT NULL DEFAULT -2,
       conquered_order INTEGER NOT NULL DEFAULT 0,
       conquered_timestamp_iso TEXT NOT NULL DEFAULT '',
-      colony_level INTEGER NOT NULL DEFAULT 1,
+      colony_level INTEGER NOT NULL DEFAULT 1 CHECK (colony_level BETWEEN 1 AND 5),
       production_last_collected_ms INTEGER NOT NULL DEFAULT 0,
       accumulated_sovereigns INTEGER NOT NULL DEFAULT 0,
       accumulated_metals INTEGER NOT NULL DEFAULT 0,
       accumulated_minerals INTEGER NOT NULL DEFAULT 0,
       accumulated_organic INTEGER NOT NULL DEFAULT 0,
-      siege_active INTEGER NOT NULL DEFAULT 0,
-      siege_strength INTEGER NOT NULL DEFAULT 0,
+      siege_active INTEGER NOT NULL DEFAULT 0 CHECK (siege_active IN (0, 1)),
+      siege_strength INTEGER NOT NULL DEFAULT 0 CHECK (siege_strength BETWEEN 0 AND 5),
       siege_started_at_iso TEXT NOT NULL DEFAULT '',
       siege_expires_at_iso TEXT NOT NULL DEFAULT '',
       siege_last_resolved_at_iso TEXT NOT NULL DEFAULT '',
@@ -2296,12 +2296,15 @@ export function createPlanetConquestStore(db, options = {}) {
   function resetAccount(accountId) {
     const tx = db.transaction(() => {
       const nowMs = now();
-      db.prepare('DELETE FROM player_planet_conquests WHERE account_id = ?').run(accountId);
+      const deleted = db.prepare('DELETE FROM player_planet_conquests WHERE account_id = ?').run(accountId);
+      const clearedRecords = Number(deleted?.changes) || 0;
       clearAccountState(accountId);
       return {
         status: 200,
         body: {
           ok: true,
+          reset: true,
+          clearedRecords,
           state: hydrateState(accountId, nowMs),
         },
       };

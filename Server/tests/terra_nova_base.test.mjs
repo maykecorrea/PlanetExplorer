@@ -936,3 +936,474 @@ test('Wave 0 HTTP /api/base/*: canPlaceOnWater no catálogo, 405+Allow, 404 not_
     await new Promise((resolve) => app.close(resolve));
   }
 });
+
+test('Wave 5: anu_bridge place/move/rotate estritamente sobre água (4 rotações, perda de âncora, não-pontes bloqueadas e terra seca permitida)', () => {
+  const hqDry = [{ buildingId: HEADQUARTERS_ID, originX: 9, originZ: -7, rotationQuarterTurns: 0 }];
+  const deepWater = [];
+  for (let x = 6; x <= 24; x++) {
+    for (let z = -4; z <= 12; z++) {
+      deepWater.push({ x, z });
+    }
+  }
+  const waterSet = new Set(deepWater.map((t) => `${t.x},${t.z}`));
+  const wallet = { sovereigns: 10000, metals: 500, minerals: 500, organic: 0 };
+
+  // Todos os 13 prédios sem canPlaceOnWater são rejeitados sobre água com BlockedGround
+  for (const b of EXPANDED_BASE_BUILDING_CATALOG) {
+    if (b.id === 'anu_bridge') continue;
+    const onWater = evaluateBaseAction({
+      action: 'place',
+      buildingId: b.id,
+      originX: 6,
+      originZ: 0,
+      buildings: b.isHeadquarters ? [] : hqDry,
+      waterTiles: deepWater,
+      wallet,
+    });
+    assert.equal(onWater.ok, false, `${b.id} não deve ser permitido sobre água`);
+    assert.equal(onWater.code, 'BlockedGround', `${b.id} deve retornar BlockedGround sobre água`);
+  }
+
+  // Place sobre água com todos os 3 tiles em waterTiles, ancorado na margem oeste (x=5, z=0)
+  const placed = simulateBaseAction({
+    action: 'place',
+    buildingId: 'anu_bridge',
+    originX: 6,
+    originZ: 0,
+    rotationQuarterTurns: 0,
+    buildings: hqDry,
+    waterTiles: deepWater,
+    wallet,
+  });
+  assert.equal(placed.ok, true, placed.message);
+  assert.equal(placed.width, 3);
+  assert.equal(placed.depth, 1);
+  assert.ok(placed.tiles.every((t) => t.valid && waterSet.has(`${t.x},${t.z}`)));
+  assert.equal(placed.wallet.organic, 0);
+
+  // Move + rotate pelos quarter turns 1 (1x3), 2 (3x1) e 3 (1x3), mantendo TODOS os tiles sobre água e custo 0
+  let curBuildings = placed.buildings;
+  const walletAfterPlace = placed.wallet;
+  for (const rot of [1, 2, 3]) {
+    const prev = curBuildings.find((b) => b.buildingId === 'anu_bridge');
+    const moved = simulateBaseAction({
+      action: 'move',
+      buildingId: 'anu_bridge',
+      sourceOriginX: prev.originX,
+      sourceOriginZ: prev.originZ,
+      originX: 6,
+      originZ: -4,
+      rotationQuarterTurns: rot,
+      buildings: curBuildings,
+      waterTiles: deepWater,
+      wallet: walletAfterPlace,
+    });
+    assert.equal(moved.ok, true, `rot=${rot}: ${moved.message}`);
+    assert.equal(moved.rotationQuarterTurns, rot);
+    assert.equal(moved.width, rot % 2 === 1 ? 1 : 3);
+    assert.equal(moved.depth, rot % 2 === 1 ? 3 : 1);
+    assert.ok(moved.tiles.every((t) => t.valid && waterSet.has(`${t.x},${t.z}`)), `rot=${rot} deve ficar inteiramente sobre água`);
+    assert.deepEqual(moved.wallet, walletAfterPlace, `rot=${rot} deve ser gratuito`);
+    curBuildings = moved.buildings;
+  }
+
+  // Rotação no local que perde âncora da cadeia de pontes -> BlockedGround
+  const chainBase = [
+    ...hqDry,
+    { buildingId: 'anu_bridge', originX: 15, originZ: -4, rotationQuarterTurns: 1 }, // (15,-4..-2), ancorada em (15,-5)
+    { buildingId: 'anu_bridge', originX: 15, originZ: -1, rotationQuarterTurns: 1 }, // (15,-1..1)
+  ];
+  const branchPlaced = simulateBaseAction({
+    action: 'place',
+    buildingId: 'anu_bridge',
+    originX: 14,
+    originZ: 2,
+    rotationQuarterTurns: 0, // (14,2), (15,2), (16,2) -> (15,2) encosta em (15,1)
+    buildings: chainBase,
+    waterTiles: deepWater,
+    wallet,
+  });
+  assert.equal(branchPlaced.ok, true, branchPlaced.message);
+  assert.ok(branchPlaced.tiles.every((t) => t.valid && waterSet.has(`${t.x},${t.z}`)));
+
+  const rotateBreaksAnchor = evaluateBaseAction({
+    action: 'move',
+    buildingId: 'anu_bridge',
+    sourceOriginX: 14,
+    sourceOriginZ: 2,
+    originX: 14,
+    originZ: 2,
+    rotationQuarterTurns: 1, // (14,2), (14,3), (14,4) -> perde contato com (15,1)
+    buildings: branchPlaced.buildings,
+    waterTiles: deepWater,
+    wallet: branchPlaced.wallet,
+  });
+  assert.equal(rotateBreaksAnchor.ok, false);
+  assert.equal(rotateBreaksAnchor.code, 'BlockedGround');
+
+  const rotateKeepsAnchor = evaluateBaseAction({
+    action: 'move',
+    buildingId: 'anu_bridge',
+    sourceOriginX: 14,
+    sourceOriginZ: 2,
+    originX: 14,
+    originZ: 2,
+    rotationQuarterTurns: 2, // (14,2), (15,2), (16,2) -> mantém contato com (15,1)
+    buildings: branchPlaced.buildings,
+    waterTiles: deepWater,
+    wallet: branchPlaced.wallet,
+  });
+  assert.equal(rotateKeepsAnchor.ok, true, rotateKeepsAnchor.message);
+
+  // Move para água não ancorada que só estava revelada pela própria ponte continua bloqueado
+  const soloOnWater = [
+    ...hqDry,
+    { buildingId: 'anu_bridge', originX: 6, originZ: 5, rotationQuarterTurns: 0 },
+  ];
+  const moveUnanchoredInOwnSight = evaluateBaseAction({
+    action: 'move',
+    buildingId: 'anu_bridge',
+    sourceOriginX: 6,
+    sourceOriginZ: 5,
+    originX: 10,
+    originZ: 5,
+    rotationQuarterTurns: 0,
+    buildings: soloOnWater,
+    waterTiles: deepWater,
+    wallet,
+  });
+  assert.equal(moveUnanchoredInOwnSight.ok, false);
+  assert.equal(moveUnanchoredInOwnSight.code, 'BlockedGround');
+
+  // Documenta contrato atual: rejeição "land-only" NÃO é modelada em terra_nova_base.mjs nem BasePlacementRules.cs
+  // (canTileHostBuilding aceita terra seca OU água ancorada para canPlaceOnWater: true).
+  const onDryLand = evaluateBaseAction({
+    action: 'place',
+    buildingId: 'anu_bridge',
+    originX: 9,
+    originZ: -10,
+    rotationQuarterTurns: 0,
+    buildings: hqDry,
+    waterTiles: deepWater,
+    wallet,
+  });
+  assert.equal(onDryLand.ok, true, 'anu_bridge também é permitida em terra seca no contrato atual');
+});
+
+test('Wave 5: matriz completa HTTP 405 Method Not Allowed + Allow e 404 nas rotas /api/base/*', async () => {
+  const app = createMatchApp(createPvPServerState(), async () => {});
+  await new Promise((resolve) => app.listen(0, '127.0.0.1', resolve));
+  const baseUrl = `http://127.0.0.1:${app.address().port}`;
+
+  const cases = [
+    { route: '/api/base/catalog', allow: 'GET', disallowed: ['POST', 'PUT', 'PATCH', 'DELETE', 'HEAD'] },
+    { route: '/api/base/validate', allow: 'POST', disallowed: ['GET', 'PUT', 'PATCH', 'DELETE', 'HEAD'] },
+    { route: '/api/base/simulate', allow: 'POST', disallowed: ['GET', 'PUT', 'PATCH', 'DELETE', 'HEAD'] },
+  ];
+
+  try {
+    for (const c of cases) {
+      for (const method of c.disallowed) {
+        const res = await fetch(baseUrl + c.route, {
+          method,
+          headers: { Accept: 'application/json' },
+        });
+        assert.equal(res.status, 405, `${method} ${c.route} deve retornar 405`);
+        assert.equal(res.headers.get('allow'), c.allow, `${method} ${c.route} deve enviar Allow: ${c.allow}`);
+        if (method !== 'HEAD') {
+          const body = await res.json();
+          assert.equal(body.ok, false);
+          assert.equal(body.code, 'method_not_allowed');
+          assert.ok(String(body.error || '').includes(method), `${method} ${c.route} deve citar método no erro`);
+        }
+      }
+    }
+
+    for (const missingRoute of ['/api/base', '/api/base/', '/api/base/unknown']) {
+      const res = await fetch(baseUrl + missingRoute, { headers: { Accept: 'application/json' } });
+      assert.equal(res.status, 404, `${missingRoute} deve retornar 404`);
+      const body = await res.json();
+      assert.equal(body.ok, false);
+      assert.equal(body.code, 'not_found');
+    }
+  } finally {
+    await new Promise((resolve) => app.close(resolve));
+  }
+});
+
+test('Wave 5: rate limiter padrão aplica HTTP 429 exato após 120 req/10s por IP e isola clientes distintos', async () => {
+  const defaultApp = createMatchApp(createPvPServerState(), async () => {});
+  await new Promise((resolve) => defaultApp.listen(0, '127.0.0.1', resolve));
+  const defaultUrl = `http://127.0.0.1:${defaultApp.address().port}`;
+
+  try {
+    const ipA = '10.20.30.1';
+    const ipB = '10.20.30.2';
+
+    for (let i = 1; i <= 120; i++) {
+      const res = await fetch(`${defaultUrl}/api/base/catalog`, {
+        headers: { Accept: 'application/json', 'x-real-ip': ipA },
+      });
+      assert.equal(res.status, 200, `req #${i} para ${ipA} deve ser 200`);
+      await res.arrayBuffer();
+    }
+
+    // 121ª requisição -> 429 rate_limited + Retry-After
+    const blockedGet = await fetch(`${defaultUrl}/api/base/catalog`, {
+      headers: { Accept: 'application/json', 'x-real-ip': ipA },
+    });
+    assert.equal(blockedGet.status, 429);
+    const blockedBody = await blockedGet.json();
+    assert.equal(blockedBody.ok, false);
+    assert.equal(blockedBody.code, 'rate_limited');
+    assert.ok(Number.isInteger(blockedBody.retryAfterSec) && blockedBody.retryAfterSec >= 1 && blockedBody.retryAfterSec <= 10);
+    assert.equal(blockedGet.headers.get('retry-after'), String(blockedBody.retryAfterSec));
+
+    // Mesmo balde bloqueia /validate e /simulate para o mesmo IP
+    for (const postRoute of ['/api/base/validate', '/api/base/simulate']) {
+      const blockedPost = await fetch(defaultUrl + postRoute, {
+        method: 'POST',
+        headers: { Accept: 'application/json', 'Content-Type': 'application/json', 'x-real-ip': ipA },
+        body: JSON.stringify({ action: 'place', buildingId: 'anu_defense_turret', originX: 13, originZ: -2, buildings: HQ_STATE() }),
+      });
+      assert.equal(blockedPost.status, 429, `${postRoute} também deve retornar 429 para ${ipA}`);
+      const body = await blockedPost.json();
+      assert.equal(body.code, 'rate_limited');
+    }
+
+    // IP distinto mantém cota própria -> 200
+    const otherIp = await fetch(`${defaultUrl}/api/base/catalog`, {
+      headers: { Accept: 'application/json', 'x-real-ip': ipB },
+    });
+    assert.equal(otherIp.status, 200);
+    const otherBody = await otherIp.json();
+    assert.equal(otherBody.ok, true);
+  } finally {
+    await new Promise((resolve) => defaultApp.close(resolve));
+  }
+
+  // Confere assinatura exata passada ao limiter (rlKey, 120, 10_000)
+  const calls = [];
+  const spyApp = createMatchApp(createPvPServerState(), async () => {}, {
+    baseLimiter: {
+      hit: (key, limit, windowMs) => {
+        calls.push({ key, limit, windowMs });
+        return { allowed: true };
+      },
+    },
+  });
+  await new Promise((resolve) => spyApp.listen(0, '127.0.0.1', resolve));
+  try {
+    const res = await fetch(`http://127.0.0.1:${spyApp.address().port}/api/base/catalog`, {
+      headers: { 'x-real-ip': '10.20.30.9' },
+    });
+    assert.equal(res.status, 200);
+    assert.deepEqual(calls, [{ key: 'base-ip:10.20.30.9', limit: 120, windowMs: 10_000 }]);
+  } finally {
+    await new Promise((resolve) => spyApp.close(resolve));
+  }
+});
+
+test('Wave 5: mensagens LimitReached para TODOS os prédios multi-instância (maxCount > 1) e singulares (maxCount == 1)', async () => {
+  const hqDry = [{ buildingId: HEADQUARTERS_ID, originX: 9, originZ: -7, rotationQuarterTurns: 0 }];
+  const wallet = { sovereigns: 50000, metals: 5000, minerals: 5000, organic: 0 };
+
+  // Todos os 7 prédios com maxCount > 1 (torretas, muralhas, portões, pontes, relés, espirais, santuários)
+  const multiDefs = EXPANDED_BASE_BUILDING_CATALOG.filter((b) => b.maxCount > 1);
+  assert.equal(multiDefs.length, 7);
+
+  for (const def of multiDefs) {
+    const buildings = [...hqDry];
+    if (def.id === 'anu_bridge') {
+      const waterTiles = [];
+      for (let x = 6; x <= 24; x++) {
+        for (let z = -4; z <= 12; z++) waterTiles.push({ x, z });
+      }
+      // 8 pontes 3x1 paralelas na água em x=6..8, z=-4..3 (todas ancoradas na margem oeste x=5)
+      for (let i = 0; i < def.maxCount; i++) {
+        buildings.push({ buildingId: def.id, originX: 6, originZ: -4 + i, rotationQuarterTurns: 0 });
+      }
+      const overCap = evaluateBaseAction({
+        action: 'place',
+        buildingId: def.id,
+        originX: 6,
+        originZ: -4 + def.maxCount,
+        buildings,
+        waterTiles,
+        wallet,
+      });
+      assert.equal(overCap.ok, false, def.id);
+      assert.equal(overCap.code, 'LimitReached', def.id);
+      assert.equal(overCap.message, `Limite atingido para ${def.namePt} (${def.maxCount}/${def.maxCount}).`);
+
+      // Mover uma ponte existente já no limite 8/8 continua permitido (exclui a si mesma)
+      const moveAtCap = evaluateBaseAction({
+        action: 'move',
+        buildingId: def.id,
+        sourceOriginX: 6,
+        sourceOriginZ: 3,
+        originX: 6,
+        originZ: 4,
+        buildings,
+        waterTiles,
+        wallet,
+      });
+      assert.equal(moveAtCap.ok, true, moveAtCap.message);
+      continue;
+    }
+
+    const cols = Math.max(1, Math.floor(20 / def.width));
+    for (let i = 0; i < def.maxCount; i++) {
+      const ox = -18 + (i % cols) * (def.width + 1);
+      const oz = -18 + Math.floor(i / cols) * (def.depth + 1);
+      buildings.push({ buildingId: def.id, originX: ox, originZ: oz, rotationQuarterTurns: 0 });
+    }
+    const overCap = evaluateBaseAction({
+      action: 'place',
+      buildingId: def.id,
+      originX: 13,
+      originZ: -7,
+      buildings,
+      wallet,
+    });
+    assert.equal(overCap.ok, false, def.id);
+    assert.equal(overCap.code, 'LimitReached', def.id);
+    assert.equal(overCap.message, `Limite atingido para ${def.namePt} (${def.maxCount}/${def.maxCount}).`);
+
+    if (def.id === 'anu_defense_turret') {
+      const moveAtCap = evaluateBaseAction({
+        action: 'move',
+        buildingId: def.id,
+        sourceOriginX: buildings[1].originX,
+        sourceOriginZ: buildings[1].originZ,
+        originX: 13,
+        originZ: -7,
+        buildings,
+        wallet,
+      });
+      assert.equal(moveAtCap.ok, true, moveAtCap.message);
+    }
+  }
+
+  // Todos os 7 prédios nucleares com maxCount === 1 exibem mensagem singular
+  const singleDefs = EXPANDED_BASE_BUILDING_CATALOG.filter((b) => b.maxCount === 1);
+  assert.equal(singleDefs.length, 7);
+  for (const def of singleDefs) {
+    const buildings = def.isHeadquarters
+      ? [...hqDry]
+      : [...hqDry, { buildingId: def.id, originX: 13, originZ: -10, rotationQuarterTurns: 0 }];
+    const dup = evaluateBaseAction({
+      action: 'place',
+      buildingId: def.id,
+      originX: 16,
+      originZ: -10,
+      buildings,
+      wallet,
+    });
+    assert.equal(dup.ok, false, def.id);
+    assert.equal(dup.code, 'LimitReached', def.id);
+    assert.equal(dup.message, `${def.namePt} já foi construído nesta base.`);
+  }
+
+  // Verifica mensagem LimitReached multi-instância também via HTTP POST /api/base/validate (422)
+  const app = createMatchApp(createPvPServerState(), async () => {});
+  await new Promise((resolve) => app.listen(0, '127.0.0.1', resolve));
+  try {
+    const bridgeCap = [
+      ...hqDry,
+      ...Array.from({ length: 8 }, (_, i) => ({ buildingId: 'anu_bridge', originX: 6, originZ: -4 + i, rotationQuarterTurns: 0 })),
+    ];
+    const res = await fetch(`http://127.0.0.1:${app.address().port}/api/base/validate`, {
+      method: 'POST',
+      headers: { Accept: 'application/json', 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        action: 'place',
+        buildingId: 'anu_bridge',
+        originX: 6,
+        originZ: 4,
+        buildings: bridgeCap,
+        wallet,
+      }),
+    });
+    assert.equal(res.status, 422);
+    const body = await res.json();
+    assert.equal(body.code, 'LimitReached');
+    assert.equal(body.message, 'Limite atingido para Ponte Modular ANU (8/8).');
+  } finally {
+    await new Promise((resolve) => app.close(resolve));
+  }
+});
+
+test('Wave 5: custo organic === 0 em todos os 14 prédios (JS/HTTP/C#) e nos 6 módulos de BaseUpgradeSystem.cs', async () => {
+  const walletZeroOrganic = { sovereigns: 50000, metals: 5000, minerals: 5000, organic: 0 };
+
+  // Todos os 14 prédios no módulo JS: cost.organic, refund.organic e place/demolish com organic=0
+  for (const b of EXPANDED_BASE_BUILDING_CATALOG) {
+    assert.equal(b.cost.organic, 0, `cost.organic deve ser 0 em ${b.id}`);
+    assert.equal(computeDemolishRefund(b).organic, 0, `refund.organic deve ser 0 em ${b.id}`);
+    assert.equal(canAffordCost(walletZeroOrganic, b.cost), true, `wallet sem organic deve bancar ${b.id}`);
+
+    if (!b.isHeadquarters) {
+      const placed = simulateBaseAction({
+        action: 'place',
+        buildingId: b.id,
+        originX: 13,
+        originZ: -2,
+        buildings: HQ_STATE(),
+        wallet: walletZeroOrganic,
+      });
+      assert.equal(placed.ok, true, `${b.id}: ${placed.message}`);
+      assert.equal(placed.spent.organic, 0, `${b.id}: spent.organic deve ser 0`);
+      assert.equal(placed.wallet.organic, 0, `${b.id}: wallet.organic deve permanecer 0`);
+
+      const demolished = simulateBaseAction({
+        action: 'demolish',
+        buildingId: b.id,
+        sourceOriginX: 13,
+        sourceOriginZ: -2,
+        buildings: placed.buildings,
+        wallet: placed.wallet,
+      });
+      assert.equal(demolished.ok, true, `${b.id}: ${demolished.message}`);
+      assert.equal(demolished.refund.organic, 0, `${b.id}: refund.organic deve ser 0`);
+      assert.equal(demolished.wallet.organic, 0, `${b.id}: wallet.organic após demolição deve ser 0`);
+    }
+  }
+
+  // HTTP /api/base/catalog expõe organic === 0 em todos os 14 prédios
+  const app = createMatchApp(createPvPServerState(), async () => {});
+  await new Promise((resolve) => app.listen(0, '127.0.0.1', resolve));
+  try {
+    const res = await fetch(`http://127.0.0.1:${app.address().port}/api/base/catalog`, {
+      headers: { Accept: 'application/json' },
+    });
+    assert.equal(res.status, 200);
+    const body = await res.json();
+    assert.equal(body.buildings.length, 14);
+    for (const b of body.buildings) {
+      assert.equal(b.cost.organic, 0, `HTTP catalog ${b.id}.cost.organic deve ser 0`);
+    }
+  } finally {
+    await new Promise((resolve) => app.close(resolve));
+  }
+
+  // C# BaseBuildingCatalog.cs: todos os 14 new BaseBuildCost(s, m, min, org) têm org === 0
+  const catalogCs = fs.readFileSync(path.join(REPO_ROOT, 'Game/Assets/Scripts/Core/Base/BaseBuildingCatalog.cs'), 'utf8');
+  const costMatches = [...catalogCs.matchAll(/new BaseBuildCost\(\s*\d+\s*,\s*\d+\s*,\s*\d+\s*,\s*(-?\d+)\s*\)/g)];
+  assert.equal(costMatches.length, 14, 'Esperados 14 BaseBuildCost em BaseBuildingCatalog.cs');
+  for (const m of costMatches) {
+    assert.equal(Number(m[1]), 0, `BaseBuildCost com organic != 0: ${m[0]}`);
+  }
+
+  // C# BaseUpgradeSystem.cs: todos os 6 módulos têm BaseOrganicCost = 0
+  const upgradeCs = fs.readFileSync(path.join(REPO_ROOT, 'Game/Assets/Scripts/Core/Base/BaseUpgradeSystem.cs'), 'utf8');
+  const expectedModules = ['Silo', 'Barn', 'Greenhouse', 'ArmoryLab', 'WarpDock', 'PlanetaryShield'];
+  for (const mod of expectedModules) {
+    assert.ok(upgradeCs.includes(`[BaseModuleType.${mod}]`), `Módulo ausente em BaseUpgradeSystem.cs: ${mod}`);
+  }
+  const moduleOrganicMatches = [...upgradeCs.matchAll(/BaseOrganicCost\s*=\s*(-?\d+)/g)];
+  assert.equal(moduleOrganicMatches.length, expectedModules.length, 'Esperados 6 BaseOrganicCost em BaseUpgradeSystem.cs');
+  for (const m of moduleOrganicMatches) {
+    assert.equal(Number(m[1]), 0, `Módulo com BaseOrganicCost != 0: ${m[0]}`);
+  }
+});

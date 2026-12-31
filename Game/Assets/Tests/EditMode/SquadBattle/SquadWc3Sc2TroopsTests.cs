@@ -2,7 +2,9 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Security.Cryptography;
 using NUnit.Framework;
+using PlanetDiscover.Core.ArchonBase;
 using PlanetDiscover.Core.Base;
 using PlanetDiscover.Core.SquadBattle;
 
@@ -911,7 +913,63 @@ namespace PlanetDiscover.Tests
             Assert.AreEqual(40, onHigh);
         }
 
-        // ── 17. Integridade 100% ModelPath / FallbackModelPath em disco ─
+        // ── 17. Integridade 100% ModelPath / FallbackModelPath / PNGs ──
+
+        private static bool ExistsNonEmptyModelInResources(string resourcesRoot, string relPath)
+        {
+            if (string.IsNullOrWhiteSpace(relPath)) return false;
+            string norm = relPath.Replace('\\', '/');
+            string fbxPath = Path.Combine(resourcesRoot, norm + ".fbx");
+            if (File.Exists(fbxPath) && new FileInfo(fbxPath).Length > 0) return true;
+            string prefabPath = Path.Combine(resourcesRoot, norm + ".prefab");
+            return File.Exists(prefabPath) && new FileInfo(prefabPath).Length > 0;
+        }
+
+        private static bool TryReadValidPngSha256(string resourcesRoot, string relPath, out string sha256Hex, out string reason)
+        {
+            sha256Hex = null;
+            reason = null;
+            if (string.IsNullOrWhiteSpace(relPath))
+            {
+                reason = "path vazio";
+                return false;
+            }
+            string norm = relPath.Replace('\\', '/');
+            string fullPath = Path.Combine(resourcesRoot, norm + ".png");
+            if (!File.Exists(fullPath))
+            {
+                reason = $"arquivo ausente ({fullPath})";
+                return false;
+            }
+            byte[] bytes = File.ReadAllBytes(fullPath);
+            if (bytes.Length < 24
+                || bytes[0] != 0x89 || bytes[1] != 0x50 || bytes[2] != 0x4E || bytes[3] != 0x47
+                || bytes[4] != 0x0D || bytes[5] != 0x0A || bytes[6] != 0x1A || bytes[7] != 0x0A)
+            {
+                reason = $"assinatura PNG invalida ({bytes.Length} bytes)";
+                return false;
+            }
+            using (var sha = SHA256.Create())
+            {
+                byte[] digest = sha.ComputeHash(bytes);
+                sha256Hex = BitConverter.ToString(digest).Replace("-", "").ToLowerInvariant();
+            }
+            return true;
+        }
+
+        private static void AssertExactPathSetMatch(
+            string label,
+            HashSet<string> expected,
+            HashSet<string> observed)
+        {
+            var unexpected = observed.Where(p => !expected.Contains(p)).OrderBy(p => p, StringComparer.OrdinalIgnoreCase).ToList();
+            var stale = expected.Where(p => !observed.Contains(p)).OrderBy(p => p, StringComparer.OrdinalIgnoreCase).ToList();
+            Assert.IsTrue(
+                unexpected.Count == 0 && stale.Count == 0,
+                $"{label} divergiu da allowlist exata.\n"
+                + $"  Inesperados ausentes ({unexpected.Count}): [{string.Join(", ", unexpected)}]\n"
+                + $"  Stale/ja presentes ({stale.Count}): [{string.Join(", ", stale)}]");
+        }
 
         [Test]
         public void AllCatalogUnitsBuildingsAndGenerals_HaveValidModelOrFallbackOnDisk()
@@ -919,14 +977,11 @@ namespace PlanetDiscover.Tests
             SquadConquestCatalog.EnsureInitialized();
             string resourcesRoot = Path.Combine(ResolveGameAssetsRoot(), "Resources");
 
-            bool ExistsInResources(string relPath)
-            {
-                if (string.IsNullOrWhiteSpace(relPath)) return false;
-                string norm = relPath.Replace('\\', '/');
-                return File.Exists(Path.Combine(resourcesRoot, norm + ".fbx"))
-                    || File.Exists(Path.Combine(resourcesRoot, norm + ".prefab"));
-            }
+            bool ExistsInResources(string relPath) => ExistsNonEmptyModelInResources(resourcesRoot, relPath);
 
+            // Allowlists EXATAS (zero isencao generica por prefixo Models/ArchonBase/):
+            // 17 unidades + 6 generais = 23 + 1 interagivel (archon_war_table) = 24 FBXs primarios ausentes,
+            // TODOS com FallbackModelPath real (>0 bytes) em disco.
             var pendingDropInUnitModels = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
             {
                 // 2 drop-ins pendentes ANU (Models/SquadBattle/Units/*)
@@ -962,6 +1017,20 @@ namespace PlanetDiscover.Tests
                 "Models/ArchonBase/Generals/gen_archon_malakor_avatar",
             };
 
+            var pendingDropInInteractableModels = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
+            {
+                // 1 drop-in pendente interagivel (ArchonBaseWorldData.GetInteractables)
+                "Models/ArchonBase/archon_war_table",
+            };
+
+            Assert.AreEqual(17, pendingDropInUnitModels.Count, "Allowlist de unidades pendentes deve conter exatamente 17 paths.");
+            Assert.AreEqual(6, pendingDropInGeneralModels.Count, "Allowlist de generais pendentes deve conter exatamente 6 paths.");
+            Assert.AreEqual(1, pendingDropInInteractableModels.Count, "Allowlist de interagiveis pendentes deve conter exatamente 1 path.");
+
+            var observedMissingUnitModels = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            var observedMissingGeneralModels = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            var observedMissingInteractableModels = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
             var errors = new List<string>();
             int checkedCount = 0;
 
@@ -970,15 +1039,24 @@ namespace PlanetDiscover.Tests
                 checkedCount++;
                 bool hasModel = ExistsInResources(u.ModelPath);
                 bool hasFallback = ExistsInResources(u.FallbackModelPath);
-                bool allowedPending = hasFallback && !string.IsNullOrWhiteSpace(u.ModelPath) && pendingDropInUnitModels.Contains(u.ModelPath);
                 if (!string.IsNullOrWhiteSpace(u.FallbackModelPath) && !hasFallback)
                     errors.Add($"UNIT {u.Id}: FallbackModelPath ausente -> {u.FallbackModelPath}");
-                if (!string.IsNullOrWhiteSpace(u.ModelPath) && !hasModel && !allowedPending)
-                    errors.Add($"UNIT {u.Id}: ModelPath ausente -> {u.ModelPath}");
+                if (!string.IsNullOrWhiteSpace(u.ModelPath) && !hasModel)
+                {
+                    observedMissingUnitModels.Add(u.ModelPath);
+                    bool allowedPending = !string.IsNullOrWhiteSpace(u.FallbackModelPath)
+                        && hasFallback
+                        && pendingDropInUnitModels.Contains(u.ModelPath);
+                    if (!allowedPending)
+                        errors.Add($"UNIT {u.Id}: ModelPath ausente sem allowlist/fallback valido -> Model={u.ModelPath}, Fallback={u.FallbackModelPath}");
+                }
                 if (!hasModel && !hasFallback)
                     errors.Add($"UNIT {u.Id}: nenhum modelo/fallback valido em disco (Model={u.ModelPath}, Fallback={u.FallbackModelPath})");
             }
 
+            // 18/18 predios RTS (9 ANU + 9 Arconde): ZERO isencoes — todos os ModelPath primarios precisam existir em disco!
+            Assert.AreEqual(18, SquadCatalog.AllBuildings.Count(), "Catalogo RTS deve conter exatamente 18 predios (9 ANU + 9 Arconde).");
+            int verifiedRtsBuildingsOnDisk = 0;
             foreach (var b in SquadCatalog.AllBuildings)
             {
                 checkedCount++;
@@ -986,28 +1064,86 @@ namespace PlanetDiscover.Tests
                 bool hasFallback = ExistsInResources(b.FallbackModelPath);
                 if (!string.IsNullOrWhiteSpace(b.FallbackModelPath) && !hasFallback)
                     errors.Add($"BLD {b.Id}: FallbackModelPath ausente -> {b.FallbackModelPath}");
-                if (!string.IsNullOrWhiteSpace(b.ModelPath) && !hasModel)
-                    errors.Add($"BLD {b.Id}: ModelPath ausente -> {b.ModelPath}");
+                if (string.IsNullOrWhiteSpace(b.ModelPath) || !hasModel)
+                    errors.Add($"BLD {b.Id}: ModelPath primario ausente em disco (sem isencao) -> {b.ModelPath}");
+                else
+                    verifiedRtsBuildingsOnDisk++;
                 if (!hasModel && !hasFallback)
                     errors.Add($"BLD {b.Id}: nenhum modelo/fallback valido em disco (Model={b.ModelPath}, Fallback={b.FallbackModelPath})");
             }
+            Assert.AreEqual(18, verifiedRtsBuildingsOnDisk, "Todos os 18/18 predios RTS precisam ter ModelPath valido em disco.");
 
+            Assert.AreEqual(6, SquadConquestCatalog.ArchonGenerals.Count, "Catalogo deve conter exatamente 6 Generais Arcondes.");
             foreach (var g in SquadConquestCatalog.ArchonGenerals)
             {
                 checkedCount++;
                 bool hasModel = ExistsInResources(g.ModelPath);
                 bool hasFallback = ExistsInResources(g.FallbackModelPath);
-                bool allowedPending = hasFallback && !string.IsNullOrWhiteSpace(g.ModelPath) && pendingDropInGeneralModels.Contains(g.ModelPath);
                 if (!string.IsNullOrWhiteSpace(g.FallbackModelPath) && !hasFallback)
                     errors.Add($"GEN {g.GeneralId}: FallbackModelPath ausente -> {g.FallbackModelPath}");
-                if (!string.IsNullOrWhiteSpace(g.ModelPath) && !hasModel && !allowedPending)
-                    errors.Add($"GEN {g.GeneralId}: ModelPath ausente -> {g.ModelPath}");
+                if (!string.IsNullOrWhiteSpace(g.ModelPath) && !hasModel)
+                {
+                    observedMissingGeneralModels.Add(g.ModelPath);
+                    bool allowedPending = !string.IsNullOrWhiteSpace(g.FallbackModelPath)
+                        && hasFallback
+                        && pendingDropInGeneralModels.Contains(g.ModelPath);
+                    if (!allowedPending)
+                        errors.Add($"GEN {g.GeneralId}: ModelPath ausente sem allowlist/fallback valido -> Model={g.ModelPath}, Fallback={g.FallbackModelPath}");
+                }
                 if (!hasModel && !hasFallback)
                     errors.Add($"GEN {g.GeneralId}: nenhum modelo/fallback valido em disco (Model={g.ModelPath}, Fallback={g.FallbackModelPath})");
             }
 
-            Assert.Greater(checkedCount, 150, "Catalogo deve ter mais de 150 definicoes checadas.");
+            // Verifica tambem os predios e interagiveis de ArchonBaseWorldData (garante que apenas archon_war_table falta como primario).
+            var archonBuildings = ArchonBaseWorldData.GetBuildings();
+            Assert.AreEqual(9, archonBuildings.Count, "ArchonBaseWorldData deve listar exatamente 9 predios imperiais.");
+            foreach (var ab in archonBuildings)
+            {
+                checkedCount++;
+                bool hasModel = ExistsInResources(ab.PrimaryModelResourcePath);
+                bool hasFallback = ExistsInResources(ab.FallbackModelResourcePath);
+                if (!string.IsNullOrWhiteSpace(ab.FallbackModelResourcePath) && !hasFallback)
+                    errors.Add($"ARCHON_BLD {ab.AssetKey}: FallbackModelResourcePath ausente -> {ab.FallbackModelResourcePath}");
+                if (string.IsNullOrWhiteSpace(ab.PrimaryModelResourcePath) || !hasModel)
+                    errors.Add($"ARCHON_BLD {ab.AssetKey}: PrimaryModelResourcePath ausente em disco (sem isencao) -> {ab.PrimaryModelResourcePath}");
+            }
+
+            var archonInteractables = ArchonBaseWorldData.GetInteractables();
+            Assert.Greater(archonInteractables.Count, 0, "ArchonBaseWorldData.GetInteractables() nao pode ser vazio.");
+            foreach (var st in archonInteractables)
+            {
+                checkedCount++;
+                bool hasModel = ExistsInResources(st.PrimaryModelResourcePath);
+                bool hasFallback = ExistsInResources(st.FallbackModelResourcePath);
+                if (!string.IsNullOrWhiteSpace(st.FallbackModelResourcePath) && !hasFallback)
+                    errors.Add($"ARCHON_INT {st.StationId}: FallbackModelResourcePath ausente -> {st.FallbackModelResourcePath}");
+                if (!string.IsNullOrWhiteSpace(st.PrimaryModelResourcePath) && !hasModel)
+                {
+                    observedMissingInteractableModels.Add(st.PrimaryModelResourcePath);
+                    bool allowedPending = !string.IsNullOrWhiteSpace(st.FallbackModelResourcePath)
+                        && hasFallback
+                        && pendingDropInInteractableModels.Contains(st.PrimaryModelResourcePath);
+                    if (!allowedPending)
+                        errors.Add($"ARCHON_INT {st.StationId}: PrimaryModelResourcePath ausente sem allowlist/fallback valido -> Model={st.PrimaryModelResourcePath}, Fallback={st.FallbackModelResourcePath}");
+                }
+                if (!hasModel && !hasFallback)
+                    errors.Add($"ARCHON_INT {st.StationId}: nenhum modelo/fallback valido em disco (Model={st.PrimaryModelResourcePath}, Fallback={st.FallbackModelResourcePath})");
+            }
+
+            Assert.Greater(checkedCount, 160, "Catalogo deve ter mais de 160 definicoes checadas.");
             Assert.IsEmpty(errors, "Paths 3D quebrados detectados:\n" + string.Join("\n", errors));
+
+            AssertExactPathSetMatch("pendingDropInUnitModels", pendingDropInUnitModels, observedMissingUnitModels);
+            AssertExactPathSetMatch("pendingDropInGeneralModels", pendingDropInGeneralModels, observedMissingGeneralModels);
+            AssertExactPathSetMatch("pendingDropInInteractableModels", pendingDropInInteractableModels, observedMissingInteractableModels);
+            Assert.AreEqual(
+                23,
+                observedMissingUnitModels.Count + observedMissingGeneralModels.Count,
+                "Total de unidades + generais com FBX primario pendente deve ser exatamente 23.");
+            Assert.AreEqual(
+                24,
+                observedMissingUnitModels.Count + observedMissingGeneralModels.Count + observedMissingInteractableModels.Count,
+                "Total de FBXs primarios ausentes (23 unidades/generais + archon_war_table) deve ser exatamente 24.");
 
             // Valida presenca fisica dos novos FBXs AAA instalados por @drive-assets (#695)
             string[] driveRequiredModels =
@@ -1039,6 +1175,61 @@ namespace PlanetDiscover.Tests
             };
             var missingDrive = driveRequiredModels.Where(p => !ExistsInResources(p)).ToList();
             Assert.IsEmpty(missingDrive, "FBXs do Drive ausentes em disco:\n" + string.Join("\n", missingDrive));
+        }
+
+        [Test]
+        public void BaseBuildingCatalog_All14Thumbnails_AreUniqueValidPngsOnDisk()
+        {
+            string resourcesRoot = Path.Combine(ResolveGameAssetsRoot(), "Resources");
+            var allBuildings = BaseBuildingCatalog.AllIncludingDefenses();
+            Assert.AreEqual(14, allBuildings.Count, "BaseBuildingCatalog.AllIncludingDefenses() deve conter exatamente 14 predios.");
+
+            var seenPaths = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            var seenHashes = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+            var registeredPaths = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            var errors = new List<string>();
+
+            foreach (var def in allBuildings)
+            {
+                string thumbPath = def.ThumbnailResourcePath;
+                if (string.IsNullOrWhiteSpace(thumbPath))
+                {
+                    errors.Add($"{def.Id}: ThumbnailResourcePath vazio.");
+                    continue;
+                }
+                string norm = thumbPath.Replace('\\', '/');
+                registeredPaths.Add(norm);
+                if (!seenPaths.Add(norm))
+                    errors.Add($"{def.Id}: ThumbnailResourcePath duplicado -> {norm}");
+
+                if (!TryReadValidPngSha256(resourcesRoot, norm, out string sha, out string reason))
+                {
+                    errors.Add($"{def.Id}: PNG invalido/ausente para {norm} -> {reason}");
+                    continue;
+                }
+
+                if (seenHashes.TryGetValue(sha, out string otherId))
+                    errors.Add($"{def.Id}: PNG identico (SHA-256 duplicado) ao de {otherId} -> {norm}");
+                else
+                    seenHashes[sha] = def.Id;
+            }
+
+            string[] requiredNewAnuDefenseIcons =
+            {
+                "Textures/UI/PlanetaryConquest/Modules/icon_mod_anu_defense_turret",
+                "Textures/UI/PlanetaryConquest/Modules/icon_mod_anu_wall_straight",
+                "Textures/UI/PlanetaryConquest/Modules/icon_mod_anu_gatehouse",
+                "Textures/UI/PlanetaryConquest/Modules/icon_mod_anu_bridge",
+            };
+            foreach (string requiredPath in requiredNewAnuDefenseIcons)
+            {
+                if (!registeredPaths.Contains(requiredPath))
+                    errors.Add($"Icone obrigatorio ausente no BaseBuildingCatalog: {requiredPath}");
+            }
+
+            Assert.IsEmpty(errors, "Falhas nos thumbnails PNG de BaseBuildingCatalog:\n" + string.Join("\n", errors));
+            Assert.AreEqual(14, seenPaths.Count, "Todos os 14 paths de thumbnail devem ser unicos.");
+            Assert.AreEqual(14, seenHashes.Count, "Todos os 14 arquivos PNG de thumbnail devem ter conteudo unico.");
         }
 
         // ── 18. Secao 9: 3 Camadas Verticais (Ground / Air / Cosmic) ────

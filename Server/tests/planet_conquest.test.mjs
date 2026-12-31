@@ -663,7 +663,7 @@ test('Planet Conquest catalog parity: 26 conquistáveis, core 11 biome, cosmos_p
   assert.equal(p14.requiredMinLevel, 45);
   assert.ok(p18);
   assert.equal(p18.name, 'Tálassa Gelada');
-  assert.equal(p18.biome, 'Oceanic');
+  assert.equal(p18.biome, 'Glacial');
   assert.equal(p18.dangerLevel, 3);
   assert.equal(p18.rarity, 'Rare');
   assert.equal(p18.isOrigin, false);
@@ -2125,8 +2125,16 @@ test('Wave 0 P1: POST /api/conquest/reset exige auth e limpa records/nonces/cool
     const res = await reqJson(srv.baseUrl, 'POST', '/api/conquest/reset', p1.token, {});
     assert.equal(res.status, 200);
     assert.equal(res.body.ok, true);
+    assert.equal(res.body.reset, true);
+    assert.equal(res.body.clearedRecords, 1);
     assert.equal(res.body.state.totalConquered, 0);
     assert.deepEqual(res.body.state.records, []);
+
+    const resEmpty = await reqJson(srv.baseUrl, 'POST', '/api/conquest/reset', p1.token, {});
+    assert.equal(resEmpty.status, 200);
+    assert.equal(resEmpty.body.ok, true);
+    assert.equal(resEmpty.body.reset, true);
+    assert.equal(resEmpty.body.clearedRecords, 0);
 
     for (const tbl of ['player_planet_conquests', 'conquest_battle_sessions', 'conquest_defeat_cooldowns', 'conquest_wallet_ledger']) {
       assert.equal(srv.db.prepare(`SELECT COUNT(*) AS c FROM ${tbl} WHERE account_id = ?`).get(p1.accountId).c, 0, `${tbl} p1`);
@@ -2151,26 +2159,49 @@ test('Wave 0 Schema Parity: database_schema.sql CHECK constraints, conquest_wall
     ensureStoryProgressionSchema(dbRt);
 
     const nowIso = '2026-12-31T10:00:00.000Z';
-    dbSql.prepare(`
-      INSERT INTO accounts (id, username, username_norm, display_name, password_hash, created_at, updated_at)
-      VALUES ('acc_schema_1', 'SchemaOne', 'schemaone', 'SchemaOne', 'hash', ?, ?)
-    `).run(nowIso, nowIso);
+    for (const db of [dbSql, dbRt]) {
+      db.prepare(`
+        INSERT OR IGNORE INTO accounts (id, username, username_norm, display_name, password_hash, created_at, updated_at)
+        VALUES ('acc_schema_1', 'SchemaOne', 'schemaone', 'SchemaOne', 'hash', ?, ?)
+      `).run(nowIso, nowIso);
+    }
 
-    // CHECK constraints em player_planet_conquests
-    const insertRow = (stage, colonyLevel, siegeActive, siegeStrength) => dbSql.prepare(`
-      INSERT INTO player_planet_conquests (account_id, planet_id, stage, colony_level, siege_active, siege_strength, updated_at)
-      VALUES ('acc_schema_1', 'planet_test', ?, ?, ?, ?, ?)
-    `).run(stage, colonyLevel, siegeActive, siegeStrength, nowIso);
+    // CHECK constraints em player_planet_conquests (database_schema.sql E runtime ensurePlanetConquestSchema)
+    for (const [label, db] of [['database_schema.sql', dbSql], ['ensurePlanetConquestSchema', dbRt]]) {
+      const insertRow = (stage, colonyLevel, siegeActive, siegeStrength) => db.prepare(`
+        INSERT INTO player_planet_conquests (account_id, planet_id, stage, colony_level, siege_active, siege_strength, updated_at)
+        VALUES ('acc_schema_1', 'planet_test', ?, ?, ?, ?, ?)
+      `).run(stage, colonyLevel, siegeActive, siegeStrength, nowIso);
 
-    assert.throws(() => insertRow(6, 1, 0, 0), /CHECK/i);
-    assert.throws(() => insertRow(-1, 1, 0, 0), /CHECK/i);
-    assert.throws(() => insertRow(0, 0, 0, 0), /CHECK/i);
-    assert.throws(() => insertRow(0, 6, 0, 0), /CHECK/i);
-    assert.throws(() => insertRow(0, 1, 2, 0), /CHECK/i);
-    assert.throws(() => insertRow(0, 1, 0, 6), /CHECK/i);
-    assert.throws(() => insertRow(0, 1, 0, -1), /CHECK/i);
-    // stage=2 (legado) e limites válidos são aceitos
-    insertRow(2, 5, 1, 5);
+      assert.throws(() => insertRow(6, 1, 0, 0), /CHECK/i, `${label}: stage=6`);
+      assert.throws(() => insertRow(-1, 1, 0, 0), /CHECK/i, `${label}: stage=-1`);
+      assert.throws(() => insertRow(0, 0, 0, 0), /CHECK/i, `${label}: colony_level=0`);
+      assert.throws(() => insertRow(0, 6, 0, 0), /CHECK/i, `${label}: colony_level=6`);
+      assert.throws(() => insertRow(0, 1, 2, 0), /CHECK/i, `${label}: siege_active=2`);
+      assert.throws(() => insertRow(0, 1, 0, 6), /CHECK/i, `${label}: siege_strength=6`);
+      assert.throws(() => insertRow(0, 1, 0, -1), /CHECK/i, `${label}: siege_strength=-1`);
+      // stage=2 (legado) e limites válidos são aceitos
+      insertRow(2, 5, 1, 5);
+    }
+
+    // Paridade literal 1:1 das 4 cláusulas CHECK em sqlite_master
+    const extractChecks = (db) => {
+      const row = db.prepare("SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'player_planet_conquests'").get();
+      assert.ok(row?.sql, 'DDL de player_planet_conquests ausente');
+      const matches = row.sql.match(/CHECK\s*\((?:[^()]|\([^()]*\))*\)/gi) || [];
+      return matches
+        .map((s) => s.replace(/\s+/g, ' ').replace(/\(\s+/g, '(').replace(/\s+\)/g, ')').trim().toUpperCase())
+        .sort();
+    };
+    const sqlChecks = extractChecks(dbSql);
+    const rtChecks = extractChecks(dbRt);
+    assert.deepEqual(sqlChecks, [
+      'CHECK (COLONY_LEVEL BETWEEN 1 AND 5)',
+      'CHECK (SIEGE_ACTIVE IN (0, 1))',
+      'CHECK (SIEGE_STRENGTH BETWEEN 0 AND 5)',
+      'CHECK (STAGE BETWEEN 0 AND 5)',
+    ]);
+    assert.deepEqual(rtChecks, sqlChecks, 'Cláusulas CHECK divergentes entre runtime e database_schema.sql');
 
     // conquest_wallet_ledger FK CASCADE
     dbSql.prepare(`
@@ -2222,5 +2253,525 @@ test('Wave 0 Schema Parity: database_schema.sql CHECK constraints, conquest_wall
   } finally {
     dbSql.close();
     dbRt.close();
+  }
+});
+
+test('Wave 5: computeCycleYield Nv.1-5 + clamp, cosmos_planet_18 Glacial e requiredMinLevel dos 5 secretos RTS', async () => {
+  const terra = getConquestPlanetDef('planet_terra_verde');
+  const talassa = getConquestPlanetDef('cosmos_planet_18');
+  const duna = getConquestPlanetDef('planet_duna');
+  const fallbackEmpty = { planetId: 'planet_empty_test', rarity: 'Common', availableResources: [] };
+
+  assert.equal(talassa.biome, 'Glacial');
+  assert.equal(talassa.isSecret, true);
+  assert.equal(talassa.supportsRts, true);
+  assert.equal(talassa.requiredMinLevel, 48);
+
+  for (let lv = 1; lv <= MAX_COLONY_LEVEL; lv++) {
+    assert.deepEqual(
+      computeCycleYield(terra, lv),
+      { sovereigns: 55 * lv, metals: 2 * lv, minerals: 2 * lv, organic: 4 * lv },
+      `terra Nv.${lv}`,
+    );
+    assert.deepEqual(
+      computeCycleYield(talassa, lv),
+      { sovereigns: 75 * lv, metals: 0, minerals: 5 * lv, organic: 5 * lv },
+      `cosmos_planet_18 Nv.${lv}`,
+    );
+    assert.deepEqual(
+      computeCycleYield(duna, lv),
+      { sovereigns: 95 * lv, metals: 6 * lv, minerals: 6 * lv, organic: 6 * lv },
+      `duna Nv.${lv}`,
+    );
+    assert.deepEqual(
+      computeCycleYield(fallbackEmpty, lv),
+      { sovereigns: 55 * lv, metals: 0, minerals: 0, organic: 3 * lv },
+      `fallback Nv.${lv}`,
+    );
+  }
+  assert.deepEqual(computeCycleYield(terra, 0), computeCycleYield(terra, 1));
+  assert.deepEqual(computeCycleYield(terra, 99), computeCycleYield(terra, 5));
+
+  const srv = await startConquestTestServer();
+  try {
+    const p = await registerPlayer(srv.baseUrl, 'SecretLevels', 'secretlvls@planetdiscover.test');
+    const secretRts = [
+      ['cosmos_planet_14', 45],
+      ['cosmos_planet_18', 48],
+      ['cosmos_planet_17', 68],
+      ['cosmos_planet_19', 72],
+      ['cosmos_planet_25', 88],
+    ];
+
+    for (const [planetId, minLv] of secretRts) {
+      const def = getConquestPlanetDef(planetId);
+      assert.equal(def.requiredMinLevel, minLv, `${planetId} requiredMinLevel`);
+      assert.equal(def.isSecret, true);
+      assert.equal(def.supportsRts, true);
+
+      for (const route of ['/api/conquest/clear-orbit', '/api/conquest/start-battle', '/api/conquest/found-colony']) {
+        const blocked = await reqJson(srv.baseUrl, 'POST', route, p.token, {
+          planetId,
+          heroLevel: minLv - 1,
+        });
+        assert.equal(blocked.status, 403, `${planetId} ${route} abaixo do nível`);
+        assert.equal(blocked.body.code, 'level_required');
+        assert.equal(blocked.body.requiredMinLevel, minLv);
+      }
+
+      const fnd = await conquerPlanet(srv, p.token, planetId, { heroLevel: minLv, clearOrbitFirst: false });
+      assert.equal(fnd.planetId, planetId);
+      assert.equal(fnd.colonyLevel, 1);
+    }
+
+    const st = await reqJson(srv.baseUrl, 'GET', '/api/conquest/state', p.token);
+    assert.equal(st.status, 200);
+    const talassaRec = st.body.state.records.find((r) => r.planetId === 'cosmos_planet_18');
+    assert.ok(talassaRec);
+    assert.equal(talassaRec.biome, 'Glacial');
+    assert.equal(talassaRec.isSecret, true);
+    assert.equal(talassaRec.supportsRts, true);
+    assert.equal(talassaRec.requiredMinLevel, 48);
+
+    const resetAll = await reqJson(srv.baseUrl, 'POST', '/api/conquest/reset', p.token, {});
+    assert.equal(resetAll.status, 200);
+    assert.equal(resetAll.body.ok, true);
+    assert.equal(resetAll.body.reset, true);
+    assert.equal(resetAll.body.clearedRecords, 5);
+  } finally {
+    await srv.close();
+  }
+});
+
+test('Wave 5: found-colony flags forjadas, repeat-win pré-colônia 0.20x sem teto, cap 10 nonces ignorando usados e corrida 5-way report-battle', async () => {
+  const srv = await startConquestTestServer();
+  try {
+    const p = await registerPlayer(srv.baseUrl, 'Wave5Concurrency', 'w5conc@planetdiscover.test');
+
+    // Flags parciais/forjadas no DB nunca liberam found-colony sem orbit_cleared=1 E ground_battle_won=1
+    assert.equal((await reqJson(srv.baseUrl, 'POST', '/api/conquest/clear-orbit', p.token, {
+      planetId: 'planet_terra_verde',
+      heroLevel: 1,
+    })).status, 200);
+    srv.db.prepare(
+      'UPDATE player_planet_conquests SET stage = ?, orbit_cleared = 1, ground_battle_won = 0 WHERE account_id = ? AND planet_id = ?',
+    ).run(CONQUEST_STAGE.ReadyForMothershipLanding, p.accountId, 'planet_terra_verde');
+    const missingGround = await reqJson(srv.baseUrl, 'POST', '/api/conquest/found-colony', p.token, {
+      planetId: 'planet_terra_verde',
+    });
+    assert.equal(missingGround.status, 409);
+    assert.equal(missingGround.body.code, 'conquest_not_ready');
+
+    srv.db.prepare(
+      'UPDATE player_planet_conquests SET stage = ?, orbit_cleared = 0, ground_battle_won = 1 WHERE account_id = ? AND planet_id = ?',
+    ).run(CONQUEST_STAGE.ReadyForMothershipLanding, p.accountId, 'planet_terra_verde');
+    const missingOrbit = await reqJson(srv.baseUrl, 'POST', '/api/conquest/found-colony', p.token, {
+      planetId: 'planet_terra_verde',
+    });
+    assert.equal(missingOrbit.status, 409);
+    assert.equal(missingOrbit.body.code, 'conquest_not_ready');
+
+    // Mesmo com row forjada em planet_secret_aether (supportsRts=false), found-colony continua bloqueado (422)
+    srv.db.prepare(`
+      INSERT INTO player_planet_conquests (account_id, planet_id, stage, orbit_cleared, ground_battle_won, updated_at)
+      VALUES (?, 'planet_secret_aether', ?, 1, 1, ?)
+    `).run(p.accountId, CONQUEST_STAGE.ReadyForMothershipLanding, new Date(srv.getNowMs()).toISOString());
+    const forgedAether = await reqJson(srv.baseUrl, 'POST', '/api/conquest/found-colony', p.token, {
+      planetId: 'planet_secret_aether',
+      heroLevel: 99,
+    });
+    assert.equal(forgedAether.status, 422);
+    assert.equal(forgedAether.body.code, 'rts_not_supported');
+
+    // Restaura estado limpo de Terra Verde e valida repeat-win pré-colônia 0.20x SEM bater no teto
+    srv.db.prepare(
+      'UPDATE player_planet_conquests SET stage = ?, orbit_cleared = 1, ground_battle_won = 0, ground_battles_won_count = 0 WHERE account_id = ? AND planet_id = ?',
+    ).run(CONQUEST_STAGE.ReadyForMothershipLanding, p.accountId, 'planet_terra_verde');
+
+    const sb1 = await startBattleNonce(srv.baseUrl, p.token, 'planet_terra_verde', 1);
+    srv.advanceSeconds(30);
+    const win1 = await reqJson(srv.baseUrl, 'POST', '/api/conquest/report-battle', p.token, {
+      planetId: 'planet_terra_verde',
+      won: true,
+      heroLevel: 1,
+      battleId: sb1.battleId,
+    });
+    assert.equal(win1.status, 200);
+    assert.equal(win1.body.repeatVictory, false);
+
+    const sb2 = await startBattleNonce(srv.baseUrl, p.token, 'planet_terra_verde', 1);
+    srv.advanceSeconds(30);
+    const win2 = await reqJson(srv.baseUrl, 'POST', '/api/conquest/report-battle', p.token, {
+      planetId: 'planet_terra_verde',
+      won: true,
+      heroLevel: 1,
+      battleId: sb2.battleId,
+      creepsKilled: 0,
+      relaysCaptured: 0,
+      generalsDefeated: 0,
+      troopsTrained: 0,
+    });
+    assert.equal(win2.status, 200);
+    assert.equal(win2.body.alreadyConquered, false);
+    assert.equal(win2.body.repeatVictory, true);
+    assert.equal(win2.body.record.stage, CONQUEST_STAGE.ReadyForMothershipLanding);
+    assert.equal(win2.body.record.groundBattlesWonCount, 2);
+    // full = {300, 16, 13, 10, 55} -> Math.round(full * 0.20) = {60, 3, 3, 2, 11}
+    assert.deepEqual(win2.body.rewards, {
+      sovereigns: 60,
+      metals: 3,
+      minerals: 3,
+      organic: 2,
+      crystalDust: 11,
+    });
+
+    // Funda colônia, evolui para Nv.2, ativa cerco e testa cap=10 de nonces não-usados (usados não contam no cap)
+    assert.equal((await reqJson(srv.baseUrl, 'POST', '/api/conquest/found-colony', p.token, {
+      planetId: 'planet_terra_verde',
+    })).status, 200);
+    assert.equal((await reqJson(srv.baseUrl, 'POST', '/api/conquest/upgrade-colony', p.token, {
+      planetId: 'planet_terra_verde',
+      wallet: { sovereigns: 5000, metals: 500, minerals: 500 },
+    })).status, 200);
+    assert.equal(srv.conquestStore.triggerSiege(p.accountId, 'planet_terra_verde', 2, 600).status, 200);
+
+    const groundNonces = [];
+    for (let i = 0; i < 5; i++) {
+      groundNonces.push(await startBattleNonce(srv.baseUrl, p.token, 'planet_terra_verde', 1));
+      srv.advanceSeconds(1);
+    }
+    for (let i = 0; i < 5; i++) {
+      await startSiegeNonce(srv.baseUrl, p.token, 'planet_terra_verde');
+      srv.advanceSeconds(1);
+    }
+    assert.equal(srv.db.prepare('SELECT COUNT(*) AS c FROM conquest_battle_sessions WHERE account_id = ? AND used = 0').get(p.accountId).c, MAX_PENDING_BATTLES_PER_ACCOUNT);
+    assert.equal(srv.db.prepare('SELECT COUNT(*) AS c FROM conquest_battle_sessions WHERE account_id = ? AND used = 1').get(p.accountId).c, 2);
+
+    const extraGround = await startBattleNonce(srv.baseUrl, p.token, 'planet_terra_verde', 1);
+    groundNonces.push(extraGround);
+    assert.equal(srv.db.prepare('SELECT COUNT(*) AS c FROM conquest_battle_sessions WHERE account_id = ? AND used = 0').get(p.accountId).c, MAX_PENDING_BATTLES_PER_ACCOUNT);
+    assert.equal(srv.db.prepare('SELECT COUNT(*) AS c FROM conquest_battle_sessions WHERE account_id = ? AND used = 1').get(p.accountId).c, 2);
+    assert.equal(srv.db.prepare('SELECT 1 FROM conquest_battle_sessions WHERE battle_id = ?').get(groundNonces[0].battleId), undefined);
+
+    // Corrida 5-way concorrente no mesmo nonce válido: exatamente 1 vence e incrementa contadores em 1
+    const before = srv.db.prepare(
+      'SELECT ground_battles_won_count, total_battles_fought FROM player_planet_conquests WHERE account_id = ? AND planet_id = ?',
+    ).get(p.accountId, 'planet_terra_verde');
+    srv.advanceSeconds(10);
+    const race = await Promise.all(
+      Array.from({ length: 5 }, () => reqJson(srv.baseUrl, 'POST', '/api/conquest/report-battle', p.token, {
+        planetId: 'planet_terra_verde',
+        won: true,
+        heroLevel: 1,
+        battleId: extraGround.battleId,
+      })),
+    );
+    const winners = race.filter((r) => r.status === 200);
+    const conflicts = race.filter((r) => r.status === 409 && r.body.code === 'battle_already_reported');
+    assert.equal(winners.length, 1);
+    assert.equal(conflicts.length, 4);
+    const after = srv.db.prepare(
+      'SELECT ground_battles_won_count, total_battles_fought FROM player_planet_conquests WHERE account_id = ? AND planet_id = ?',
+    ).get(p.accountId, 'planet_terra_verde');
+    assert.equal(after.ground_battles_won_count, before.ground_battles_won_count + 1);
+    assert.equal(after.total_battles_fought, before.total_battles_fought + 1);
+  } finally {
+    await srv.close();
+  }
+});
+
+test('Wave 5: não-retroatividade do cerco (4 recursos, parcial, 0 pré-ciclos e cap 12), exploits de tipo, cooldown 1800s exato e collect-tributes multi-colônia com trim', async () => {
+  const srv = await startConquestTestServer();
+  const internalHdr = { 'x-internal-key': TEST_INTERNAL_KEY };
+  try {
+    const p = await registerPlayer(srv.baseUrl, 'Wave5SiegeExploits', 'w5siege@planetdiscover.test');
+    const terraDef = getConquestPlanetDef('planet_terra_verde');
+    const oceaniaDef = getConquestPlanetDef('planet_oceania');
+
+    // Exploits stringified/booleanos de won em report-battle
+    assert.equal((await reqJson(srv.baseUrl, 'POST', '/api/conquest/clear-orbit', p.token, {
+      planetId: 'planet_terra_verde',
+      heroLevel: 1,
+    })).status, 200);
+    for (const badWon of ['false', '0', '1', 'true', 'TRUE', 'yes', 1, 2, {}, []]) {
+      const sb = await startBattleNonce(srv.baseUrl, p.token, 'planet_terra_verde', 1);
+      srv.advanceSeconds(MIN_DEFEAT_REWARD_SECONDS);
+      const rep = await reqJson(srv.baseUrl, 'POST', '/api/conquest/report-battle', p.token, {
+        planetId: 'planet_terra_verde',
+        won: badWon,
+        heroLevel: 1,
+        battleId: sb.battleId,
+      });
+      assert.equal(rep.status, 200, `report-battle won=${JSON.stringify(badWon)}`);
+      assert.equal(rep.body.won, false);
+      assert.equal(rep.body.groundBattleWon, false);
+      srv.advanceSeconds(DEFEAT_REWARD_COOLDOWN_MS / 1000 + 1);
+    }
+
+    await conquerPlanet(srv, p.token, 'planet_terra_verde', { heroLevel: 1, clearOrbitFirst: false });
+
+    // Wallets booleanos/não-numéricos rejeitados com 400 invalid_wallet (HTTP + store direto com NaN/Infinity)
+    for (const badWallet of [
+      { sovereigns: true, metals: 100, minerals: 100 },
+      { sovereigns: 1000, metals: false, minerals: 100 },
+      { sovereigns: '1000', metals: 100, minerals: 100 },
+      { sovereigns: null, metals: 100, minerals: 100 },
+      { sovereigns: 1000, metals: 100, minerals: 100, organic: true },
+      { sovereigns: 1000, metals: 100, minerals: 100, organic: '0' },
+      true,
+      5000,
+    ]) {
+      const r = await reqJson(srv.baseUrl, 'POST', '/api/conquest/upgrade-colony', p.token, {
+        planetId: 'planet_terra_verde',
+        wallet: badWallet,
+      });
+      assert.equal(r.status, 400, `wallet=${JSON.stringify(badWallet)}`);
+      assert.equal(r.body.code, 'invalid_wallet');
+    }
+    for (const badDirect of [
+      { sovereigns: NaN, metals: 100, minerals: 100 },
+      { sovereigns: 1000, metals: Infinity, minerals: 100 },
+    ]) {
+      const r = srv.conquestStore.upgradeColony(p.accountId, {
+        planetId: 'planet_terra_verde',
+        wallet: badDirect,
+      });
+      assert.equal(r.status, 400);
+      assert.equal(r.body.code, 'invalid_wallet');
+    }
+
+    // Upgrade Nv.2 e teste de não-retroatividade com fronteira parcial (2m30s pré + 1m30s sob cerco = 2*1.0x + 2*0.5x nos 4 recursos)
+    assert.equal((await reqJson(srv.baseUrl, 'POST', '/api/conquest/upgrade-colony', p.token, {
+      planetId: 'planet_terra_verde',
+      wallet: { sovereigns: 5000, metals: 500, minerals: 500 },
+    })).status, 200);
+
+    const gMult1 = 1.04;
+    const lv2 = computeCycleYield(terraDef, 2);
+    const full2 = {
+      sovereigns: roundHalfToEven(lv2.sovereigns * gMult1),
+      metals: roundHalfToEven(lv2.metals * gMult1),
+      minerals: roundHalfToEven(lv2.minerals * gMult1),
+      organic: roundHalfToEven(lv2.organic * gMult1),
+    };
+    const siege2 = {
+      sovereigns: Math.max(1, roundHalfToEven(lv2.sovereigns * gMult1 * SIEGE_TRIBUTE_MULTIPLIER)),
+      metals: Math.max(1, roundHalfToEven(lv2.metals * gMult1 * SIEGE_TRIBUTE_MULTIPLIER)),
+      minerals: Math.max(1, roundHalfToEven(lv2.minerals * gMult1 * SIEGE_TRIBUTE_MULTIPLIER)),
+      organic: Math.max(1, roundHalfToEven(lv2.organic * gMult1 * SIEGE_TRIBUTE_MULTIPLIER)),
+    };
+    const expectedAB = {
+      sovereigns: 2 * full2.sovereigns + 2 * siege2.sovereigns,
+      metals: 2 * full2.metals + 2 * siege2.metals,
+      minerals: 2 * full2.minerals + 2 * siege2.minerals,
+      organic: 2 * full2.organic + 2 * siege2.organic,
+    };
+
+    srv.advanceSeconds(150);
+    assert.equal((await reqJson(srv.baseUrl, 'POST', '/api/conquest/trigger-siege', null, {
+      accountId: p.accountId,
+      planetId: 'planet_terra_verde',
+      strength: 2,
+      durationSeconds: 600,
+    }, internalHdr)).status, 200);
+    srv.advanceSeconds(90);
+
+    const stPreview = await reqJson(srv.baseUrl, 'GET', '/api/conquest/state', p.token);
+    const recPreview = stPreview.body.state.records.find((r) => r.planetId === 'planet_terra_verde');
+    assert.deepEqual({
+      sovereigns: recPreview.accumulatedSovereigns,
+      metals: recPreview.accumulatedMetals,
+      minerals: recPreview.accumulatedMinerals,
+      organic: recPreview.accumulatedOrganic,
+    }, expectedAB);
+
+    const up3 = await reqJson(srv.baseUrl, 'POST', '/api/conquest/upgrade-colony', p.token, {
+      planetId: 'planet_terra_verde',
+      wallet: { sovereigns: 5000, metals: 500, minerals: 500 },
+    });
+    assert.equal(up3.status, 200);
+    assert.deepEqual({
+      sovereigns: up3.body.record.accumulatedSovereigns,
+      metals: up3.body.record.accumulatedMetals,
+      minerals: up3.body.record.accumulatedMinerals,
+      organic: up3.body.record.accumulatedOrganic,
+    }, expectedAB);
+
+    const colAB = await reqJson(srv.baseUrl, 'POST', '/api/conquest/collect-tributes', p.token, { planetId: 'planet_terra_verde' });
+    assert.equal(colAB.status, 200);
+    assert.deepEqual({
+      sovereigns: colAB.body.collected.sovereigns,
+      metals: colAB.body.collected.metals,
+      minerals: colAB.body.collected.minerals,
+      organic: colAB.body.collected.organic,
+    }, expectedAB);
+    const colABReplay = await reqJson(srv.baseUrl, 'POST', '/api/conquest/collect-tributes', p.token, { planetId: 'planet_terra_verde' });
+    assert.equal(colABReplay.body.collected.sovereigns, 0);
+
+    // 0 pré-ciclos (inteiramente durante o cerco ativo em Nv.3 -> 2*0.5x em todos os 4 recursos)
+    const lv3 = computeCycleYield(terraDef, 3);
+    const full3 = {
+      sovereigns: roundHalfToEven(lv3.sovereigns * gMult1),
+      metals: roundHalfToEven(lv3.metals * gMult1),
+      minerals: roundHalfToEven(lv3.minerals * gMult1),
+      organic: roundHalfToEven(lv3.organic * gMult1),
+    };
+    const siege3 = {
+      sovereigns: Math.max(1, roundHalfToEven(lv3.sovereigns * gMult1 * SIEGE_TRIBUTE_MULTIPLIER)),
+      metals: Math.max(1, roundHalfToEven(lv3.metals * gMult1 * SIEGE_TRIBUTE_MULTIPLIER)),
+      minerals: Math.max(1, roundHalfToEven(lv3.minerals * gMult1 * SIEGE_TRIBUTE_MULTIPLIER)),
+      organic: Math.max(1, roundHalfToEven(lv3.organic * gMult1 * SIEGE_TRIBUTE_MULTIPLIER)),
+    };
+    srv.advanceSeconds(120);
+    const colPureSiege = await reqJson(srv.baseUrl, 'POST', '/api/conquest/collect-tributes', p.token, { planetId: 'planet_terra_verde' });
+    assert.equal(colPureSiege.status, 200);
+    assert.deepEqual({
+      sovereigns: colPureSiege.body.collected.sovereigns,
+      metals: colPureSiege.body.collected.metals,
+      minerals: colPureSiege.body.collected.minerals,
+      organic: colPureSiege.body.collected.organic,
+    }, {
+      sovereigns: 2 * siege3.sovereigns,
+      metals: 2 * siege3.metals,
+      minerals: 2 * siege3.minerals,
+      organic: 2 * siege3.organic,
+    });
+
+    // Fronteira exata do cooldown unificado de 1800s (1_800_000ms) + cap 12 pré-ciclos protegidos do 0.5x
+    const sSiege = await startSiegeNonce(srv.baseUrl, p.token, 'planet_terra_verde');
+    srv.advanceSeconds(20);
+    assert.equal((await reqJson(srv.baseUrl, 'POST', '/api/conquest/resolve-siege', p.token, {
+      planetId: 'planet_terra_verde',
+      won: true,
+      battleId: sSiege.battleId,
+    })).status, 200);
+
+    const cdStart = await reqJson(srv.baseUrl, 'POST', '/api/conquest/trigger-siege', null, {
+      accountId: p.accountId,
+      planetId: 'planet_terra_verde',
+      strength: 2,
+    }, internalHdr);
+    assert.equal(cdStart.status, 429);
+    assert.equal(cdStart.body.code, 'siege_cooldown');
+    assert.equal(cdStart.body.retryAfterSec, 1800);
+    assert.equal(cdStart.headers.get('retry-after'), '1800');
+
+    srv.advanceSeconds(1799);
+    const cdAlmost = await reqJson(srv.baseUrl, 'POST', '/api/conquest/trigger-siege', null, {
+      accountId: p.accountId,
+      planetId: 'planet_terra_verde',
+      strength: 2,
+    }, internalHdr);
+    assert.equal(cdAlmost.status, 429);
+    assert.equal(cdAlmost.body.retryAfterSec, 1);
+    assert.equal(cdAlmost.headers.get('retry-after'), '1');
+
+    srv.advanceSeconds(1); // Exatos 1800s (1_800_000ms) desde resolve-siege
+    const cdExactOk = await reqJson(srv.baseUrl, 'POST', '/api/conquest/trigger-siege', null, {
+      accountId: p.accountId,
+      planetId: 'planet_terra_verde',
+      strength: 2,
+      durationSeconds: 600,
+    }, internalHdr);
+    assert.equal(cdExactOk.status, 200);
+
+    // Já existiam 30 ciclos pré-cerco (capped em 12); +3 ciclos sob cerco não aplicam 0.5x retroativamente
+    srv.advanceSeconds(180);
+    const colCappedFull = await reqJson(srv.baseUrl, 'POST', '/api/conquest/collect-tributes', p.token, { planetId: 'planet_terra_verde' });
+    assert.equal(colCappedFull.status, 200);
+    assert.deepEqual({
+      sovereigns: colCappedFull.body.collected.sovereigns,
+      metals: colCappedFull.body.collected.metals,
+      minerals: colCappedFull.body.collected.minerals,
+      organic: colCappedFull.body.collected.organic,
+    }, {
+      sovereigns: MAX_ACCUMULATED_CYCLES * full3.sovereigns,
+      metals: MAX_ACCUMULATED_CYCLES * full3.metals,
+      minerals: MAX_ACCUMULATED_CYCLES * full3.minerals,
+      organic: MAX_ACCUMULATED_CYCLES * full3.organic,
+    });
+
+    // Multi-colônia (3 conquistadas: Terra Verde sob cerco, Oceania normal, Tálassa recém-fundada com 0 ciclos) + trim/whitespace
+    await conquerPlanet(srv, p.token, 'planet_oceania', { heroLevel: oceaniaDef.requiredMinLevel });
+    assert.equal((await reqJson(srv.baseUrl, 'POST', '/api/conquest/collect-tributes', p.token, { planetId: null })).status, 200);
+    srv.advanceSeconds(120);
+    await conquerPlanet(srv, p.token, 'cosmos_planet_18', { heroLevel: 48, clearOrbitFirst: false });
+
+    for (const ws of ['   ', '\t\n  ', '']) {
+      const badWs = await reqJson(srv.baseUrl, 'POST', '/api/conquest/collect-tributes', p.token, { planetId: ws });
+      assert.equal(badWs.status, 400, `planetId=${JSON.stringify(ws)}`);
+      assert.equal(badWs.body.code, 'invalid_planet_id');
+    }
+
+    const gMult3 = 1.12;
+    const ocLv1 = computeCycleYield(oceaniaDef, 1);
+    // Terra Verde: 30s (batalha Oceania) + 120s + 30s (batalha Tálassa) = 180s -> 3 ciclos sob cerco ativo
+    // Oceania: 120s + 30s (batalha Tálassa) = 150s -> 2 ciclos normais; Tálassa: 0s -> 0 ciclos
+    const expectedMix = {
+      sovereigns: 3 * Math.max(1, roundHalfToEven(lv3.sovereigns * gMult3 * SIEGE_TRIBUTE_MULTIPLIER))
+        + 2 * roundHalfToEven(ocLv1.sovereigns * gMult3),
+      metals: 3 * Math.max(1, roundHalfToEven(lv3.metals * gMult3 * SIEGE_TRIBUTE_MULTIPLIER))
+        + 2 * roundHalfToEven(ocLv1.metals * gMult3),
+      minerals: 3 * Math.max(1, roundHalfToEven(lv3.minerals * gMult3 * SIEGE_TRIBUTE_MULTIPLIER))
+        + 2 * roundHalfToEven(ocLv1.minerals * gMult3),
+      organic: 3 * Math.max(1, roundHalfToEven(lv3.organic * gMult3 * SIEGE_TRIBUTE_MULTIPLIER))
+        + 2 * roundHalfToEven(ocLv1.organic * gMult3),
+    };
+
+    const colMulti = await reqJson(srv.baseUrl, 'POST', '/api/conquest/collect-tributes', p.token, {});
+    assert.equal(colMulti.status, 200);
+    assert.equal(colMulti.body.collected.planetsCollected, 2);
+    assert.deepEqual([...colMulti.body.collected.planetIds].sort(), ['planet_oceania', 'planet_terra_verde']);
+    assert.deepEqual({
+      sovereigns: colMulti.body.collected.sovereigns,
+      metals: colMulti.body.collected.metals,
+      minerals: colMulti.body.collected.minerals,
+      organic: colMulti.body.collected.organic,
+    }, expectedMix);
+
+    // Single-colony com whitespace + uppercase é normalizado e não coleta as demais colônias
+    srv.advanceSeconds(60);
+    const colTrim = await reqJson(srv.baseUrl, 'POST', '/api/conquest/collect-tributes', p.token, {
+      planetId: '  PLANET_OCEANIA  ',
+    });
+    assert.equal(colTrim.status, 200);
+    assert.equal(colTrim.body.collected.planetsCollected, 1);
+    assert.deepEqual(colTrim.body.collected.planetIds, ['planet_oceania']);
+    const afterTrim = colTrim.body.state.records.find((r) => r.planetId === 'planet_terra_verde');
+    const talassaTrim = colTrim.body.state.records.find((r) => r.planetId === 'cosmos_planet_18');
+    assert.equal(afterTrim.pendingCycles, 1);
+    assert.equal(talassaTrim.pendingCycles, 1);
+  } finally {
+    await srv.close();
+  }
+});
+
+test('Wave 5: trigger-siege nega x-internal-key vazio quando internalKey não está configurada', async () => {
+  const prevKeys = {
+    PD_INTERNAL_API_KEY: process.env.PD_INTERNAL_API_KEY,
+    PD_INTERNAL_KEY: process.env.PD_INTERNAL_KEY,
+    INTERNAL_API_KEY: process.env.INTERNAL_API_KEY,
+    PD_ENABLE_DEV_ROUTES: process.env.PD_ENABLE_DEV_ROUTES,
+  };
+  delete process.env.PD_INTERNAL_API_KEY;
+  delete process.env.PD_INTERNAL_KEY;
+  delete process.env.INTERNAL_API_KEY;
+  delete process.env.PD_ENABLE_DEV_ROUTES;
+  const srv = await startConquestTestServer({ internalKey: '' });
+  try {
+    const p = await registerPlayer(srv.baseUrl, 'NoKeyUser', 'nokey@planetdiscover.test');
+    for (const hdr of [{}, { 'x-internal-key': '' }, { 'x-internal-key': 'x' }]) {
+      const r = await reqJson(srv.baseUrl, 'POST', '/api/conquest/trigger-siege', p.token, {
+        planetId: 'planet_terra_verde',
+      }, hdr);
+      assert.equal(r.status, 403);
+      assert.equal(r.body.code, 'forbidden_internal_route');
+    }
+  } finally {
+    for (const [k, v] of Object.entries(prevKeys)) {
+      if (v === undefined) delete process.env[k];
+      else process.env[k] = v;
+    }
+    await srv.close();
   }
 });

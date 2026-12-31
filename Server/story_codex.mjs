@@ -21,6 +21,7 @@ export const PLANET_ID_ALIASES = {
   cosmos_planet_17: { spaceId: 'cosmos_planet_17', canonicalSpaceId: 'cosmos_planet_17', fourLayerId: 'cosmos_planet_17', phaseId: 'secret_nebula_draconis', discId: 'disc_secret_nebula_draconis', chapterIndex: 14, isSecret: true, isCanonical: true, isSpaceAnchorAlias: false, isFourLayerAlias: false },
   cosmos_planet_19: { spaceId: 'cosmos_planet_19', canonicalSpaceId: 'cosmos_planet_19', fourLayerId: 'cosmos_planet_19', phaseId: 'secret_forja_eter', discId: 'disc_secret_forja_eter', chapterIndex: 15, isSecret: true, isCanonical: true, isSpaceAnchorAlias: false, isFourLayerAlias: false },
   cosmos_planet_25: { spaceId: 'cosmos_planet_25', canonicalSpaceId: 'cosmos_planet_25', fourLayerId: 'cosmos_planet_25', phaseId: 'secret_trono_estrelas', discId: 'disc_secret_trono_estrelas', chapterIndex: 16, isSecret: true, isCanonical: true, isSpaceAnchorAlias: false, isFourLayerAlias: false },
+  cosmos_planet_18: { spaceId: 'cosmos_planet_18', canonicalSpaceId: 'cosmos_planet_18', fourLayerId: 'cosmos_planet_18', phaseId: 'secret_talassa_gelada', discId: 'disc_secret_talassa_gelada', chapterIndex: 17, isSecret: true, isCanonical: true, isSpaceAnchorAlias: false, isFourLayerAlias: false },
 };
 
 export function resolveCanonicalPlanetAlias(id, field = 'spaceId') {
@@ -40,6 +41,7 @@ export const SECRET_PLANETS = Object.freeze([
   Object.freeze({ planetId: 'planet_secret_aether', sceneName: 'Scene_Secret_SantuarioEter', namePt: 'Santuário do Éter', unlocksClassId: 'arconte_eter' }),
   Object.freeze({ planetId: 'cosmos_planet_14', sceneName: 'Scene_Secret_OrbeObsidiana', namePt: 'Orbe de Obsidiana', unlocksClassId: null }),
   Object.freeze({ planetId: 'cosmos_planet_17', sceneName: 'Scene_Secret_NebulaDraconis', namePt: 'Nébula Draconis', unlocksClassId: null }),
+  Object.freeze({ planetId: 'cosmos_planet_18', sceneName: 'Scene_Secret_TalassaGelada', namePt: 'Tálassa Gelada', unlocksClassId: null }),
   Object.freeze({ planetId: 'cosmos_planet_19', sceneName: 'Scene_Secret_ForjaEter', namePt: 'Forja de Éter', unlocksClassId: null }),
   Object.freeze({ planetId: 'cosmos_planet_25', sceneName: 'Scene_Secret_TronoEstrelas', namePt: 'Trono das Estrelas', unlocksClassId: null }),
 ]);

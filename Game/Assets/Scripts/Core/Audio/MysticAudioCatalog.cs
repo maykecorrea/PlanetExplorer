@@ -211,6 +211,8 @@ namespace PlanetDiscover.Core.Audio
                 return "secret_orbe_obsidiana";
             if (planetId.IndexOf("17", StringComparison.OrdinalIgnoreCase) >= 0 || planetId.IndexOf("dracon", StringComparison.OrdinalIgnoreCase) >= 0)
                 return "secret_nebula_draconis";
+            if (planetId.IndexOf("18", StringComparison.OrdinalIgnoreCase) >= 0 || planetId.IndexOf("talassa", StringComparison.OrdinalIgnoreCase) >= 0 || planetId.IndexOf("glacial", StringComparison.OrdinalIgnoreCase) >= 0)
+                return "secret_talassa_guardian";
             if (planetId.IndexOf("19", StringComparison.OrdinalIgnoreCase) >= 0 || planetId.IndexOf("forja", StringComparison.OrdinalIgnoreCase) >= 0)
                 return "secret_forja_eter";
             if (planetId.IndexOf("25", StringComparison.OrdinalIgnoreCase) >= 0 || planetId.IndexOf("trono", StringComparison.OrdinalIgnoreCase) >= 0)

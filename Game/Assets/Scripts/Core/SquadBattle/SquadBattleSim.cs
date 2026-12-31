@@ -78,6 +78,7 @@ namespace PlanetDiscover.Core.SquadBattle
         internal bool _fogInitialized;
         internal Random _rng;
         internal int _rngSeed;
+        internal int _rngStepCount;
         internal int _nextId = 1;
         internal float _fogTimer;
         internal float _fogElapsed;
@@ -124,15 +125,35 @@ namespace PlanetDiscover.Core.SquadBattle
         {
             Grid = new SquadGrid(widthTiles, heightTiles);
             Fog = new SquadFog(Grid.Width, Grid.Height);
-            _rngSeed = seed;
-            _rng = new Random(seed);
+            SetRngSeed(seed);
             for (int i = 0; i < 3; i++) Players[i] = new SquadPlayerState { Faction = (SquadFaction)i };
         }
 
         internal void SetRngSeed(int seed)
         {
             _rngSeed = seed;
+            _rngStepCount = 0;
             _rng = new Random(seed);
+        }
+
+        internal void RestoreRngState(int seed, int stepCount)
+        {
+            SetRngSeed(seed);
+            int clamped = Math.Max(0, Math.Min(stepCount, 10_000_000));
+            for (int i = 0; i < clamped; i++) _rng.NextDouble();
+            _rngStepCount = clamped;
+        }
+
+        internal double NextRngDouble()
+        {
+            _rngStepCount++;
+            return _rng.NextDouble();
+        }
+
+        internal int NextRngRange(int minInclusive, int maxExclusive)
+        {
+            _rngStepCount++;
+            return _rng.Next(minInclusive, maxExclusive);
         }
 
         internal void SetMatchOutcome(bool isOver, SquadFaction winner, bool isDraw, bool isSurrender)
@@ -271,7 +292,7 @@ namespace PlanetDiscover.Core.SquadBattle
                 var u = SpawnUnit(creepIds[i], SquadFaction.Neutral, center + off);
                 if (u == null) continue;
                 u.CampId = camp.Id;
-                u.FacingDeg = (float)(_rng.NextDouble() * 360.0);
+                u.FacingDeg = (float)(NextRngDouble() * 360.0);
                 camp.Members.Add(u.Id);
                 camp.Level = Math.Max(camp.Level, u.Unit.Level);
             }
@@ -2066,6 +2087,8 @@ namespace PlanetDiscover.Core.SquadBattle
             _idleLeashAnchor.Remove(t.Id);
             _unreachableGoalRetries.Remove(t.Id);
             _lastUnreachableGoal.Remove(t.Id);
+            _moveStuckState.Remove(t.Id);
+            _poisonSourceFaction.Remove(t.Id);
             _detectorCacheDirty = true;
             RecomputeSupply();
         }
