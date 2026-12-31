@@ -135,6 +135,7 @@ namespace PlanetDiscover.Core.SquadBattle
         public float MoveSpeed = 5.0f;
         public float SightRange = 14f;
         public float Radius = 0.6f;
+        public int Supply;
         public string ModelPath;
         public string FallbackModelPath;
         public float ModelHeight = 1.85f;
@@ -455,6 +456,7 @@ namespace PlanetDiscover.Core.SquadBattle
         public int InitialBonusSupplyExpedition;
         public SquadAiDifficulty Difficulty = SquadAiDifficulty.Normal;
         public int RngSeed;
+        public int RngStepCount;
         public float SessionAccumulator;
 
         public int NextEntityId = 1;
@@ -709,6 +711,7 @@ namespace PlanetDiscover.Core.SquadBattle
                 snap.MoveSpeed = b.MoveSpeed;
                 snap.SightRange = b.SightRange;
                 snap.Radius = b.Radius;
+                snap.Supply = b.Supply;
                 snap.ModelPath = b.ModelPath;
                 snap.FallbackModelPath = b.FallbackModelPath;
                 snap.ModelHeight = b.ModelHeight;
@@ -793,7 +796,7 @@ namespace PlanetDiscover.Core.SquadBattle
                 MoveSpeed = snap.MoveSpeed,
                 SightRange = snap.SightRange,
                 Radius = snap.Radius > 0f ? snap.Radius : 0.6f,
-                Supply = 0,
+                Supply = Math.Max(0, snap.Supply),
                 ModelPath = snap.ModelPath,
                 FallbackModelPath = snap.FallbackModelPath,
                 ModelHeight = snap.ModelHeight > 0f ? snap.ModelHeight : 1.85f,
@@ -994,6 +997,7 @@ namespace PlanetDiscover.Core.SquadBattle
             snap.IsDraw = IsDraw;
             snap.IsSurrender = IsSurrender;
             snap.RngSeed = _rngSeed;
+            snap.RngStepCount = _rngStepCount;
             snap.Paused = Paused;
             snap.Winner = Winner;
             snap.IsPlanetaryConquestMode = IsPlanetaryConquestMode;
@@ -1448,7 +1452,7 @@ namespace PlanetDiscover.Core.SquadBattle
             HumanFaction = snap.HumanFaction;
             RestoreSimClock(snap.ElapsedSeconds);
             SetMatchOutcome(snap.IsOver, snap.Winner, snap.IsDraw, snap.IsSurrender);
-            SetRngSeed(snap.RngSeed);
+            RestoreRngState(snap.RngSeed, snap.RngStepCount);
             Paused = snap.Paused;
             IsPlanetaryConquestMode = snap.IsPlanetaryConquestMode;
             IsTerraNovaMode = snap.IsTerraNovaMode;

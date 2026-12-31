@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Text.RegularExpressions;
@@ -14,6 +15,9 @@ namespace PlanetDiscover.Tests.EditMode
     /// <summary>
     /// Testes EditMode (Core puro) das 6 cenas dedicadas de Planetas Secretos:
     /// - Existência dos 6 arquivos .unity e .unity.meta com GUIDs hex 32-chars únicos (sem colisão no repositório);
+    /// - Paridade 1:1 entre as 6 cenas .unity serializadas (m_FogDensity, m_FogColor, m_AmbientSkyColor/Equator/Ground,
+    ///   m_BackGroundColor e posição da Main Camera) e SecretPlanetSceneCatalog.GetAll();
+    /// - RequiredMinLevel canônico e SupportsPlanetaryConquestRts (false apenas para planet_secret_aether);
     /// - Vínculo exato do MonoScript de SecretPlanetSceneRuntimeController.cs e DefaultPlanetId correto em cada cena;
     /// - SecretPlanetSceneCatalog possui exatamente os 6 planetas secretos e TODAS as referências de modelos/texturas existem em disco;
     /// - Santuário do Éter respeita EXTERIOR = INTERIOR (usa todas as 7 texturas compartilhadas de SecretPlanetBiomeRegistry + planet_secret_aether.fbx);
@@ -22,6 +26,12 @@ namespace PlanetDiscover.Tests.EditMode
     /// </summary>
     public sealed class SecretPlanetsDedicatedScenesTests
     {
+        private const float BootstrapCameraHeightY = 5.2f;
+        private const float BootstrapCameraBackOffsetZ = 11f;
+        private const double FogDensityTolerance = 1e-5;
+        private const double ColorComponentTolerance = 1e-4;
+        private const double CameraPositionTolerance = 1e-3;
+
         private static string ResolveGameAssetsRoot()
         {
             string dir = Directory.GetCurrentDirectory();
@@ -78,15 +88,41 @@ namespace PlanetDiscover.Tests.EditMode
             Assert.AreEqual(6, SecretPlanetSceneCatalog.SecretPlanetCount, "SecretPlanetSceneCatalog.SecretPlanetCount deve ser 6.");
             Assert.AreEqual(6, all.Count, "SecretPlanetSceneCatalog deve definir exatamente 6 planetas secretos.");
 
-            var expected = new (string PlanetId, string SceneName, string LoadingMapId, bool SupportsRts)[]
+            var expected = new (string PlanetId, string SceneName, string LoadingMapId, int RequiredMinLevel, bool SupportsRts)[]
             {
-                ("planet_secret_aether", "Scene_Secret_SantuarioEter", "secret_santuario_eter", false),
-                ("cosmos_planet_14", "Scene_Secret_OrbeObsidiana", "secret_orbe_obsidiana", true),
-                ("cosmos_planet_17", "Scene_Secret_NebulaDraconis", "secret_nebula_draconis", true),
-                ("cosmos_planet_18", "Scene_Secret_TalassaGelada", "secret_talassa_gelada", true),
-                ("cosmos_planet_19", "Scene_Secret_ForjaEter", "secret_forja_eter", true),
-                ("cosmos_planet_25", "Scene_Secret_TronoEstrelas", "secret_trono_estrelas", true),
+                ("planet_secret_aether", "Scene_Secret_SantuarioEter", "secret_santuario_eter", 1, false),
+                ("cosmos_planet_14", "Scene_Secret_OrbeObsidiana", "secret_orbe_obsidiana", 45, true),
+                ("cosmos_planet_18", "Scene_Secret_TalassaGelada", "secret_talassa_gelada", 48, true),
+                ("cosmos_planet_17", "Scene_Secret_NebulaDraconis", "secret_nebula_draconis", 68, true),
+                ("cosmos_planet_19", "Scene_Secret_ForjaEter", "secret_forja_eter", 72, true),
+                ("cosmos_planet_25", "Scene_Secret_TronoEstrelas", "secret_trono_estrelas", 88, true),
             };
+
+            var expectedIds = new HashSet<string>(expected.Select(e => e.PlanetId), StringComparer.Ordinal);
+            var actualIds = new HashSet<string>(all.Select(s => s.PlanetId), StringComparer.Ordinal);
+            Assert.AreEqual(expected.Length, actualIds.Count, "PlanetIds do catálogo devem ser únicos.");
+            CollectionAssert.AreEquivalent(expectedIds, actualIds, "Conjunto exato dos 6 planetas secretos divergiu.");
+
+            int rtsEnabledCount = 0;
+            int rtsDisabledCount = 0;
+            foreach (var spec in all)
+            {
+                Assert.IsNotNull(spec);
+                bool isSanctuary = string.Equals(spec.PlanetId, "planet_secret_aether", StringComparison.Ordinal);
+                if (isSanctuary)
+                {
+                    Assert.IsFalse(spec.SupportsPlanetaryConquestRts, "planet_secret_aether não deve suportar conquista RTS.");
+                    rtsDisabledCount++;
+                }
+                else
+                {
+                    StringAssert.StartsWith("cosmos_planet_", spec.PlanetId, "Os 5 planetas secretos conquistáveis devem usar prefixo cosmos_planet_.");
+                    Assert.IsTrue(spec.SupportsPlanetaryConquestRts, $"{spec.PlanetId} deve suportar conquista RTS.");
+                    rtsEnabledCount++;
+                }
+            }
+            Assert.AreEqual(1, rtsDisabledCount, "Apenas planet_secret_aether deve ter SupportsPlanetaryConquestRts=false.");
+            Assert.AreEqual(5, rtsEnabledCount, "Todos os 5 cosmos_planet_* secretos devem ter SupportsPlanetaryConquestRts=true.");
 
             foreach (var exp in expected)
             {
@@ -95,9 +131,11 @@ namespace PlanetDiscover.Tests.EditMode
                 Assert.IsTrue(SecretPlanetSceneCatalog.TryGetBySceneName(exp.SceneName + ".unity", out var byUnityPath));
                 Assert.AreSame(byId, byScene);
                 Assert.AreSame(byId, byUnityPath);
+                Assert.AreEqual(exp.PlanetId, byId.PlanetId);
                 Assert.AreEqual(exp.SceneName, byId.SceneName);
                 Assert.AreEqual(exp.LoadingMapId, byId.LoadingMapId);
-                Assert.AreEqual(exp.SupportsRts, byId.SupportsPlanetaryConquestRts);
+                Assert.AreEqual(exp.RequiredMinLevel, byId.RequiredMinLevel, $"RequiredMinLevel canônico incorreto para {exp.PlanetId}.");
+                Assert.AreEqual(exp.SupportsRts, byId.SupportsPlanetaryConquestRts, $"SupportsPlanetaryConquestRts incorreto para {exp.PlanetId}.");
                 Assert.IsTrue(SecretPlanetSceneCatalog.IsSecretPlanetSceneName(exp.SceneName));
                 Assert.AreEqual(exp.SceneName, SecretPlanetSceneCatalog.ResolveSceneNameForPlanetId(exp.PlanetId));
                 Assert.IsFalse(float.IsNaN(SecretPlanetSceneCatalog.SampleFloorY(byId, byId.SpawnX, byId.SpawnZ)));
@@ -150,6 +188,149 @@ namespace PlanetDiscover.Tests.EditMode
                 }
             }
             Assert.Greater(checkedMetas, 100, "Varredura global de GUIDs deve inspecionar os .meta do projeto.");
+        }
+
+        private static readonly Regex YamlDocumentHeaderRegex = new Regex(
+            @"(?m)^--- !u!(\d+) &(-?\d+)\r?$",
+            RegexOptions.Compiled);
+
+        private sealed class UnityYamlDocument
+        {
+            public string ClassId;
+            public string FileId;
+            public string Body;
+        }
+
+        private static List<UnityYamlDocument> ParseUnityYamlDocuments(string yaml)
+        {
+            var docs = new List<UnityYamlDocument>();
+            var matches = YamlDocumentHeaderRegex.Matches(yaml);
+            for (int i = 0; i < matches.Count; i++)
+            {
+                int bodyStart = matches[i].Index + matches[i].Length;
+                int bodyEnd = i + 1 < matches.Count ? matches[i + 1].Index : yaml.Length;
+                docs.Add(new UnityYamlDocument
+                {
+                    ClassId = matches[i].Groups[1].Value,
+                    FileId = matches[i].Groups[2].Value,
+                    Body = yaml.Substring(bodyStart, bodyEnd - bodyStart)
+                });
+            }
+            return docs;
+        }
+
+        private static float ParseYamlFloat(string yamlBody, string fieldName, string context)
+        {
+            var m = Regex.Match(
+                yamlBody,
+                $@"(?m)^\s*{Regex.Escape(fieldName)}:\s*([-+]?\d+(?:\.\d+)?(?:[eE][-+]?\d+)?)\s*$");
+            Assert.IsTrue(m.Success, $"Campo '{fieldName}' ausente ou inválido em {context}.");
+            return float.Parse(m.Groups[1].Value, CultureInfo.InvariantCulture);
+        }
+
+        private static SecretPlanetRgb ParseYamlColor(string yamlBody, string fieldName, string context)
+        {
+            const string num = @"([-+]?\d+(?:\.\d+)?(?:[eE][-+]?\d+)?)";
+            var m = Regex.Match(
+                yamlBody,
+                $@"(?m)^\s*{Regex.Escape(fieldName)}:\s*\{{\s*r:\s*{num}\s*,\s*g:\s*{num}\s*,\s*b:\s*{num}\s*,\s*a:\s*{num}\s*\}}\s*$");
+            Assert.IsTrue(m.Success, $"Cor '{fieldName}' ausente ou inválida em {context}.");
+            return new SecretPlanetRgb(
+                float.Parse(m.Groups[1].Value, CultureInfo.InvariantCulture),
+                float.Parse(m.Groups[2].Value, CultureInfo.InvariantCulture),
+                float.Parse(m.Groups[3].Value, CultureInfo.InvariantCulture),
+                float.Parse(m.Groups[4].Value, CultureInfo.InvariantCulture));
+        }
+
+        private static (float X, float Y, float Z) ParseYamlVector3(string yamlBody, string fieldName, string context)
+        {
+            const string num = @"([-+]?\d+(?:\.\d+)?(?:[eE][-+]?\d+)?)";
+            var m = Regex.Match(
+                yamlBody,
+                $@"(?m)^\s*{Regex.Escape(fieldName)}:\s*\{{\s*x:\s*{num}\s*,\s*y:\s*{num}\s*,\s*z:\s*{num}\s*\}}\s*$");
+            Assert.IsTrue(m.Success, $"Vector3 '{fieldName}' ausente ou inválido em {context}.");
+            return (
+                float.Parse(m.Groups[1].Value, CultureInfo.InvariantCulture),
+                float.Parse(m.Groups[2].Value, CultureInfo.InvariantCulture),
+                float.Parse(m.Groups[3].Value, CultureInfo.InvariantCulture));
+        }
+
+        private static void AssertColorEqual(SecretPlanetRgb expected, SecretPlanetRgb actual, string label)
+        {
+            Assert.AreEqual(expected.R, actual.R, ColorComponentTolerance, $"{label}.r divergiu.");
+            Assert.AreEqual(expected.G, actual.G, ColorComponentTolerance, $"{label}.g divergiu.");
+            Assert.AreEqual(expected.B, actual.B, ColorComponentTolerance, $"{label}.b divergiu.");
+            Assert.AreEqual(expected.A, actual.A, ColorComponentTolerance, $"{label}.a divergiu.");
+        }
+
+        [Test]
+        public void AllSixUnityScenes_MatchCatalogFogAmbientBackgroundAndCameraPosition()
+        {
+            string assetsRoot = ResolveGameAssetsRoot();
+            var allSpecs = SecretPlanetSceneCatalog.GetAll();
+            Assert.AreEqual(6, allSpecs.Count, "SecretPlanetSceneCatalog.GetAll() deve retornar exatamente 6 cenas.");
+
+            int checkedScenes = 0;
+            foreach (var spec in allSpecs)
+            {
+                string sceneFile = spec.SceneName + ".unity";
+                string scenePath = Path.Combine(assetsRoot, "Scenes", sceneFile);
+                Assert.IsTrue(File.Exists(scenePath), $"Cena .unity ausente: {scenePath}");
+
+                string yaml = File.ReadAllText(scenePath);
+                var docs = ParseUnityYamlDocuments(yaml);
+                Assert.IsNotEmpty(docs, $"{sceneFile} deve conter documentos YAML válidos.");
+
+                var renderSettings = docs.SingleOrDefault(d => d.ClassId == "104" && d.Body.Contains("RenderSettings:"));
+                Assert.IsNotNull(renderSettings, $"{sceneFile}: bloco RenderSettings (!u!104) ausente.");
+                Assert.AreEqual(1f, ParseYamlFloat(renderSettings.Body, "m_Fog", sceneFile), FogDensityTolerance, $"{sceneFile}: m_Fog deve estar ativo (1).");
+                Assert.AreEqual(3f, ParseYamlFloat(renderSettings.Body, "m_FogMode", sceneFile), FogDensityTolerance, $"{sceneFile}: m_FogMode deve ser ExponentialSquared (3).");
+                Assert.AreEqual(1f, ParseYamlFloat(renderSettings.Body, "m_AmbientMode", sceneFile), FogDensityTolerance, $"{sceneFile}: m_AmbientMode deve ser Trilight (1).");
+
+                float actualFogDensity = ParseYamlFloat(renderSettings.Body, "m_FogDensity", sceneFile);
+                Assert.AreEqual(spec.FogDensity, actualFogDensity, FogDensityTolerance, $"{sceneFile}: m_FogDensity divergiu do catálogo.");
+
+                SecretPlanetRgb actualFogColor = ParseYamlColor(renderSettings.Body, "m_FogColor", sceneFile);
+                AssertColorEqual(spec.FogColor, actualFogColor, $"{sceneFile}: m_FogColor");
+
+                SecretPlanetRgb actualAmbientSky = ParseYamlColor(renderSettings.Body, "m_AmbientSkyColor", sceneFile);
+                AssertColorEqual(new SecretPlanetRgb(spec.AmbientSkyColor.R, spec.AmbientSkyColor.G, spec.AmbientSkyColor.B, 1f), actualAmbientSky, $"{sceneFile}: m_AmbientSkyColor");
+
+                SecretPlanetRgb actualAmbientEquator = ParseYamlColor(renderSettings.Body, "m_AmbientEquatorColor", sceneFile);
+                AssertColorEqual(new SecretPlanetRgb(spec.AmbientEquatorColor.R, spec.AmbientEquatorColor.G, spec.AmbientEquatorColor.B, 1f), actualAmbientEquator, $"{sceneFile}: m_AmbientEquatorColor");
+
+                SecretPlanetRgb actualAmbientGround = ParseYamlColor(renderSettings.Body, "m_AmbientGroundColor", sceneFile);
+                AssertColorEqual(new SecretPlanetRgb(spec.AmbientGroundColor.R, spec.AmbientGroundColor.G, spec.AmbientGroundColor.B, 1f), actualAmbientGround, $"{sceneFile}: m_AmbientGroundColor");
+
+                var mainCamGo = docs.SingleOrDefault(d => d.ClassId == "1" && Regex.IsMatch(d.Body, @"(?m)^\s*m_Name:\s*Main Camera\s*$"));
+                Assert.IsNotNull(mainCamGo, $"{sceneFile}: GameObject 'Main Camera' (!u!1) ausente.");
+                Assert.IsTrue(Regex.IsMatch(mainCamGo.Body, @"(?m)^\s*m_TagString:\s*MainCamera\s*$"), $"{sceneFile}: Main Camera deve ter tag MainCamera.");
+
+                string camOwnerPattern = $@"(?m)^\s*m_GameObject:\s*\{{\s*fileID:\s*{Regex.Escape(mainCamGo.FileId)}\s*\}}\s*$";
+                var camComp = docs.SingleOrDefault(d => d.ClassId == "20" && Regex.IsMatch(d.Body, camOwnerPattern));
+                Assert.IsNotNull(camComp, $"{sceneFile}: componente Camera (!u!20) da Main Camera ausente.");
+                Assert.AreEqual(2f, ParseYamlFloat(camComp.Body, "m_ClearFlags", sceneFile), FogDensityTolerance, $"{sceneFile}: m_ClearFlags deve ser SolidColor (2).");
+
+                SecretPlanetRgb actualBgColor = ParseYamlColor(camComp.Body, "m_BackGroundColor", sceneFile);
+                AssertColorEqual(new SecretPlanetRgb(spec.SkyColor.R, spec.SkyColor.G, spec.SkyColor.B, 1f), actualBgColor, $"{sceneFile}: m_BackGroundColor");
+
+                var camTransform = docs.SingleOrDefault(d => d.ClassId == "4" && Regex.IsMatch(d.Body, camOwnerPattern));
+                Assert.IsNotNull(camTransform, $"{sceneFile}: componente Transform (!u!4) da Main Camera ausente.");
+                Assert.IsTrue(Regex.IsMatch(mainCamGo.Body, $@"(?m)^\s*-\s*component:\s*\{{\s*fileID:\s*{Regex.Escape(camComp.FileId)}\s*\}}\s*$"), $"{sceneFile}: Main Camera não lista o componente Camera em m_Component.");
+                Assert.IsTrue(Regex.IsMatch(mainCamGo.Body, $@"(?m)^\s*-\s*component:\s*\{{\s*fileID:\s*{Regex.Escape(camTransform.FileId)}\s*\}}\s*$"), $"{sceneFile}: Main Camera não lista o componente Transform em m_Component.");
+
+                var actualCamPos = ParseYamlVector3(camTransform.Body, "m_LocalPosition", $"{sceneFile}:MainCamera.Transform");
+                float expectedCamX = spec.SpawnX;
+                float expectedCamY = BootstrapCameraHeightY;
+                float expectedCamZ = spec.SpawnZ - BootstrapCameraBackOffsetZ;
+                Assert.AreEqual(expectedCamX, actualCamPos.X, CameraPositionTolerance, $"{sceneFile}: Main Camera m_LocalPosition.x divergiu.");
+                Assert.AreEqual(expectedCamY, actualCamPos.Y, CameraPositionTolerance, $"{sceneFile}: Main Camera m_LocalPosition.y divergiu.");
+                Assert.AreEqual(expectedCamZ, actualCamPos.Z, CameraPositionTolerance, $"{sceneFile}: Main Camera m_LocalPosition.z divergiu.");
+
+                checkedScenes++;
+            }
+
+            Assert.AreEqual(6, checkedScenes, "A verificação de paridade 1:1 deve cobrir todas as 6 cenas secretas.");
         }
 
         [Test]

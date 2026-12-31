@@ -24,7 +24,7 @@ import {
 import { createMatchApp, createPvPServerState } from '../server.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
-const SECRET_IDS = ['planet_secret_aether', 'cosmos_planet_14', 'cosmos_planet_17', 'cosmos_planet_19', 'cosmos_planet_25'];
+const SECRET_IDS = ['planet_secret_aether', 'cosmos_planet_14', 'cosmos_planet_17', 'cosmos_planet_18', 'cosmos_planet_19', 'cosmos_planet_25'];
 
 async function startServer() {
   let fakeNowMs = Date.parse('2026-12-28T12:00:00Z');
@@ -62,7 +62,7 @@ async function reqJson(baseUrl, method, urlPath, token = null, body = null) {
   return { status: res.status, body: await res.json() };
 }
 
-test('Secret planets catalog: all 5 secret planets present in planet_conquest, story_codex and aether_codex', () => {
+test('Secret planets catalog: all 6 secret planets present in planet_conquest, story_codex and aether_codex', () => {
   for (const id of SECRET_IDS) {
     const def = getConquestPlanetDef(id);
     assert.ok(def, `Missing ${id} in PLANET_CONQUEST_CATALOG`);

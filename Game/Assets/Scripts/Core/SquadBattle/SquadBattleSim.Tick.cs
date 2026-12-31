@@ -942,7 +942,7 @@ namespace PlanetDiscover.Core.SquadBattle
             var atkType = e.Building != null ? e.Building.AttackType : e.Unit.AttackType;
             int raw = EffectiveDamage(e);
             int spread = e.Unit != null ? e.Unit.DamageSpread : 2;
-            raw += _rng.Next(-spread, spread + 1);
+            raw += NextRngRange(-spread, spread + 1);
             int bonusDmg = e.Unit != null ? e.Unit.BonusDamageAmount : 0;
             var bonusTags = e.Unit != null ? e.Unit.BonusVsTags : SquadUnitTags.None;
             bool siegeBonusActive = IsSiegeDeployed(e);
@@ -2554,8 +2554,8 @@ namespace PlanetDiscover.Core.SquadBattle
 
             for (int attempt = 0; attempt < 24; attempt++)
             {
-                float x = minSafe + (float)_rng.NextDouble() * (maxSafe - minSafe);
-                float z = minSafe + (float)_rng.NextDouble() * (maxSafe - minSafe);
+                float x = minSafe + (float)NextRngDouble() * (maxSafe - minSafe);
+                float z = minSafe + (float)NextRngDouble() * (maxSafe - minSafe);
                 Vec2 candidate = new Vec2(x, z);
                 if (!Grid.IsWalkableWorld(candidate)) continue;
                 if (ActiveMap != null && Vec2.Distance(candidate, center) < centerClear) continue;

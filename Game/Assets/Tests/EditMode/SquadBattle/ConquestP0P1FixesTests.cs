@@ -51,6 +51,107 @@ namespace PlanetDiscover.Tests
             return File.ReadAllText(full);
         }
 
+        private static string StripCSharpComments(string src)
+        {
+            if (string.IsNullOrEmpty(src)) return string.Empty;
+            var sb = new System.Text.StringBuilder(src.Length);
+            int i = 0;
+            while (i < src.Length)
+            {
+                char c = src[i];
+                char next = i + 1 < src.Length ? src[i + 1] : '\0';
+
+                // Comentario de linha //
+                if (c == '/' && next == '/')
+                {
+                    while (i < src.Length && src[i] != '\n') i++;
+                    continue;
+                }
+                // Comentario de bloco /* ... */
+                if (c == '/' && next == '*')
+                {
+                    i += 2;
+                    while (i + 1 < src.Length && !(src[i] == '*' && src[i + 1] == '/')) i++;
+                    i += 2;
+                    continue;
+                }
+                // String verbatim @"..."
+                if (c == '@' && next == '"')
+                {
+                    sb.Append(c);
+                    sb.Append(next);
+                    i += 2;
+                    while (i < src.Length)
+                    {
+                        sb.Append(src[i]);
+                        if (src[i] == '"')
+                        {
+                            if (i + 1 < src.Length && src[i + 1] == '"')
+                            {
+                                sb.Append(src[i + 1]);
+                                i += 2;
+                                continue;
+                            }
+                            i++;
+                            break;
+                        }
+                        i++;
+                    }
+                    continue;
+                }
+                // String regular "..." ou char literal '...'
+                if (c == '"' || c == '\'')
+                {
+                    char quote = c;
+                    sb.Append(c);
+                    i++;
+                    while (i < src.Length)
+                    {
+                        sb.Append(src[i]);
+                        if (src[i] == '\\' && i + 1 < src.Length)
+                        {
+                            sb.Append(src[i + 1]);
+                            i += 2;
+                            continue;
+                        }
+                        if (src[i] == quote)
+                        {
+                            i++;
+                            break;
+                        }
+                        i++;
+                    }
+                    continue;
+                }
+
+                sb.Append(c);
+                i++;
+            }
+            return sb.ToString();
+        }
+
+        private static string ExtractMethodBody(string codeNoComments, string signatureStart)
+        {
+            int startIdx = codeNoComments.IndexOf(signatureStart, StringComparison.Ordinal);
+            Assert.GreaterOrEqual(startIdx, 0, $"Assinatura nao encontrada: {signatureStart}");
+            int openBraceIdx = codeNoComments.IndexOf('{', startIdx);
+            Assert.GreaterOrEqual(openBraceIdx, 0, $"Abre-chaves nao encontrado para: {signatureStart}");
+            int depth = 0;
+            for (int i = openBraceIdx; i < codeNoComments.Length; i++)
+            {
+                char ch = codeNoComments[i];
+                if (ch == '{') depth++;
+                else if (ch == '}')
+                {
+                    depth--;
+                    if (depth == 0)
+                        return codeNoComments.Substring(startIdx, i - startIdx + 1);
+                }
+            }
+            Assert.Fail($"Metodo sem fechamento de chaves balanceado: {signatureStart}");
+            return string.Empty;
+        }
+
         private static bool IsForbiddenIconCodePoint(int cp)
         {
             if (cp >= 0x1F000) return true;
@@ -70,6 +171,14 @@ namespace PlanetDiscover.Tests
             float step = SquadBattleSim.FixedStep;
             int ticks = Math.Max(1, (int)Math.Ceiling(seconds / step));
             for (int i = 0; i < ticks; i++)
+                sim.Tick(step);
+        }
+
+        private static void AdvanceUntilComplete(SquadBattleSim sim, SquadEntity building, float maxSeconds)
+        {
+            float step = SquadBattleSim.FixedStep;
+            int maxTicks = Math.Max(1, (int)Math.Ceiling(maxSeconds / step));
+            for (int i = 0; i < maxTicks && building.UnderConstruction; i++)
                 sim.Tick(step);
         }
 
@@ -269,8 +378,9 @@ namespace PlanetDiscover.Tests
 
         // ------------------------------------------------------------------
         // 3. CompletePlanetaryConquestBattle: anti-farm + isolamento autoFoundBase: false
-        //    (pure-Core via PlanetConquestManager + guarda de codigo em GameSession.cs
-        //     para manter o arquivo executavel pelo tools/e2e_suite/engines/csharp_engine.py sem Backend)
+        //    (pure-Core via PlanetConquestManager; GameSession reside em Backend com UnityEngine
+        //     e e executado diretamente nas suites EditMode completas — aqui mantemos guardas
+        //     estruturais sem comentarios para manter este arquivo executavel em E2EHarness.dll)
         // ------------------------------------------------------------------
 
         [Test]
@@ -310,34 +420,65 @@ namespace PlanetDiscover.Tests
             Assert.LessOrEqual(capped.Minerals, PlanetConquestManager.RepeatSkirmishMaxMinerals);
             Assert.LessOrEqual(capped.Organic, PlanetConquestManager.RepeatSkirmishMaxOrganic);
 
-            string sessionSrc = ReadRepoFile("Game/Assets/Scripts/Backend/GameSession.cs");
-            int startIdx = sessionSrc.IndexOf("public ActionResult CompletePlanetaryConquestBattle(", StringComparison.Ordinal);
-            Assert.GreaterOrEqual(startIdx, 0, "CompletePlanetaryConquestBattle nao encontrado em GameSession.cs.");
-            int endIdx = sessionSrc.IndexOf("public void NotifyConquestDailyProgress(", startIdx, StringComparison.Ordinal);
-            string methodBody = endIdx > startIdx ? sessionSrc.Substring(startIdx, endIdx - startIdx) : sessionSrc.Substring(startIdx);
+            // Execucao direta pure-Core do estado de vitorias pre-colonia e bloqueio de santuario non-RTS.
+            var galaxy = new StarGalaxySystem();
+            var conquest = new PlanetConquestManager();
+            conquest.EnsureInitializedForGalaxy(galaxy);
 
-            int preCheckIdx = methodBody.IndexOf("bool wasAlreadyConquered = preRecord != null && preRecord.IsConquered;", StringComparison.Ordinal);
-            int markWonIdx = methodBody.IndexOf("PlanetConquest.MarkGroundConquestBattleWon(", StringComparison.Ordinal);
-            Assert.GreaterOrEqual(preCheckIdx, 0, "CompletePlanetaryConquestBattle deve capturar wasAlreadyConquered.");
-            Assert.GreaterOrEqual(markWonIdx, 0);
-            Assert.Less(preCheckIdx, markWonIdx,
-                "wasAlreadyConquered deve ser capturado ANTES de MarkGroundConquestBattleWon.");
-            Assert.IsTrue(methodBody.Contains("LastConquestWasRepeatSkirmish = wasAlreadyConquered;"));
-            Assert.IsTrue(methodBody.Contains("PlanetConquestManager.ComputeRepeatSkirmishRewards("));
+            var secretSanctuary = galaxy.EnsureSecretPlanetAetherUnlocked();
+            Assert.IsNotNull(secretSanctuary);
+            Assert.IsFalse(conquest.MarkGroundConquestBattleWon(secretSanctuary, out _),
+                "planet_secret_aether nao pode aceitar MarkGroundConquestBattleWon.");
+
+            var terraVerde = galaxy.GetPlanet("planet_terra_verde");
+            Assert.IsNotNull(terraVerde);
+            var recBefore = conquest.GetRecord(terraVerde.PlanetId);
+            Assert.IsTrue(recBefore == null || (!recBefore.IsConquered && !recBefore.GroundBattleWon && recBefore.GroundBattlesWonCount == 0));
+
+            Assert.IsTrue(conquest.MarkGroundConquestBattleWon(terraVerde, out _));
+            var recAfterFirst = conquest.GetRecord(terraVerde.PlanetId);
+            Assert.IsNotNull(recAfterFirst);
+            Assert.IsTrue(recAfterFirst.GroundBattleWon);
+            Assert.AreEqual(1, recAfterFirst.GroundBattlesWonCount);
+            Assert.IsFalse(recAfterFirst.IsConquered);
+            Assert.AreEqual(PlanetConquestStage.ReadyForMothershipLanding, recAfterFirst.Stage);
+
+            // Segunda vitoria ANTES de fundar colonia deve elevar o contador mantendo IsConquered == false.
+            Assert.IsTrue(conquest.MarkGroundConquestBattleWon(terraVerde, out _));
+            var recAfterRepeat = conquest.GetRecord(terraVerde.PlanetId);
+            Assert.AreEqual(2, recAfterRepeat.GroundBattlesWonCount);
+            Assert.IsFalse(recAfterRepeat.IsConquered);
+
+            // Guarda estrutural minima sem comentarios no wrapper de sessao (Backend nao compilavel em pure-Core).
+            string sessionCode = StripCSharpComments(ReadRepoFile("Game/Assets/Scripts/Backend/GameSession.cs"));
+            string methodBody = ExtractMethodBody(sessionCode, "public ActionResult CompletePlanetaryConquestBattle(");
+
+            var conqueredRead = Regex.Match(methodBody, @"\.IsConquered\b");
+            var groundWonRead = Regex.Match(methodBody, @"\.GroundBattleWon\b");
+            var groundCountRead = Regex.Match(methodBody, @"\.GroundBattlesWonCount\b");
+            int markWonIdx = methodBody.IndexOf("MarkGroundConquestBattleWon(", StringComparison.Ordinal);
+            Assert.GreaterOrEqual(markWonIdx, 0, "CompletePlanetaryConquestBattle deve chamar MarkGroundConquestBattleWon.");
+            Assert.IsTrue(conqueredRead.Success && conqueredRead.Index < markWonIdx,
+                "CompletePlanetaryConquestBattle deve ler IsConquered ANTES de MarkGroundConquestBattleWon.");
+            Assert.IsTrue(groundWonRead.Success && groundWonRead.Index < markWonIdx,
+                "CompletePlanetaryConquestBattle deve ler GroundBattleWon ANTES de MarkGroundConquestBattleWon.");
+            Assert.IsTrue(groundCountRead.Success && groundCountRead.Index < markWonIdx,
+                "CompletePlanetaryConquestBattle deve ler GroundBattlesWonCount ANTES de MarkGroundConquestBattleWon.");
+            Assert.IsTrue(Regex.IsMatch(methodBody, @"\bLastConquestWasRepeatSkirmish\s*="),
+                "CompletePlanetaryConquestBattle deve atualizar LastConquestWasRepeatSkirmish.");
+            Assert.IsTrue(methodBody.Contains("ComputeRepeatSkirmishRewards("),
+                "CompletePlanetaryConquestBattle deve usar ComputeRepeatSkirmishRewards em vitorias repetidas.");
         }
 
         [Test]
         public void CompletePlanetaryConquestBattle_AutoFoundBaseFalse_PreservesActiveSessionState()
         {
-            string sessionSrc = ReadRepoFile("Game/Assets/Scripts/Backend/GameSession.cs");
-            int startIdx = sessionSrc.IndexOf("public ActionResult CompletePlanetaryConquestBattle(", StringComparison.Ordinal);
-            Assert.GreaterOrEqual(startIdx, 0);
-            int endIdx = sessionSrc.IndexOf("public void NotifyConquestDailyProgress(", startIdx, StringComparison.Ordinal);
-            string methodBody = endIdx > startIdx ? sessionSrc.Substring(startIdx, endIdx - startIdx) : sessionSrc.Substring(startIdx);
+            string sessionCode = StripCSharpComments(ReadRepoFile("Game/Assets/Scripts/Backend/GameSession.cs"));
+            string methodBody = ExtractMethodBody(sessionCode, "public ActionResult CompletePlanetaryConquestBattle(");
 
-            int ifIdx = methodBody.IndexOf("if (autoFoundBase)", StringComparison.Ordinal);
-            Assert.GreaterOrEqual(ifIdx, 0, "CompletePlanetaryConquestBattle deve ramificar em if (autoFoundBase).");
-            int openBraceIdx = methodBody.IndexOf('{', ifIdx);
+            var ifMatch = Regex.Match(methodBody, @"\bif\s*\(\s*autoFoundBase\s*\)");
+            Assert.IsTrue(ifMatch.Success, "CompletePlanetaryConquestBattle deve ramificar em if (autoFoundBase).");
+            int openBraceIdx = methodBody.IndexOf('{', ifMatch.Index);
             Assert.GreaterOrEqual(openBraceIdx, 0);
             int depth = 0;
             int closeBraceIdx = -1;
@@ -354,30 +495,30 @@ namespace PlanetDiscover.Tests
             int elseIdx = methodBody.IndexOf("else", closeBraceIdx, StringComparison.Ordinal);
             Assert.GreaterOrEqual(elseIdx, 0, "CompletePlanetaryConquestBattle deve ter ramo else para autoFoundBase == false.");
 
-            string beforeBranch = methodBody.Substring(0, ifIdx);
+            string beforeBranch = methodBody.Substring(0, ifMatch.Index);
             string elseBranch = methodBody.Substring(elseIdx);
 
-            // Nem antes do if(autoFoundBase), nem no else pode mutar localizacao/modo/capitulo da sessao.
-            string[] forbiddenOutsideAutoFound =
+            // Nem antes do if(autoFoundBase), nem no else pode chamar transicao de pouso ou mutar estado ativo da sessao.
+            var forbiddenOutsideAutoFound = new[]
             {
-                "StartPlanetConquestFromMotherShip(",
-                "CompleteMothershipLandingConquest(",
-                "ActivePlanet =",
-                "CurrentMode =",
-                "IsInsideMotherShip =",
-                "CurrentSaveLocationLabel =",
-                "Chapter01.IsActive =",
-                "HeroWorldX =",
-                "HeroWorldZ ="
+                ("StartPlanetConquestFromMotherShip(", @"\bStartPlanetConquestFromMotherShip\s*\("),
+                ("CompleteMothershipLandingConquest(", @"\bCompleteMothershipLandingConquest\s*\("),
+                ("ActivePlanet =", @"\bActivePlanet\s*=(?!=)"),
+                ("CurrentMode =", @"\bCurrentMode\s*=(?!=)"),
+                ("IsInsideMotherShip =", @"\bIsInsideMotherShip\s*=(?!=)"),
+                ("CurrentSaveLocationLabel =", @"\bCurrentSaveLocationLabel\s*=(?!=)"),
+                ("Chapter01.IsActive =", @"\bChapter01\.IsActive\s*=(?!=)"),
+                ("HeroWorldX =", @"\bHeroWorldX\s*=(?!=)"),
+                ("HeroWorldZ =", @"\bHeroWorldZ\s*=(?!=)")
             };
-            foreach (string token in forbiddenOutsideAutoFound)
+            foreach (var (label, pattern) in forbiddenOutsideAutoFound)
             {
-                Assert.IsFalse(beforeBranch.Contains(token),
-                    $"CompletePlanetaryConquestBattle nao pode executar '{token}' antes de if (autoFoundBase).");
-                Assert.IsFalse(elseBranch.Contains(token),
-                    $"Ramo autoFoundBase=false nao pode executar '{token}'.");
+                Assert.IsFalse(Regex.IsMatch(beforeBranch, pattern),
+                    $"CompletePlanetaryConquestBattle nao pode executar '{label}' antes de if (autoFoundBase).");
+                Assert.IsFalse(Regex.IsMatch(elseBranch, pattern),
+                    $"Ramo autoFoundBase=false nao pode executar '{label}'.");
             }
-            Assert.IsTrue(elseBranch.Contains("OnPlanetConquestStageChanged?.Invoke("));
+            Assert.IsTrue(Regex.IsMatch(elseBranch, @"\bOnPlanetConquestStageChanged\s*\?\.\s*Invoke\s*\("));
         }
 
         // ------------------------------------------------------------------
@@ -558,56 +699,78 @@ namespace PlanetDiscover.Tests
             Assert.Greater(dmgNormal, 0, "Alvo nao-imune deve receber dano Spell normalmente.");
         }
 
+        private static void AssertRealDetectorTowerLifecycle(
+            string towerDefId,
+            SquadFaction towerFaction,
+            string cloakedUnitId,
+            SquadFaction enemyFaction)
+        {
+            var towerDef = SquadCatalog.Building(towerDefId);
+            Assert.IsNotNull(towerDef, $"{towerDefId} deve existir no SquadCatalog.");
+            Assert.IsTrue(towerDef.IsDetector, $"{towerDefId} deve declarar IsDetector == true no catalogo real.");
+            Assert.GreaterOrEqual(towerDef.DetectionRadius, 11f,
+                $"{towerDefId} deve declarar DetectionRadius >= 11f no catalogo real.");
+
+            // Fase 1: enquanto em construcao (UnderConstruction == true), NAO detecta inimigo camuflado.
+            var simUnderBuild = new SquadBattleSim(48, 48);
+            simUnderBuild.FogEnabled = false;
+
+            var cloakedWhileBuilding = simUnderBuild.SpawnUnit(cloakedUnitId, enemyFaction, new Vec2(32f, 32f));
+            Assert.IsNotNull(cloakedWhileBuilding, $"{cloakedUnitId} deve existir no catalogo.");
+            Assert.IsTrue(cloakedWhileBuilding.IsCurrentlyCloaked, $"{cloakedUnitId} deve iniciar camuflado.");
+            Assert.IsFalse(simUnderBuild.IsDetectedBy(towerFaction, cloakedWhileBuilding),
+                $"Sem detector proximo, {cloakedUnitId} nao deve ser detectado.");
+
+            var unfinishedTower = simUnderBuild.PlaceBuilding(towerDefId, towerFaction, new Vec2(36f, 32f), complete: false);
+            Assert.IsNotNull(unfinishedTower);
+            Assert.IsNull(unfinishedTower.Unit, $"{towerDefId} real nao deve depender de tower.Unit sintetico.");
+            Assert.IsNotNull(unfinishedTower.Building);
+            Assert.IsTrue(unfinishedTower.Building.IsDetector, $"{towerDefId} instanciada deve ter IsDetector == true.");
+            Assert.GreaterOrEqual(unfinishedTower.Building.DetectionRadius, 11f);
+            Assert.IsTrue(unfinishedTower.UnderConstruction);
+            Assert.IsFalse(simUnderBuild.IsDetectedBy(towerFaction, cloakedWhileBuilding),
+                $"{towerDefId} em construcao (UnderConstruction) nao deve detectar {cloakedUnitId}.");
+
+            // Fase 2: conclui via ticks reais de TickBuilding -> OnBuildingCompleted (sem mutar UnderConstruction).
+            var simComplete = new SquadBattleSim(48, 48);
+            simComplete.FogEnabled = false;
+            var completedTower = simComplete.PlaceBuilding(towerDefId, towerFaction, new Vec2(36f, 32f), complete: false);
+            Assert.IsNotNull(completedTower);
+            Assert.IsNull(completedTower.Unit);
+            AdvanceUntilComplete(simComplete, completedTower, towerDef.BuildSeconds + 2.0f);
+            Assert.IsFalse(completedTower.UnderConstruction, $"{towerDefId} deve concluir via TickBuilding.");
+            Assert.IsTrue(completedTower.IsCompleteBuilding, $"{towerDefId} concluida deve reportar IsCompleteBuilding.");
+
+            var cloakedInside = simComplete.SpawnUnit(cloakedUnitId, enemyFaction,
+                new Vec2(completedTower.Pos.X - 4f, completedTower.Pos.Z));
+            Assert.IsNotNull(cloakedInside);
+            Assert.IsTrue(cloakedInside.IsCurrentlyCloaked);
+            Assert.IsTrue(simComplete.IsDetectedBy(towerFaction, cloakedInside),
+                $"{towerDefId} concluida deve detectar {cloakedUnitId} dentro de DetectionRadius.");
+
+            // Fora de DetectionRadius (ainda dentro de SightRange=13f quando DetectionRadius=11f) nao deve detectar.
+            var cloakedOutside = simComplete.SpawnUnit(cloakedUnitId, enemyFaction,
+                new Vec2(completedTower.Pos.X + towerDef.DetectionRadius + 1f, completedTower.Pos.Z));
+            Assert.IsNotNull(cloakedOutside);
+            Assert.IsTrue(cloakedOutside.IsCurrentlyCloaked);
+            Assert.IsFalse(simComplete.IsDetectedBy(towerFaction, cloakedOutside),
+                $"{towerDefId} concluida nao deve detectar {cloakedUnitId} fora de DetectionRadius.");
+        }
+
         [Test]
         public void DetectorBuilding_DetectsCloakedUnits()
         {
             SquadConquestCatalog.EnsureInitialized();
-            var sim = new SquadBattleSim(48, 48);
-            sim.FogEnabled = false;
-
-            var cloaked = sim.SpawnUnit("arc_inf_stalker", SquadFaction.Void, new Vec2(32f, 32f));
-            Assert.IsNotNull(cloaked);
-            Assert.IsTrue(cloaked.IsCurrentlyCloaked, "arc_inf_stalker deve iniciar camuflado.");
-            Assert.IsFalse(sim.IsDetectedBy(SquadFaction.Expedition, cloaked),
-                "Sem detector proximo, unidade camuflada nao deve ser detectada.");
-
-            var expTowerDef = SquadCatalog.Building(SquadCatalog.ExpTower);
-            Assert.IsNotNull(expTowerDef, "exp_torre deve existir no SquadCatalog.");
-            Assert.IsTrue(expTowerDef.IsDetector, "exp_torre deve declarar IsDetector == true no catalogo real.");
-            Assert.GreaterOrEqual(expTowerDef.DetectionRadius, 11f,
-                "exp_torre deve declarar DetectionRadius >= 11f no catalogo real.");
-
-            var voidTowerDef = SquadCatalog.Building(SquadCatalog.VoidTower);
-            Assert.IsNotNull(voidTowerDef, "void_espinho deve existir no SquadCatalog.");
-            Assert.IsTrue(voidTowerDef.IsDetector, "void_espinho deve declarar IsDetector == true no catalogo real.");
-            Assert.GreaterOrEqual(voidTowerDef.DetectionRadius, 11f,
-                "void_espinho deve declarar DetectionRadius >= 11f no catalogo real.");
-
-            // Verifica a torre detectora real sem mutar tower.Unit:
-            // enquanto em construcao NAO detecta; ao concluir passa a detectar dentro de DetectionRadius.
-            var tower = sim.PlaceBuilding(SquadCatalog.ExpTower, SquadFaction.Expedition, new Vec2(36f, 32f), complete: false);
-            Assert.IsNotNull(tower);
-            Assert.IsNull(tower.Unit, "Construcao detectora real nao deve depender de tower.Unit sintetico.");
-            Assert.IsNotNull(tower.Building);
-            Assert.IsTrue(tower.Building.IsDetector, "exp_torre instanciada deve ter IsDetector == true.");
-            Assert.GreaterOrEqual(tower.Building.DetectionRadius, 11f,
-                "exp_torre instanciada deve ter DetectionRadius >= 11f.");
-            Assert.IsTrue(tower.UnderConstruction);
-            Assert.IsFalse(sim.IsDetectedBy(SquadFaction.Expedition, cloaked),
-                "Construcao detectora inacabada (UnderConstruction) nao deve detectar unidade camuflada.");
-
-            tower.UnderConstruction = false;
-            Assert.IsTrue(tower.IsCompleteBuilding);
-            Assert.IsTrue(sim.IsDetectedBy(SquadFaction.Expedition, cloaked),
-                "exp_torre concluida deve detectar unidade camuflada dentro de DetectionRadius.");
-
-            // Fora de DetectionRadius (mas ainda dentro de SightRange=13f quando DetectionRadius=11f) nao deve detectar.
-            var cloakedOutside = sim.SpawnUnit("arc_inf_stalker", SquadFaction.Void,
-                new Vec2(tower.Pos.X + expTowerDef.DetectionRadius + 1f, tower.Pos.Z));
-            Assert.IsNotNull(cloakedOutside);
-            Assert.IsTrue(cloakedOutside.IsCurrentlyCloaked);
-            Assert.IsFalse(sim.IsDetectedBy(SquadFaction.Expedition, cloakedOutside),
-                "exp_torre concluida nao deve detectar unidade camuflada fora de DetectionRadius.");
+            AssertRealDetectorTowerLifecycle(
+                SquadCatalog.ExpTower,
+                SquadFaction.Expedition,
+                "arc_inf_stalker",
+                SquadFaction.Void);
+            AssertRealDetectorTowerLifecycle(
+                SquadCatalog.VoidTower,
+                SquadFaction.Void,
+                "anu_cls_saqueador",
+                SquadFaction.Expedition);
         }
 
         [Test]
@@ -626,22 +789,62 @@ namespace PlanetDiscover.Tests
         public void GeneralAltar_HasExplicitUpgradeRuleInSquadStructureUpgradeRules()
         {
             var archon = new SquadPlayerState { Faction = SquadFaction.Void };
-            var spec = SquadStructureUpgradeRules.GetUpgradeSpec(archon, SquadStructureBranch.GeneralAltar);
-            Assert.IsNotNull(spec);
-            Assert.AreEqual(SquadStructureBranch.GeneralAltar, spec.Branch);
-            Assert.IsFalse(spec.IsMaxed);
-            Assert.Greater(spec.CostMinerals, 0, "GeneralAltar precisa ter custo explicito de Minerais.");
-            Assert.Greater(spec.CostMetals, 0, "GeneralAltar precisa ter custo explicito de Metais.");
-            Assert.AreNotEqual("Estrutura", spec.TitlePt);
-            Assert.IsTrue(spec.TitlePt.Contains("Altar"), $"TitlePt inesperado para GeneralAltar: {spec.TitlePt}");
+            int prevMin = 0;
+            int prevMet = 0;
+            for (int level = 1; level < SquadStructureUpgradeRules.MaxLevel; level++)
+            {
+                archon.SetStructureLevel(SquadStructureBranch.GeneralAltar, level);
+                var spec = SquadStructureUpgradeRules.GetUpgradeSpec(archon, SquadStructureBranch.GeneralAltar, SquadFaction.Void);
+                Assert.IsNotNull(spec);
+                Assert.AreEqual(SquadStructureBranch.GeneralAltar, spec.Branch);
+                Assert.AreEqual(level, spec.CurrentLevel);
+                Assert.AreEqual(level + 1, spec.NextLevel);
+                Assert.IsFalse(spec.IsMaxed);
+                Assert.Greater(spec.CostMinerals, prevMin, $"Custo de Minerais do GeneralAltar deve crescer no Nv.{level + 1}.");
+                Assert.Greater(spec.CostMetals, prevMet, $"Custo de Metais do GeneralAltar deve crescer no Nv.{level + 1}.");
+                Assert.AreEqual(Math.Max(1, level), spec.RequiredCitadelLevel);
+                Assert.AreNotEqual("Estrutura", spec.TitlePt);
+                Assert.IsTrue(spec.TitlePt.Contains("Altar"), $"TitlePt inesperado para GeneralAltar: {spec.TitlePt}");
+                Assert.IsFalse(string.IsNullOrWhiteSpace(spec.BenefitSummaryPt));
+                Assert.IsFalse(string.IsNullOrWhiteSpace(spec.UnlockSummaryPt));
+                Assert.IsFalse(string.IsNullOrWhiteSpace(spec.ThumbnailPath));
+                prevMin = spec.CostMinerals;
+                prevMet = spec.CostMetals;
+            }
 
-            string src = ReadRepoFile("Game/Assets/Scripts/Core/SquadBattle/SquadStructureUpgradeRules.cs");
-            int getSpecIdx = src.IndexOf("public static UpgradeSpec GetUpgradeSpec", StringComparison.Ordinal);
-            Assert.GreaterOrEqual(getSpecIdx, 0);
-            int nextMethodIdx = src.IndexOf("public static float BuildingHpMultiplier", getSpecIdx, StringComparison.Ordinal);
-            string getSpecBody = nextMethodIdx > getSpecIdx ? src.Substring(getSpecIdx, nextMethodIdx - getSpecIdx) : src.Substring(getSpecIdx);
-            Assert.IsTrue(getSpecBody.Contains("case SquadStructureBranch.GeneralAltar:"),
-                "GetUpgradeSpec precisa ter case explicito para SquadStructureBranch.GeneralAltar (sem cair no default).");
+            archon.SetStructureLevel(SquadStructureBranch.GeneralAltar, SquadStructureUpgradeRules.MaxLevel);
+            var maxSpec = SquadStructureUpgradeRules.GetUpgradeSpec(archon, SquadStructureBranch.GeneralAltar, SquadFaction.Void);
+            Assert.IsTrue(maxSpec.IsMaxed);
+            Assert.AreEqual(0, maxSpec.CostMinerals);
+            Assert.AreEqual(0, maxSpec.CostMetals);
+
+            Assert.AreEqual(1.00f, SquadStructureUpgradeRules.GetGeneralAltarReviveSpeedMultiplier(1), 1e-4f);
+            Assert.AreEqual(1.48f, SquadStructureUpgradeRules.GetGeneralAltarReviveSpeedMultiplier(5), 1e-4f);
+            Assert.AreEqual(0.00f, SquadStructureUpgradeRules.GetGeneralAltarHpBonusPct(1), 1e-4f);
+            Assert.AreEqual(0.32f, SquadStructureUpgradeRules.GetGeneralAltarHpBonusPct(5), 1e-4f);
+
+            // Execucao direta em SquadBattleSim real: exige estrutura GeneralAltar construida e aplica bonus de HP/nivel.
+            SquadConquestCatalog.EnsureInitialized();
+            var sim = new SquadBattleSim(48, 48);
+            sim.FogEnabled = false;
+            var p = sim.Player(SquadFaction.Void);
+            p.Minerals = 5000;
+            p.Metals = 5000;
+            sim.PlaceBuilding(SquadCatalog.VoidMain, SquadFaction.Void, new Vec2(16f, 16f), complete: true);
+            sim.PlaceBuilding(SquadCatalog.VoidBarracks, SquadFaction.Void, new Vec2(28f, 16f), complete: true);
+            Assert.AreEqual(SquadCommandResult.MissingRequirement,
+                SquadStructureUpgradeRules.CanUpgrade(sim, SquadFaction.Void, SquadStructureBranch.GeneralAltar));
+
+            var altar = sim.PlaceBuilding(SquadCatalog.VoidForge, SquadFaction.Void, new Vec2(16f, 28f), complete: true);
+            Assert.IsNotNull(altar);
+            Assert.AreEqual(SquadStructureBranch.GeneralAltar, altar.Building.StructureBranch);
+            float baseMaxHp = altar.MaxHp;
+
+            Assert.AreEqual(SquadCommandResult.Ok,
+                SquadStructureUpgradeRules.TryUpgrade(sim, SquadFaction.Void, SquadStructureBranch.GeneralAltar));
+            Assert.AreEqual(2, p.GetStructureLevel(SquadStructureBranch.GeneralAltar));
+            Assert.AreEqual(2, altar.StructureLevel);
+            Assert.Greater(altar.MaxHp, baseMaxHp);
         }
 
         [Test]
@@ -657,27 +860,113 @@ namespace PlanetDiscover.Tests
                 "planet_duna (Arid) nao pode usar SporeStorm.");
         }
 
+        [Test]
+        public void SquadAiDirector_TicksOnConquestTheater_ProducesValidStateWithoutNaNOrExceptions()
+        {
+            SquadConquestCatalog.EnsureInitialized();
+            SquadAiDirector easyRef = null;
+            SquadAiDirector hardRef = null;
+
+            foreach (var diff in new[] { SquadAiDifficulty.Easy, SquadAiDifficulty.Normal, SquadAiDifficulty.Hard })
+            {
+                var sim = BuildTheaterSim("planet_terra_verde", out _);
+                var ai = new SquadAiDirector(sim, SquadFaction.Void, diff);
+                if (diff == SquadAiDifficulty.Easy) easyRef = ai;
+                if (diff == SquadAiDifficulty.Hard) hardRef = ai;
+
+                float step = SquadBattleSim.FixedStep;
+                int ticks = (int)Math.Ceiling(20f / step);
+                for (int i = 0; i < ticks; i++)
+                {
+                    sim.Tick(step);
+                    ai.Tick(step);
+                }
+
+                var voidState = sim.Player(SquadFaction.Void);
+                Assert.GreaterOrEqual(voidState.Minerals, 0, $"Minerais negativos ({diff}).");
+                Assert.GreaterOrEqual(voidState.Metals, 0, $"Metais negativos ({diff}).");
+                Assert.GreaterOrEqual(voidState.Organic, 0, $"Organicos negativos ({diff}).");
+
+                foreach (var e in sim.Entities)
+                {
+                    if (!e.Alive) continue;
+                    Assert.IsFalse(float.IsNaN(e.Pos.X) || float.IsInfinity(e.Pos.X), $"Pos.X invalida ({diff}).");
+                    Assert.IsFalse(float.IsNaN(e.Pos.Z) || float.IsInfinity(e.Pos.Z), $"Pos.Z invalida ({diff}).");
+                    Assert.IsFalse(float.IsNaN(e.Hp) || float.IsInfinity(e.Hp), $"Hp invalido ({diff}).");
+                    Assert.IsFalse(float.IsNaN(e.MaxHp) || float.IsInfinity(e.MaxHp), $"MaxHp invalido ({diff}).");
+                }
+
+                var exported = ai.ExportAiState();
+                var restored = new SquadAiDirector(sim, SquadFaction.Void, diff);
+                restored.ImportAiState(exported);
+                var reExported = restored.ExportAiState();
+                Assert.AreEqual(exported.WavesLaunched, reExported.WavesLaunched);
+                Assert.AreEqual(exported.TargetWorkers, reExported.TargetWorkers);
+                Assert.AreEqual(exported.ThinkInterval, reExported.ThinkInterval, 1e-4f);
+                Assert.AreEqual(exported.FirstWaveSeconds, reExported.FirstWaveSeconds, 1e-4f);
+                Assert.AreEqual(exported.AttackThreshold, reExported.AttackThreshold);
+                Assert.AreEqual(exported.Timer, reExported.Timer, 1e-4f);
+            }
+
+            Assert.IsNotNull(easyRef);
+            Assert.IsNotNull(hardRef);
+            Assert.Less(hardRef.ThinkInterval, easyRef.ThinkInterval);
+            Assert.Greater(hardRef.TargetWorkers, easyRef.TargetWorkers);
+            Assert.Less(hardRef.FirstWaveSeconds, easyRef.FirstWaveSeconds);
+
+            // Tutorial hold deve manter WavesLaunched == 0 para a faccao Void mesmo no Hard.
+            var tutSim = BuildTheaterSim("planet_terra_verde", out _);
+            tutSim.TerraNovaTutorial = new TerraNovaRtsTutorialState();
+            var tutAi = new SquadAiDirector(tutSim, SquadFaction.Void, SquadAiDifficulty.Hard);
+            tutAi.FirstWaveSeconds = 0.5f;
+            float tutStep = SquadBattleSim.FixedStep;
+            int tutTicks = (int)Math.Ceiling(10f / tutStep);
+            for (int i = 0; i < tutTicks; i++)
+            {
+                tutSim.Tick(tutStep);
+                tutAi.Tick(tutStep);
+            }
+            Assert.AreEqual(0, tutAi.WavesLaunched, "Durante TerraNovaTutorial, IA Void nao deve lancar ondas.");
+        }
+
         // ------------------------------------------------------------------
-        // 5. Paridade com o Servidor (26 planetas conquistaveis + rotas)
+        // 5. Paridade com o Servidor (25 conquistaveis + 1 santuario + origem = 27)
         // ------------------------------------------------------------------
 
         [Test]
         public void ServerParity_All26ConquerablePlanetsExistInPlanetConquestMjs_AndRoutesMounted()
         {
-            var allIds = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-            foreach (var s in SquadPlanetTheaterCatalog.GetAllMappedCampaignTheaters())
-                if (SquadPlanetTheaterCatalog.IsConquerablePlanetId(s.PlanetId))
-                    allIds.Add(s.PlanetId);
-            foreach (var s in SquadPlanetTheaterCatalog.GetAllCosmosExtraTheaters())
-                if (SquadPlanetTheaterCatalog.IsConquerablePlanetId(s.PlanetId))
-                    allIds.Add(s.PlanetId);
-            allIds.Add(SecretPlanetBiomeRegistry.SecretPlanetId);
+            Assert.IsFalse(SquadPlanetTheaterCatalog.IsConquerablePlanetId(SquadPlanetTheaterCatalog.OriginPlanetKharDun),
+                "planet_khardun (origem) nao deve ser conquistavel.");
+            Assert.IsFalse(SquadPlanetTheaterCatalog.IsConquerablePlanetId(SecretPlanetBiomeRegistry.SecretPlanetId),
+                "planet_secret_aether (santuario) nao deve ser conquistavel.");
 
-            Assert.AreEqual(26, allIds.Count,
-                $"Esperado 26 planetas conquistaveis (10 campanha + 1 secreto + 15 cosmos extra), obtido {allIds.Count}.");
+            var conquerableIds = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            foreach (var s in SquadPlanetTheaterCatalog.GetAllMappedCampaignTheaters())
+            {
+                Assert.IsTrue(SquadPlanetTheaterCatalog.IsConquerablePlanetId(s.PlanetId),
+                    $"Planeta de campanha deve ser conquistavel: {s.PlanetId}");
+                conquerableIds.Add(s.PlanetId);
+            }
+            foreach (var s in SquadPlanetTheaterCatalog.GetAllCosmosExtraTheaters())
+            {
+                Assert.IsTrue(SquadPlanetTheaterCatalog.IsConquerablePlanetId(s.PlanetId),
+                    $"Planeta cosmos extra deve ser conquistavel: {s.PlanetId}");
+                conquerableIds.Add(s.PlanetId);
+            }
+            Assert.AreEqual(25, conquerableIds.Count,
+                $"Esperado 25 planetas conquistaveis (10 campanha + 15 cosmos extra, incl. 5 secretos RTS), obtido {conquerableIds.Count}.");
+
+            var allServerIds = new HashSet<string>(conquerableIds, StringComparer.OrdinalIgnoreCase)
+            {
+                SecretPlanetBiomeRegistry.SecretPlanetId,
+                SquadPlanetTheaterCatalog.OriginPlanetKharDun
+            };
+            Assert.AreEqual(27, allServerIds.Count,
+                $"Esperado 27 planetas no servidor (25 conquistaveis + planet_secret_aether + planet_khardun), obtido {allServerIds.Count}.");
 
             string serverConquest = ReadRepoFile("Server/planet_conquest.mjs");
-            var missing = allIds.Where(id => !serverConquest.Contains($"'{id}'") && !serverConquest.Contains($"\"{id}\"")).ToList();
+            var missing = allServerIds.Where(id => !serverConquest.Contains($"'{id}'") && !serverConquest.Contains($"\"{id}\"")).ToList();
             Assert.IsEmpty(missing,
                 "Planetas ausentes em Server/planet_conquest.mjs: " + string.Join(", ", missing));
 
@@ -693,37 +982,35 @@ namespace PlanetDiscover.Tests
         }
 
         // ------------------------------------------------------------------
-        // 6. Guardas de wiring em codigo-fonte de Presentation
+        // 6. Guardas de wiring genuinamente Presentation (Unity scene/MonoBehaviour)
         // ------------------------------------------------------------------
 
         [Test]
         public void PresentationSourceWiring_MatchesAllP0P1Fixes()
         {
-            string entityView = ReadRepoFile("Game/Assets/Scripts/Presentation/SquadBattle/SquadEntityView.cs");
-            Assert.IsTrue(entityView.Contains("IsMatchPaused"),
-                "SquadEntityView.cs deve verificar IsMatchPaused para congelar animacoes em pausa/modal.");
+            string entityView = StripCSharpComments(ReadRepoFile("Game/Assets/Scripts/Presentation/SquadBattle/SquadEntityView.cs"));
+            Assert.IsTrue(Regex.IsMatch(entityView, @"\.IsMatchPaused\b"),
+                "SquadEntityView.cs deve consultar .IsMatchPaused para congelar animacoes em pausa/modal.");
 
-            string controller = ReadRepoFile("Game/Assets/Scripts/Presentation/SquadBattle/SquadBattleController.cs");
-            Assert.IsTrue(controller.Contains("SquadRtsAudioRouter"),
-                "SquadBattleController.cs deve acionar SquadRtsAudioRouter.");
+            string controller = StripCSharpComments(ReadRepoFile("Game/Assets/Scripts/Presentation/SquadBattle/SquadBattleController.cs"));
+            Assert.IsTrue(controller.Contains("SquadRtsAudioRouter.EnsureOn("),
+                "SquadBattleController.cs deve inicializar SquadRtsAudioRouter via EnsureOn.");
 
-            string upgradeModal = ReadRepoFile("Game/Assets/Scripts/Presentation/UI/PlanetaryConquest/PlanetaryConquestBaseUpgradeModalView.cs");
-            Assert.IsTrue(upgradeModal.Contains("SquadBattleLauncher.LaunchArchonBase"),
+            string upgradeModal = StripCSharpComments(ReadRepoFile("Game/Assets/Scripts/Presentation/UI/PlanetaryConquest/PlanetaryConquestBaseUpgradeModalView.cs"));
+            Assert.IsTrue(upgradeModal.Contains("SquadBattleLauncher.LaunchArchonBase("),
                 "PlanetaryConquestBaseUpgradeModalView.cs deve usar SquadBattleLauncher.LaunchArchonBase.");
             Assert.IsFalse(Regex.IsMatch(upgradeModal, @"SceneManager\.LoadScene\s*\(\s*""Scene_ArchonBase""\s*\)"),
                 "PlanetaryConquestBaseUpgradeModalView.cs nao pode chamar SceneManager.LoadScene(\"Scene_ArchonBase\") diretamente.");
 
-            string spaceCtrl = ReadRepoFile("Game/Assets/Scripts/Presentation/SpaceFlightWorld3DController.cs");
-            Assert.IsTrue(spaceCtrl.Contains("IsPlanetUnderSiege"),
+            string spaceCtrl = StripCSharpComments(ReadRepoFile("Game/Assets/Scripts/Presentation/SpaceFlightWorld3DController.cs"));
+            Assert.IsTrue(Regex.IsMatch(spaceCtrl, @"\bIsPlanetUnderSiege\s*\("),
                 "SpaceFlightWorld3DController.cs deve consultar IsPlanetUnderSiege para anel visual de cerco.");
-            Assert.IsTrue(spaceCtrl.Contains("Siege") || spaceCtrl.Contains("siege"),
-                "SpaceFlightWorld3DController.cs deve possuir logica de anel/estagio de cerco.");
+            Assert.IsTrue(Regex.IsMatch(spaceCtrl, @"\bResolveConquestRingColor\s*\([^;]*\bisUnderSiege\b"),
+                "SpaceFlightWorld3DController.cs deve passar isUnderSiege para ResolveConquestRingColor.");
 
-            string launcher = ReadRepoFile("Game/Assets/Scripts/Presentation/SquadBattle/SquadBattleLauncher.cs");
-            int exitIdx = launcher.IndexOf("public static void Exit(", StringComparison.Ordinal);
-            Assert.GreaterOrEqual(exitIdx, 0, "Metodo Exit nao encontrado em SquadBattleLauncher.cs.");
-            int nextPrivateIdx = launcher.IndexOf("private static void PersistSessionSafe(", exitIdx, StringComparison.Ordinal);
-            string exitBody = nextPrivateIdx > exitIdx ? launcher.Substring(exitIdx, nextPrivateIdx - exitIdx) : launcher.Substring(exitIdx);
+            string launcher = StripCSharpComments(ReadRepoFile("Game/Assets/Scripts/Presentation/SquadBattle/SquadBattleLauncher.cs"));
+            string exitBody = ExtractMethodBody(launcher,
+                "public static void Exit(bool applyRewards, int metals, int minerals, int organic, bool victory, SquadMatchReport report");
 
             var onDoneMatch = Regex.Match(exitBody, @"\bonDone\??\.Invoke\s*\(\s*victory\s*\)");
             int persistIdx = exitBody.IndexOf("PersistSessionSafe(", StringComparison.Ordinal);

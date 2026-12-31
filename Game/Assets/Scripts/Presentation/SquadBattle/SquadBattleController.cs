@@ -810,8 +810,10 @@ namespace PlanetDiscover.Presentation.SquadBattle
         private void HandleHudMusicVolumeChanged(float val)
         {
             float clamped = Mathf.Clamp01(val);
-            GameSettingsManager.SetMusicVolume(clamped);
-            _audio?.SetMusicVolume(clamped);
+            if (_audio != null)
+                _audio.SetMusicVolume(clamped);
+            else
+                GameSettingsManager.SetMusicVolume(clamped);
             if (_musicSlider != null)
                 _musicSlider.SetValueWithoutNotify(clamped);
         }
@@ -1535,6 +1537,7 @@ namespace PlanetDiscover.Presentation.SquadBattle
             var biome = theater != null ? theater.Biome : PlanetBiome.Temperate;
 
             // Terreno esculpido: geração procedural multi-tom guiada pela paleta e relés reais + normal map
+            if (_groundTex != null && _ownsGroundTex) SquadVisualKit.SafeDestroy(_groundTex);
             _groundTex = BuildGroundTextureSafe(null, out _ownsGroundTex);
             if (_ownsGroundNormalTex && _groundNormalTex != null) SquadVisualKit.SafeDestroy(_groundNormalTex);
             _groundNormalTex = SquadVisualKit.BuildGroundNormalMap(Sim, ActiveMap, 512, 2.35f, out _ownsGroundNormalTex);

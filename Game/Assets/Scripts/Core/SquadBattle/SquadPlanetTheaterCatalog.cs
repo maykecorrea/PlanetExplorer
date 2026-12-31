@@ -814,7 +814,7 @@ namespace PlanetDiscover.Core.SquadBattle
                     "Hidden volcanic sanctuary where star-drakes roost beneath the relentless watch of Malakor's Avatar and Kralox.",
                     820, 460, 175, 1.46f),
 
-                ("cosmos_planet_18", "Tálassa Gelada", PlanetBiome.Oceanic, 3, PlanetRarity.Rare,
+                ("cosmos_planet_18", "Tálassa Gelada", PlanetBiome.Glacial, 3, PlanetRarity.Rare,
                     SquadTheaterLayoutKind.ArquipelagoAbissal, SquadBiomeHazardKind.CryoStorm,
                     new[] { "creep_nevoa_boia", "creep_eclipse_estalagmite", "creep_nevoa_vela", "creep_nevoa_quilha" },
                     "creep_cosmo_leviata", new[] { "gen_archon_nyxara", "gen_archon_zephyra" },

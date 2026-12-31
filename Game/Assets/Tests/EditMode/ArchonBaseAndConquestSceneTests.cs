@@ -4,12 +4,31 @@ using System.IO;
 using System.Text.RegularExpressions;
 using NUnit.Framework;
 using PlanetDiscover.Core.ArchonBase;
+using PlanetDiscover.Core.Cosmos;
 using PlanetDiscover.Core.SquadBattle;
 
 namespace PlanetDiscover.Tests.EditMode
 {
     public sealed class ArchonBaseAndConquestSceneTests
     {
+        private const string PendingArchonWarTableStationId = "war_table_imperial";
+        private const string PendingArchonWarTablePrimaryPath = "Models/ArchonBase/archon_war_table";
+        private const string PendingArchonWarTableFallbackPath = "Models/AureaNexo/Tech/tech_lyceum_holographic_study_desk";
+
+        private static readonly string[] ModelExtensions = { ".fbx", ".obj", ".prefab" };
+
+        private static readonly string[] ExpectedConquestArchonAndSecretScenes =
+        {
+            "Scene_ArchonBase",
+            "Scene_PlanetaryConquest",
+            "Scene_Secret_SantuarioEter",
+            "Scene_Secret_OrbeObsidiana",
+            "Scene_Secret_NebulaDraconis",
+            "Scene_Secret_TalassaGelada",
+            "Scene_Secret_ForjaEter",
+            "Scene_Secret_TronoEstrelas"
+        };
+
         private static readonly string[] RequiredArchonBuildingKeys =
         {
             "archon_cathedral_citadel",
@@ -33,6 +52,21 @@ namespace PlanetDiscover.Tests.EditMode
             "gen_archon_malakor_avatar"
         };
 
+        private static readonly Regex BuildSettingEntryRegex = new Regex(
+            @"-\s*enabled:\s*([01])\s*\r?\n\s*path:\s*([^\r\n]+)\s*\r?\n\s*guid:\s*([0-9a-fA-F]{32})\b",
+            RegexOptions.Multiline);
+
+        private static readonly Regex BuildSettingRawEntryRegex = new Regex(
+            @"^\s*-\s*enabled:\s*",
+            RegexOptions.Multiline);
+
+        private sealed class BuildSettingSceneEntry
+        {
+            public int Enabled;
+            public string Path;
+            public string Guid;
+        }
+
         private static string ResolveGameAssetsRoot()
         {
             string dir = Directory.GetCurrentDirectory();
@@ -47,23 +81,103 @@ namespace PlanetDiscover.Tests.EditMode
             return Path.Combine(Directory.GetCurrentDirectory(), "Game", "Assets");
         }
 
-        private static bool ResourceAssetExists(string assetsRoot, string resourcePath, params string[] extensions)
+        private static string ResolveProjectSettingsPath(string assetsRoot, string fileName)
         {
+            string gameDir = Directory.GetParent(assetsRoot)?.FullName ?? assetsRoot;
+            return Path.Combine(gameDir, "ProjectSettings", fileName);
+        }
+
+        private static string ResolveResourceAssetPath(string assetsRoot, string resourcePath, params string[] extensions)
+        {
+            if (string.IsNullOrWhiteSpace(resourcePath)) return null;
             string basePath = Path.Combine(assetsRoot, "Resources", resourcePath.Replace('/', Path.DirectorySeparatorChar));
             for (int i = 0; i < extensions.Length; i++)
             {
-                if (File.Exists(basePath + extensions[i])) return true;
+                string fullPath = basePath + extensions[i];
+                if (File.Exists(fullPath) && new FileInfo(fullPath).Length > 0)
+                    return fullPath;
             }
-            return false;
+            return null;
+        }
+
+        private static bool ResourceAssetExists(string assetsRoot, string resourcePath, params string[] extensions)
+        {
+            return ResolveResourceAssetPath(assetsRoot, resourcePath, extensions) != null;
         }
 
         private static string ReadMetaGuid(string metaPath)
         {
             Assert.IsTrue(File.Exists(metaPath), $"Arquivo .meta ausente: {metaPath}");
             string text = File.ReadAllText(metaPath);
-            var m = Regex.Match(text, @"^guid:\s*([0-9a-f]{32})\s*$", RegexOptions.Multiline);
+            var m = Regex.Match(text, @"^guid:\s*([0-9a-f]{32})\s*$", RegexOptions.Multiline | RegexOptions.IgnoreCase);
             Assert.IsTrue(m.Success, $"GUID 32-hex invalido ou ausente em: {metaPath}");
-            return m.Groups[1].Value;
+            return m.Groups[1].Value.ToLowerInvariant();
+        }
+
+        private static string AssertResourceAssetWithMetaGuid(string assetsRoot, string resourcePath, string context, params string[] extensions)
+        {
+            string fullPath = ResolveResourceAssetPath(assetsRoot, resourcePath, extensions);
+            Assert.IsNotNull(fullPath, $"Asset ausente ou vazio (>0 bytes) para {context}: {resourcePath}");
+            ReadMetaGuid(fullPath + ".meta");
+            return fullPath;
+        }
+
+        private static List<string> ParseTrackedDriveFbxPaths(string archonControllerPath)
+        {
+            Assert.IsTrue(File.Exists(archonControllerPath), $"Controlador ausente: {archonControllerPath}");
+            string src = File.ReadAllText(archonControllerPath);
+            var blockMatch = Regex.Match(
+                src,
+                @"private\s+static\s+readonly\s+string\[\]\s+AllFiftyDriveFbxPaths\s*=\s*\{([\s\S]*?)\};");
+            Assert.IsTrue(blockMatch.Success, "Array AllFiftyDriveFbxPaths nao encontrado em ArchonBaseRuntimeController.cs.");
+
+            var paths = new List<string>();
+            string[] lines = blockMatch.Groups[1].Value.Split('\n');
+            for (int i = 0; i < lines.Length; i++)
+            {
+                string line = lines[i];
+                int commentIdx = line.IndexOf("//", StringComparison.Ordinal);
+                if (commentIdx >= 0) line = line.Substring(0, commentIdx);
+                foreach (Match m in Regex.Matches(line, @"""(Models/[^""]+)"""))
+                    paths.Add(m.Groups[1].Value);
+            }
+            return paths;
+        }
+
+        private static List<BuildSettingSceneEntry> ParseBuildSettingEntries(string buildSettingsText)
+        {
+            var entries = new List<BuildSettingSceneEntry>();
+            foreach (Match m in BuildSettingEntryRegex.Matches(buildSettingsText))
+            {
+                entries.Add(new BuildSettingSceneEntry
+                {
+                    Enabled = m.Groups[1].Value == "1" ? 1 : 0,
+                    Path = m.Groups[2].Value.Trim(),
+                    Guid = m.Groups[3].Value.ToLowerInvariant()
+                });
+            }
+            int rawCount = BuildSettingRawEntryRegex.Matches(buildSettingsText).Count;
+            Assert.AreEqual(rawCount, entries.Count,
+                $"EditorBuildSettings.asset possui entrada malformada (raw={rawCount}, parsed={entries.Count}).");
+            return entries;
+        }
+
+        private static Dictionary<string, int> ScanGlobalMetaGuidCounts(string assetsRoot)
+        {
+            var counts = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+            int scanned = 0;
+            foreach (string meta in Directory.GetFiles(assetsRoot, "*.meta", SearchOption.AllDirectories))
+            {
+                if (!File.Exists(meta)) continue;
+                string txt = File.ReadAllText(meta);
+                var m = Regex.Match(txt, @"^guid:\s*([0-9a-f]{32})\s*$", RegexOptions.Multiline | RegexOptions.IgnoreCase);
+                if (!m.Success) continue;
+                scanned++;
+                string g = m.Groups[1].Value.ToLowerInvariant();
+                counts[g] = counts.TryGetValue(g, out int c) ? c + 1 : 1;
+            }
+            Assert.Greater(scanned, 100, "Varredura global de GUIDs em Game/Assets/**/*.meta retornou poucos arquivos.");
+            return counts;
         }
 
         private static bool IsForbiddenIconCodePoint(int cp)
@@ -107,12 +221,12 @@ namespace PlanetDiscover.Tests.EditMode
                 Assert.AreEqual(catDef.FallbackModelPath, b.FallbackModelResourcePath,
                     $"FallbackModelPath divergente de SquadConquestCatalog para {b.CatalogBuildingId}");
 
-                Assert.IsTrue(ResourceAssetExists(assetsRoot, b.FallbackModelResourcePath, ".fbx", ".obj", ".prefab"),
-                    $"Fallback 3D ausente no disco para {b.AssetKey}: {b.FallbackModelResourcePath}");
+                // Todos os 9 predios primarios em Models/ArchonBase/* existem em disco: zero mascara por fallback.
+                AssertResourceAssetWithMetaGuid(assetsRoot, b.PrimaryModelResourcePath, $"Building[{b.AssetKey}].Primary", ModelExtensions);
+                AssertResourceAssetWithMetaGuid(assetsRoot, b.FallbackModelResourcePath, $"Building[{b.AssetKey}].Fallback", ModelExtensions);
                 if (!string.IsNullOrEmpty(b.ArchitecturalFallbackPath))
                 {
-                    Assert.IsTrue(ResourceAssetExists(assetsRoot, b.ArchitecturalFallbackPath, ".fbx", ".obj", ".prefab"),
-                        $"Fallback arquitetonico ausente no disco para {b.AssetKey}: {b.ArchitecturalFallbackPath}");
+                    AssertResourceAssetWithMetaGuid(assetsRoot, b.ArchitecturalFallbackPath, $"Building[{b.AssetKey}].ArchitecturalFallback", ModelExtensions);
                 }
             }
 
@@ -129,6 +243,7 @@ namespace PlanetDiscover.Tests.EditMode
             var generals = ArchonBaseWorldData.GetGenerals();
             Assert.AreEqual(6, generals.Count, "O Conselho de Guerra deve exibir todos os 6 Generais Arcondes.");
 
+            var requiredSet = new HashSet<string>(RequiredGeneralIds, StringComparer.OrdinalIgnoreCase);
             var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             for (int i = 0; i < generals.Count; i++)
             {
@@ -137,17 +252,26 @@ namespace PlanetDiscover.Tests.EditMode
 
                 var catGen = SquadConquestCatalog.GetArchonGeneral(g.GeneralId);
                 Assert.IsNotNull(catGen, $"General {g.GeneralId} ausente em SquadConquestCatalog.");
-                Assert.AreEqual("Models/ArchonBase/Generals/" + g.GeneralId, g.PrimaryModelResourcePath);
+                string expectedPrimary = "Models/ArchonBase/Generals/" + g.GeneralId;
+                Assert.AreEqual(expectedPrimary, g.PrimaryModelResourcePath);
                 Assert.AreEqual(catGen.ModelPath, g.PrimaryModelResourcePath);
                 Assert.AreEqual(catGen.FallbackModelPath, g.FallbackModelResourcePath);
                 Assert.AreEqual(catGen.PortraitPath, g.PortraitResourcePath);
 
-                Assert.IsTrue(ResourceAssetExists(assetsRoot, g.FallbackModelResourcePath, ".fbx", ".obj", ".prefab"),
-                    $"Modelo 3D fallback ausente no disco para {g.GeneralId}: {g.FallbackModelResourcePath}");
-                Assert.IsTrue(ResourceAssetExists(assetsRoot, g.PortraitResourcePath, ".png"),
-                    $"Retrato 2D PNG ausente no disco para {g.GeneralId}: {g.PortraitResourcePath}");
-                Assert.IsTrue(File.Exists(Path.Combine(assetsRoot, "Resources", g.PortraitResourcePath.Replace('/', Path.DirectorySeparatorChar) + ".png.meta")),
-                    $"Meta do retrato ausente no disco para {g.GeneralId}");
+                // Generais ainda podem aguardar drop-in em Models/ArchonBase/Generals/*, mas nunca por skip generico.
+                bool hasPrimary = ResourceAssetExists(assetsRoot, g.PrimaryModelResourcePath, ModelExtensions);
+                if (hasPrimary)
+                {
+                    AssertResourceAssetWithMetaGuid(assetsRoot, g.PrimaryModelResourcePath, $"General[{g.GeneralId}].Primary", ModelExtensions);
+                }
+                else
+                {
+                    Assert.IsTrue(requiredSet.Contains(g.GeneralId),
+                        $"PrimaryModelResourcePath ausente para general nao listado como drop-in pendente: {g.GeneralId}");
+                }
+
+                AssertResourceAssetWithMetaGuid(assetsRoot, g.FallbackModelResourcePath, $"General[{g.GeneralId}].Fallback", ModelExtensions);
+                AssertResourceAssetWithMetaGuid(assetsRoot, g.PortraitResourcePath, $"General[{g.GeneralId}].Portrait", ".png");
             }
 
             foreach (string req in RequiredGeneralIds)
@@ -167,13 +291,46 @@ namespace PlanetDiscover.Tests.EditMode
 
             var interactables = ArchonBaseWorldData.GetInteractables();
             var kinds = new HashSet<ArchonBaseInteractKind>();
+            var missingInteractablePrimaries = new List<string>();
+            bool foundWarTable = false;
             for (int i = 0; i < interactables.Count; i++)
             {
                 var st = interactables[i];
                 kinds.Add(st.Kind);
-                Assert.IsTrue(ResourceAssetExists(assetsRoot, st.FallbackModelResourcePath, ".fbx", ".obj", ".prefab"),
-                    $"Fallback 3D ausente para interagivel {st.StationId}: {st.FallbackModelResourcePath}");
+
+                AssertResourceAssetWithMetaGuid(assetsRoot, st.FallbackModelResourcePath, $"Interactable[{st.StationId}].Fallback", ModelExtensions);
+
+                if (string.Equals(st.StationId, PendingArchonWarTableStationId, StringComparison.Ordinal))
+                {
+                    foundWarTable = true;
+                    Assert.AreEqual(PendingArchonWarTablePrimaryPath, st.PrimaryModelResourcePath,
+                        "Mesa de Guerra deve manter o slot plug-and-play Models/ArchonBase/archon_war_table.");
+                    Assert.AreEqual(PendingArchonWarTableFallbackPath, st.FallbackModelResourcePath,
+                        "Mesa de Guerra deve usar o fallback real tech_lyceum_holographic_study_desk.");
+                }
+
+                if (ResourceAssetExists(assetsRoot, st.PrimaryModelResourcePath, ModelExtensions))
+                {
+                    AssertResourceAssetWithMetaGuid(assetsRoot, st.PrimaryModelResourcePath, $"Interactable[{st.StationId}].Primary", ModelExtensions);
+                }
+                else
+                {
+                    Assert.AreEqual(PendingArchonWarTableStationId, st.StationId,
+                        $"Unico interagivel autorizado sem FBX primario e '{PendingArchonWarTableStationId}', mas '{st.StationId}' esta sem '{st.PrimaryModelResourcePath}'.");
+                    Assert.AreEqual(PendingArchonWarTablePrimaryPath, st.PrimaryModelResourcePath,
+                        $"Unica excecao primaria de Models/ArchonBase/* permitida em interagiveis e '{PendingArchonWarTablePrimaryPath}', mas encontrou '{st.PrimaryModelResourcePath}'.");
+                    Assert.AreEqual(PendingArchonWarTableFallbackPath, st.FallbackModelResourcePath,
+                        $"Excecao '{PendingArchonWarTablePrimaryPath}' exige fallback '{PendingArchonWarTableFallbackPath}'.");
+                    missingInteractablePrimaries.Add(st.PrimaryModelResourcePath);
+                }
             }
+
+            Assert.IsTrue(foundWarTable, $"Estacao obrigatoria '{PendingArchonWarTableStationId}' ausente em ArchonBaseWorldData.GetInteractables().");
+            Assert.IsTrue(
+                missingInteractablePrimaries.Count == 0
+                || (missingInteractablePrimaries.Count == 1 && string.Equals(missingInteractablePrimaries[0], PendingArchonWarTablePrimaryPath, StringComparison.Ordinal)),
+                "Excecoes primarias inesperadas em interagiveis da Base Archon: " + string.Join(", ", missingInteractablePrimaries));
+
             Assert.IsTrue(kinds.Contains(ArchonBaseInteractKind.WarTable));
             Assert.IsTrue(kinds.Contains(ArchonBaseInteractKind.GeneralsAltar));
             Assert.IsTrue(kinds.Contains(ArchonBaseInteractKind.StarshipDock));
@@ -184,8 +341,82 @@ namespace PlanetDiscover.Tests.EditMode
             Assert.Greater(props.Count, 20, "Fortaleza Arconde deve possuir composicao cenica rica.");
             for (int i = 0; i < props.Count; i++)
             {
-                Assert.IsTrue(ResourceAssetExists(assetsRoot, props[i].ResourcePath, ".fbx", ".obj", ".prefab"),
-                    $"Modelo cenico ausente no disco: {props[i].SlotId} -> {props[i].ResourcePath}");
+                AssertResourceAssetWithMetaGuid(assetsRoot, props[i].ResourcePath, $"ScenicProp[{props[i].SlotId}]", ModelExtensions);
+            }
+        }
+
+        [Test]
+        public void AllFiftyTrackedArchonBaseAndDriveFbxPaths_RequireFortyNineOnDisk_WithExactWarTableException()
+        {
+            string assetsRoot = ResolveGameAssetsRoot();
+            string archonCtrlPath = Path.Combine(assetsRoot, "Scripts", "Presentation", "ArchonBase", "ArchonBaseRuntimeController.cs");
+            List<string> trackedPaths = ParseTrackedDriveFbxPaths(archonCtrlPath);
+
+            Assert.AreEqual(50, trackedPaths.Count,
+                "ArchonBaseRuntimeController.AllFiftyDriveFbxPaths deve listar exatamente 50 caminhos de FBX rastreados.");
+
+            var uniquePaths = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            var presentPaths = new List<string>();
+            var missingPaths = new List<string>();
+            for (int i = 0; i < trackedPaths.Count; i++)
+            {
+                string rel = trackedPaths[i];
+                Assert.IsTrue(uniquePaths.Add(rel), $"Caminho duplicado em AllFiftyDriveFbxPaths: {rel}");
+
+                string fbxPath = Path.Combine(assetsRoot, "Resources", rel.Replace('/', Path.DirectorySeparatorChar) + ".fbx");
+                if (File.Exists(fbxPath) && new FileInfo(fbxPath).Length > 0)
+                {
+                    ReadMetaGuid(fbxPath + ".meta");
+                    presentPaths.Add(rel);
+                }
+                else
+                {
+                    missingPaths.Add(rel);
+                }
+            }
+
+            Assert.IsTrue(uniquePaths.Contains(PendingArchonWarTablePrimaryPath),
+                $"AllFiftyDriveFbxPaths deve rastrear o slot drop-in '{PendingArchonWarTablePrimaryPath}'.");
+
+            // Exige os 49 FBXs rastreados reais em disco; unica excecao permitida e Models/ArchonBase/archon_war_table.
+            Assert.GreaterOrEqual(presentPaths.Count, 49,
+                $"Esperados >=49/50 FBXs rastreados em disco (encontrados {presentPaths.Count}). Ausentes: {string.Join(", ", missingPaths)}");
+            Assert.IsTrue(
+                missingPaths.Count == 0
+                || (missingPaths.Count == 1 && string.Equals(missingPaths[0], PendingArchonWarTablePrimaryPath, StringComparison.Ordinal)),
+                $"Apenas '{PendingArchonWarTablePrimaryPath}' pode faltar em AllFiftyDriveFbxPaths; ausentes: {string.Join(", ", missingPaths)}");
+
+            // Confirma que o fallback real da Mesa de Guerra existe em disco (>0 bytes + .meta GUID valido) e esta conectado.
+            AssertResourceAssetWithMetaGuid(assetsRoot, PendingArchonWarTableFallbackPath, "WarTableFallback", ".fbx");
+            ArchonBaseInteractableSpec warTableSpec = null;
+            var interactables = ArchonBaseWorldData.GetInteractables();
+            for (int i = 0; i < interactables.Count; i++)
+            {
+                if (string.Equals(interactables[i].StationId, PendingArchonWarTableStationId, StringComparison.Ordinal))
+                {
+                    warTableSpec = interactables[i];
+                    break;
+                }
+            }
+            Assert.IsNotNull(warTableSpec, "Estacao 'war_table_imperial' ausente em ArchonBaseWorldData.GetInteractables().");
+            Assert.AreEqual(PendingArchonWarTablePrimaryPath, warTableSpec.PrimaryModelResourcePath);
+            Assert.AreEqual(PendingArchonWarTableFallbackPath, warTableSpec.FallbackModelResourcePath);
+
+            // Garante que todos os 26 FBXs existentes sob Resources/Models/ArchonBase/ sao validos e estao rastreados.
+            string archonModelsRoot = Path.Combine(assetsRoot, "Resources", "Models", "ArchonBase");
+            string resourcesRoot = Path.Combine(assetsRoot, "Resources");
+            Assert.IsTrue(Directory.Exists(archonModelsRoot), $"Pasta ausente: {archonModelsRoot}");
+            string[] diskFbxs = Directory.GetFiles(archonModelsRoot, "*.fbx", SearchOption.AllDirectories);
+            Assert.GreaterOrEqual(diskFbxs.Length, 26, $"Esperados >=26 FBXs fisicos em Models/ArchonBase/, encontrados {diskFbxs.Length}.");
+            for (int i = 0; i < diskFbxs.Length; i++)
+            {
+                string fbx = diskFbxs[i];
+                Assert.Greater(new FileInfo(fbx).Length, 0L, $"FBX vazio em disco: {fbx}");
+                ReadMetaGuid(fbx + ".meta");
+                string rel = fbx.Substring(resourcesRoot.TrimEnd('/', '\\').Length + 1).Replace('\\', '/');
+                if (rel.EndsWith(".fbx", StringComparison.OrdinalIgnoreCase))
+                    rel = rel.Substring(0, rel.Length - 4);
+                Assert.IsTrue(uniquePaths.Contains(rel), $"FBX fisico em Models/ArchonBase/ nao rastreado em AllFiftyDriveFbxPaths: {rel}");
             }
         }
 
@@ -245,19 +476,79 @@ namespace PlanetDiscover.Tests.EditMode
             StringAssert.Contains("PlanetDiscover.Presentation.SquadBattle.SquadBattleSceneBootstrap", conquestYaml);
 
             // Verifica unicidade global contra todos os demais .meta em Game/Assets
-            var counts = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
-            foreach (string meta in Directory.GetFiles(assetsRoot, "*.meta", SearchOption.AllDirectories))
-            {
-                string txt = File.ReadAllText(meta);
-                var m = Regex.Match(txt, @"^guid:\s*([0-9a-f]{32})\s*$", RegexOptions.Multiline);
-                if (!m.Success) continue;
-                string g = m.Groups[1].Value;
-                counts[g] = counts.TryGetValue(g, out int c) ? c + 1 : 1;
-            }
+            var counts = ScanGlobalMetaGuidCounts(assetsRoot);
             Assert.AreEqual(1, counts[archonSceneGuid], "GUID de Scene_ArchonBase.unity.meta duplicado.");
             Assert.AreEqual(1, counts[conquestSceneGuid], "GUID de Scene_PlanetaryConquest.unity.meta duplicado.");
             Assert.AreEqual(1, counts[archonScriptGuid], "GUID de ArchonBaseRuntimeController.cs.meta duplicado.");
             Assert.AreEqual(1, counts[conquestScriptGuid], "GUID de SquadBattleSceneBootstrap.cs.meta duplicado.");
+        }
+
+        [Test]
+        public void EditorBuildSettings_ContainsAllEightConquestArchonAndSecretScenes_EnabledWithMatchingMetaGuids()
+        {
+            string assetsRoot = ResolveGameAssetsRoot();
+            string buildSettingsPath = ResolveProjectSettingsPath(assetsRoot, "EditorBuildSettings.asset");
+            Assert.IsTrue(File.Exists(buildSettingsPath), $"EditorBuildSettings.asset ausente: {buildSettingsPath}");
+
+            // Confirma paridade com os 6 planetas secretos oficiais do catalogo (incluindo Scene_Secret_TalassaGelada).
+            var secretSpecs = SecretPlanetSceneCatalog.GetAll();
+            Assert.AreEqual(6, secretSpecs.Count, "SecretPlanetSceneCatalog deve declarar exatamente 6 cenas secretas.");
+            var expectedSet = new HashSet<string>(ExpectedConquestArchonAndSecretScenes, StringComparer.Ordinal);
+            bool sawTalassa = false;
+            for (int i = 0; i < secretSpecs.Count; i++)
+            {
+                string secScene = secretSpecs[i].SceneName;
+                Assert.IsTrue(expectedSet.Contains(secScene),
+                    $"Cena secreta do catalogo nao esta na lista de verificacao do build: {secScene}");
+                if (string.Equals(secScene, SecretPlanetSceneCatalog.TalassaGeladaSceneName, StringComparison.Ordinal))
+                    sawTalassa = true;
+            }
+            Assert.IsTrue(sawTalassa, "Scene_Secret_TalassaGelada obrigatoria em SecretPlanetSceneCatalog.");
+
+            string buildSettingsText = File.ReadAllText(buildSettingsPath);
+            List<BuildSettingSceneEntry> entries = ParseBuildSettingEntries(buildSettingsText);
+            var byPath = new Dictionary<string, BuildSettingSceneEntry>(StringComparer.OrdinalIgnoreCase);
+            for (int i = 0; i < entries.Count; i++)
+            {
+                Assert.IsFalse(byPath.ContainsKey(entries[i].Path),
+                    $"Cena duplicada em EditorBuildSettings.asset: {entries[i].Path}");
+                byPath[entries[i].Path] = entries[i];
+            }
+
+            Assert.AreEqual(8, ExpectedConquestArchonAndSecretScenes.Length);
+            var sceneGuids = new Dictionary<string, string>(StringComparer.Ordinal);
+            var uniqueGuids = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+            for (int i = 0; i < ExpectedConquestArchonAndSecretScenes.Length; i++)
+            {
+                string sceneName = ExpectedConquestArchonAndSecretScenes[i];
+                string relPath = $"Assets/Scenes/{sceneName}.unity";
+                string fullScenePath = Path.Combine(assetsRoot, "Scenes", sceneName + ".unity");
+                Assert.IsTrue(File.Exists(fullScenePath) && new FileInfo(fullScenePath).Length > 0,
+                    $"Cena obrigatoria ausente ou vazia: {fullScenePath}");
+
+                string yaml = File.ReadAllText(fullScenePath);
+                StringAssert.StartsWith("%YAML 1.1", yaml, $"{sceneName}.unity deve ter cabecalho YAML 1.1.");
+                StringAssert.Contains("SceneRoots:", yaml, $"{sceneName}.unity deve conter SceneRoots.");
+
+                string metaGuid = ReadMetaGuid(fullScenePath + ".meta");
+                Assert.IsTrue(uniqueGuids.Add(metaGuid), $"GUID duplicado entre as 8 cenas obrigatorias: {metaGuid} ({sceneName})");
+                sceneGuids[sceneName] = metaGuid;
+
+                Assert.IsTrue(byPath.TryGetValue(relPath, out var entry),
+                    $"Cena obrigatoria ausente em EditorBuildSettings.asset: {relPath}");
+                Assert.AreEqual(1, entry.Enabled,
+                    $"Cena obrigatoria desabilitada (enabled != 1) em EditorBuildSettings.asset: {relPath}");
+                Assert.AreEqual(metaGuid, entry.Guid,
+                    $"GUID em EditorBuildSettings.asset ({entry.Guid}) diverge de {sceneName}.unity.meta ({metaGuid}).");
+            }
+
+            var globalCounts = ScanGlobalMetaGuidCounts(assetsRoot);
+            foreach (var kv in sceneGuids)
+            {
+                Assert.AreEqual(1, globalCounts.TryGetValue(kv.Value, out int c) ? c : 0,
+                    $"GUID de {kv.Key}.unity.meta ({kv.Value}) duplicado ou ausente na varredura global.");
+            }
         }
 
         [Test]

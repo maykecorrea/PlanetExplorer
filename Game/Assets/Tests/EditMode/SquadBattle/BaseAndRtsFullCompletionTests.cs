@@ -2,11 +2,13 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Text.RegularExpressions;
 using NUnit.Framework;
 using PlanetDiscover.Backend;
 using PlanetDiscover.Core.Base;
 using PlanetDiscover.Core.Cosmos;
 using PlanetDiscover.Core.SquadBattle;
+using PlanetDiscover.Core.World;
 
 namespace PlanetDiscover.Tests
 {
@@ -14,22 +16,33 @@ namespace PlanetDiscover.Tests
     /// Suite EditMode final de integracao completa:
     /// - Roundtrip Save/Load + ResetCampaignIdentityForNewGame dos 6 novos campos de meta-progresso;
     /// - GameProfileSummaryBuilder.TryBuildFromRaw lendo LocationLabel (e SecretPlanetAetherUnlocked);
-    /// - Start/CompletePlanetaryConquestBattle nos 4 cosmos_planet_{14,17,19,25} e paridade ComputeBattleRewards;
+    /// - 6 cenas secretas dedicadas (incl. Scene_Secret_TalassaGelada / cosmos_planet_18), 10 planetas cosmos extras nao-secretos (12 com 2 waypoints) e paridade exata ComputeBattleRewards + fundacao + escaramuca;
     /// - SquadBattleSim.SetUnitAutocast / ToggleSiege / OrderUnitCast;
     /// - SquadSmartCommand.Issue checando dominio Ground/Air/Cosmic;
     /// - BarracksAndFleetSystem.CanConstructBuildingsOnPlanet multi-colonia;
     /// - BaseUpgradeManager.GetUpgradeModuleForBuilding + BaseBuildZone.Expanded + ExpandedDefenses;
     /// - SquadTechTreeAndCounterRules (Spell/Divine, OrganicPerMin, Upkeep);
-    /// - Integridade 100% em disco de PortraitPath/IconKey/ThumbnailPath e 14 icon_mod_* (+card_hero_arconte_eter).
+    /// - Integridade 100% em disco de PortraitPath/IconKey/ThumbnailPath, 14+4 icon_mod_*, 12 Ground_* PBR e 157/157 metas Sprite (textureType: 8).
     /// </summary>
     public class BaseAndRtsFullCompletionTests
     {
-        private static readonly string[] SecretFourIds =
+        private static readonly string[] SecretFiveRtsIds =
         {
             "cosmos_planet_14",
             "cosmos_planet_17",
+            "cosmos_planet_18",
             "cosmos_planet_19",
             "cosmos_planet_25"
+        };
+
+        private static readonly (string PlanetId, string SceneName)[] AllSixSecretScenes =
+        {
+            (SecretPlanetSceneCatalog.SanctuaryPlanetId, SecretPlanetSceneCatalog.SanctuarySceneName),
+            (SecretPlanetSceneCatalog.ObsidianOrbPlanetId, SecretPlanetSceneCatalog.ObsidianOrbSceneName),
+            (SecretPlanetSceneCatalog.NebulaDraconisPlanetId, SecretPlanetSceneCatalog.NebulaDraconisSceneName),
+            (SecretPlanetSceneCatalog.TalassaGeladaPlanetId, SecretPlanetSceneCatalog.TalassaGeladaSceneName),
+            (SecretPlanetSceneCatalog.EtherForgePlanetId, SecretPlanetSceneCatalog.EtherForgeSceneName),
+            (SecretPlanetSceneCatalog.ThroneOfStarsPlanetId, SecretPlanetSceneCatalog.ThroneOfStarsSceneName)
         };
 
         private static string GetResourcesRoot()
@@ -40,6 +53,13 @@ namespace PlanetDiscover.Tests
             candidate = Path.Combine(cwd, "Assets", "Resources");
             if (Directory.Exists(candidate)) return candidate;
             throw new DirectoryNotFoundException("Pasta Game/Assets/Resources nao encontrada a partir de: " + cwd);
+        }
+
+        private static string GetScenesRoot(string resourcesRoot)
+        {
+            string scenesRoot = Path.GetFullPath(Path.Combine(resourcesRoot, "..", "Scenes"));
+            if (Directory.Exists(scenesRoot)) return scenesRoot;
+            throw new DirectoryNotFoundException("Pasta Game/Assets/Scenes nao encontrada a partir de: " + resourcesRoot);
         }
 
         private static bool ResourceTextureExists(string resRoot, string relativePath)
@@ -117,18 +137,72 @@ namespace PlanetDiscover.Tests
         }
 
         [Test]
-        public void StartAndCompletePlanetaryConquestBattle_WorksOnAllFourCosmosSecretPlanets_AndMatchesServerFormula()
+        public void StartAndCompletePlanetaryConquestBattle_CoversAllSixSecretScenes_ExtraCosmos_AndExactRewards()
         {
+            string scenesRoot = GetScenesRoot(GetResourcesRoot());
+            var allSecrets = SecretPlanetSceneCatalog.GetAll();
+            Assert.AreEqual(6, SecretPlanetSceneCatalog.SecretPlanetCount);
+            Assert.AreEqual(6, allSecrets.Count, "SecretPlanetSceneCatalog deve expor exatamente 6 cenas secretas dedicadas.");
+
+            var secretIdSet = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            foreach (var entry in AllSixSecretScenes)
+            {
+                Assert.IsTrue(secretIdSet.Add(entry.PlanetId), $"ID secreto duplicado: {entry.PlanetId}");
+                Assert.IsTrue(SecretPlanetSceneCatalog.TryGetByPlanetId(entry.PlanetId, out var spec), $"Spec ausente para {entry.PlanetId}");
+                Assert.AreEqual(entry.SceneName, spec.SceneName, $"Cena divergente para {entry.PlanetId}");
+                string scenePath = Path.Combine(scenesRoot, entry.SceneName + ".unity");
+                Assert.IsTrue(File.Exists(scenePath), $"Cena secreta ausente em disco: {entry.SceneName}.unity");
+                Assert.IsTrue(File.Exists(scenePath + ".meta"), $"Meta de cena secreta ausente: {entry.SceneName}.unity.meta");
+            }
+
             var session = new GameSession(galaxySeed: 123);
             Assert.AreEqual(11, session.Galaxy.Planets.Count, "Galaxy deve manter 11 planetas principais em campanha nova.");
 
-            foreach (var planetId in SecretFourIds)
+            // 10 planetas extras nao-secretos do Cosmos + 2 waypoints orbitais de historia = 12 entradas
+            Assert.AreEqual(10, StarGalaxySystem.ExtraCosmosConquestPlanetIds.Length,
+                "Devem existir exatamente 10 planetas cosmos extras nao-secretos.");
+            Assert.AreEqual(2, StarGalaxySystem.StoryWaypointPlanetIds.Length,
+                "Devem existir exatamente 2 waypoints orbitais de historia.");
+            Assert.AreEqual(12, session.Galaxy.ExtraConquestAndWaypointPlanets.Count,
+                "ExtraConquestAndWaypointPlanets deve conter exatamente 12 entradas (10 cosmos nao-secretos + 2 waypoints).");
+            foreach (var extraId in StarGalaxySystem.ExtraCosmosConquestPlanetIds)
+            {
+                Assert.IsFalse(secretIdSet.Contains(extraId), $"Planeta secreto nao deve aparecer nos 10 extras nao-secretos: {extraId}");
+                Assert.IsNotNull(session.Galaxy.GetPlanetOrSecret(extraId), $"GetPlanetOrSecret falhou para extra cosmos {extraId}");
+            }
+            foreach (var wpId in StarGalaxySystem.StoryWaypointPlanetIds)
+            {
+                Assert.IsFalse(secretIdSet.Contains(wpId), $"Planeta secreto nao deve colidir com waypoint: {wpId}");
+                Assert.IsNotNull(session.Galaxy.GetPlanetOrSecret(wpId), $"GetPlanetOrSecret falhou para waypoint {wpId}");
+            }
+
+            // Santuario do Eter nao suporta conquista RTS nem fundacao de colonia
+            var aetherNode = session.Galaxy.GetPlanetOrSecret(SecretPlanetSceneCatalog.SanctuaryPlanetId);
+            Assert.IsNotNull(aetherNode, "GetPlanetOrSecret falhou para planet_secret_aether.");
+            Assert.IsTrue(SecretPlanetSceneCatalog.TryGetByPlanetId(SecretPlanetSceneCatalog.SanctuaryPlanetId, out var aetherSpec));
+            Assert.IsFalse(aetherSpec.SupportsPlanetaryConquestRts);
+            Assert.IsFalse(session.StartPlanetaryConquestBattle(SecretPlanetSceneCatalog.SanctuaryPlanetId, devOverride: true).Ok);
+            Assert.IsFalse(session.CompletePlanetaryConquestBattle(SecretPlanetSceneCatalog.SanctuaryPlanetId, victory: true, autoFoundBase: true).Ok);
+
+            // Talassa Gelada (cosmos_planet_18) deve estar tipado como Glacial nv.48
+            var talassaNode = session.Galaxy.GetPlanetOrSecret(SecretPlanetSceneCatalog.TalassaGeladaPlanetId);
+            Assert.IsNotNull(talassaNode);
+            Assert.AreEqual(PlanetBiome.Glacial, talassaNode.Biome);
+            Assert.AreEqual(48, talassaNode.RequiredMinLevel);
+
+            foreach (var planetId in SecretFiveRtsIds)
             {
                 var node = session.Galaxy.GetPlanetOrSecret(planetId);
                 Assert.IsNotNull(node, $"GetPlanetOrSecret falhou para {planetId}");
+                Assert.IsTrue(SecretPlanetSceneCatalog.TryGetByPlanetId(planetId, out var spec));
+                Assert.IsTrue(spec.SupportsPlanetaryConquestRts, $"{planetId} deve suportar Conquista RTS.");
 
+                bool expectFirstBase = !session.PlanetConquest.HasFirstBase;
                 int goldBefore = session.Inventory.Gold;
                 int dustBefore = session.CrystalDust;
+                int metalsBefore = session.ResourceMine.Metals;
+                int mineralsBefore = session.ResourceMine.Minerals;
+                int organicBefore = session.ResourceMine.OrganicMatter;
 
                 var startRes = session.StartPlanetaryConquestBattle(planetId, devOverride: true);
                 Assert.IsTrue(startRes.Ok, $"StartPlanetaryConquestBattle falhou para {planetId}: {startRes.Message}");
@@ -138,10 +212,45 @@ namespace PlanetDiscover.Tests
                 Assert.IsTrue(session.PlanetConquest.IsPlanetConquered(planetId));
                 Assert.IsTrue(session.PlanetConquest.GetRecord(planetId).GroundBattleWon);
 
-                var expected = PlanetConquestManager.ComputeBattleRewards(node.Rarity, node.DangerLevel, won: true);
-                // CompletePlanetaryConquestBattle(..., autoFoundBase: true) tambem credita o bonus de fundacao de base
-                Assert.GreaterOrEqual(session.Inventory.Gold - goldBefore, expected.Sovereigns, $"Recompensa SOB abaixo do canonico em {planetId}");
-                Assert.GreaterOrEqual(session.CrystalDust - dustBefore, expected.CrystalDust, $"Recompensa Po abaixo do canonico em {planetId}");
+                var expectedBattle = PlanetConquestManager.ComputeBattleRewards(node.Rarity, node.DangerLevel, won: true);
+                int rarityBonus = PlanetConquestManager.GetRarityMultiplier(node.Rarity);
+                int expectedSov = expectedBattle.Sovereigns + (expectFirstBase ? 500 : 350) + rarityBonus * 220 + node.DangerLevel * 90;
+                int expectedMet = expectedBattle.Metals + 16 + rarityBonus * 10;
+                int expectedMin = expectedBattle.Minerals + 14 + rarityBonus * 8;
+                int expectedOrg = expectedBattle.Organic + 12 + rarityBonus * 8;
+                int expectedDust = expectedBattle.CrystalDust + 45 + rarityBonus * 30;
+
+                Assert.AreEqual(expectedSov, session.Inventory.Gold - goldBefore, $"Recompensa SOB exata divergente em {planetId}");
+                Assert.AreEqual(expectedDust, session.CrystalDust - dustBefore, $"Recompensa Po exata divergente em {planetId}");
+                Assert.AreEqual(expectedMet, session.ResourceMine.Metals - metalsBefore, $"Recompensa Metais exata divergente em {planetId}");
+                Assert.AreEqual(expectedMin, session.ResourceMine.Minerals - mineralsBefore, $"Recompensa Minerais exata divergente em {planetId}");
+                Assert.AreEqual(expectedOrg, session.ResourceMine.OrganicMatter - organicBefore, $"Recompensa Organicos exata divergente em {planetId}");
+            }
+
+            // Vitoria repetida em planeta ja conquistado (anti-farm 0.20x exato)
+            {
+                int goldBefore = session.Inventory.Gold;
+                int dustBefore = session.CrystalDust;
+                int metalsBefore = session.ResourceMine.Metals;
+                int mineralsBefore = session.ResourceMine.Minerals;
+                int organicBefore = session.ResourceMine.OrganicMatter;
+
+                var repeatRes = session.CompletePlanetaryConquestBattle(SecretPlanetSceneCatalog.TalassaGeladaPlanetId, victory: true, autoFoundBase: false);
+                Assert.IsTrue(repeatRes.Ok, repeatRes.Message);
+                Assert.IsTrue(session.LastConquestWasRepeatSkirmish);
+
+                var skirmish = PlanetConquestManager.ComputeRepeatSkirmishRewards(talassaNode.Rarity, talassaNode.DangerLevel);
+                Assert.AreEqual(144, skirmish.Sovereigns);
+                Assert.AreEqual(19, skirmish.CrystalDust);
+                Assert.AreEqual(4, skirmish.Metals);
+                Assert.AreEqual(4, skirmish.Minerals);
+                Assert.AreEqual(3, skirmish.Organic);
+
+                Assert.AreEqual(skirmish.Sovereigns, session.Inventory.Gold - goldBefore);
+                Assert.AreEqual(skirmish.CrystalDust, session.CrystalDust - dustBefore);
+                Assert.AreEqual(skirmish.Metals, session.ResourceMine.Metals - metalsBefore);
+                Assert.AreEqual(skirmish.Minerals, session.ResourceMine.Minerals - mineralsBefore);
+                Assert.AreEqual(skirmish.Organic, session.ResourceMine.OrganicMatter - organicBefore);
             }
 
             // Paridade exata com Server/planet_conquest.mjs computeBattleRewards
@@ -154,6 +263,9 @@ namespace PlanetDiscover.Tests
 
             var loss = PlanetConquestManager.ComputeBattleRewards(PlanetRarity.Legendary, 4, false, 180);
             Assert.AreEqual(160 + 60, loss.Sovereigns);
+            Assert.AreEqual(2, loss.Metals);
+            Assert.AreEqual(2, loss.Minerals);
+            Assert.AreEqual(1, loss.Organic);
             Assert.AreEqual(5, loss.CrystalDust);
         }
 
@@ -221,7 +333,9 @@ namespace PlanetDiscover.Tests
 
             Assert.AreEqual(SquadCommandResult.Ok, sim.ToggleSiege(unit.Id));
             Assert.IsTrue(unit.SiegeModeActive);
-            for (int i = 0; i < 24; i++) sim.Tick(SquadBattleSim.FixedStep);
+            Assert.AreEqual(SquadCommandResult.NotReady, sim.ToggleSiege(unit.Id));
+            int siegeCooldownTicks = (int)Math.Ceiling(SquadBattleSim.SiegeToggleMinCooldownSeconds / SquadBattleSim.FixedStep) + 2;
+            for (int i = 0; i < siegeCooldownTicks; i++) sim.Tick(SquadBattleSim.FixedStep);
             Assert.AreEqual(SquadCommandResult.Ok, sim.ToggleSiege(unit.Id));
             Assert.IsFalse(unit.SiegeModeActive);
 
@@ -354,6 +468,82 @@ namespace PlanetDiscover.Tests
                 if (!string.IsNullOrWhiteSpace(b.IconKey)) Check("BldIcon:" + b.Id, b.IconKey);
             }
             Assert.IsEmpty(missing, "Texturas ausentes em disco:\n" + string.Join("\n", missing.Take(25)));
+        }
+
+        [Test]
+        public void GroundPbrTextures_DefenseThumbnails_AndPlanetaryConquestSpriteMetas_AreComplete()
+        {
+            string resRoot = GetResourcesRoot();
+
+            // 1. 12 texturas PBR de terreno (6 layouts x albedo + _normal.png) + .meta
+            string groundDir = Path.Combine(resRoot, "Textures", "SquadBattle");
+            Assert.IsTrue(Directory.Exists(groundDir), $"Pasta ausente: {groundDir}");
+            string[] layouts = Enum.GetNames(typeof(SquadTheaterLayoutKind));
+            Assert.AreEqual(6, layouts.Length, "Esperados 6 layouts em SquadTheaterLayoutKind.");
+
+            var missingGround = new List<string>();
+            foreach (var layout in layouts)
+            {
+                foreach (var suffix in new[] { ".png", "_normal.png" })
+                {
+                    string file = Path.Combine(groundDir, $"Ground_{layout}{suffix}");
+                    if (!File.Exists(file) || new FileInfo(file).Length == 0)
+                        missingGround.Add(Path.GetFileName(file));
+                    if (!File.Exists(file + ".meta"))
+                        missingGround.Add(Path.GetFileName(file) + ".meta");
+                }
+            }
+            Assert.IsEmpty(missingGround, "Texturas PBR Ground_* ausentes/vazias:\n" + string.Join("\n", missingGround));
+            string[] groundPngs = Directory.GetFiles(groundDir, "Ground_*.png", SearchOption.TopDirectoryOnly);
+            Assert.AreEqual(12, groundPngs.Length, $"Esperadas 12 texturas Ground_*.png em Textures/SquadBattle/, encontrado {groundPngs.Length}.");
+
+            // 2. 4 novos icones icon_mod_anu_* de defesa + 14/14 thumbnails unicos de BaseBuildingCatalog
+            string[] newDefenseMods =
+            {
+                "anu_defense_turret",
+                "anu_wall_straight",
+                "anu_gatehouse",
+                "anu_bridge"
+            };
+            string modulesDir = Path.Combine(resRoot, "Textures", "UI", "PlanetaryConquest", "Modules");
+            foreach (var mod in newDefenseMods)
+            {
+                string png = Path.Combine(modulesDir, $"icon_mod_{mod}.png");
+                Assert.IsTrue(File.Exists(png) && new FileInfo(png).Length > 0, $"icon_mod_{mod}.png ausente ou vazio em disco.");
+                Assert.IsTrue(File.Exists(png + ".meta"), $"icon_mod_{mod}.png.meta ausente em disco.");
+            }
+
+            var seenThumbs = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            var allBuildings = BaseBuildingCatalog.AllIncludingDefenses();
+            Assert.AreEqual(14, allBuildings.Count);
+            foreach (var def in allBuildings)
+            {
+                Assert.IsFalse(string.IsNullOrWhiteSpace(def.ThumbnailResourcePath), $"ThumbnailResourcePath vazio em {def.Id}.");
+                Assert.IsTrue(seenThumbs.Add(def.ThumbnailResourcePath), $"ThumbnailResourcePath duplicado: {def.ThumbnailResourcePath} ({def.Id}).");
+                Assert.IsTrue(ResourceTextureExists(resRoot, def.ThumbnailResourcePath), $"Thumbnail ausente em disco para {def.Id}: {def.ThumbnailResourcePath}");
+            }
+
+            // 3. 157/157 .png.meta em Textures/UI/PlanetaryConquest/ configurados como Sprite (textureType: 8)
+            string pcRoot = Path.Combine(resRoot, "Textures", "UI", "PlanetaryConquest");
+            Assert.IsTrue(Directory.Exists(pcRoot), $"Pasta ausente: {pcRoot}");
+            string[] pcPngs = Directory.GetFiles(pcRoot, "*.png", SearchOption.AllDirectories);
+            string[] pcMetas = Directory.GetFiles(pcRoot, "*.png.meta", SearchOption.AllDirectories);
+            Assert.AreEqual(157, pcPngs.Length, $"Esperados 157 PNGs em Textures/UI/PlanetaryConquest/, encontrado {pcPngs.Length}.");
+            Assert.AreEqual(157, pcMetas.Length, $"Esperados 157 .png.meta em Textures/UI/PlanetaryConquest/, encontrado {pcMetas.Length}.");
+
+            var nonSpriteMetas = new List<string>();
+            foreach (var metaPath in pcMetas)
+            {
+                string content = File.ReadAllText(metaPath);
+                var match = Regex.Match(content, @"^\s*textureType:\s*(\d+)\s*$", RegexOptions.Multiline);
+                if (!match.Success || match.Groups[1].Value != "8")
+                {
+                    string rel = metaPath.Substring(pcRoot.Length).TrimStart(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+                    string found = match.Success ? match.Groups[1].Value : "<ausente>";
+                    nonSpriteMetas.Add($"{rel} (textureType={found})");
+                }
+            }
+            Assert.IsEmpty(nonSpriteMetas, "Metas em Textures/UI/PlanetaryConquest/ sem textureType: 8:\n" + string.Join("\n", nonSpriteMetas.Take(25)));
         }
     }
 }
