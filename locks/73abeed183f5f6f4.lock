@@ -1,0 +1,6 @@
+path=GUIA_DA_BIBLIOTECA.md
+agent=mira
+task=t5-higiene-meta-ci-vps-guia
+branch=agent/mira/t5-higiene-meta-ci-vps-guia
+since=2026-12-31T18:44:48Z
+expires=1798771488
