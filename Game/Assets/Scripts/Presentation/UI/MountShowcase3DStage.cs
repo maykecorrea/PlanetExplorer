@@ -380,6 +380,14 @@ namespace PlanetDiscover.Presentation.UI
 
             float eased = Mathf.SmoothStep(0f, 1f, _flightBlend);
             float baseY = Mathf.Lerp(GroundHoverY, FlightHoverY, eased);
+            if (HoverVehicleMotionRules.IsHoverVehicle(_activeDef))
+            {
+                float glideY = HoverVehicleMotionRules.ComputeShowcaseGlideOffsetMeters(unscaledTime, _flightBlend);
+                _mountRoot.localPosition = new Vector3(0f, baseY + glideY, 0f);
+                _mountRoot.localRotation = Quaternion.Euler(0f, _yawDegrees, 0f);
+                return;
+            }
+
             float idleBreath = _previewSpeedNorm <= 0.08f ? Mathf.Sin(unscaledTime * 1.4f) * 0.02f : 0f;
 
             _mountRoot.localPosition = new Vector3(0f, baseY + idleBreath, 0f);
