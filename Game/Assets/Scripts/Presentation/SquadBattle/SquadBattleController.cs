@@ -5,6 +5,8 @@ using PlanetDiscover.Core;
 using PlanetDiscover.Core.Base;
 using PlanetDiscover.Core.Combat;
 using PlanetDiscover.Core.Cosmos;
+using PlanetDiscover.Core.Items;
+using PlanetDiscover.Core.Localization;
 using PlanetDiscover.Core.SquadBattle;
 using PlanetDiscover.Core.World;
 using PlanetDiscover.Presentation.UI.PlanetaryConquest;
@@ -250,6 +252,8 @@ namespace PlanetDiscover.Presentation.SquadBattle
         private MaterialPropertyBlock _fxMpb;
         private float _panelTimer, _fogTimer, _miniTimer, _decorTimer;
         private bool _ended;
+        private bool _rematchPending;
+        private SquadOutcomeScreenViewModel _lastOutcomeVm;
         private int _lastSelectionVersion = -1;
         private Vector3? _lastAlertPos;
         private GameObject _rallyMarker;
@@ -283,6 +287,7 @@ namespace PlanetDiscover.Presentation.SquadBattle
             _launchDifficulty = difficulty;
             _launchInitialBonusSupply = 0;
             _launchIsSiegeDefense = false;
+            _rematchPending = false;
 
             CleanupCurrentMatch();
             var session = new SquadBattleSession(partyIds, protagonistName, difficulty);
@@ -324,6 +329,7 @@ namespace PlanetDiscover.Presentation.SquadBattle
             _launchDifficulty = difficulty;
             _launchInitialBonusSupply = initialBonusSupply;
             _launchIsSiegeDefense = isSiegeDefense;
+            _rematchPending = false;
 
             CleanupCurrentMatch();
 
@@ -405,27 +411,51 @@ namespace PlanetDiscover.Presentation.SquadBattle
 
         public void RequestRematch()
         {
-            _audio?.PlayUiClick();
-            if (_hud != null && _hud.ModalOpen) _hud.HideModal();
-            if (_conquestModal != null && _conquestModal.IsOpen) _conquestModal.Close();
-            if (_launchWasConquest)
+            if (_rematchPending) return;
+            _rematchPending = true;
+            try
             {
-                SquadBattleLauncher.BeginRematchSession(_launchPlanetId, _launchIsSiegeDefense);
-                InitPlanetaryConquestForPlanet(
-                    _launchPlanet,
-                    _launchPlanetId,
-                    _launchPlanetName,
-                    _launchPlanetTier,
-                    _launchPartyIds,
-                    _launchProtagonistName,
-                    _launchDifficulty,
-                    _launchInitialBonusSupply,
-                    _launchIsSiegeDefense);
+                _audio?.PlayUiClick();
+                if (_launchWasConquest)
+                {
+                    if (!SquadBattleLauncher.BeginRematchSession(_launchPlanetId, _launchIsSiegeDefense))
+                    {
+                        _rematchPending = false;
+                        return;
+                    }
+                    _hud?.HideEndScreen();
+                    if (_hud != null && _hud.ModalOpen) _hud.HideModal();
+                    if (_conquestModal != null && _conquestModal.IsOpen) _conquestModal.Close();
+                    InitPlanetaryConquestForPlanet(
+                        _launchPlanet,
+                        _launchPlanetId,
+                        _launchPlanetName,
+                        _launchPlanetTier,
+                        _launchPartyIds,
+                        _launchProtagonistName,
+                        _launchDifficulty,
+                        _launchInitialBonusSupply,
+                        _launchIsSiegeDefense);
+                }
+                else
+                {
+                    if (!SquadBattleLauncher.BeginRematchSession())
+                    {
+                        _rematchPending = false;
+                        return;
+                    }
+                    _hud?.HideEndScreen();
+                    if (_hud != null && _hud.ModalOpen) _hud.HideModal();
+                    if (_conquestModal != null && _conquestModal.IsOpen) _conquestModal.Close();
+                    Init(_launchPartyIds, _launchProtagonistName, _launchDifficulty);
+                }
             }
-            else
+            catch
             {
-                SquadBattleLauncher.BeginRematchSession();
-                Init(_launchPartyIds, _launchProtagonistName, _launchDifficulty);
+                _rematchPending = false;
+                if (_hud != null && _lastOutcomeVm != null)
+                    _hud.ShowConquestOutcomeScreen(_lastOutcomeVm);
+                throw;
             }
         }
 
@@ -446,6 +476,7 @@ namespace PlanetDiscover.Presentation.SquadBattle
             Active = this;
             Session = session;
             _ended = false;
+            _lastOutcomeVm = null;
             _mode = Mode.None;
             _placeId = null;
             _buildMenu = false;
@@ -774,6 +805,7 @@ namespace PlanetDiscover.Presentation.SquadBattle
 
         public bool TryCancelActiveModeOrMenu()
         {
+            if (_ended) return false;
             if (IsExternalModalOpen()) return false;
             _fog?.EndDrag();
             if (_conquestModal != null && (_conquestModal.IsOpen || _conquestModalWasOpen))
@@ -1138,6 +1170,7 @@ namespace PlanetDiscover.Presentation.SquadBattle
             _decorRoot = null;
             _fxMpb = null;
             _ended = false;
+            _rematchPending = false;
             IsUserPaused = false;
             SimTimeScale = 1f;
             _simAccumulator = 0f;
@@ -3428,7 +3461,7 @@ namespace PlanetDiscover.Presentation.SquadBattle
                 case SquadEventType.Draw:
                 {
                     bool isDraw = ev.Type == SquadEventType.Draw || Sim.Winner == SquadFaction.Neutral || string.Equals(ev.Text, "draw", StringComparison.OrdinalIgnoreCase);
-                    ShowEndScreen(!isDraw && ev.Type == SquadEventType.Victory);
+                    ShowEndScreen(!isDraw && ev.Type == SquadEventType.Victory, isDraw);
                     break;
                 }
             }
@@ -4406,7 +4439,7 @@ namespace PlanetDiscover.Presentation.SquadBattle
 
         // ── Fim de jogo (Vitória / Derrota RTS com SquadMatchReport) ─
 
-        private void ShowEndScreen(bool victory)
+        private void ShowEndScreen(bool victory, bool isDraw = false)
         {
             if (_ended) return;
             _ended = true;
@@ -4416,50 +4449,250 @@ namespace PlanetDiscover.Presentation.SquadBattle
             _fog?.EndDrag();
             if (_conquestModal != null && _conquestModal.IsOpen) _conquestModal.Close();
 
-            bool isDraw = Sim.IsDraw || Sim.Winner == SquadFaction.Neutral;
+            // Garante cursor destravado e visivel imediatamente ao abrir a tela de resultado.
+            EnsureModalCursorVisible();
+            Cursor.lockState = CursorLockMode.None;
+            Cursor.visible = true;
+            GameCursorTheme.ForceUnlockAndShow(SquadBattleLauncher.InputOwner);
+
+            isDraw = isDraw || Sim.IsDraw || Sim.Winner == SquadFaction.Neutral;
             if (isDraw) victory = false;
+
+            SquadMatchOutcomeKind outcomeKind = isDraw
+                ? SquadMatchOutcomeKind.Draw
+                : (Sim.IsSurrender && !victory)
+                    ? SquadMatchOutcomeKind.Surrender
+                    : victory
+                        ? SquadMatchOutcomeKind.Victory
+                        : SquadMatchOutcomeKind.Defeat;
+
             if (isDraw) _audio?.PlayDraw();
             else if (victory) _audio?.PlayVictory();
             else _audio?.PlayDefeat();
 
-            var p = Sim.Player(Human);
             var report = Sim.BuildMatchReport(Human);
-            int metals = report.RewardMetals;
-            int minerals = report.RewardMinerals;
-            int organic = report.RewardOrganic;
-            int s = Mathf.FloorToInt(report.DurationSeconds);
+            if (isDraw) report.IsDraw = true;
+            if (outcomeKind == SquadMatchOutcomeKind.Surrender) report.IsSurrender = true;
+
+            var activeSession = SquadBattleLauncher.ActiveSession;
+            var telemetry = SquadConquestLootCatalog.BuildTelemetryFromSim(Sim, _structuresBuilt, _peakSupplyUsed);
+            bool isConquest = Sim.IsPlanetaryConquestMode;
+            bool isSiege = _isSiegeDefense;
+            bool isSkirmishOnly = !isConquest;
+            bool isFirstClear = isConquest && !isSiege && victory && !isDraw && SquadBattleLauncher.IsCurrentMatchFirstClear();
+            bool isRepeatSkirmish = isConquest && !isSiege && victory && !isDraw && !isFirstClear;
+            bool isSiegeVictory = isSiege && victory && !isDraw;
+            bool isSiegeDefeat = isSiege && !victory && !isDraw;
+
+            PlanetNode rewardPlanetNode = null;
+            string rewardPlanetId = !string.IsNullOrWhiteSpace(report.PlanetId)
+                ? report.PlanetId.Trim()
+                : (activeSession?.ActivePlanet != null && !string.IsNullOrWhiteSpace(activeSession.ActivePlanet.PlanetId)
+                    ? activeSession.ActivePlanet.PlanetId.Trim()
+                    : null);
+            if (activeSession?.Galaxy != null && !string.IsNullOrEmpty(rewardPlanetId))
+                rewardPlanetNode = activeSession.Galaxy.GetPlanetOrSecret(rewardPlanetId);
+
+            int siegeStrength = isSiege ? SquadBattleLauncher.ActiveSiegeStrength : 1;
+            if (isRepeatSkirmish)
+            {
+                var repeatRarity = rewardPlanetNode != null ? rewardPlanetNode.Rarity : telemetry.Rarity;
+                int repeatDanger = Math.Max(1, rewardPlanetNode != null ? rewardPlanetNode.DangerLevel : telemetry.DangerLevel);
+                var skirmishReward = PlanetConquestManager.ComputeRepeatSkirmishRewards(
+                    repeatRarity, repeatDanger, 0, 0, 0);
+                report.RewardSovereigns = skirmishReward.Sovereigns;
+                report.RewardMetals = skirmishReward.Metals;
+                report.RewardMinerals = skirmishReward.Minerals;
+                report.RewardOrganic = skirmishReward.Organic;
+                report.RewardCrystalDust = skirmishReward.CrystalDust;
+            }
+            else if (isSiegeVictory)
+            {
+                var siegeRec = (activeSession?.PlanetConquest != null && !string.IsNullOrEmpty(rewardPlanetId))
+                    ? activeSession.PlanetConquest.GetRecord(rewardPlanetId)
+                    : null;
+                var activeSiege = (activeSession?.PlanetConquest != null && !string.IsNullOrEmpty(rewardPlanetId))
+                    ? activeSession.PlanetConquest.GetActiveSiege(rewardPlanetId)
+                    : null;
+                int colonyLevel = siegeRec != null
+                    ? Math.Max(1, siegeRec.ColonyLevel)
+                    : (activeSiege != null ? Math.Max(1, activeSiege.ColonyLevel) : 1);
+                var siegeRarity = rewardPlanetNode != null
+                    ? rewardPlanetNode.Rarity
+                    : (activeSiege != null ? activeSiege.PlanetRarity : telemetry.Rarity);
+                int siegeDanger = Math.Max(1, rewardPlanetNode != null
+                    ? rewardPlanetNode.DangerLevel
+                    : (activeSiege != null ? activeSiege.PlanetDangerLevel : telemetry.DangerLevel));
+                var siegeReward = PlanetConquestManager.ComputeSiegeVictoryRewards(
+                    siegeRarity, siegeDanger, colonyLevel, siegeStrength);
+                report.RewardSovereigns = siegeReward.Sovereigns;
+                report.RewardMetals = siegeReward.Metals;
+                report.RewardMinerals = siegeReward.Minerals;
+                report.RewardOrganic = siegeReward.Organic;
+                report.RewardCrystalDust = siegeReward.CrystalDust;
+            }
+
+            bool defeatCooldown = !victory && !isDraw && !isSiegeDefeat && outcomeKind == SquadMatchOutcomeKind.Defeat && SquadBattleLauncher.IsCurrentMatchDefeatOnCooldown();
+            bool tooFast = !victory && !isDraw && !isSiegeDefeat && outcomeKind == SquadMatchOutcomeKind.Defeat && report.DurationSeconds < SquadBattleLauncher.MinDefeatRewardSeconds;
+            bool defeatSuppressed = defeatCooldown || tooFast || isSiegeDefeat;
+            string suppReason = isDraw
+                ? SquadConquestLootCatalog.SuppressedDraw
+                : outcomeKind == SquadMatchOutcomeKind.Surrender
+                    ? SquadConquestLootCatalog.SuppressedSurrender
+                    : isSiegeDefeat
+                        ? "siege_defeat"
+                        : tooFast
+                            ? SquadConquestLootCatalog.SuppressedTooFast
+                            : defeatCooldown
+                                ? SquadConquestLootCatalog.SuppressedCooldown
+                                : SquadConquestLootCatalog.SuppressedNone;
+
+            bool suppressRewards = isDraw || outcomeKind == SquadMatchOutcomeKind.Surrender || defeatSuppressed;
+            if (suppressRewards)
+            {
+                report.RewardSovereigns = 0;
+                report.RewardMetals = 0;
+                report.RewardMinerals = 0;
+                report.RewardOrganic = 0;
+                report.RewardCrystalDust = 0;
+            }
+
+            string seedKey = SquadConquestLootCatalog.BuildSeedKey(
+                SquadBattleLauncher.ActiveBattleId,
+                report.PlanetId,
+                outcomeKind,
+                Mathf.FloorToInt(Mathf.Max(0f, report.DurationSeconds)),
+                report.Kills,
+                report.CreepsKilled,
+                report.GeneralsDefeated,
+                report.RelaysHeldAtEnd);
+
+            var lootBundle = SquadConquestLootCatalog.RollBattleLoot(
+                report,
+                telemetry,
+                isFirstClear,
+                isRepeatSkirmish,
+                isSiege,
+                isSkirmishOnly,
+                defeatSuppressed,
+                suppReason,
+                seedKey,
+                siegeStrength);
+
+            int rewardSovereigns = suppressRewards ? 0 : Math.Max(0, report.RewardSovereigns);
+            int metals = suppressRewards ? 0 : Math.Max(0, report.RewardMetals);
+            int minerals = suppressRewards ? 0 : Math.Max(0, report.RewardMinerals);
+            int organic = suppressRewards ? 0 : Math.Max(0, report.RewardOrganic);
+            int rewardCrystalDust = suppressRewards ? 0 : Math.Max(0, report.RewardCrystalDust);
+
             string pName = !string.IsNullOrEmpty(report.PlanetNamePt)
                 ? report.PlanetNamePt
                 : (string.IsNullOrEmpty(Sim.TargetPlanetName) ? "Fenda de Aurora" : Sim.TargetPlanetName);
 
-            string headline = isDraw
-                ? T7(
-                    "end.draw_headline",
-                    "DRAW! Both citadels fell simultaneously.",
-                    "EMPATE! Ambas as cidadelas caíram simultaneamente.",
-                    "EMPATE! Ambas as cidadelas caíram simultaneamente.",
-                    "平局！双方堡垒同时陷落。",
-                    "ÉGALITÉ ! Les deux citadelles sont tombées simultanément.",
-                    "UNENTSCHIEDEN! Beide Zitadellen sind gleichzeitig gefallen.",
-                    "تعادل! سقطت القلعتان في آنٍ واحد.")
-                : _isSiegeDefense
-                ? (victory
-                    ? ConquestLocalization.Format("end.siege_won", "CERCO ARCONDE EXPULSO EM {0}! Tributos restaurados para 100%.", "ARCHON SIEGE REPELLED ON {0}! Tributes restored to 100%.", pName.ToUpperInvariant())
-                    : ConquestLocalization.Format("end.siege_lost", "As forças Arcondes mantêm o cerco em {0}. Reorganize sua defesa e tente novamente.", "Archon forces hold the siege on {0}. Regroup and try again.", pName))
-                : Sim.IsTerraNovaMode
-                ? (victory
-                    ? ConquestLocalization.T("end.terra_nova_won", "TERRA NOVA CONQUISTADA! A Base Inimiga foi destruída - Renda Passiva de Minerais e Matéria Orgânica ATIVADA!", "TERRA NOVA CONQUERED! Enemy Base destroyed - Passive Mineral & Organic Income ACTIVATED!")
-                    : ConquestLocalization.T("end.terra_nova_lost", "A Base ANU caiu em Terra Nova. Reorganize seus Robôs Mineradores, Soldados e Heróis!", "The ANU Base fell on Terra Nova. Regroup your Mining Robots, Soldiers and Heroes!"))
-                : Sim.IsPlanetaryConquestMode
-                ? (victory
-                    ? ConquestLocalization.Format("end.conquest_won", "A Cidadela Arconde de {0} foi destruída! Modo Base e Coletores LIBERADOS!", "The Archon Citadel on {0} fell! Base Mode and Workers UNLOCKED!", pName)
-                    : ConquestLocalization.Format("end.conquest_lost", "A Cidadela ANU caiu em {0}. Reorganize suas forças e tente novamente!", "The ANU Citadel fell on {0}. Regroup your forces and try again!", pName))
-                : (victory
-                    ? ConquestLocalization.T("modal.victory_subtitle", "A Cidadela Arconde caiu. Este setor pertence à ANU.", "The Archon Citadel has fallen. This sector belongs to ANU.")
-                    : ConquestLocalization.T("modal.defeat_subtitle", "Seu centro de comando foi destruído. Reagrupe e ataque novamente.", "Your command center was destroyed. Regroup and strike again."));
+            string modalTitle;
+            string subtitle;
+            switch (outcomeKind)
+            {
+                case SquadMatchOutcomeKind.Draw:
+                    modalTitle = T7("end.draw_title", "DRAW", "EMPATE", "EMPATE", "平局", "ÉGALITÉ", "UNENTSCHIEDEN", "تعادل");
+                    subtitle = ConquestLocalization.T(
+                        "end.draw_subtitle",
+                        "Nenhuma cidadela resistiu ao confronto final. Nenhum espólio ou território foi reivindicado.",
+                        "Neither citadel survived the final clash. No spoils or territory were claimed.");
+                    break;
+                case SquadMatchOutcomeKind.Surrender:
+                    modalTitle = ConquestLocalization.T("end.surrender_title", "RENDIÇÃO", "SURRENDER");
+                    subtitle = ConquestLocalization.T(
+                        "end.surrender_subtitle",
+                        "Você retirou suas forças antes do fim da batalha. Nenhuma recompensa ou espólio foi concedido.",
+                        "You withdrew your forces before the battle ended. No rewards or loot were granted.");
+                    break;
+                case SquadMatchOutcomeKind.Victory:
+                    if (isSiege)
+                    {
+                        modalTitle = ConquestLocalization.T("end.colony_defended", "COLÔNIA DEFENDIDA", "COLONY DEFENDED");
+                        subtitle = ConquestLocalization.T(
+                            "end.victory_subtitle_siege",
+                            "O cerco Arconde foi rompido. As defesas coloniais resistiram e os tributos voltaram a 100%.",
+                            "The Archon siege was broken. Colony defenses held and tributes return to full output.");
+                    }
+                    else if (isRepeatSkirmish)
+                    {
+                        modalTitle = ConquestLocalization.T("modal.victory", "VITÓRIA", "VICTORY");
+                        subtitle = ConquestLocalization.T(
+                            "end.victory_subtitle_repeat",
+                            "Escaramuça repetida concluída. Recompensas reduzidas e espólios de coleta concedidos.",
+                            "Repeat skirmish cleared. Reduced anti-farm rewards and salvage spoils granted.");
+                    }
+                    else if (isSkirmishOnly)
+                    {
+                        modalTitle = ConquestLocalization.T("modal.victory", "VITÓRIA", "VICTORY");
+                        subtitle = ConquestLocalization.T(
+                            "end.victory_subtitle_skirmish",
+                            "Forças inimigas derrotadas na escaramuça. Espólios táticos garantidos para sua frota.",
+                            "Enemy forces routed in skirmish combat. Tactical spoils secured for your fleet.");
+                    }
+                    else if (Sim.IsTerraNovaMode)
+                    {
+                        modalTitle = ConquestLocalization.T("modal.victory", "VITÓRIA", "VICTORY");
+                        subtitle = ConquestLocalization.T(
+                            "end.terra_nova_won",
+                            "TERRA NOVA CONQUISTADA! A Base Inimiga foi destruída - Renda Passiva de Minerais e Matéria Orgânica ATIVADA!",
+                            "TERRA NOVA CONQUERED! Enemy Base destroyed - Passive Mineral & Organic Income ACTIVATED!");
+                    }
+                    else
+                    {
+                        modalTitle = ConquestLocalization.T("modal.victory", "VITÓRIA", "VICTORY");
+                        subtitle = ConquestLocalization.Format(
+                            "end.conquest_won",
+                            "A Cidadela Arconde de {0} foi destruída! Modo Base e Coletores LIBERADOS!",
+                            "The Archon Citadel on {0} fell! Base Mode and Workers UNLOCKED!",
+                            pName);
+                    }
+                    break;
+                default:
+                    modalTitle = isSiege
+                        ? ConquestLocalization.T("modal.under_siege", "SOB CERCO", "UNDER SIEGE").ToUpperInvariant()
+                        : ConquestLocalization.T("modal.defeat", "DERROTA", "DEFEAT");
+                    if (isSiege)
+                    {
+                        subtitle = ConquestLocalization.Format(
+                            "end.siege_lost",
+                            "As forças Arcondes mantêm o cerco em {0}. Reorganize sua defesa e tente novamente.",
+                            "Archon forces hold the siege on {0}. Regroup and try again.",
+                            pName);
+                    }
+                    else if (defeatCooldown && !tooFast)
+                    {
+                        subtitle = T7(
+                            "end.defeat_subtitle_cooldown",
+                            "Salvage recovery is on cooldown. Wait before claiming defeat spoils again.",
+                            "Recuperação de espólios em recarga. Aguarde antes de receber espólios de derrota novamente.",
+                            "Recuperação de espólios em recarga. Aguarde antes de receber espólios de derrota novamente.",
+                            "战利品回收冷却中。请稍候再领取战败补给。",
+                            "Récupération du butin en recharge. Patientez avant de recevoir du butin de défaite.",
+                            "Bergung befindet sich in Abklingzeit. Warte vor erneuter Niederlagenbeute.",
+                            "استرداد الغنائم في فترة تهدئة. انتظر قبل استلام غنائم الهزيمة مجددًا.");
+                    }
+                    else if (tooFast)
+                    {
+                        subtitle = ConquestLocalization.T(
+                            "end.defeat_subtitle_suppressed",
+                            "Confronto curto demais para recuperar espólios. Lute por mais tempo na próxima tentativa.",
+                            "Too brief an engagement to claim salvage. Deploy and fight longer on your next attempt.");
+                    }
+                    else
+                    {
+                        subtitle = ConquestLocalization.T(
+                            "end.defeat_subtitle_salvage",
+                            "Sua cidadela caiu, mas as equipes recuperaram parte dos destroços do campo de batalha.",
+                            "Your citadel fell, but field crews recovered partial salvage from the wreck.");
+                    }
+                    break;
+            }
 
-            string passiveNote = (Sim.IsTerraNovaMode && victory && !_isSiegeDefense && !isDraw)
-                ? "\n<color=#52f295>" + ConquestLocalization.T("conquest.passive_income", "Renda Passiva", "Passive Income") + ":</color> "
+            string passiveNote = (Sim.IsTerraNovaMode && victory && !isSiege && !isDraw)
+                ? ConquestLocalization.T("conquest.passive_income", "Renda Passiva", "Passive Income") + ": "
                   + T7(
                       "end.colony_tributes_active",
                       "Colony tributes active (check Colony panel).",
@@ -4471,85 +4704,433 @@ namespace PlanetDiscover.Presentation.SquadBattle
                       "جزية المستعمرة نشطة (تحقق من لوحة المستعمرة).")
                 : "";
 
-            int peakSup = Mathf.Max(_peakSupplyUsed, p.SupplyUsed);
-            string econRow = Format7(
-                "end.econ_row",
-                "Economy: +{0} {1}   +{2} {3}   +{4} {5}",
-                "Economia: +{0} {1}   +{2} {3}   +{4} {5}",
-                "Economia: +{0} {1}   +{2} {3}   +{4} {5}",
-                "经济：+{0} {1}   +{2} {3}   +{4} {5}",
-                "Économie : +{0} {1}   +{2} {3}   +{4} {5}",
-                "Wirtschaft: +{0} {1}   +{2} {3}   +{4} {5}",
-                "الاقتصاد: +{0} {1}   +{2} {3}   +{4} {5}",
-                p.MineralsGathered, ConquestLocalization.T("res.minerals", "Minerais", "Minerals"),
-                p.MetalsGathered, ConquestLocalization.T("res.metals", "Metais", "Metals"),
-                p.OrganicGathered, ConquestLocalization.T("res.organic", "Orgânico", "Organic"));
-            string macroRow = Format7(
-                "end.macro_row",
-                "Structures built: {0}   Peak supply: {1}   Waves: {2}",
-                "Estruturas construídas: {0}   Supr. máx.: {1}   Ondas: {2}",
-                "Estruturas construídas: {0}   Supr. máx.: {1}   Vagas: {2}",
-                "已建建筑：{0}   峰值补给：{1}   波次：{2}",
-                "Structures bâties : {0}   Ravit. max. : {1}   Vagues : {2}",
-                "Gebäude errichtet: {0}   Max. Versorgung: {1}   Wellen: {2}",
-                "المباني المشيّدة: {0}   أقصى إمداد: {1}   الموجات: {2}",
-                _structuresBuilt, peakSup, p.WaveConfig.WavesDispatched);
+            var comparisons = ConquestBattleLootApplier.BuildPreviewComparisons(activeSession, lootBundle);
+            var itemPreviews = BuildOutcomeItemPreviews(lootBundle, comparisons, LocalizationCatalog.ActiveLanguage);
+            int projectedLevels = EstimateProjectedLevelsGained(activeSession, lootBundle);
+            bool hasOverflow = EstimateLootOverflow(activeSession, lootBundle, out int overflowCount);
 
-            string body = headline +
-                $"\n\n{ConquestLocalization.T("modal.duration", "Duração", "Duration")}: {s / 60} min {s % 60:00} s" +
-                "\n" + ConquestLocalization.Format("end.stats_row1", "Tropas treinadas: {0}   Inimigos derrotados: {1}   Perdas: {2}", "Troops trained: {0}   Kills: {1}   Losses: {2}", report.TroopsTrained, report.Kills, report.Losses) +
-                "\n" + ConquestLocalization.Format("end.stats_row2", "Creeps eliminados: {0}   Generais Arcondes: {1}", "Creeps killed: {0}   Archon Generals: {1}", report.CreepsKilled, report.GeneralsDefeated) +
-                "\n" + ConquestLocalization.Format("end.stats_row3", "Relés capturados: {0}   Relés mantidos no fim: {1}", "Relays captured: {0}   Relays held at end: {1}", report.RelaysCaptured, report.RelaysHeldAtEnd) +
-                "\n" + econRow +
-                "\n" + macroRow +
-                $"\n\n<color=#ffd77a>{ConquestLocalization.T("modal.rewards", "Recompensas", "Rewards")}:</color>  +{report.RewardSovereigns} {ConquestLocalization.T("res.sovereigns", "SOB", "SOB")}   +{metals} {ConquestLocalization.T("res.metals", "Metais", "Metals")}   +{minerals} {ConquestLocalization.T("res.minerals", "Minerais", "Minerals")}   +{organic} {ConquestLocalization.T("res.organic", "Orgânico", "Organic")}   +{report.RewardCrystalDust} " + ConquestLocalization.T("res.dust", "Pó", "Dust") +
-                passiveNote;
+            var vm = new SquadOutcomeScreenViewModel
+            {
+                Outcome = outcomeKind,
+                Title = modalTitle,
+                Subtitle = subtitle,
+                PlanetName = pName,
+                ModeBadge = ResolveOutcomeModeBadge(isConquest, isSiege, isFirstClear, isRepeatSkirmish),
+                PassiveNote = passiveNote,
+                IsFirstClear = isFirstClear,
+                IsRepeatSkirmish = isRepeatSkirmish,
+                IsSiegeDefense = isSiege,
+                IsSkirmishOnly = isSkirmishOnly,
+                RewardSovereigns = rewardSovereigns,
+                RewardMetals = metals,
+                RewardMinerals = minerals,
+                RewardOrganic = organic,
+                RewardCrystalDust = rewardCrystalDust,
+                Telemetry = telemetry,
+                LootBundle = lootBundle,
+                ItemPreviews = itemPreviews,
+                ProjectedLevelsGained = projectedLevels,
+                HasOverflowWarning = hasOverflow,
+                OverflowPreviewCount = overflowCount
+            };
 
-            string modalTitle = isDraw
-                ? T7("end.draw_title", "DRAW", "EMPATE", "EMPATE", "平局", "ÉGALITÉ", "UNENTSCHIEDEN", "تعادل")
-                : _isSiegeDefense
-                ? (victory ? ConquestLocalization.T("end.colony_defended", "COLÔNIA DEFENDIDA", "COLONY DEFENDED") : ConquestLocalization.T("modal.under_siege", "SOB CERCO", "UNDER SIEGE").ToUpperInvariant())
-                : (victory ? ConquestLocalization.T("modal.victory", "VITÓRIA", "VICTORY") : ConquestLocalization.T("modal.defeat", "DERROTA", "DEFEAT"));
-            string bgPath = victory
-                ? "Textures/UI/PlanetaryConquest/bg_conquest_victory"
-                : "Textures/UI/PlanetaryConquest/bg_conquest_defeat";
-            string framePath = victory
-                ? "Textures/UI/PlanetaryConquest/frame_conquest_modal_anu"
-                : "Textures/UI/PlanetaryConquest/frame_conquest_modal_archon";
+            const string iconStar = "Textures/UI/PlanetaryConquest/Icons/icon_pc_star";
+            const string iconArmy = "Textures/UI/PlanetaryConquest/Icons/icon_pc_army";
+            const string iconGate = "Textures/UI/PlanetaryConquest/Icons/icon_pc_archon_gate";
 
             bool canAutoFound = SquadBattleLauncher.CanAutoFoundBase;
-            if (victory && !isDraw && Sim.IsPlanetaryConquestMode && !_isSiegeDefense)
+            if (victory && !isDraw && isConquest && !isSiege && canAutoFound)
             {
-                if (canAutoFound)
+                Action colonizeAction = () => SquadBattleLauncher.Exit(true, metals, minerals, organic, true, report, autoFoundBase: true, lootBundle: lootBundle);
+                Action returnAction = () => SquadBattleLauncher.Exit(true, metals, minerals, organic, true, report, autoFoundBase: false, lootBundle: lootBundle);
+                vm.Buttons.Add(new SquadOutcomeButtonSpec
                 {
-                    _hud.ShowModalThemed(modalTitle, body, bgPath, framePath,
-                        (ConquestLocalization.T("end.start_colonization", "INICIAR COLONIZAÇÃO", "START COLONIZATION"), () => SquadBattleLauncher.Exit(true, metals, minerals, organic, true, report, autoFoundBase: true)),
-                        (ConquestLocalization.T("modal.rematch", "Revanche", "Rematch"), RequestRematch),
-                        (ConquestLocalization.T("modal.return_star_map", "Voltar ao Mapa Estelar", "Return to Star Map"), () => SquadBattleLauncher.Exit(true, metals, minerals, organic, true, report, autoFoundBase: false)));
-                }
-                else
+                    Label = ConquestLocalization.T("end.btn_colonize_and_claim", "COLETAR E COLONIZAR", "CLAIM & COLONIZE"),
+                    IconPath = iconStar,
+                    ShortcutHint = "Enter",
+                    Style = SquadOutcomeButtonStyle.PrimaryGold,
+                    OnClick = colonizeAction
+                });
+                vm.Buttons.Add(new SquadOutcomeButtonSpec
                 {
-                    _hud.ShowModalThemed(modalTitle, body, bgPath, framePath,
-                        (ConquestLocalization.T("modal.rematch", "Revanche", "Rematch"), RequestRematch),
-                        (ConquestLocalization.T("modal.return_star_map", "Voltar ao Mapa Estelar", "Return to Star Map"), () => SquadBattleLauncher.Exit(true, metals, minerals, organic, true, report, autoFoundBase: false)));
-                }
+                    Label = ConquestLocalization.T("modal.rematch", "Revanche", "Rematch"),
+                    IconPath = iconArmy,
+                    ShortcutHint = "R",
+                    Style = SquadOutcomeButtonStyle.SecondaryOutline,
+                    OnClick = RequestRematch
+                });
+                vm.Buttons.Add(new SquadOutcomeButtonSpec
+                {
+                    Label = ConquestLocalization.T("modal.return_star_map", "Voltar ao Mapa Estelar", "Return to Star Map"),
+                    IconPath = iconGate,
+                    ShortcutHint = "Esc",
+                    Style = SquadOutcomeButtonStyle.Neutral,
+                    OnClick = returnAction
+                });
+                vm.OnPrimaryShortcut = colonizeAction;
+                vm.OnRematchShortcut = RequestRematch;
+                vm.OnReturnShortcut = returnAction;
             }
-            else if (!victory || isDraw)
+            else if (victory && !isDraw)
             {
-                _hud.ShowModalThemed(modalTitle, body, bgPath, framePath,
-                    (ConquestLocalization.T("modal.rematch", "Revanche", "Rematch"), RequestRematch),
-                    (ConquestLocalization.T("modal.return_star_map", "Voltar ao Mapa Estelar", "Return to Star Map"), () => SquadBattleLauncher.Exit(true, metals, minerals, organic, false, report)));
+                Action returnAction = () => SquadBattleLauncher.Exit(true, metals, minerals, organic, true, report, autoFoundBase: false, lootBundle: lootBundle);
+                vm.Buttons.Add(new SquadOutcomeButtonSpec
+                {
+                    Label = ConquestLocalization.T("end.btn_claim_and_return", "COLETAR E VOLTAR", "CLAIM & RETURN"),
+                    IconPath = iconStar,
+                    ShortcutHint = "Enter",
+                    Style = SquadOutcomeButtonStyle.PrimaryGold,
+                    OnClick = returnAction
+                });
+                vm.Buttons.Add(new SquadOutcomeButtonSpec
+                {
+                    Label = ConquestLocalization.T("modal.rematch", "Revanche", "Rematch"),
+                    IconPath = iconArmy,
+                    ShortcutHint = "R",
+                    Style = SquadOutcomeButtonStyle.SecondaryOutline,
+                    OnClick = RequestRematch
+                });
+                vm.OnPrimaryShortcut = returnAction;
+                vm.OnRematchShortcut = RequestRematch;
+                vm.OnReturnShortcut = returnAction;
             }
             else
             {
-                _hud.ShowModalThemed(modalTitle, body, bgPath, framePath,
-                    (ConquestLocalization.T("modal.rematch", "Revanche", "Rematch"), RequestRematch),
-                    (ConquestLocalization.T("modal.return_star_map", "Voltar ao Mapa Estelar", "Return to Star Map"), () => SquadBattleLauncher.Exit(true, metals, minerals, organic, victory, report)));
+                Action returnAction = () => SquadBattleLauncher.Exit(true, metals, minerals, organic, false, report, autoFoundBase: false, lootBundle: lootBundle);
+                vm.Buttons.Add(new SquadOutcomeButtonSpec
+                {
+                    Label = ConquestLocalization.T("modal.rematch", "Revanche", "Rematch"),
+                    IconPath = iconArmy,
+                    ShortcutHint = "R",
+                    Style = SquadOutcomeButtonStyle.PrimaryGold,
+                    OnClick = RequestRematch
+                });
+                vm.Buttons.Add(new SquadOutcomeButtonSpec
+                {
+                    Label = ConquestLocalization.T("modal.return_star_map", "Voltar ao Mapa Estelar", "Return to Star Map"),
+                    IconPath = iconGate,
+                    ShortcutHint = "Esc",
+                    Style = SquadOutcomeButtonStyle.Neutral,
+                    OnClick = returnAction
+                });
+                vm.OnPrimaryShortcut = RequestRematch;
+                vm.OnRematchShortcut = RequestRematch;
+                vm.OnReturnShortcut = returnAction;
             }
+
+            _lastOutcomeVm = vm;
+            _hud?.ShowConquestOutcomeScreen(vm);
+        }
+
+        private string ResolveOutcomeModeBadge(bool isConquest, bool isSiege, bool isFirstClear, bool isRepeatSkirmish)
+        {
+            if (isSiege)
+                return T7("end.mode_siege", "SIEGE DEFENSE", "DEFESA DE CERCO", "DEFESA DE CERCO", "围城防御", "DÉFENSE DE SIÈGE", "BELAGERUNGSVERTEIDIGUNG", "دفاع الحصار");
+            if (!isConquest)
+                return T7("end.mode_skirmish", "SKIRMISH", "ESCARAMUÇA", "ESCARAMUÇA", "遭遇战", "ESCARMOUCHE", "SCHARMÜTZEL", "مناوشة");
+            if (isFirstClear)
+                return T7("end.mode_first_clear", "FIRST CLEAR", "PRIMEIRA VITÓRIA", "PRIMEIRA VITÓRIA", "首次征服", "PREMIÈRE VICTOIRE", "ERSTER SIEG", "الانتصار الأول");
+            if (isRepeatSkirmish)
+                return T7("end.mode_repeat", "REPEAT SKIRMISH", "REVANCHE", "DESFORRA", "重复遭遇战", "REVANCHE", "WIEDERHOLUNG", "مناوشة متكررة");
+            return T7("end.mode_conquest", "CONQUEST", "CONQUISTA", "CONQUISTA", "星球征服", "CONQUÊTE", "EROBERUNG", "الفتح الكوكبي");
+        }
+
+        private static List<SquadOutcomeItemPreview> BuildOutcomeItemPreviews(
+            SquadMatchLootBundle lootBundle,
+            Dictionary<string, ItemHoverComparisonReport> comparisons,
+            GameLanguage lang)
+        {
+            var previews = new List<SquadOutcomeItemPreview>();
+            if (lootBundle == null || lootBundle.Items == null || lootBundle.Items.Count == 0)
+                return previews;
+
+            for (int i = 0; i < lootBundle.Items.Count; i++)
+            {
+                var entry = lootBundle.Items[i];
+                if (entry == null || string.IsNullOrWhiteSpace(entry.ItemId))
+                    continue;
+
+                ItemDefinition def = ItemCatalog.Get(entry.ItemId);
+                ItemHoverComparisonReport cmp = null;
+                if (comparisons != null)
+                    comparisons.TryGetValue(entry.ItemId, out cmp);
+
+                string rawName = def != null && !string.IsNullOrWhiteSpace(def.Name) ? def.Name : entry.ItemId;
+                string displayName = TreasureChestDisplayCatalog.CleanItemDisplayName(rawName, def);
+                if (string.IsNullOrWhiteSpace(displayName))
+                    displayName = entry.ItemId;
+
+                string catKey = TreasureChestDisplayCatalog.FormatCategoryKey(def);
+                string subtitle = TreasureChestModalTextCatalog.CategoryLabel(catKey, lang);
+                if (cmp != null && cmp.IsEquippable && !string.IsNullOrWhiteSpace(cmp.TargetSlotDisplayName))
+                    subtitle = cmp.TargetSlotDisplayName;
+
+                string description = TreasureChestDisplayCatalog.ResolveItemDescription(entry.ItemId, def, lang);
+                string effectLine = TreasureChestDisplayCatalog.CleanEffectLine(def?.SpecialEffect, def, lang);
+                if (!string.IsNullOrWhiteSpace(effectLine))
+                    description = string.IsNullOrWhiteSpace(description) ? effectLine : (description + "\n" + effectLine);
+
+                string iconPath = (def != null && !string.IsNullOrWhiteSpace(def.ThumbnailResourcePath))
+                    ? def.ThumbnailResourcePath
+                    : TreasureChestDisplayCatalog.ResolveIconFallbackResourcePath(def);
+
+                int sellValue = 0;
+                if (cmp != null && cmp.SellPriceSovereigns > 0)
+                {
+                    sellValue = cmp.SellPriceSovereigns;
+                }
+                else if (def != null && def.CanSell && !HistoricalItemRules.IsHistorical(def) && !HistoricalItemRules.IsPet(def))
+                {
+                    sellValue = Math.Max(1, Mathf.RoundToInt(def.BasePrice * 0.25f * ItemCatalog.QualityPriceMultiplier(entry.Quality)));
+                }
+
+                previews.Add(new SquadOutcomeItemPreview
+                {
+                    Entry = entry,
+                    DisplayName = displayName,
+                    Subtitle = subtitle,
+                    Description = description,
+                    IconPath = iconPath,
+                    SellValue = sellValue,
+                    Comparison = cmp
+                });
+            }
+
+            return previews;
+        }
+
+        private static int EstimateProjectedLevelsGained(GameSession session, SquadMatchLootBundle lootBundle)
+        {
+            if (session?.PlayerSquad == null || lootBundle == null || !lootBundle.HasRewards || lootBundle.HeroXpAwarded <= 0)
+                return 0;
+
+            CombatUnitState hero = null;
+            for (int i = 0; i < session.PlayerSquad.Count; i++)
+            {
+                var u = session.PlayerSquad[i];
+                if (u != null && u.IsAlive && u.IsPlayerTeam)
+                {
+                    hero = u;
+                    break;
+                }
+            }
+            if (hero == null) return 0;
+
+            int level = Math.Max(1, hero.Level);
+            long xp = (long)Math.Max(0, hero.Experience) + lootBundle.HeroXpAwarded;
+            int gained = 0;
+            while (level < ProgressionBalanceCurve.MaxHeroLevel)
+            {
+                int req = ExperienceSystem.XpForNextLevel(level);
+                if (req <= 0 || xp < req) break;
+                xp -= req;
+                level++;
+                gained++;
+            }
+            return gained;
+        }
+
+        private struct SimLootStack
+        {
+            public string ItemId;
+            public ItemQuality Quality;
+            public int Qty;
+            public int MaxStack;
+        }
+
+        private static bool IsZeroSpaceLootDef(ItemDefinition def)
+        {
+            return def != null && (HistoricalItemRules.IsHistorical(def)
+                || HistoricalItemRules.IsPet(def)
+                || InventorySystem.IsFarmItem(def));
+        }
+
+        private static void MarkInventoryCells(bool[,] occupied, int startX, int startY, int w, int h)
+        {
+            int cols = occupied.GetLength(0);
+            int rows = occupied.GetLength(1);
+            int x0 = Math.Max(0, startX);
+            int y0 = Math.Max(0, startY);
+            int x1 = Math.Min(cols, startX + Math.Max(1, w));
+            int y1 = Math.Min(rows, startY + Math.Max(1, h));
+            for (int y = y0; y < y1; y++)
+                for (int x = x0; x < x1; x++)
+                    occupied[x, y] = true;
+        }
+
+        private static bool TryFindOpenInventoryCell(bool[,] occupied, int w, int h, out int foundX, out int foundY)
+        {
+            int cols = occupied.GetLength(0);
+            int rows = occupied.GetLength(1);
+            int cw = Math.Max(1, w);
+            int ch = Math.Max(1, h);
+            for (int gy = 0; gy <= rows - ch; gy++)
+            {
+                for (int gx = 0; gx <= cols - cw; gx++)
+                {
+                    bool free = true;
+                    for (int dy = 0; dy < ch && free; dy++)
+                    {
+                        for (int dx = 0; dx < cw; dx++)
+                        {
+                            if (occupied[gx + dx, gy + dy])
+                            {
+                                free = false;
+                                break;
+                            }
+                        }
+                    }
+                    if (free)
+                    {
+                        foundX = gx;
+                        foundY = gy;
+                        return true;
+                    }
+                }
+            }
+            foundX = -1;
+            foundY = -1;
+            return false;
+        }
+
+        private static bool EstimateLootOverflow(GameSession session, SquadMatchLootBundle lootBundle, out int overflowCount)
+        {
+            overflowCount = 0;
+            if (session?.Inventory == null || lootBundle?.Items == null || lootBundle.Items.Count == 0)
+                return false;
+
+            var inv = session.Inventory;
+            if (inv.InfiniteBackpack)
+                return false;
+
+            var simStacks = new List<SimLootStack>();
+            int liveStacks = 0;
+            double rawWeight = 0d;
+            if (inv.Stacks != null)
+            {
+                for (int i = 0; i < inv.Stacks.Count; i++)
+                {
+                    var s = inv.Stacks[i];
+                    if (s == null || s.Quantity <= 0 || string.IsNullOrWhiteSpace(s.ItemId))
+                        continue;
+                    string sRawId = s.ItemId.Trim();
+                    var sDef = ItemCatalog.Get(sRawId) ?? ItemCatalog.Get(sRawId.ToLowerInvariant());
+                    if (IsZeroSpaceLootDef(sDef))
+                        continue;
+                    float unitWeight = sDef != null ? Math.Max(0f, sDef.Weight) : 0.25f;
+                    rawWeight += (double)unitWeight * s.Quantity;
+                    liveStacks++;
+                    string canonicalId = (sDef != null && !string.IsNullOrEmpty(sDef.Id)) ? sDef.Id : s.ItemId;
+                    simStacks.Add(new SimLootStack
+                    {
+                        ItemId = canonicalId,
+                        Quality = s.Quality,
+                        Qty = s.Quantity,
+                        MaxStack = sDef != null ? Math.Max(1, sDef.MaxStack) : Math.Max(1, s.Quantity)
+                    });
+                }
+            }
+
+            int cols = InventorySystem.GridColumns;
+            int rows = Math.Max(InventorySystem.GridRows, inv.EffectiveGridRows);
+            bool[,] occupied = new bool[cols, rows];
+            if (inv.GridPlacements != null)
+            {
+                for (int i = 0; i < inv.GridPlacements.Count; i++)
+                {
+                    var p = inv.GridPlacements[i];
+                    if (p == null || p.Quantity <= 0 || string.IsNullOrWhiteSpace(p.ItemId))
+                        continue;
+                    string pRawId = p.ItemId.Trim();
+                    var pDef = ItemCatalog.Get(pRawId) ?? ItemCatalog.Get(pRawId.ToLowerInvariant());
+                    if (IsZeroSpaceLootDef(pDef))
+                        continue;
+                    MarkInventoryCells(occupied, p.GridX, p.GridY, p.Width, p.Height);
+                }
+            }
+
+            long totalOverflow = 0;
+            for (int i = 0; i < lootBundle.Items.Count; i++)
+            {
+                var entry = lootBundle.Items[i];
+                if (entry == null || string.IsNullOrWhiteSpace(entry.ItemId) || entry.Quantity <= 0)
+                    continue;
+
+                string rawId = entry.ItemId.Trim();
+                var def = ItemCatalog.Get(rawId) ?? ItemCatalog.Get(rawId.ToLowerInvariant());
+                if (def == null || IsZeroSpaceLootDef(def))
+                    continue;
+
+                string itemId = !string.IsNullOrEmpty(def.Id) ? def.Id : rawId;
+                int maxStack = Math.Max(1, def.MaxStack);
+                int itemW = Math.Max(1, def.GridWidth);
+                int itemH = Math.Max(1, def.GridHeight);
+                double unitW = Math.Max(0f, def.Weight);
+                ItemQuality quality = entry.Quality;
+                int remaining = entry.Quantity;
+
+                while (remaining > 0)
+                {
+                    double effWeight = Math.Round(rawWeight, 2);
+                    if (effWeight + unitW > (double)inv.MaxWeight + 0.0001d)
+                    {
+                        totalOverflow += remaining;
+                        break;
+                    }
+
+                    int maxByWeight = unitW > 0d
+                        ? Math.Max(1, (int)Math.Floor(((double)inv.MaxWeight + 0.0001d - effWeight) / unitW))
+                        : remaining;
+
+                    int merged = 0;
+                    for (int sIdx = 0; sIdx < simStacks.Count; sIdx++)
+                    {
+                        var st = simStacks[sIdx];
+                        if (st.Qty > 0
+                            && string.Equals(st.ItemId, itemId, StringComparison.Ordinal)
+                            && st.Quality == quality
+                            && st.Qty < st.MaxStack)
+                        {
+                            int add = Math.Min(remaining, Math.Min(st.MaxStack - st.Qty, maxByWeight));
+                            if (add <= 0) break;
+                            st.Qty += add;
+                            simStacks[sIdx] = st;
+                            rawWeight += unitW * add;
+                            remaining -= add;
+                            merged = add;
+                            break;
+                        }
+                    }
+                    if (merged > 0) continue;
+
+                    if (liveStacks + 1 > inv.MaxSlots || !TryFindOpenInventoryCell(occupied, itemW, itemH, out int gx, out int gy))
+                    {
+                        totalOverflow += remaining;
+                        break;
+                    }
+
+                    MarkInventoryCells(occupied, gx, gy, itemW, itemH);
+                    int chunk = Math.Min(remaining, Math.Min(maxStack, maxByWeight));
+                    simStacks.Add(new SimLootStack
+                    {
+                        ItemId = itemId,
+                        Quality = quality,
+                        Qty = chunk,
+                        MaxStack = maxStack
+                    });
+                    liveStacks++;
+                    rawWeight += unitW * chunk;
+                    remaining -= chunk;
+                }
+            }
+
+            overflowCount = (int)Math.Min(int.MaxValue, totalOverflow);
+            return overflowCount > 0;
         }
 
         private void ReplayTutorial()
         {
+            if (_ended) return;
             if (Sim?.TerraNovaTutorial == null) return;
             _audio?.PlayUiClick();
             HideSettingsSliderPanel();
@@ -5336,6 +5917,7 @@ namespace PlanetDiscover.Presentation.SquadBattle
 
         private void ShowHelp()
         {
+            if (_ended) return;
             if (IsExternalModalOpen()) return;
             HideSettingsSliderPanel();
             _audio?.PlayUiClick();

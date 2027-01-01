@@ -230,7 +230,45 @@ namespace PlanetDiscover.Backend
     }
 
     [Serializable]
+    public class ConquestLootItemDto
+    {
+        public string itemId;
+        public int quantity;
+        public string rarity;
+        public string category;
+        public string sourceTag;
+        public bool pendingEquipmentRoll;
+        public int equipmentTier;
+    }
+
+    [Serializable]
     public sealed class ConquestReportBattleBody
+    {
+        public string accountId;
+        public string planetId;
+        public bool won;
+        public bool orbitCleared;
+        public int heroLevel = 1;
+        public float durationSeconds;
+        public int troopsTrained;
+        public int creepsKilled;
+        public int relaysCaptured;
+        public int generalsDefeated;
+        public string battleId;
+        // Telemetria opcional: omitida por SerializeReportBattleJson quando 0/false para compatibilidade retroativa.
+        public int structuresDestroyed;
+        public int campsCleared;
+        public int losses;
+        public int damageDealt;
+        public int peakSupply;
+        public int wavesDispatched;
+        public bool draw;
+        public bool surrendered;
+    }
+
+    /// <summary>Snapshot dos 11 campos base de report-battle para omitir telemetria opcional quando 0/false.</summary>
+    [Serializable]
+    internal sealed class ConquestReportBattleBaseBody
     {
         public string accountId;
         public string planetId;
@@ -280,6 +318,13 @@ namespace PlanetDiscover.Backend
         public int requiredMinLevel;
         public bool hasReward;
         public ConquestRewardsDto rewards = new ConquestRewardsDto();
+        public bool hasLoot;
+        public string rank;
+        public int rankScore;
+        public int stars;
+        public int xpAwarded;
+        public int jpAwarded;
+        public ConquestLootItemDto[] loot;
         public ConquestRecordDto record;
         public ConquestStateDto state;
     }
@@ -445,6 +490,13 @@ namespace PlanetDiscover.Backend
         public string battleId;
         public float minDurationSeconds;
         public ConquestRewardsDto rewards = new ConquestRewardsDto();
+        public bool hasLoot;
+        public string rank;
+        public int rankScore;
+        public int stars;
+        public int xpAwarded;
+        public int jpAwarded;
+        public ConquestLootItemDto[] loot;
         public ConquestRecordDto record;
         public ConquestStateDto state;
     }
@@ -602,9 +654,10 @@ namespace PlanetDiscover.Backend
         {
             if (body == null)
                 return JsonUtility.ToJson(new ConquestReportBattleNoBattleIdBody());
+            string baseJson;
             if (string.IsNullOrWhiteSpace(body.battleId))
             {
-                return JsonUtility.ToJson(new ConquestReportBattleNoBattleIdBody
+                baseJson = JsonUtility.ToJson(new ConquestReportBattleNoBattleIdBody
                 {
                     accountId = body.accountId,
                     planetId = body.planetId,
@@ -618,7 +671,71 @@ namespace PlanetDiscover.Backend
                     generalsDefeated = body.generalsDefeated
                 });
             }
-            return JsonUtility.ToJson(body);
+            else
+            {
+                baseJson = JsonUtility.ToJson(new ConquestReportBattleBaseBody
+                {
+                    accountId = body.accountId,
+                    planetId = body.planetId,
+                    won = body.won,
+                    orbitCleared = body.orbitCleared,
+                    heroLevel = body.heroLevel,
+                    durationSeconds = body.durationSeconds,
+                    troopsTrained = body.troopsTrained,
+                    creepsKilled = body.creepsKilled,
+                    relaysCaptured = body.relaysCaptured,
+                    generalsDefeated = body.generalsDefeated,
+                    battleId = body.battleId
+                });
+            }
+            return AppendOptionalReportBattleTelemetry(baseJson, body);
+        }
+
+        private static string AppendOptionalReportBattleTelemetry(string baseJson, ConquestReportBattleBody body)
+        {
+            if (string.IsNullOrEmpty(baseJson) || body == null)
+                return baseJson;
+            bool hasOptional =
+                body.structuresDestroyed > 0 ||
+                body.campsCleared > 0 ||
+                body.losses > 0 ||
+                body.damageDealt > 0 ||
+                body.peakSupply > 0 ||
+                body.wavesDispatched > 0 ||
+                body.draw ||
+                body.surrendered;
+            if (!hasOptional)
+                return baseJson;
+            int closeIdx = baseJson.LastIndexOf('}');
+            if (closeIdx < 0)
+                return baseJson;
+            var sb = new System.Text.StringBuilder(baseJson.Length + 128);
+            sb.Append(baseJson, 0, closeIdx);
+            bool needComma = closeIdx > 1;
+            if (body.structuresDestroyed > 0) AppendOptionalIntField(sb, "structuresDestroyed", body.structuresDestroyed, ref needComma);
+            if (body.campsCleared > 0) AppendOptionalIntField(sb, "campsCleared", body.campsCleared, ref needComma);
+            if (body.losses > 0) AppendOptionalIntField(sb, "losses", body.losses, ref needComma);
+            if (body.damageDealt > 0) AppendOptionalIntField(sb, "damageDealt", body.damageDealt, ref needComma);
+            if (body.peakSupply > 0) AppendOptionalIntField(sb, "peakSupply", body.peakSupply, ref needComma);
+            if (body.wavesDispatched > 0) AppendOptionalIntField(sb, "wavesDispatched", body.wavesDispatched, ref needComma);
+            if (body.draw) AppendOptionalBoolTrueField(sb, "draw", ref needComma);
+            if (body.surrendered) AppendOptionalBoolTrueField(sb, "surrendered", ref needComma);
+            sb.Append(baseJson, closeIdx, baseJson.Length - closeIdx);
+            return sb.ToString();
+        }
+
+        private static void AppendOptionalIntField(System.Text.StringBuilder sb, string key, int value, ref bool needComma)
+        {
+            if (needComma) sb.Append(',');
+            sb.Append('"').Append(key).Append("\":").Append(value.ToString(System.Globalization.CultureInfo.InvariantCulture));
+            needComma = true;
+        }
+
+        private static void AppendOptionalBoolTrueField(System.Text.StringBuilder sb, string key, ref bool needComma)
+        {
+            if (needComma) sb.Append(',');
+            sb.Append('"').Append(key).Append("\":true");
+            needComma = true;
         }
 
         public static string SerializeFoundColonyJson(ConquestFoundColonyBody body) =>
@@ -1024,7 +1141,15 @@ namespace PlanetDiscover.Backend
                 creepsKilled = Math.Max(0, safe.creepsKilled),
                 relaysCaptured = Math.Max(0, safe.relaysCaptured),
                 generalsDefeated = Math.Max(0, safe.generalsDefeated),
-                battleId = string.IsNullOrWhiteSpace(safe.battleId) ? null : safe.battleId.Trim()
+                battleId = string.IsNullOrWhiteSpace(safe.battleId) ? null : safe.battleId.Trim(),
+                structuresDestroyed = Math.Max(0, safe.structuresDestroyed),
+                campsCleared = Math.Max(0, safe.campsCleared),
+                losses = Math.Max(0, safe.losses),
+                damageDealt = Math.Max(0, safe.damageDealt),
+                peakSupply = Math.Max(0, safe.peakSupply),
+                wavesDispatched = Math.Max(0, safe.wavesDispatched),
+                draw = safe.draw,
+                surrendered = safe.surrendered
             });
             string key;
             if (!string.IsNullOrWhiteSpace(idempotencyKey))

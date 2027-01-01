@@ -800,6 +800,7 @@ namespace PlanetDiscover.Core.SquadBattle
                 "قاعدتك تتعرض لهجوم!");
 
             PopulateExtended(d);
+            PopulateEndScreen(d);
 
             return d;
         }
