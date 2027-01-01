@@ -1,6 +1,0 @@
-path=Game/Assets/Scripts/Presentation/SquadBattle/TerraNovaRtsHudOverlay.cs
-agent=mira
-task=fix-tutorial-narrator-voice
-branch=agent/mira/fix-tutorial-narrator-voice
-since=2027-01-01T23:01:21Z
-expires=1798873281
