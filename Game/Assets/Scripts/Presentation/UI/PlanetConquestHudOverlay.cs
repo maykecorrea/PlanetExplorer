@@ -142,7 +142,8 @@ namespace PlanetDiscover.Presentation.UI
             Action onReturnToMotherShip,
             Action onLaunchConquestBattle = null,
             Action onDefendSiege = null,
-            Action onCancelColonyUpgrade = null)
+            Action onCancelColonyUpgrade = null,
+            bool deferBuild = false)
         {
             _session = session;
             _mothershipProvider = mothershipProvider;
@@ -156,12 +157,23 @@ namespace PlanetDiscover.Presentation.UI
             _onDefendSiege = onDefendSiege;
             _onCancelColonyUpgrade = onCancelColonyUpgrade;
 
+            if (deferBuild)
+            {
+                _isVisible = false;
+                return;
+            }
+
             EnsureBuilt();
             RefreshNow(force: true);
         }
 
         public void SetVisible(bool visible)
         {
+            if (!visible && !_isBuilt)
+            {
+                _isVisible = false;
+                return;
+            }
             if (_isBuilt && _isVisible == visible)
             {
                 if (!visible)
@@ -178,7 +190,8 @@ namespace PlanetDiscover.Presentation.UI
                 return;
             }
             _isVisible = visible;
-            EnsureBuilt();
+            if (visible && !_isBuilt)
+                EnsureBuilt();
             if (!visible)
             {
                 if (_trackerCard != null)

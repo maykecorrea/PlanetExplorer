@@ -219,12 +219,12 @@ Shader "PlanetDiscover/VFX/HangarJetTurbineIdle"
                 float dRDy = dot(pInner, dpDy) / rSafe;
 
                 // Continuous Cartesian flow warp from tex_vfx_noise_pack_b RG channels.
-                float2 flowUv = TRANSFORM_TEX(pInner * 0.65 + float2(t * 0.09, -t * 0.07), _FlowTex);
+                float2 flowUv = TRANSFORM_TEX((pInner * 0.65 + float2(t * 0.09, -t * 0.07)), _FlowTex);
                 float2 flowRaw = SAMPLE_TEXTURE2D(_FlowTex, sampler_FlowTex, flowUv).rg * 2.0 - 1.0;
                 float2 flowWarp = flowRaw * 0.048 * (float)_HasNoiseTex;
 
-                float2 swirlUv1 = TRANSFORM_TEX(float2(ang01 * 2.0 + t * 0.28, r * 1.65 - t * 0.72) + flowWarp, _NoiseTex);
-                float2 swirlUv2 = TRANSFORM_TEX(float2(ang01 * 3.0 - t * 0.21, r * 2.55 - t * 1.12) - flowWarp * 0.75, _NoiseTex);
+                float2 swirlUv1 = TRANSFORM_TEX((float2(ang01 * 2.0 + t * 0.28, r * 1.65 - t * 0.72) + flowWarp), _NoiseTex);
+                float2 swirlUv2 = TRANSFORM_TEX((float2(ang01 * 3.0 - t * 0.21, r * 2.55 - t * 1.12) - flowWarp * 0.75), _NoiseTex);
                 float2 grad1X = float2(dAngDx * 2.0, dRDx * 1.65) * _NoiseTex_ST.xy;
                 float2 grad1Y = float2(dAngDy * 2.0, dRDy * 1.65) * _NoiseTex_ST.xy;
                 float2 grad2X = float2(dAngDx * 3.0, dRDx * 2.55) * _NoiseTex_ST.xy;
@@ -337,16 +337,16 @@ Shader "PlanetDiscover/VFX/HangarJetTurbineIdle"
                 float flow = _SpinSpeed * (1.05 + 0.34 * min(throtF, 2.0) + 0.65 * boostF + 0.32 * isCombustion);
 
                 // Curl-flow warp from tex_vfx_noise_pack_b RG (integer u frequency preserves 0/1 seam continuity).
-                float2 flowUv = TRANSFORM_TEX(float2(IN.uv.x * 2.0 + t * 0.14, axial * 1.15 - t * flow * 0.42), _FlowTex);
+                float2 flowUv = TRANSFORM_TEX((float2(IN.uv.x * 2.0 + t * 0.14, axial * 1.15 - t * flow * 0.42)), _FlowTex);
                 float2 flowRaw = SAMPLE_TEXTURE2D(_FlowTex, sampler_FlowTex, flowUv).rg * 2.0 - 1.0;
                 float2 flowWarp = flowRaw * (0.042 + 0.052 * axial + 0.024 * boostF) * (float)_HasNoiseTex;
 
                 // R=fBM volumetric density, B=fine micro-turbulence; G streaks run horizontally in texture space (|dy|/|dx|=6.52x),
                 // so swap (axial -> X, integer-tiled u -> Y) for crisp axial supersonic plasma filaments with zero seam.
-                float2 uvFbm = TRANSFORM_TEX(float2(IN.uv.x * 2.0 + t * 0.34, axial * 1.45 - t * flow * 0.88) + flowWarp, _NoiseTex);
-                float2 uvFine = TRANSFORM_TEX(float2(IN.uv.x * 4.0 - t * 0.28, axial * 2.65 - t * flow * 1.48) - flowWarp * 0.72, _NoiseTex);
-                float2 uvStreak1 = TRANSFORM_TEX(float2(axial * 0.92 - t * flow * 1.72, IN.uv.x * 2.0 + t * 0.10) + float2(flowWarp.y * 0.85, flowWarp.x * 0.35), _NoiseTex);
-                float2 uvStreak2 = TRANSFORM_TEX(float2(axial * 0.62 - t * flow * 1.18, IN.uv.x * 1.0 - t * 0.08) - float2(flowWarp.y * 0.60, flowWarp.x * 0.25), _NoiseTex);
+                float2 uvFbm = TRANSFORM_TEX((float2(IN.uv.x * 2.0 + t * 0.34, axial * 1.45 - t * flow * 0.88) + flowWarp), _NoiseTex);
+                float2 uvFine = TRANSFORM_TEX((float2(IN.uv.x * 4.0 - t * 0.28, axial * 2.65 - t * flow * 1.48) - flowWarp * 0.72), _NoiseTex);
+                float2 uvStreak1 = TRANSFORM_TEX((float2(axial * 0.92 - t * flow * 1.72, IN.uv.x * 2.0 + t * 0.10) + float2(flowWarp.y * 0.85, flowWarp.x * 0.35)), _NoiseTex);
+                float2 uvStreak2 = TRANSFORM_TEX((float2(axial * 0.62 - t * flow * 1.18, IN.uv.x * 1.0 - t * 0.08) - float2(flowWarp.y * 0.60, flowWarp.x * 0.25)), _NoiseTex);
 
                 half n1Eff;
                 half n2Eff;
@@ -455,12 +455,12 @@ Shader "PlanetDiscover/VFX/HangarJetTurbineIdle"
                 half radialSoftEff = saturate(radialSoft + axialHaze * (1.0h - 0.45h * radialSoft));
 
                 // Curl-flow driven shear shimmer using noise pack A (fallback trig only when _HasNoiseTex < 0.5).
-                float2 flowUv = TRANSFORM_TEX(float2(IN.uv.x * 2.0 + t * 0.12, axial * 1.25 - t * flow * 0.55), _FlowTex);
+                float2 flowUv = TRANSFORM_TEX((float2(IN.uv.x * 2.0 + t * 0.12, axial * 1.25 - t * flow * 0.55)), _FlowTex);
                 float2 flowRaw = SAMPLE_TEXTURE2D(_FlowTex, sampler_FlowTex, flowUv).rg * 2.0 - 1.0;
                 float2 flowWarp = flowRaw * (0.045 + 0.040 * axial) * (float)_HasNoiseTex;
 
-                float2 uv1 = TRANSFORM_TEX(float2(IN.uv.x * 2.0 + sin(t * 2.6 + axial * 4.8) * 0.06, axial * 1.85 - t * flow) + flowWarp, _NoiseTex);
-                float2 uv2 = TRANSFORM_TEX(float2(IN.uv.x * 4.0 - cos(t * 2.1 + axial * 6.5) * 0.05, axial * 2.85 - t * flow * 1.45) - flowWarp * 0.70, _NoiseTex);
+                float2 uv1 = TRANSFORM_TEX((float2(IN.uv.x * 2.0 + sin(t * 2.6 + axial * 4.8) * 0.06, axial * 1.85 - t * flow) + flowWarp), _NoiseTex);
+                float2 uv2 = TRANSFORM_TEX((float2(IN.uv.x * 4.0 - cos(t * 2.1 + axial * 6.5) * 0.05, axial * 2.85 - t * flow * 1.45) - flowWarp * 0.70), _NoiseTex);
 
                 half w1Eff;
                 half w2Eff;

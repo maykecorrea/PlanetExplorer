@@ -1407,3 +1407,9 @@ Pasta: `Game/Assets/Scripts/Core/` e `Core/Story/`
 | `Game/Assets/Resources/Textures/UI/ConstructionVfx/` (`5` `.png` + `.meta`) | Ícones Sprite (`textureType: 8`) e molduras 9-slice neutras sem cast azul: `icon_build_timer.png`, `icon_build_upgrading.png`, `icon_build_scaffold.png`, `frame_build_progress_anu_9s.png` e `frame_build_progress_archon_9s.png`. |
 | `Game/Assets/Resources/Audio/SFX/Construction/` (`5` `.ogg` + `.meta`) | SFX dedicados de obra/evolução (`OggS` Vorbis): `sfx_build_arc_zap_01.ogg`, `sfx_build_arc_zap_02.ogg`, `sfx_build_upgrade_complete.ogg`, `sfx_build_upgrade_start.ogg` e `sfx_build_work_loop.ogg` (preservando os `53` `cq_*.ogg` em `Audio/SFX/conquest/`). |
 | `Game/Assets/Tests/EditMode/ConstructionUpgradeTimerAndVfxGuardTests.cs` (`+ .meta`) | Suíte EditMode puro-Core validando timers RTS (`SquadBattleSim`/`SquadAiDirector`/snapshot), paridade cliente-servidor de colônias (`PlanetConquestManager` vs `Server/planet_conquest.mjs`), módulos de base (`BaseUpgradeManager`), integridade de FBXs/PNGs/OGGs/GUIDs, 27 chaves × 7 idiomas e ausência de primitivas procedurais. |
+
+### Deferimento de Boot Inicial & Registro Preguiçoso de Painéis (2027-01-01)
+
+| Arquivo / Pasta | Papel |
+| :--- | :--- |
+| `Game/Assets/Tests/EditMode/StartupBootDeferralTests.cs` (`+ .meta`, GUID `c16a8ce00f1149f4bd4a112301b94038`) | Suíte EditMode (guardas estáticas + testes runtime com cleanup `DestroyImmediate`) validando parênteses em todas as chamadas `TRANSFORM_TEX(...)` de `VFX_HangarJetTurbineIdle.shader` (DX11), `deferHeavyBoot` + `RegisterLazyPanel` (`MountShowcase`, `GlobalMarket`, `BestiaryCodex`, `DwarfMerchantAndBlacksmith`, `TreasureChestLootModal`), logs `[Boot]` em `GameBootstrapController`, skip de vídeo em `LoginAndMainMenuPanel` e construção sob demanda de `CosmicWorld3DPlatformController`, `SpaceFlightHudOverlay` e `PlanetConquestHudOverlay`. |

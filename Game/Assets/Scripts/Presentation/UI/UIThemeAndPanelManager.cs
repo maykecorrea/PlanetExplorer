@@ -203,6 +203,7 @@ namespace PlanetDiscover.Presentation.UI
         private StyleSheet _commonStyle;
 
         private readonly Dictionary<ExclusivePanelId, VisualElement> _panels = new Dictionary<ExclusivePanelId, VisualElement>();
+        private readonly Dictionary<ExclusivePanelId, Action> _lazyPanelBuilders = new Dictionary<ExclusivePanelId, Action>();
         private readonly Dictionary<string, Texture2D> _textureCache = new Dictionary<string, Texture2D>();
 
         private ExclusivePanelId _activePanel = ExclusivePanelId.None;
@@ -392,6 +393,7 @@ namespace PlanetDiscover.Presentation.UI
         {
             EnsureInitialized();
             if (panelElement == null) return;
+            _lazyPanelBuilders.Remove(id);
             // Harmoniza automaticamente contraste, inputs e botões em TODOS os modais registrados
             PDDesignSystem.HarmonizePanelTree(panelElement);
             _panels[id] = panelElement;
@@ -401,11 +403,24 @@ namespace PlanetDiscover.Presentation.UI
             PanelTransitionAnimator.ForceHidden(panelElement); // display None + estado lógico Hidden
         }
 
+        public void RegisterLazyPanel(ExclusivePanelId id, Action ensureBuilt)
+        {
+            if (ensureBuilt == null)
+                _lazyPanelBuilders.Remove(id);
+            else
+                _lazyPanelBuilders[id] = ensureBuilt;
+        }
+
         public bool HasPanel(ExclusivePanelId id) => _panels.ContainsKey(id);
 
         public void OpenExclusive(ExclusivePanelId id)
         {
             EnsureInitialized();
+            if (!_panels.ContainsKey(id) && _lazyPanelBuilders.TryGetValue(id, out var lazyBuilder))
+            {
+                _lazyPanelBuilders.Remove(id);
+                lazyBuilder?.Invoke();
+            }
             foreach (var kv in _panels)
             {
                 bool show = kv.Key == id;

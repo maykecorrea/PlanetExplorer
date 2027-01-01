@@ -39,7 +39,7 @@ namespace PlanetDiscover.Presentation
         public int LoadedEnemyShipModelCount => _enemyShipInstances.Count;
         public bool IsUniverseWebLoaded => _universeWebInstance != null;
 
-        public void Initialize(CosmicWorldFourLayerBackend backend = null, CombatFloatingFeedbackController feedback = null)
+        public void Initialize(CosmicWorldFourLayerBackend backend = null, CombatFloatingFeedbackController feedback = null, bool deferBuild3D = false)
         {
             _feedback = feedback;
             Backend = backend ?? new CosmicWorldFourLayerBackend();
@@ -48,8 +48,20 @@ namespace PlanetDiscover.Presentation
             Backend.OnPlanetVisited += HandlePlanetVisited;
             Backend.OnLegendaryHeroUnlocked += HandleLegendaryHeroUnlocked;
 
-            BuildAllFourLayers3D();
-            RefreshLayerVisibility();
+            if (!deferBuild3D)
+            {
+                BuildAllFourLayers3D();
+                RefreshLayerVisibility();
+            }
+        }
+
+        private void EnsureBuilt3D()
+        {
+            if (_cosmicRoot == null)
+            {
+                BuildAllFourLayers3D();
+                RefreshLayerVisibility();
+            }
         }
 
         public void BuildAllFourLayers3D()
@@ -145,6 +157,7 @@ namespace PlanetDiscover.Presentation
         public void SwitchLayer(CosmicMapLayer layer)
         {
             if (Backend == null) return;
+            EnsureBuilt3D();
             Backend.SetCosmicLayer(layer);
         }
 
@@ -171,7 +184,7 @@ namespace PlanetDiscover.Presentation
 
         public void RefreshLayerVisibility()
         {
-            if (Backend == null) return;
+            if (Backend == null || _cosmicRoot == null) return;
             if (_layer1SolarRoot != null) _layer1SolarRoot.gameObject.SetActive(Backend.ActiveLayer == CosmicMapLayer.Layer1_SolarSystem);
             if (_layer2GalaxiesRoot != null) _layer2GalaxiesRoot.gameObject.SetActive(Backend.ActiveLayer == CosmicMapLayer.Layer2_GalacticSystem);
             if (_layer3NebulaeRoot != null) _layer3NebulaeRoot.gameObject.SetActive(Backend.ActiveLayer == CosmicMapLayer.Layer3_NebulaSystem);
@@ -184,6 +197,7 @@ namespace PlanetDiscover.Presentation
         public void StepSimulation(Vector3 flightInput, bool boost, float deltaTime)
         {
             if (Backend == null) return;
+            EnsureBuilt3D();
             Backend.StepCosmicFlightAndProximity(ToCosmic(flightInput), boost, deltaTime);
             Sync3DTransforms(deltaTime);
         }
@@ -191,6 +205,7 @@ namespace PlanetDiscover.Presentation
         public void Sync3DTransforms(float deltaTime = 0.016f)
         {
             if (Backend == null) return;
+            EnsureBuilt3D();
 
             if (_playerShipInstance != null)
             {

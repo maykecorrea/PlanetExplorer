@@ -325,9 +325,9 @@ namespace PlanetDiscover.Presentation.UI
         public DwarfModalView CurrentView => _view;
         public BlacksmithSubTab CurrentForgeTab => _forgeTab;
         public string LastForgeStatusMessage => _forgeStatusMessage;
-        public bool IsOpen => _ui != null && _ui.IsPanelOpen(ExclusivePanelId.DwarfMerchantAndBlacksmith); // estado lógico (não lê style.display)
+        public bool IsOpen => _overlay != null && _ui != null && _ui.IsPanelOpen(ExclusivePanelId.DwarfMerchantAndBlacksmith); // estado lógico (não lê style.display)
         /// <summary>Aberto ou ainda fazendo a animação de saída: use para liberar input de jogo.</summary>
-        public bool IsVisibleOrClosing => _ui != null && _ui.IsPanelVisibleOrClosing(ExclusivePanelId.DwarfMerchantAndBlacksmith);
+        public bool IsVisibleOrClosing => _overlay != null && _ui != null && _ui.IsPanelVisibleOrClosing(ExclusivePanelId.DwarfMerchantAndBlacksmith);
         public bool IsEnchantGlowGuideOpen => _showEnchantGlowGuidePopup;
         public bool IsDismantleResultPopupOpen => _dismantleResultPopup != null;
         public bool IsEnchantResultModalOpen => _enchantResultModal != null;
@@ -449,20 +449,28 @@ namespace PlanetDiscover.Presentation.UI
             return IsActiveVendorDwarf() ? "Mestre Mercador & Ferreiro" : "Oficina & Comércio";
         }
 
-        public void Initialize(UIThemeAndPanelManager uiManager, GameSession session, CombatFloatingFeedbackController feedback = null)
+        public void Initialize(UIThemeAndPanelManager uiManager, GameSession session, CombatFloatingFeedbackController feedback = null, bool deferBuild = false)
         {
             _ui = uiManager;
-            _ui.EnsureInitialized();
+            _ui?.EnsureInitialized();
             _session = session;
             _feedback = feedback;
             s_instance = this;
+            if (!deferBuild)
+                EnsurePanelBuilt();
+        }
+
+        public void EnsurePanelBuilt()
+        {
+            if (_overlay != null || _ui == null) return;
+            _ui.EnsureInitialized();
             BuildShell();
         }
 
         public void BindSession(GameSession session)
         {
             _session = session ?? _session;
-            if (IsOpen) RebuildView();
+            if (IsOpen && _overlay != null) RebuildView();
         }
 
         public void Open(
@@ -522,7 +530,8 @@ namespace PlanetDiscover.Presentation.UI
             ClearForgeNextGenVfxState();
             ResetSanctuaryFusionState();
             ClearTradeCarts();
-            _ui.OpenExclusive(ExclusivePanelId.DwarfMerchantAndBlacksmith);
+            EnsurePanelBuilt();
+            _ui?.OpenExclusive(ExclusivePanelId.DwarfMerchantAndBlacksmith);
             RebuildView();
             if (missionChanged)
                 OnMissionProgressChanged?.Invoke();
@@ -754,6 +763,7 @@ namespace PlanetDiscover.Presentation.UI
 
         private void BuildShell()
         {
+            if (_overlay != null || _ui == null) return;
             _overlay = new VisualElement();
             _overlay.AddToClassList("pd-overlay");
             _overlay.style.alignItems = Align.Center;
@@ -833,7 +843,7 @@ namespace PlanetDiscover.Presentation.UI
 
         private void RebuildView()
         {
-            if (_contentRoot == null) return;
+            if (_overlay == null || _contentRoot == null) return;
             ClearForgeLiveElementRefs();
             _contentRoot.Clear();
 

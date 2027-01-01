@@ -441,7 +441,8 @@ namespace PlanetDiscover.Presentation.UI
             Action onReturnToMotherShip,
             Action onOpenShipMenu = null,
             Action onOpenSettings = null,
-            UIThemeAndPanelManager uiTheme = null)
+            UIThemeAndPanelManager uiTheme = null,
+            bool deferBuild = false)
         {
             if (_flightCtrl != null)
             {
@@ -450,7 +451,7 @@ namespace PlanetDiscover.Presentation.UI
                 _flightCtrl.OnCosmicActSummaryReady -= HandleCosmicActSummaryReady;
                 _flightCtrl.OnCosmicStoryMissionCompleted -= HandleCosmicStoryMissionCompleted;
                 _flightCtrl.OnSpaceBountiesChanged -= RefreshBountiesDrawer;
-                _flightCtrl.OnRadarDiscoveryChanged -= RebuildRadarList;
+                _flightCtrl.OnRadarDiscoveryChanged -= HandleRadarDiscoveryChanged;
             }
             _pendingCaptainCompletionEvt = null;
 
@@ -459,7 +460,6 @@ namespace PlanetDiscover.Presentation.UI
             _onReturnToMotherShip = onReturnToMotherShip;
             _onOpenSettings = onOpenSettings;
             _uiTheme = uiTheme;
-            EnsureBuilt();
             if (_flightCtrl != null)
             {
                 _flightCtrl.OnHardcoreKillEvent += HandleHardcoreKillEvent;
@@ -467,13 +467,25 @@ namespace PlanetDiscover.Presentation.UI
                 _flightCtrl.OnCosmicActSummaryReady += HandleCosmicActSummaryReady;
                 _flightCtrl.OnCosmicStoryMissionCompleted += HandleCosmicStoryMissionCompleted;
                 _flightCtrl.OnSpaceBountiesChanged += RefreshBountiesDrawer;
-                _flightCtrl.OnRadarDiscoveryChanged += RebuildRadarList;
+                _flightCtrl.OnRadarDiscoveryChanged += HandleRadarDiscoveryChanged;
             }
+            if (deferBuild)
+            {
+                _isVisible = false;
+                return;
+            }
+            EnsureBuilt();
             RebuildRadarList();
             RefreshBountiesDrawer();
             SetVisible(false);
             if (Application.isPlaying && _session != null)
                 GlobalOnlineChatOverlay.EnsureActive(_session);
+        }
+
+        private void HandleRadarDiscoveryChanged()
+        {
+            if (!_isBuilt) return;
+            RebuildRadarList();
         }
 
         public bool IsCosmicStoryModalOpen => _cosmicStoryModal != null && _cosmicStoryModal.IsOpen;
@@ -570,7 +582,14 @@ namespace PlanetDiscover.Presentation.UI
         {
             _isVisible = visible;
             _hoveredSkill = null;
-            EnsureBuilt();
+            if (!visible && !_isBuilt)
+                return;
+            bool justBuilt = false;
+            if (visible && !_isBuilt)
+            {
+                EnsureBuilt();
+                justBuilt = true;
+            }
             if (_container != null)
                 _container.style.display = visible ? DisplayStyle.Flex : DisplayStyle.None;
             _starMapSun3DStage?.SetStageVisible(visible);
@@ -622,6 +641,12 @@ namespace PlanetDiscover.Presentation.UI
             if (visible)
             {
                 RebuildRadarList();
+                if (justBuilt)
+                {
+                    RefreshBountiesDrawer();
+                    if (Application.isPlaying && _session != null)
+                        GlobalOnlineChatOverlay.EnsureActive(_session);
+                }
                 RefreshNow();
                 if (Application.isPlaying && !CutsceneVideoOverlayController.AnyPlaying)
                     _tutorialOverlay?.ShowIfFirstTime();
@@ -2189,7 +2214,7 @@ namespace PlanetDiscover.Presentation.UI
                 _flightCtrl.OnCosmicActSummaryReady -= HandleCosmicActSummaryReady;
                 _flightCtrl.OnCosmicStoryMissionCompleted -= HandleCosmicStoryMissionCompleted;
                 _flightCtrl.OnSpaceBountiesChanged -= RefreshBountiesDrawer;
-                _flightCtrl.OnRadarDiscoveryChanged -= RebuildRadarList;
+                _flightCtrl.OnRadarDiscoveryChanged -= HandleRadarDiscoveryChanged;
             }
             _pendingCaptainCompletionEvt = null;
             _uniqueSkillUxOverlay?.Dispose();
@@ -2264,7 +2289,7 @@ namespace PlanetDiscover.Presentation.UI
 
         private void RefreshInvulnerableBadge()
         {
-            if (_invulnBadge == null) return;
+            if (!_isBuilt || _invulnBadge == null) return;
             bool show = _isVisible && !_starMapExpandedOpen && InvulnerabilityGuard.IsInvulnerable
                 && (_flightCtrl == null || !_flightCtrl.IsSpaceShipDead);
             var display = show ? DisplayStyle.Flex : DisplayStyle.None;
@@ -2301,6 +2326,7 @@ namespace PlanetDiscover.Presentation.UI
 
         private void SyncPickAreas(bool register)
         {
+            if (!_isBuilt) return;
             VisualElement[] panels = { _aimAssistBtn, _radarCard, _telCard, _leftTacticalDock, _mineRemoteDock, _combatDock, _skillsRightDock, _dockCard, _expandedMapOverlay, _bountiesDrawer, _shipSwapDrawer, _cosmicActSummaryBackdrop };
             for (int i = 0; i < panels.Length; i++)
             {
@@ -4393,7 +4419,7 @@ namespace PlanetDiscover.Presentation.UI
 
         private void HandleCosmicStoryMissionCompleted(CosmicMissionCompletionEvent evt)
         {
-            if (evt == null) return;
+            if (!_isBuilt || evt == null) return;
             if (_flightCtrl != null && _flightCtrl.IsSpaceShipDead)
             {
                 _pendingCaptainCompletionEvt = null;
@@ -4706,7 +4732,7 @@ namespace PlanetDiscover.Presentation.UI
 
         private void RefreshBountiesDrawer()
         {
-            if (_bountiesListScroll == null || _flightCtrl == null) return;
+            if (!_isBuilt || _bountiesListScroll == null || _flightCtrl == null) return;
             var lang = GameSettingsManager.CurrentLanguage;
             bool en = AtlasEnglish;
             var board = _flightCtrl.ActiveBountyBoard;

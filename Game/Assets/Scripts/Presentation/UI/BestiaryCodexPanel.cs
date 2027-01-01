@@ -101,11 +101,20 @@ namespace PlanetDiscover.Presentation.UI
         public const string FilterPlanetaryAaa = "PLANETARY_AAA";
         public const string FilterSpaceCosmic = "SPACE_COSMIC";
 
-        public void Initialize(UIThemeAndPanelManager uiManager, BestiaryDiscoveryState discoveryState = null)
+        public void Initialize(UIThemeAndPanelManager uiManager, BestiaryDiscoveryState discoveryState = null, bool deferBuild = false)
         {
             _ui = uiManager;
-            _ui.EnsureInitialized();
+            _ui?.EnsureInitialized();
             _bestiaryState = discoveryState ?? new BestiaryDiscoveryState();
+            if (!deferBuild)
+                EnsurePanelBuilt();
+        }
+
+        public void EnsurePanelBuilt()
+        {
+            if (_gridContainer != null && _detailContainer != null) return;
+            if (_ui == null) return;
+            _ui.EnsureInitialized();
             BuildPanel();
         }
 

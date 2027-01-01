@@ -377,8 +377,21 @@ namespace PlanetDiscover.Presentation
 
         private void Start()
         {
+            static void LogBootPhase(string label, System.Diagnostics.Stopwatch sw, ref long lastMs)
+            {
+                if (!Application.isPlaying || sw == null) return;
+                long totalMs = sw.ElapsedMilliseconds;
+                long deltaMs = totalMs - lastMs;
+                lastMs = totalMs;
+                Debug.Log($"[Boot] {label}: {deltaMs} ms (total {totalMs} ms)");
+            }
+
+            System.Diagnostics.Stopwatch bootSw = Application.isPlaying ? System.Diagnostics.Stopwatch.StartNew() : null;
+            long bootLastMs = 0;
+
             bool openMainMenuOnBoot = PendingOpenMainMenuOnBoot;
             bool resumingFromOtherScene = !openMainMenuOnBoot && PendingCrossScenePlanetResume && KharDunSceneRuntimeController.SharedPhase1Session != null;
+            bool deferHeavyBoot = Application.isPlaying && !resumingFromOtherScene;
             bool launchSpaceFlightOnResume = PendingCrossSceneSpaceFlightLaunch;
             bool skipSpaceFlightLaunchVideo = GameSession.PendingCrossSceneSpaceFlightSkipLaunchVideo;
             bool launchOrbitalCombatOnResume = PendingCrossSceneOrbitalCombatLaunch;
@@ -404,6 +417,7 @@ namespace PlanetDiscover.Presentation
                 ? new LocalJsonSaveRepository(LocalAccountDatabaseService.ActiveUserSaveDirectory)
                 : new LocalJsonSaveRepository();
             _art = new PixelArtGenerator();
+            LogBootPhase("Session", bootSw, ref bootLastMs);
 
             OnlineClient = gameObject.AddComponent<PvPOnlineClient>();
             OnlineClient.Initialize(Session, SaveRepo);
@@ -413,6 +427,7 @@ namespace PlanetDiscover.Presentation
                 CachedLeaderboard.AddRange(list);
                 _hud?.RefreshAll();
             };
+            LogBootPhase("OnlineClient", bootSw, ref bootLastMs);
 
             _cameraRig = FindFirstObjectByType<HD2DCameraRig>();
             if (_cameraRig == null)
@@ -434,23 +449,27 @@ namespace PlanetDiscover.Presentation
             AudioManager = GameAudioManager.EnsureGlobal();
             GameAudioManager.EnsureAudioListener(_cameraRig != null ? _cameraRig.TargetCamera : Camera.main);
             AudioManager.PlayBgm(GameBgmTrack.Login, immediate: true);
+            LogBootPhase("Audio", bootSw, ref bootLastMs);
 
             _surfaceRenderer = gameObject.AddComponent<PlanetSurfaceRenderer>();
             _surfaceRenderer.Initialize(_art);
             if (Application.isPlaying && !resumingFromOtherScene)
                 _surfaceRenderer.SetWorldVisible(false);
+            LogBootPhase("SurfaceRenderer", bootSw, ref bootLastMs);
 
             _orbitalRenderer = gameObject.AddComponent<OrbitalCombatRenderer>();
             _orbitalRenderer.Initialize(_art);
+            LogBootPhase("OrbitalRenderer", bootSw, ref bootLastMs);
 
             _cosmicCombatHud = gameObject.AddComponent<CosmicCombatHudOverlay>();
             _cosmicCombatHud.Initialize(
                 Session,
                 msg => ExclusiveUI?.Feedback?.ShowToast(msg, CombatFeedbackStyle.AchievementToast),
                 ConfirmOrbitalLandingOrRetreat);
+            LogBootPhase("CosmicCombatHud", bootSw, ref bootLastMs);
 
             _spaceFlightWorld = gameObject.AddComponent<SpaceFlightWorld3DController>();
-            _spaceFlightWorld.Initialize(Session, _art);
+            _spaceFlightWorld.Initialize(Session, _art, deferHeavyAssets: deferHeavyBoot);
             _spaceFlightWorld.OnToastMessage += msg =>
             {
                 var style = ClassifySpaceFlightToastStyle(msg);
@@ -460,11 +479,13 @@ namespace PlanetDiscover.Presentation
             _spaceFlightWorld.OnRequestLandOrConquerPlanet += LandOrConquerFromSpaceFlight;
             _spaceFlightWorld.OnRequestPlanetaryConquestBattle += OpenPlanetaryConquestBriefing;
             _spaceFlightWorld.OnRequestReturnToMotherShip += HandleSpaceFlightReturnOrCloseMenu;
+            LogBootPhase("SpaceFlightWorld", bootSw, ref bootLastMs);
 
             _hud = gameObject.AddComponent<GameHUDController>();
             _hud.Initialize(this);
             if (Application.isPlaying && !resumingFromOtherScene)
                 _hud.SetGameplayHudVisible(false);
+            LogBootPhase("HUD", bootSw, ref bootLastMs);
 
             _surfaceHotbarCaster = slotIndex =>
             {
@@ -485,14 +506,16 @@ namespace PlanetDiscover.Presentation
                 onUpgradeColony: UpgradeActivePlanetColony,
                 onReturnToMotherShip: ReturnToMotherShipScene,
                 onLaunchConquestBattle: () => OpenPlanetaryConquestBriefing(Session?.ActivePlanet?.PlanetId),
-                onDefendSiege: DefendActivePlanetColonySiege);
+                onDefendSiege: DefendActivePlanetColonySiege,
+                deferBuild: deferHeavyBoot);
+            LogBootPhase("ConquestHud", bootSw, ref bootLastMs);
 
             if (_surfaceRenderer?.MothershipController != null)
                 _surfaceRenderer.MothershipController.OnLandingMetamorphosisCompleted += HandleMothershipLandingMetamorphosisCompleted;
             Session.OnPlanetConquestCompleted += HandlePlanetConquestCompleted;
 
             ExclusiveUI = gameObject.AddComponent<ExclusiveUISuiteController>();
-            ExclusiveUI.Initialize(this);
+            ExclusiveUI.Initialize(this, deferHeavyBoot: deferHeavyBoot);
             if (ExclusiveUI.SplitCharacterModal != null)
             {
                 ExclusiveUI.SplitCharacterModal.SetSession(Session);
@@ -500,6 +523,7 @@ namespace PlanetDiscover.Presentation
             }
             SplitCharacterModalPanel.OnUnitEquipmentChanged -= HandleModalUnitEquipmentChanged;
             SplitCharacterModalPanel.OnUnitEquipmentChanged += HandleModalUnitEquipmentChanged;
+            LogBootPhase("ExclusiveUI", bootSw, ref bootLastMs);
 
             _spaceFlightHud = gameObject.AddComponent<SpaceFlightHudOverlay>();
             _spaceFlightHud.Initialize(
@@ -508,12 +532,14 @@ namespace PlanetDiscover.Presentation
                 HandleSpaceFlightReturnOrCloseMenu,
                 onOpenShipMenu: ToggleMothershipEquipmentModal,
                 onOpenSettings: () => ExclusiveUI?.SettingsModal?.Open(returnToMainMenu: false),
-                uiTheme: ExclusiveUI?.ThemeManager);
+                uiTheme: ExclusiveUI?.ThemeManager,
+                deferBuild: deferHeavyBoot);
             if (_spaceFlightWorld != null)
             {
                 _spaceFlightWorld.OnAct1CutsceneStateChanged += HandleAct1CutsceneStateChanged;
                 _spaceFlightWorld.OnFrontierSurfaceStateChanged += HandleFrontierSurfaceStateChanged;
             }
+            LogBootPhase("SpaceFlightHud", bootSw, ref bootLastMs);
 
             Session.ConfigureSaveRepository(SaveRepo);
             Session.SetLanguage(GameSettingsManager.CurrentLanguage);
@@ -587,6 +613,7 @@ namespace PlanetDiscover.Presentation
                     else
                         ExclusiveUI.ThemeManager.OpenExclusive(ExclusivePanelId.Login);
                 }
+                LogBootPhase("OpenFrontend", bootSw, ref bootLastMs);
             }
             else
             {

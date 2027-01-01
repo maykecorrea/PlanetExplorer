@@ -208,34 +208,53 @@ namespace PlanetDiscover.Presentation
         private float _cameraShakePower;
         private float _visualBankAngle;
         private bool _built;
+        private bool _heavyAssetsLoaded;
 
         // Isola o Mapa Espacial 3D gigante (+1500% = 16×) muito acima do terreno planetário (Y = 0) para zero conflito visual
         private static readonly Vector3 SpaceOriginOffset = new Vector3(0f, 8000f, 0f);
 
-        public void Initialize(GameSession session, PixelArtGenerator art)
+        private void EnsureHeavyAssetsLoaded()
+        {
+            if (_heavyAssetsLoaded) return;
+            _heavyAssetsLoaded = true;
+
+            if (_litTemplate == null)
+            {
+                _litTemplate = Resources.Load<Material>("HD2D_PBRNormalTemplate")
+                            ?? Resources.Load<Material>("HD2D_LitTemplate");
+                if (_litTemplate == null)
+                {
+                    var sh = Shader.Find("Universal Render Pipeline/Lit") ?? Shader.Find("Standard");
+                    _litTemplate = new Material(sh);
+                    _ownsLitTemplate = true;
+                }
+            }
+            if (_transparentTemplate == null)
+                _transparentTemplate = Resources.Load<Material>("HD2D_TransparentTemplate") ?? _litTemplate;
+
+            if (_lineMat == null)
+                _lineMat = new Material(Shader.Find("Sprites/Default") ?? Shader.Find("Universal Render Pipeline/Unlit"));
+            if (_orbitLineMat == null)
+                _orbitLineMat = CreateOrbitRibbonMaterial();
+            if (_additiveTrailMat == null)
+                _additiveTrailMat = CreateAdditiveTrailMaterial();
+            if (_realisticPlanetShader == null)
+                _realisticPlanetShader = Resources.Load<Shader>("Shaders/Environment/PD_RealisticPlanet")
+                                      ?? Shader.Find("PlanetDiscover/Environment/RealisticPlanet");
+            if (_atmosphereShader == null)
+                _atmosphereShader = Resources.Load<Shader>("Shaders/Environment/PD_PlanetAtmosphere")
+                                 ?? Shader.Find("PlanetDiscover/Environment/PlanetAtmosphere");
+            if (_cloudsTex == null)
+                _cloudsTex = Resources.Load<Texture2D>("Textures/Planets/planet_clouds_realistic");
+        }
+
+        public void Initialize(GameSession session, PixelArtGenerator art, bool deferHeavyAssets = false)
         {
             _session = session;
             _art = art;
 
-            _litTemplate = Resources.Load<Material>("HD2D_PBRNormalTemplate")
-                        ?? Resources.Load<Material>("HD2D_LitTemplate");
-            _transparentTemplate = Resources.Load<Material>("HD2D_TransparentTemplate");
-            if (_litTemplate == null)
-            {
-                var sh = Shader.Find("Universal Render Pipeline/Lit") ?? Shader.Find("Standard");
-                _litTemplate = new Material(sh);
-                _ownsLitTemplate = true;
-            }
-            if (_transparentTemplate == null) _transparentTemplate = _litTemplate;
-
-            _lineMat = new Material(Shader.Find("Sprites/Default") ?? Shader.Find("Universal Render Pipeline/Unlit"));
-            _orbitLineMat = CreateOrbitRibbonMaterial();
-            _additiveTrailMat = CreateAdditiveTrailMaterial();
-            _realisticPlanetShader = Resources.Load<Shader>("Shaders/Environment/PD_RealisticPlanet")
-                                  ?? Shader.Find("PlanetDiscover/Environment/RealisticPlanet");
-            _atmosphereShader = Resources.Load<Shader>("Shaders/Environment/PD_PlanetAtmosphere")
-                             ?? Shader.Find("PlanetDiscover/Environment/PlanetAtmosphere");
-            _cloudsTex = Resources.Load<Texture2D>("Textures/Planets/planet_clouds_realistic");
+            if (!deferHeavyAssets)
+                EnsureHeavyAssetsLoaded();
 
             PhysicsWorld = new SpaceFlightPhysicsWorld(session?.Galaxy, 7742);
             PhysicsWorld.OnEnteredDockingOrbit += body =>
@@ -819,6 +838,8 @@ namespace PlanetDiscover.Presentation
 
         public void BuildSpaceWorld3D()
         {
+            EnsureHeavyAssetsLoaded();
+
             if (PhysicsWorld == null)
                 PhysicsWorld = new SpaceFlightPhysicsWorld(_session?.Galaxy, 7742);
 
@@ -2076,6 +2097,7 @@ namespace PlanetDiscover.Presentation
 
         private Material ApplyPlanetPbr2KMaterial(GameObject planetObj, int idx, bool isCosmosGlb, string bodyId)
         {
+            EnsureHeavyAssetsLoaded();
             LoadPlanetPbrTextures(idx, isCosmosGlb, bodyId, out var albedo, out var normal, out var emissive);
 
             Material mat;
@@ -3365,6 +3387,7 @@ namespace PlanetDiscover.Presentation
 
         private TrailRenderer CreateShipPlasmaTrail(string name, Transform parent, Vector3 localPos, float width, float duration)
         {
+            EnsureHeavyAssetsLoaded();
             var trailGo = new GameObject(name);
             trailGo.transform.SetParent(parent, false);
             trailGo.transform.localPosition = localPos;
@@ -4542,6 +4565,7 @@ namespace PlanetDiscover.Presentation
 
         private GameObject BuildRingLine(Transform parent, string objName, float radius, Color color, float width)
         {
+            EnsureHeavyAssetsLoaded();
             var go = new GameObject(objName);
             go.transform.SetParent(parent, false);
             var lr = go.AddComponent<LineRenderer>();
@@ -4719,6 +4743,7 @@ namespace PlanetDiscover.Presentation
                 _litTemplate = null;
                 _ownsLitTemplate = false;
             }
+            _heavyAssetsLoaded = false;
         }
 
         private static void DestroyAndClearMat(ref Material mat)
