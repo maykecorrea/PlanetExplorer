@@ -55,11 +55,17 @@ namespace PlanetDiscover.Core.SquadBattle
         public void BlockCircle(Vec2 center, float radius)
         {
             if (!IsFinite(center) || float.IsNaN(radius) || float.IsInfinity(radius) || radius < 0f) return;
-            int r = (int)Math.Ceiling(radius / TileSize) + 1;
+            float maxTiles = Width + Height + 2f;
+            float tileRadius = Math.Min(maxTiles, radius / TileSize);
+            int r = (int)Math.Ceiling(tileRadius) + 1;
             int cx = TileX(center.X), cz = TileZ(center.Z);
-            for (int z = cz - r; z <= cz + r; z++)
-                for (int x = cx - r; x <= cx + r; x++)
-                    if (InBounds(x, z) && Vec2.Distance(TileCenter(x, z), center) <= radius) _terrainBlocked[z * Width + x] = true;
+            long minZ = Math.Max(0L, (long)cz - r);
+            long maxZ = Math.Min(Height - 1L, (long)cz + r);
+            long minX = Math.Max(0L, (long)cx - r);
+            long maxX = Math.Min(Width - 1L, (long)cx + r);
+            for (long z = minZ; z <= maxZ; z++)
+                for (long x = minX; x <= maxX; x++)
+                    if (Vec2.Distance(TileCenter((int)x, (int)z), center) <= radius) _terrainBlocked[(int)z * Width + (int)x] = true;
         }
 
         public void BlockRect(int x0, int z0, int x1, int z1)
@@ -74,8 +80,8 @@ namespace PlanetDiscover.Core.SquadBattle
         /// <summary>Canto inferior-esquerdo (em células) de uma construção de N células centrada perto de <paramref name="world"/>.</summary>
         public void AnchorFor(Vec2 world, int footprint, out int ax, out int az)
         {
-            ax = (int)Math.Round(world.X / TileSize - footprint * 0.5f);
-            az = (int)Math.Round(world.Z / TileSize - footprint * 0.5f);
+            ax = (int)Math.Round(world.X / TileSize - footprint * 0.5f, MidpointRounding.AwayFromZero);
+            az = (int)Math.Round(world.Z / TileSize - footprint * 0.5f, MidpointRounding.AwayFromZero);
         }
 
         public Vec2 CenterForAnchor(int ax, int az, int footprint) => new Vec2((ax + footprint * 0.5f) * TileSize, (az + footprint * 0.5f) * TileSize);

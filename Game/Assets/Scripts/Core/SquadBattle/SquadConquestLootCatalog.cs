@@ -94,10 +94,10 @@ namespace PlanetDiscover.Core.SquadBattle
         public List<SquadRewardBreakdownRow> Breakdown = new List<SquadRewardBreakdownRow>();
 
         public bool HasRewards =>
-            Outcome == SquadMatchOutcomeKind.Victory
-            || (Outcome == SquadMatchOutcomeKind.Defeat
-                && (string.IsNullOrEmpty(SuppressedReason)
-                    || SuppressedReason == SquadConquestLootCatalog.SuppressedNone));
+            (Items != null && Items.Count > 0)
+            || TotalCurrencies > 0
+            || HeroXpAwarded > 0
+            || HeroJpAwarded > 0;
 
         public bool HasLoot => Items != null && Items.Count > 0;
 
@@ -305,7 +305,7 @@ namespace PlanetDiscover.Core.SquadBattle
 
             return new SquadMatchTelemetry
             {
-                DurationSeconds = Math.Max(0f, sim.Time),
+                DurationSeconds = SafeNonNegFinite(sim.Time),
                 TroopsTrained = Math.Max(0, report.TroopsTrained),
                 Kills = Math.Max(0, report.Kills),
                 Losses = Math.Max(0, report.Losses),
@@ -328,6 +328,11 @@ namespace PlanetDiscover.Core.SquadBattle
             };
         }
 
+        private static float SafeNonNegFinite(float value)
+        {
+            return float.IsNaN(value) || float.IsInfinity(value) || value <= 0f ? 0f : value;
+        }
+
         public static SquadMatchRank ComputeBattleRank(
             SquadMatchOutcomeKind outcome,
             SquadMatchTelemetry t,
@@ -342,7 +347,7 @@ namespace PlanetDiscover.Core.SquadBattle
             }
 
             bool won = outcome == SquadMatchOutcomeKind.Victory;
-            float dur = t != null ? Math.Max(0f, t.DurationSeconds) : 0f;
+            float dur = t != null ? SafeNonNegFinite(t.DurationSeconds) : 0f;
             int kills = t != null ? Math.Max(0, t.Kills) : 0;
             int losses = t != null ? Math.Max(0, t.Losses) : 0;
             int creeps = t != null ? Math.Max(0, t.CreepsKilled) : 0;
@@ -417,9 +422,14 @@ namespace PlanetDiscover.Core.SquadBattle
             SquadMatchOutcomeKind outcome = ResolveOutcome(report);
             bool won = outcome == SquadMatchOutcomeKind.Victory;
 
+            float telDur = SafeNonNegFinite(t.DurationSeconds);
+            float repDur = report != null ? SafeNonNegFinite(report.DurationSeconds) : 0f;
+            float mergedDuration = Math.Max(telDur, repDur);
             string planetId = !string.IsNullOrEmpty(t.PlanetId) ? t.PlanetId : (report != null ? report.PlanetId : "");
-            int durationSec = (int)Math.Max(0f, t.DurationSeconds > 0f ? t.DurationSeconds : (report != null ? report.DurationSeconds : 0f));
+            string planetNamePt = !string.IsNullOrEmpty(t.PlanetNamePt) ? t.PlanetNamePt : (report != null ? report.PlanetNamePt : "");
+            int durationSec = mergedDuration >= int.MaxValue ? int.MaxValue : (int)mergedDuration;
             int kills = Math.Max(0, Math.Max(t.Kills, report != null ? report.Kills : 0));
+            int losses = Math.Max(0, Math.Max(t.Losses, report != null ? report.Losses : 0));
             int creeps = Math.Max(0, Math.Max(t.CreepsKilled, report != null ? report.CreepsKilled : 0));
             int generals = Math.Max(0, Math.Max(t.GeneralsDefeated, report != null ? report.GeneralsDefeated : 0));
             int relaysCap = Math.Max(0, Math.Max(t.RelaysCaptured, report != null ? report.RelaysCaptured : 0));
@@ -430,13 +440,37 @@ namespace PlanetDiscover.Core.SquadBattle
             PlanetRarity rarity = t.Rarity;
             int lootTier = ResolveLootTier(planetId, t.PlanetTier, danger);
 
+            var mergedTelemetry = new SquadMatchTelemetry
+            {
+                DurationSeconds = mergedDuration,
+                TroopsTrained = troops,
+                Kills = kills,
+                Losses = losses,
+                CreepsKilled = creeps,
+                CampsCleared = camps,
+                GeneralsDefeated = generals,
+                RelaysCaptured = relaysCap,
+                RelaysHeldAtEnd = relaysHeld,
+                StructuresBuilt = Math.Max(0, t.StructuresBuilt),
+                PeakSupplyUsed = Math.Max(0, t.PeakSupplyUsed),
+                WavesDispatched = Math.Max(0, t.WavesDispatched),
+                MineralsGathered = Math.Max(0, t.MineralsGathered),
+                MetalsGathered = Math.Max(0, t.MetalsGathered),
+                OrganicGathered = Math.Max(0, t.OrganicGathered),
+                DangerLevel = danger,
+                PlanetTier = lootTier,
+                Rarity = rarity,
+                PlanetId = planetId ?? "",
+                PlanetNamePt = planetNamePt ?? ""
+            };
+
             string resolvedSeedKey = string.IsNullOrWhiteSpace(seedKey)
                 ? BuildSeedKey("local", planetId, outcome, durationSec, kills, creeps, generals, relaysHeld)
                 : seedKey.Trim();
             ulong seed = Fnv1a64(resolvedSeedKey);
             var rng = new DeterministicSplitMix64(seed);
 
-            SquadMatchRank rank = ComputeBattleRank(outcome, t, out int rankScore, out int stars);
+            SquadMatchRank rank = ComputeBattleRank(outcome, mergedTelemetry, out int rankScore, out int stars);
 
             // Trava anti-farm: se ambos true forem passados por corrida, repeticao prevalece.
             bool effectiveRepeat = won && isRepeatSkirmish;
@@ -480,7 +514,7 @@ namespace PlanetDiscover.Core.SquadBattle
 
             if (!won)
             {
-                bool tooFast = Math.Max(t.DurationSeconds, report != null ? report.DurationSeconds : 0f) < MinDefeatSalvageSeconds;
+                bool tooFast = mergedDuration < MinDefeatSalvageSeconds;
                 if (defeatSuppressed || tooFast)
                 {
                     string reason = !string.IsNullOrWhiteSpace(suppressedReasonIfDefeat)
@@ -646,7 +680,7 @@ namespace PlanetDiscover.Core.SquadBattle
         {
             if (report == null) return SquadMatchOutcomeKind.Defeat;
             if (report.IsDraw) return SquadMatchOutcomeKind.Draw;
-            if (report.IsSurrender && !report.Victory) return SquadMatchOutcomeKind.Surrender;
+            if (report.IsSurrender) return SquadMatchOutcomeKind.Surrender;
             return report.Victory ? SquadMatchOutcomeKind.Victory : SquadMatchOutcomeKind.Defeat;
         }
 
@@ -655,7 +689,7 @@ namespace PlanetDiscover.Core.SquadBattle
             if (report == null) return new SquadMatchTelemetry();
             return new SquadMatchTelemetry
             {
-                DurationSeconds = Math.Max(0f, report.DurationSeconds),
+                DurationSeconds = SafeNonNegFinite(report.DurationSeconds),
                 TroopsTrained = Math.Max(0, report.TroopsTrained),
                 Kills = Math.Max(0, report.Kills),
                 Losses = Math.Max(0, report.Losses),
@@ -756,7 +790,9 @@ namespace PlanetDiscover.Core.SquadBattle
                 {
                     for (int i = 0; i < rawPool.Count; i++)
                     {
-                        var def = ItemCatalog.Get(rawPool[i]);
+                        string id = rawPool[i];
+                        if (string.IsNullOrEmpty(id)) continue;
+                        var def = ItemCatalog.Get(id);
                         if (!IsLootableDefinition(def)) continue;
                         if (def.Category != ItemCategory.Equipment) continue;
                         if (def.RarityTier > maxRarity) continue;

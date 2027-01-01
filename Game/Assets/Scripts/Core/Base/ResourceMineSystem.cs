@@ -190,13 +190,40 @@ namespace PlanetDiscover.Core.Base
                 int takeFromInv = Math.Min(Math.Max(0, inv.GetCount(itemId)), amount);
                 if (takeFromInv > 0)
                     inv.RemoveItem(itemId, takeFromInv);
+
+                int remaining = amount - takeFromInv;
+                if (remaining > 0 && inv.OverflowMailbox != null && inv.OverflowMailbox.Count > 0)
+                {
+                    // Drena primeiro pilhas Normal; depois qualquer qualidade do mesmo itemId para impedir duplicacao via OverflowMailbox.
+                    remaining = DrainOverflowMailbox(inv.OverflowMailbox, itemId, remaining, normalOnly: true);
+                    if (remaining > 0)
+                        DrainOverflowMailbox(inv.OverflowMailbox, itemId, remaining, normalOnly: false);
+                }
             }
             return true;
         }
 
+        private static int DrainOverflowMailbox(List<ItemStack> mailbox, string itemId, int remaining, bool normalOnly)
+        {
+            for (int i = mailbox.Count - 1; i >= 0 && remaining > 0; i--)
+            {
+                var stack = mailbox[i];
+                if (stack == null || stack.Quantity <= 0) continue;
+                if (!string.Equals(stack.ItemId, itemId, StringComparison.OrdinalIgnoreCase)) continue;
+                if (normalOnly && stack.Quality != ItemQuality.Normal) continue;
+                int take = Math.Min(remaining, stack.Quantity);
+                stack.Quantity -= take;
+                remaining -= take;
+                if (stack.Quantity <= 0)
+                    mailbox.RemoveAt(i);
+            }
+            return remaining;
+        }
+
         public PlanetaryMineState GetOrCreateMine(string planetId)
         {
-            var mine = PlanetMines.Find(m => m.PlanetId == planetId);
+            if (PlanetMines == null) PlanetMines = new List<PlanetaryMineState>();
+            var mine = PlanetMines.Find(m => m != null && string.Equals(m.PlanetId, planetId, StringComparison.OrdinalIgnoreCase));
             if (mine == null)
             {
                 mine = new PlanetaryMineState
@@ -212,7 +239,8 @@ namespace PlanetDiscover.Core.Base
 
         public List<MinerWorker> GetWorkersOnPlanet(string planetId)
         {
-            return Workers.FindAll(w => w.AssignedPlanetId == planetId);
+            if (Workers == null) Workers = new List<MinerWorker>();
+            return Workers.FindAll(w => w != null && string.Equals(w.AssignedPlanetId, planetId, StringComparison.OrdinalIgnoreCase));
         }
 
         public int GetMaxWorkersForMine(int mineLevel) => 2 + mineLevel * 2;
@@ -327,13 +355,16 @@ namespace PlanetDiscover.Core.Base
             return scaled;
         }
 
-        /// <summary>Sincroniza contadores internos com os itens reais no inventário para evitar dessincronização.</summary>
+        /// <summary>Sincroniza contadores internos com os itens reais no inventário (e OverflowMailbox) para evitar dessincronização.</summary>
         public void SyncFromInventory(InventorySystem inv)
         {
+            if (Metals < 0) Metals = 0;
+            if (Minerals < 0) Minerals = 0;
+            if (OrganicMatter < 0) OrganicMatter = 0;
             if (inv == null) return;
-            int invMetals = inv.GetCount("res_metals");
-            int invMinerals = inv.GetCount("res_minerals");
-            int invOrganic = inv.GetCount("res_organic");
+            int invMetals = Math.Max(0, inv.GetCount("res_metals")) + Math.Max(0, inv.GetOverflowQuantity("res_metals"));
+            int invMinerals = Math.Max(0, inv.GetCount("res_minerals")) + Math.Max(0, inv.GetOverflowQuantity("res_minerals"));
+            int invOrganic = Math.Max(0, inv.GetCount("res_organic")) + Math.Max(0, inv.GetOverflowQuantity("res_organic"));
             if (invMetals > Metals) Metals = invMetals;
             if (invMinerals > Minerals) Minerals = invMinerals;
             if (invOrganic > OrganicMatter) OrganicMatter = invOrganic;
@@ -389,6 +420,11 @@ namespace PlanetDiscover.Core.Base
             logMessage = null;
             int totalExtracted = 0;
             if (galaxy == null || galaxy.Planets == null) return 0;
+            if (float.IsNaN(deltaSeconds) || float.IsInfinity(deltaSeconds) || deltaSeconds <= 0f) return 0;
+
+            float safeHarvestMult = float.IsNaN(heroHarvestSpeedMultiplier) || float.IsInfinity(heroHarvestSpeedMultiplier)
+                ? 1f
+                : Math.Max(1f, heroHarvestSpeedMultiplier);
 
             foreach (var planet in galaxy.Planets)
             {
@@ -398,25 +434,38 @@ namespace PlanetDiscover.Core.Base
                 if (workers.Count == 0) continue;
 
                 var mine = GetOrCreateMine(planet.PlanetId);
+                int mineLevel = Math.Max(1, mine.MineLevel);
+                if (float.IsNaN(mine.MiningProgress) || float.IsInfinity(mine.MiningProgress) || mine.MiningProgress < 0f)
+                    mine.MiningProgress = 0f;
+
                 float totalPower = 0f;
                 int robotCount = 0;
                 int beingCount = 0;
                 foreach (var w in workers)
                 {
-                    totalPower += w.Efficiency * (1f + (w.Level - 1) * 0.2f);
+                    if (w == null) continue;
+                    float eff = float.IsNaN(w.Efficiency) || float.IsInfinity(w.Efficiency) || w.Efficiency <= 0f ? 1f : w.Efficiency;
+                    int lv = Math.Max(1, w.Level);
+                    totalPower += eff * (1f + (lv - 1) * 0.2f);
                     if (w.Kind == MinerKind.Robot) robotCount++;
                     else beingCount++;
                 }
 
                 // Ritmo HARDCORE: cada ciclo real leva ~48s base / poder total dos robôs e seres
-                float speed = (totalPower * (1f + (mine.MineLevel - 1) * 0.25f)) / 48f;
-                speed *= Math.Max(1f, heroHarvestSpeedMultiplier); // Speed: ciclos de mineração mais curtos
-                mine.MiningProgress += deltaSeconds * speed;
-
-                if (mine.MiningProgress >= 1f)
+                float speed = (totalPower * (1f + (mineLevel - 1) * 0.25f)) / 48f;
+                speed *= safeHarvestMult; // Speed: ciclos de mineração mais curtos
+                double nextProgress = (double)mine.MiningProgress + (double)deltaSeconds * speed;
+                if (double.IsNaN(nextProgress) || double.IsInfinity(nextProgress) || nextProgress < 0d)
                 {
-                    int cycles = (int)mine.MiningProgress;
-                    mine.MiningProgress -= cycles;
+                    mine.MiningProgress = 0f;
+                    continue;
+                }
+
+                if (nextProgress >= 1d)
+                {
+                    const int maxCyclesPerTick = 10000;
+                    int cycles = nextProgress >= maxCyclesPerTick ? maxCyclesPerTick : (int)Math.Floor(nextProgress);
+                    mine.MiningProgress = nextProgress >= maxCyclesPerTick ? 0f : (float)(nextProgress - cycles);
 
                     if (planet.AvailableResources != null && planet.AvailableResources.Count > 0)
                     {
@@ -424,11 +473,12 @@ namespace PlanetDiscover.Core.Base
                         {
                             int affinityBonus = 0;
                             if (robotCount > 0 && (resType == PlanetResourceType.Metals || resType == PlanetResourceType.Minerals))
-                                affinityBonus = Math.Max(1, robotCount / 2);
-                            else if (beingCount > 0 && (resType == PlanetResourceType.OrganicMatter || resType == PlanetResourceType.Minerals))
-                                affinityBonus = Math.Max(1, beingCount / 2);
+                                affinityBonus += Math.Max(1, robotCount / 2);
+                            if (beingCount > 0 && (resType == PlanetResourceType.OrganicMatter || resType == PlanetResourceType.Minerals))
+                                affinityBonus += Math.Max(1, beingCount / 2);
 
-                            int yieldAmount = Math.Max(1, cycles * mine.MineLevel + affinityBonus);
+                            long rawYield = (long)cycles * (mineLevel + affinityBonus);
+                            int yieldAmount = rawYield <= 1L ? 1 : (rawYield > int.MaxValue ? int.MaxValue : (int)rawYield);
                             AddResource(resType, yieldAmount, inv);
                             switch (resType)
                             {
@@ -436,14 +486,19 @@ namespace PlanetDiscover.Core.Base
                                 case PlanetResourceType.OrganicMatter: mine.StoredOrganicMatter += yieldAmount; break;
                                 case PlanetResourceType.Minerals: mine.StoredMinerals += yieldAmount; break;
                             }
-                            totalExtracted += yieldAmount;
+                            long sum = (long)totalExtracted + yieldAmount;
+                            totalExtracted = sum > int.MaxValue ? int.MaxValue : (int)sum;
                         }
 
-                        if (planet.PlanetId == galaxy.Ship.CurrentPlanetId)
+                        if (galaxy.Ship != null && string.Equals(planet.PlanetId, galaxy.Ship.CurrentPlanetId, StringComparison.OrdinalIgnoreCase))
                         {
                             logMessage = $"Mina de {planet.Name}: Robôs/Seres extraíram recursos ({FormatPlanetResources(planet.AvailableResources)})!";
                         }
                     }
+                }
+                else
+                {
+                    mine.MiningProgress = (float)nextProgress;
                 }
             }
 
@@ -453,16 +508,25 @@ namespace PlanetDiscover.Core.Base
         /// <summary>
         /// Produção diária garantida da Mina em todos os planetas com Robôs e Seres trabalhando.
         /// </summary>
-        public int AdvanceDay(StarGalaxySystem galaxy, InventorySystem inv, float heroHarvestSpeedMultiplier = 1f)
+        public int AdvanceDay(StarGalaxySystem galaxy, InventorySystem inv, float heroHarvestSpeedMultiplier = 1f,
+            Func<string, bool> isPlanetEligibleForMining = null)
         {
+            if (galaxy == null || galaxy.Planets == null) return 0;
+            float safeHarvestMult = float.IsNaN(heroHarvestSpeedMultiplier) || float.IsInfinity(heroHarvestSpeedMultiplier)
+                ? 1f
+                : Math.Max(1f, heroHarvestSpeedMultiplier);
+
             int dailyTotal = 0;
             foreach (var planet in galaxy.Planets)
             {
+                if (planet == null) continue;
+                if (isPlanetEligibleForMining != null && !isPlanetEligibleForMining(planet.PlanetId)) continue;
                 var workers = GetWorkersOnPlanet(planet.PlanetId);
-                if (workers.Count == 0 || planet.AvailableResources == null) continue;
+                if (workers.Count == 0 || planet.AvailableResources == null || planet.AvailableResources.Count == 0) continue;
 
                 var mine = GetOrCreateMine(planet.PlanetId);
-                int baseYieldPerType = workers.Count * mine.MineLevel;
+                int mineLevel = Math.Max(1, mine.MineLevel);
+                int baseYieldPerType = workers.Count * mineLevel;
 
                 foreach (var resType in planet.AvailableResources)
                 {
@@ -470,6 +534,7 @@ namespace PlanetDiscover.Core.Base
                     int bonus = 0;
                     foreach (var w in workers)
                     {
+                        if (w == null) continue;
                         if (w.Kind == MinerKind.Robot && (resType == PlanetResourceType.Metals || resType == PlanetResourceType.Minerals))
                             bonus++;
                         else if (w.Kind == MinerKind.Being && (resType == PlanetResourceType.OrganicMatter || resType == PlanetResourceType.Minerals))
@@ -477,9 +542,16 @@ namespace PlanetDiscover.Core.Base
                     }
 
                     int amount = Math.Max(1, baseYieldPerType + bonus);
-                    amount = PlanetDiscover.Core.Combat.SpeedStatRules.ScaleYield(amount, heroHarvestSpeedMultiplier); // Speed: mais ciclos por dia
+                    amount = PlanetDiscover.Core.Combat.SpeedStatRules.ScaleYield(amount, safeHarvestMult); // Speed: mais ciclos por dia
                     AddResource(resType, amount, inv);
-                    dailyTotal += amount;
+                    switch (resType)
+                    {
+                        case PlanetResourceType.Metals: mine.StoredMetals += amount; break;
+                        case PlanetResourceType.OrganicMatter: mine.StoredOrganicMatter += amount; break;
+                        case PlanetResourceType.Minerals: mine.StoredMinerals += amount; break;
+                    }
+                    long sum = (long)dailyTotal + amount;
+                    dailyTotal = sum > int.MaxValue ? int.MaxValue : (int)sum;
                 }
             }
             return dailyTotal;
@@ -493,12 +565,14 @@ namespace PlanetDiscover.Core.Base
             if (planet == null || planet.AvailableResources == null || planet.AvailableResources.Count == 0)
                 return "Este planeta não possui veios ativos na Mina.";
 
+            var safeRng = rng ?? new Random();
             var mine = GetOrCreateMine(planet.PlanetId);
+            int mineLevel = Math.Max(1, mine.MineLevel);
             var extractedNames = new List<string>();
 
             foreach (var resType in planet.AvailableResources)
             {
-                int qty = rng.Next(1, 2 + mine.MineLevel);
+                int qty = safeRng.Next(1, 2 + mineLevel);
                 AddResource(resType, qty, inv);
                 extractedNames.Add($"{qty}x {GetResourceDisplayName(resType)}");
             }

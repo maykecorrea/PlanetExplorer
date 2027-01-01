@@ -212,20 +212,19 @@ namespace PlanetDiscover.Backend
     }
 
     /// <summary>
-    /// Helper HTTP offline-first para rotas e payloads de timer real-time de evolucao de colonia
-    /// (<c>GET /api/conquest/state</c>, <c>POST /api/conquest/upgrade-colony</c>,
-    /// <c>POST /api/conquest/cancel-colony-upgrade</c>).
-    /// Mantido separado de <see cref="PlanetConquestApiClient"/> para zero conflito de reserva.
+    /// Shim retrocompatível fino sobre <see cref="PlanetConquestApiClient"/> para rotas e payloads
+    /// de timer real-time de evolução de colônia (<c>GET /api/conquest/state</c>,
+    /// <c>POST /api/conquest/upgrade-colony</c>, <c>POST /api/conquest/cancel-colony-upgrade</c>).
+    /// Mantém todos os DTOs e assinaturas públicas existentes sem duplicar lógica HTTP/JSON/erros.
     /// </summary>
     public sealed class PlanetConquestUpgradeTimerApi
     {
         public const int DefaultTimeoutSeconds = PlanetConquestApiClient.DefaultTimeoutSeconds;
-        public const string StateRoute = "/api/conquest/state";
-        public const string UpgradeColonyRoute = "/api/conquest/upgrade-colony";
-        public const string CancelColonyUpgradeRoute = "/api/conquest/cancel-colony-upgrade";
+        public const string StateRoute = PlanetConquestApiClient.StateRoute;
+        public const string UpgradeColonyRoute = PlanetConquestApiClient.UpgradeColonyRoute;
+        public const string CancelColonyUpgradeRoute = PlanetConquestApiClient.CancelColonyUpgradeRoute;
 
-        private readonly string _baseUrl;
-        private readonly IVpsHttpTransport _http;
+        private readonly PlanetConquestApiClient _inner;
 
         public PlanetConquestUpgradeTimerApi()
             : this(BackendEndpointConfig.ResolveApiBaseUrl(), new UnityWebRequestVpsTransport())
@@ -234,58 +233,34 @@ namespace PlanetDiscover.Backend
 
         public PlanetConquestUpgradeTimerApi(string baseUrl, IVpsHttpTransport transport = null)
         {
-            _baseUrl = NormalizeBaseUrl(baseUrl);
-            _http = transport ?? new UnityWebRequestVpsTransport();
+            _inner = new PlanetConquestApiClient(baseUrl, transport);
         }
 
-        public string BaseUrl => _baseUrl;
-        public IVpsHttpTransport Transport => _http;
+        public PlanetConquestUpgradeTimerApi(PlanetConquestApiClient sharedClient)
+        {
+            _inner = sharedClient ?? new PlanetConquestApiClient();
+        }
+
+        public string BaseUrl => _inner.BaseUrl;
+        public IVpsHttpTransport Transport => _inner.Transport;
 
         public static string BuildStateRoute(string accountId) =>
-            $"{StateRoute}?accountId={Uri.EscapeDataString(string.IsNullOrWhiteSpace(accountId) ? string.Empty : accountId.Trim())}";
+            PlanetConquestApiClient.BuildStateRoute(accountId);
 
         public static string SerializeUpgradeColonyJson(ConquestUpgradeColonyBody body) =>
             PlanetConquestApiClient.SerializeUpgradeColonyJson(body);
 
         public static string SerializeCancelColonyUpgradeJson(ConquestCancelColonyUpgradeRequest body) =>
-            JsonUtility.ToJson(new ConquestCancelColonyUpgradeRequest
-            {
-                accountId = body != null ? (body.accountId ?? string.Empty).Trim() : string.Empty,
-                planetId = body != null ? (body.planetId ?? string.Empty).Trim() : string.Empty
-            });
+            PlanetConquestApiClient.SerializeCancelColonyUpgradeJson(
+                body != null ? body.accountId : null,
+                body != null ? body.planetId : null);
 
         public static ConquestPendingOpDto CreateCancelColonyUpgradePendingOp(
             string accountId,
             string planetId,
             string idempotencyKey = null,
-            long? nowUtcMs = null)
-        {
-            string cleanAccount = (accountId ?? string.Empty).Trim();
-            string cleanPlanet = (planetId ?? string.Empty).Trim();
-            string json = SerializeCancelColonyUpgradeJson(new ConquestCancelColonyUpgradeRequest
-            {
-                accountId = cleanAccount,
-                planetId = cleanPlanet
-            });
-            long ts = nowUtcMs.HasValue && nowUtcMs.Value > 0
-                ? nowUtcMs.Value
-                : DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
-            string key = string.IsNullOrWhiteSpace(idempotencyKey)
-                ? PlanetConquestApiClient.BuildIdempotencyKey(CancelColonyUpgradeRoute, cleanAccount, cleanPlanet, json)
-                : idempotencyKey.Trim();
-            return new ConquestPendingOpDto
-            {
-                idempotencyKey = key,
-                method = "POST",
-                route = CancelColonyUpgradeRoute,
-                accountId = cleanAccount,
-                planetId = cleanPlanet,
-                jsonBody = json,
-                attempts = 0,
-                createdAtUtcMs = ts,
-                nextAttemptAtUtcMs = ts
-            };
-        }
+            long? nowUtcMs = null) =>
+            PlanetConquestApiClient.CreateCancelColonyUpgradePendingOp(accountId, planetId, idempotencyKey, nowUtcMs);
 
         public void GetStateWithTimers(
             string accountId,
@@ -293,7 +268,10 @@ namespace PlanetDiscover.Backend
             bool blocking,
             Action<VpsResult<ConquestTimerStateResponseDto>> cb)
         {
-            Send(Req("GET", BuildStateRoute(accountId), token), blocking, cb);
+            _inner.GetState(accountId, token, blocking, res =>
+            {
+                cb?.Invoke(MapStateResult(res));
+            });
         }
 
         public void UpgradeColonyWithTimers(
@@ -304,13 +282,10 @@ namespace PlanetDiscover.Backend
             bool blocking,
             Action<VpsResult<ConquestTimerUpgradeColonyResponseDto>> cb)
         {
-            var body = new ConquestUpgradeColonyBody
+            _inner.UpgradeColony(token, accountId, planetId, wallet, blocking, res =>
             {
-                accountId = (accountId ?? string.Empty).Trim(),
-                planetId = (planetId ?? string.Empty).Trim(),
-                wallet = wallet
-            };
-            Send(Req("POST", UpgradeColonyRoute, token, SerializeUpgradeColonyJson(body)), blocking, cb);
+                cb?.Invoke(MapUpgradeResult(res));
+            });
         }
 
         public void CancelColonyUpgrade(
@@ -320,347 +295,167 @@ namespace PlanetDiscover.Backend
             bool blocking,
             Action<VpsResult<ConquestCancelColonyUpgradeResponseDto>> cb)
         {
-            var body = new ConquestCancelColonyUpgradeRequest
+            _inner.CancelColonyUpgrade(token, accountId, planetId, blocking, res =>
             {
-                accountId = (accountId ?? string.Empty).Trim(),
-                planetId = (planetId ?? string.Empty).Trim()
+                cb?.Invoke(MapCancelResult(res));
+            });
+        }
+
+        public static string FormatTimerError(string code, string serverFallbackError = null, int httpStatus = 0) =>
+            PlanetConquestApiClient.FormatLocalizedError(code, serverFallbackError, httpStatus);
+
+        private static VpsResult<ConquestTimerStateResponseDto> MapStateResult(VpsResult<ConquestStateResponseDto> res)
+        {
+            if (res == null)
+                return null;
+            var mapped = new VpsResult<ConquestTimerStateResponseDto> { Status = res.Status };
+            if (res.Body != null)
+            {
+                mapped.Body = new ConquestTimerStateResponseDto
+                {
+                    ok = res.Body.ok,
+                    code = res.Body.code,
+                    error = res.Body.error,
+                    siegeExpired = res.Body.siegeExpired,
+                    expiredSiegePlanetIds = res.Body.expiredSiegePlanetIds ?? new List<string>(),
+                    state = res.Body.HasServerState ? MapStateDto(res.Body.state) : null
+                };
+            }
+            return mapped;
+        }
+
+        private static VpsResult<ConquestTimerUpgradeColonyResponseDto> MapUpgradeResult(VpsResult<ConquestUpgradeColonyResponseDto> res)
+        {
+            if (res == null)
+                return null;
+            var mapped = new VpsResult<ConquestTimerUpgradeColonyResponseDto> { Status = res.Status };
+            if (res.Body != null)
+            {
+                mapped.Body = new ConquestTimerUpgradeColonyResponseDto
+                {
+                    ok = res.Body.ok,
+                    code = res.Body.code,
+                    error = res.Body.error,
+                    planetId = res.Body.planetId,
+                    colonyLevel = res.Body.colonyLevel,
+                    upgrading = res.Body.upgrading,
+                    upgradingTargetLevel = res.Body.upgradingTargetLevel,
+                    upgradeDurationSeconds = res.Body.upgradeDurationSeconds,
+                    upgradeStartedAtIso = res.Body.upgradeStartedAtIso,
+                    upgradeCompletesAtIso = res.Body.upgradeCompletesAtIso,
+                    cost = res.Body.cost ?? new ConquestCostDto(),
+                    nextUpgradeCost = res.Body.nextUpgradeCost,
+                    hasNextUpgradeCost = res.Body.hasNextUpgradeCost,
+                    newWallet = res.Body.newWallet,
+                    record = MapRecordDto(res.Body.record),
+                    state = MapStateDto(res.Body.state)
+                };
+            }
+            return mapped;
+        }
+
+        private static VpsResult<ConquestCancelColonyUpgradeResponseDto> MapCancelResult(VpsResult<ConquestCancelColonyUpgradeApiResponseDto> res)
+        {
+            if (res == null)
+                return null;
+            var mapped = new VpsResult<ConquestCancelColonyUpgradeResponseDto> { Status = res.Status };
+            if (res.Body != null)
+            {
+                mapped.Body = new ConquestCancelColonyUpgradeResponseDto
+                {
+                    ok = res.Body.ok,
+                    code = res.Body.code,
+                    error = res.Body.error,
+                    planetId = res.Body.planetId,
+                    canceledTargetLevel = res.Body.canceledTargetLevel,
+                    refund = res.Body.refund ?? new ConquestCostDto(),
+                    newWallet = res.Body.newWallet,
+                    record = MapRecordDto(res.Body.record),
+                    state = MapStateDto(res.Body.state)
+                };
+            }
+            return mapped;
+        }
+
+        private static ConquestTimerRecordDto MapRecordDto(ConquestRecordDto r)
+        {
+            if (r == null)
+                return null;
+            return new ConquestTimerRecordDto
+            {
+                planetId = r.planetId,
+                planetName = r.planetName,
+                rarity = r.rarity,
+                biome = r.biome,
+                isSecret = r.isSecret,
+                isOrigin = r.isOrigin,
+                supportsRts = r.supportsRts,
+                dangerLevel = r.dangerLevel,
+                requiredMinLevel = r.requiredMinLevel,
+                stage = r.stage,
+                orbitCleared = r.orbitCleared,
+                groundBattleWon = r.groundBattleWon,
+                groundBattlesWonCount = r.groundBattlesWonCount,
+                mothershipLanded = r.mothershipLanded,
+                landingTileX = r.landingTileX,
+                landingTileZ = r.landingTileZ,
+                conqueredOrder = r.conqueredOrder,
+                conqueredTimestampIso = r.conqueredTimestampIso,
+                colonyLevel = r.colonyLevel,
+                upgrading = r.upgrading,
+                upgradingTargetLevel = r.upgradingTargetLevel,
+                upgradeStartedAtIso = r.upgradeStartedAtIso,
+                upgradeCompletesAtIso = r.upgradeCompletesAtIso,
+                upgradeTotalSeconds = r.upgradeTotalSeconds,
+                upgradeRemainingSeconds = r.upgradeRemainingSeconds,
+                upgradeProgress01 = r.upgradeProgress01,
+                productionLastCollectedMs = r.productionLastCollectedMs,
+                lastCollectedAt = r.lastCollectedAt,
+                lastCollectedAtMs = r.lastCollectedAtMs,
+                pendingSovereigns = r.pendingSovereigns,
+                pendingMetals = r.pendingMetals,
+                pendingMinerals = r.pendingMinerals,
+                pendingOrganic = r.pendingOrganic,
+                pendingCycles = r.pendingCycles,
+                accumulatedSovereigns = r.accumulatedSovereigns,
+                accumulatedMetals = r.accumulatedMetals,
+                accumulatedMinerals = r.accumulatedMinerals,
+                accumulatedOrganic = r.accumulatedOrganic,
+                siegeActive = r.siegeActive,
+                siegeStrength = r.siegeStrength,
+                siegeStartedAtIso = r.siegeStartedAtIso,
+                siegeExpiresAtIso = r.siegeExpiresAtIso,
+                siegeLastResolvedAtIso = r.siegeLastResolvedAtIso,
+                siege_last_resolved_at_iso = r.siege_last_resolved_at_iso,
+                totalBattlesFought = r.totalBattlesFought,
+                totalCreepsKilled = r.totalCreepsKilled,
+                totalGeneralsDefeated = r.totalGeneralsDefeated,
+                updatedAt = r.updatedAt
             };
-            Send(Req("POST", CancelColonyUpgradeRoute, token, SerializeCancelColonyUpgradeJson(body)), blocking, cb);
         }
 
-        public static string FormatTimerError(string code, string serverFallbackError = null, int httpStatus = 0)
+        private static ConquestTimerStateDto MapStateDto(ConquestStateDto s)
         {
-            string cleanCode = string.IsNullOrWhiteSpace(code) ? string.Empty : code.Trim().ToLowerInvariant();
-            GameLanguage lang = LocalizationCatalog.ActiveLanguage;
-
-            if (cleanCode == "upgrade_in_progress")
+            if (s == null)
+                return null;
+            var mapped = new ConquestTimerStateDto
             {
-                return PickLang(
-                    lang,
-                    "A colony upgrade is already in progress on this planet.",
-                    "Ja existe uma evolucao de colonia em andamento neste planeta.",
-                    "Ja existe uma evolucao de colonia em curso neste planeta.",
-                    "This planet already has a colony upgrade in progress.",
-                    "Une amelioration de colonie est deja en cours sur cette planete.",
-                    "Auf diesem Planeten laeuft bereits eine Kolonieverbesserung.",
-                    "A colony upgrade is already in progress on this planet.");
-            }
-            if (cleanCode == "no_upgrade_in_progress")
-            {
-                return PickLang(
-                    lang,
-                    "There is no colony upgrade in progress to cancel.",
-                    "Nao ha evolucao de colonia em andamento para cancelar.",
-                    "Nao ha evolucao de colonia em curso para cancelar.",
-                    "There is no colony upgrade in progress to cancel.",
-                    "Aucune amelioration de colonie en cours a annuler.",
-                    "Es laeuft keine Kolonieverbesserung zum Abbrechen.",
-                    "There is no colony upgrade in progress to cancel.");
-            }
-
-            return PlanetConquestApiClient.FormatLocalizedError(cleanCode, serverFallbackError, httpStatus);
-        }
-
-        private static string PickLang(
-            GameLanguage lang,
-            string en,
-            string br,
-            string pt,
-            string ch,
-            string fr,
-            string al,
-            string ar)
-        {
-            switch (lang)
-            {
-                case GameLanguage.BR: return br;
-                case GameLanguage.PT: return pt;
-                case GameLanguage.CH: return ch;
-                case GameLanguage.FR: return fr;
-                case GameLanguage.AL: return al;
-                case GameLanguage.AR: return ar;
-                default: return en;
-            }
-        }
-
-        private VpsHttpRequest Req(string method, string path, string token, string jsonBody = null)
-        {
-            return new VpsHttpRequest
-            {
-                Method = method,
-                Url = _baseUrl + path,
-                BearerToken = string.IsNullOrWhiteSpace(token) ? null : token.Trim(),
-                JsonBody = jsonBody
+                firstBasePlanetId = s.firstBasePlanetId,
+                totalConquered = s.totalConquered,
+                galacticBonuses = s.galacticBonuses ?? new ConquestGalacticBonusesDto(),
+                records = new List<ConquestTimerRecordDto>(),
+                activeSieges = s.activeSieges ?? new List<ConquestSiegeDto>()
             };
-        }
-
-        private static bool TryExtractError(object dto, out bool ok, out string code, out string error)
-        {
-            switch (dto)
+            if (s.records != null)
             {
-                case ConquestTimerStateResponseDto r: ok = r.ok; code = r.code; error = r.error; return true;
-                case ConquestTimerUpgradeColonyResponseDto r: ok = r.ok; code = r.code; error = r.error; return true;
-                case ConquestCancelColonyUpgradeResponseDto r: ok = r.ok; code = r.code; error = r.error; return true;
-                default: ok = false; code = null; error = null; return false;
-            }
-        }
-
-        private static void SetErrorFields(object dto, string code, string error, bool forceOkFalse)
-        {
-            switch (dto)
-            {
-                case ConquestTimerStateResponseDto r: if (forceOkFalse) r.ok = false; r.code = code; r.error = error; break;
-                case ConquestTimerUpgradeColonyResponseDto r: if (forceOkFalse) r.ok = false; r.code = code; r.error = error; break;
-                case ConquestCancelColonyUpgradeResponseDto r: if (forceOkFalse) r.ok = false; r.code = code; r.error = error; break;
-            }
-        }
-
-        private enum JsonFieldPresence
-        {
-            Missing,
-            Null,
-            NonNull
-        }
-
-        private static void ApplyNullGuards<T>(T dto, string rawJson) where T : class
-        {
-            if (dto == null || string.IsNullOrEmpty(rawJson)) return;
-
-            if (dto is ConquestTimerStateResponseDto st)
-            {
-                if (InspectTopLevelJsonField(rawJson, "state") != JsonFieldPresence.NonNull)
-                    st.state = null;
-            }
-            else if (dto is ConquestTimerUpgradeColonyResponseDto uc)
-            {
-                if (InspectTopLevelJsonField(rawJson, "state") != JsonFieldPresence.NonNull)
-                    uc.state = null;
-                if (InspectTopLevelJsonField(rawJson, "record") != JsonFieldPresence.NonNull)
-                    uc.record = null;
-                if (InspectTopLevelJsonField(rawJson, "newWallet") != JsonFieldPresence.NonNull)
-                    uc.newWallet = null;
-
-                JsonFieldPresence nextCostField = InspectTopLevelJsonField(rawJson, "nextUpgradeCost");
-                JsonFieldPresence hasNextCostField = InspectTopLevelJsonField(rawJson, "hasNextUpgradeCost");
-                if (nextCostField == JsonFieldPresence.Null)
+                for (int i = 0; i < s.records.Count; i++)
                 {
-                    uc.nextUpgradeCost = null;
-                    uc.hasNextUpgradeCost = false;
-                }
-                else if (hasNextCostField == JsonFieldPresence.NonNull)
-                {
-                    if (!uc.hasNextUpgradeCost && (uc.nextUpgradeCost == null || uc.nextUpgradeCost.IsZero))
-                        uc.nextUpgradeCost = null;
-                }
-                else if (uc.nextUpgradeCost != null && !uc.nextUpgradeCost.IsZero)
-                {
-                    uc.hasNextUpgradeCost = true;
-                }
-                else
-                {
-                    uc.hasNextUpgradeCost = false;
-                    uc.nextUpgradeCost = null;
+                    var rec = MapRecordDto(s.records[i]);
+                    if (rec != null)
+                        mapped.records.Add(rec);
                 }
             }
-            else if (dto is ConquestCancelColonyUpgradeResponseDto cc)
-            {
-                if (InspectTopLevelJsonField(rawJson, "state") != JsonFieldPresence.NonNull)
-                    cc.state = null;
-                if (InspectTopLevelJsonField(rawJson, "record") != JsonFieldPresence.NonNull)
-                    cc.record = null;
-                if (InspectTopLevelJsonField(rawJson, "newWallet") != JsonFieldPresence.NonNull)
-                    cc.newWallet = null;
-                if (InspectTopLevelJsonField(rawJson, "refund") != JsonFieldPresence.NonNull)
-                    cc.refund = new ConquestCostDto();
-            }
-        }
-
-        private static JsonFieldPresence InspectTopLevelJsonField(string json, string fieldName)
-        {
-            if (string.IsNullOrEmpty(json) || string.IsNullOrEmpty(fieldName))
-                return JsonFieldPresence.Missing;
-
-            int len = json.Length;
-            int depth = 0;
-            bool inString = false;
-            bool escaped = false;
-
-            for (int i = 0; i < len; i++)
-            {
-                char c = json[i];
-                if (inString)
-                {
-                    if (escaped) escaped = false;
-                    else if (c == '\\') escaped = true;
-                    else if (c == '"') inString = false;
-                    continue;
-                }
-
-                if (c == '"')
-                {
-                    if (depth == 1)
-                    {
-                        int keyStart = i + 1;
-                        int keyEnd = keyStart;
-                        bool keyEsc = false;
-                        while (keyEnd < len)
-                        {
-                            char kc = json[keyEnd];
-                            if (keyEsc) keyEsc = false;
-                            else if (kc == '\\') keyEsc = true;
-                            else if (kc == '"') break;
-                            keyEnd++;
-                        }
-
-                        if (keyEnd < len)
-                        {
-                            int afterKey = keyEnd + 1;
-                            while (afterKey < len && char.IsWhiteSpace(json[afterKey])) afterKey++;
-                            if (afterKey < len && json[afterKey] == ':')
-                            {
-                                int keyLen = keyEnd - keyStart;
-                                if (keyLen == fieldName.Length && string.CompareOrdinal(json, keyStart, fieldName, 0, keyLen) == 0)
-                                {
-                                    int valStart = afterKey + 1;
-                                    while (valStart < len && char.IsWhiteSpace(json[valStart])) valStart++;
-                                    if (valStart + 4 <= len
-                                        && string.CompareOrdinal(json, valStart, "null", 0, 4) == 0
-                                        && (valStart + 4 == len || json[valStart + 4] == ',' || json[valStart + 4] == '}' || char.IsWhiteSpace(json[valStart + 4])))
-                                    {
-                                        return JsonFieldPresence.Null;
-                                    }
-                                    return JsonFieldPresence.NonNull;
-                                }
-                                i = afterKey;
-                                continue;
-                            }
-                            i = keyEnd;
-                            continue;
-                        }
-                    }
-                    inString = true;
-                }
-                else if (c == '{' || c == '[')
-                {
-                    depth++;
-                }
-                else if (c == '}' || c == ']')
-                {
-                    depth--;
-                }
-            }
-
-            return JsonFieldPresence.Missing;
-        }
-
-        private static VpsResult<T> BuildErrorResult<T>(int status, string code, string error) where T : class, new()
-        {
-            string safeCode = string.IsNullOrWhiteSpace(code) ? "request_failed" : code.Trim();
-            string safeError = FormatTimerError(safeCode, error, status);
-            var result = new VpsResult<T> { Status = status };
-            if (status < 200 || status >= 300)
-            {
-                var body = new T();
-                SetErrorFields(body, safeCode, safeError, forceOkFalse: true);
-                result.Body = body;
-            }
-            return result;
-        }
-
-        private static VpsResult<T> Parse<T>(VpsHttpResponse response, VpsHttpRequest req) where T : class, new()
-        {
-            if (response == null)
-                return BuildErrorResult<T>(0, "no_response", null);
-
-            int status = response.Status;
-            T parsedBody = null;
-            string parseError = null;
-            if (status > 0 && !string.IsNullOrEmpty(response.Body))
-            {
-                try
-                {
-                    parsedBody = JsonUtility.FromJson<T>(response.Body);
-                }
-                catch (Exception ex)
-                {
-                    parsedBody = null;
-                    parseError = string.IsNullOrWhiteSpace(ex.Message) ? ex.GetType().Name : ex.Message;
-                    Debug.LogWarning($"[ConquestTimerApi] JSON invalido em {req?.Method} {req?.Url} (HTTP {status}): {parseError}");
-                }
-            }
-
-            if (parsedBody != null)
-            {
-                ApplyNullGuards(parsedBody, response.Body);
-                if (TryExtractError(parsedBody, out bool ok, out string code, out string error) && (status >= 300 || !ok))
-                {
-                    string safeCode = !string.IsNullOrWhiteSpace(code)
-                        ? code.Trim()
-                        : (status >= 300 ? "http_error" : "request_failed");
-                    string rawError = !string.IsNullOrWhiteSpace(error)
-                        ? error.Trim()
-                        : (!string.IsNullOrWhiteSpace(response.Error) ? response.Error.Trim() : null);
-                    string safeError = FormatTimerError(safeCode, rawError, status);
-                    SetErrorFields(parsedBody, safeCode, safeError, forceOkFalse: true);
-                }
-                return new VpsResult<T> { Status = status, Body = parsedBody };
-            }
-
-            if (status >= 200 && status < 300)
-                return new VpsResult<T> { Status = status, Body = null };
-
-            string errCode = parseError != null
-                ? "invalid_json"
-                : (!string.IsNullOrWhiteSpace(response.Error)
-                    ? (status <= 0 ? "network_error" : "http_error")
-                    : (status <= 0 ? "network_error" : "http_error"));
-            string errMsg = parseError == null && !string.IsNullOrWhiteSpace(response.Error)
-                ? response.Error.Trim()
-                : null;
-            return BuildErrorResult<T>(status, errCode, errMsg);
-        }
-
-        private void Send<T>(VpsHttpRequest req, bool blocking, Action<VpsResult<T>> cb) where T : class, new()
-        {
-            if (string.IsNullOrEmpty(_baseUrl) || _http == null || req == null || string.IsNullOrEmpty(req.Url))
-            {
-                cb?.Invoke(BuildErrorResult<T>(0, "invalid_request", null));
-                return;
-            }
-
-            if (blocking)
-            {
-                VpsResult<T> parsed;
-                try
-                {
-                    parsed = Parse<T>(_http.SendBlocking(req, DefaultTimeoutSeconds), req);
-                }
-                catch (Exception ex)
-                {
-                    Debug.LogWarning("[ConquestTimerApi] Excecao HTTP (blocking): " + ex.Message);
-                    parsed = BuildErrorResult<T>(0, "request_exception", null);
-                }
-                cb?.Invoke(parsed);
-                return;
-            }
-
-            try
-            {
-                _http.SendAsync(req, DefaultTimeoutSeconds, r => cb?.Invoke(Parse<T>(r, req)));
-            }
-            catch (Exception ex)
-            {
-                Debug.LogWarning("[ConquestTimerApi] Excecao HTTP (async): " + ex.Message);
-                cb?.Invoke(BuildErrorResult<T>(0, "request_exception", null));
-            }
-        }
-
-        private static string NormalizeBaseUrl(string baseUrl)
-        {
-            string raw = string.IsNullOrWhiteSpace(baseUrl)
-                ? BackendEndpointConfig.DefaultProductionApiUrl
-                : baseUrl;
-            return raw.Trim().TrimEnd('/');
+            return mapped;
         }
     }
 }

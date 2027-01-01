@@ -314,7 +314,7 @@ namespace PlanetDiscover.Core.ArchonBase
                     DisplayNameEn = "Archon War Obelisk",
                     DescriptionPt = "Monolito de comando astral que canaliza relampagos e rituais de cerco.",
                     DescriptionEn = "Astral command monolith channeling siege lightning and war rituals.",
-                    StructureBranch = SquadStructureBranch.GroundBarracks,
+                    StructureBranch = SquadStructureBranch.Sanctum,
                     PrimaryModelResourcePath = "Models/ArchonBase/" + KeyWarObelisk,
                     FallbackModelResourcePath = "Models/TerraNova/tn_rts_ascension_pillar",
                     ArchitecturalFallbackPath = "Models/AureaNexo/Buildings/building_prismatic_exchange_spire",
@@ -329,7 +329,7 @@ namespace PlanetDiscover.Core.ArchonBase
                     DisplayNameEn = "Void Siphon Pylon",
                     DescriptionPt = "Amplifica o suprimento de tropas e alimenta o campo de defesa sombrio.",
                     DescriptionEn = "Expands troop supply and powers the dark defensive grid.",
-                    StructureBranch = SquadStructureBranch.None,
+                    StructureBranch = SquadStructureBranch.SupplyPylon,
                     PrimaryModelResourcePath = "Models/ArchonBase/" + KeyVoidPylon,
                     FallbackModelResourcePath = "Models/TerraNova/tn_colony_beacon",
                     ArchitecturalFallbackPath = "Models/AureaNexo/Props/prop_floating_cyan_crystal_obelisk",
@@ -535,7 +535,7 @@ namespace PlanetDiscover.Core.ArchonBase
 
         public static IReadOnlyList<ArchonBasePropSpec> GetScenicProps()
         {
-            var list = new List<ArchonBasePropSpec>(78);
+            var list = new List<ArchonBasePropSpec>(82);
             void Add(string id, string path, float x, float z, float yaw, float height, bool solid = true, bool tint = false, float yOverride = float.NaN, bool floatingShip = false)
             {
                 float y = float.IsNaN(yOverride) ? SampleTerrainVisualY(x, z) : yOverride;
@@ -744,7 +744,7 @@ namespace PlanetDiscover.Core.ArchonBase
 
             // Dais elevado do Conselho dos Generais (1.6m)
             float councilDais = 1f - PlanetaryHabitatSystem.Smoothstep(38f, 62f, Distance2(x, z, AltarCenterX, AltarCenterZ));
-            baseY = Math.Max(baseY, PlanetaryHabitatSystem.Lerp(0.8f, 1.6f, councilDais));
+            baseY = Math.Max(baseY, councilDais * 1.6f);
 
             // Acropole elevada da Cidadela Catedral (4.2m) com rampa suave no eixo X=0
             float acropolis = 1f - PlanetaryHabitatSystem.Smoothstep(62f, 96f, Distance2(x, z, CitadelCenterX, CitadelCenterZ));

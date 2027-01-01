@@ -201,9 +201,17 @@ namespace PlanetDiscover.Core.Base
 
         public static void RotatedSize(BaseBuildingDefinition def, int quarterTurns, out int width, out int depth)
         {
+            if (def == null)
+            {
+                width = 1;
+                depth = 1;
+                return;
+            }
+            int w = Math.Max(1, def.Width);
+            int d = Math.Max(1, def.Depth);
             bool swap = NormalizeRotation(quarterTurns) % 2 == 1;
-            width = swap ? def.Depth : def.Width;
-            depth = swap ? def.Width : def.Depth;
+            width = swap ? d : w;
+            depth = swap ? w : d;
         }
 
         /// <summary>Origem (canto mínimo) para que o tile do cursor fique no centro do footprint.</summary>
@@ -245,6 +253,7 @@ namespace PlanetDiscover.Core.Base
             return def != null && def.CanPlaceOnWater && grid.IsWaterGround(x, z);
         }
 
+        /// <summary>Limite máximo de passos de tile (BFS) intermediários em uma cadeia de pontes até terra firme.</summary>
         public const int MaxBridgeChainTiles = 8;
 
         private static readonly int[] BridgeNeighborDx = { -1, 1, 0, 0 };
@@ -649,10 +658,10 @@ namespace PlanetDiscover.Core.Base
                 return new BaseBuildCost(0, 0, 0, 0);
 
             return new BaseBuildCost(
-                (int)Math.Floor(def.Cost.Sovereigns * DemolishRefundRatio),
-                (int)Math.Floor(def.Cost.Metals * DemolishRefundRatio),
-                (int)Math.Floor(def.Cost.Minerals * DemolishRefundRatio),
-                (int)Math.Floor(def.Cost.Organic * DemolishRefundRatio));
+                (int)Math.Floor(Math.Max(0, def.Cost.Sovereigns) * (double)DemolishRefundRatio),
+                (int)Math.Floor(Math.Max(0, def.Cost.Metals) * (double)DemolishRefundRatio),
+                (int)Math.Floor(Math.Max(0, def.Cost.Minerals) * (double)DemolishRefundRatio),
+                (int)Math.Floor(Math.Max(0, def.Cost.Organic) * (double)DemolishRefundRatio));
         }
 
         /// <summary>Verifica se um prédio existente pode ser demolido (o Quartel General é protegido).</summary>
@@ -857,25 +866,31 @@ namespace PlanetDiscover.Core.Base
             var withoutSelf = CloneWithoutBuilding(grid, def.Id, target.OriginX, target.OriginZ);
             var ev = Evaluate(def, newOriginX, newOriginZ, newRotationQuarterTurns, withoutSelf, colonyFounded, canAfford: true);
             // Se falhou apenas por NotRevealed porque o próprio prédio estava revelando a borda ao girar/mover no local,
-            // verifica se todos os tiles já estavam revelados na grade original (com o prédio antes da remoção).
+            // permite apenas tiles revelados sem o prédio, tiles da pegada antiga, ou rotação no mesmo Origin (impede leapfrog na névoa).
             if (!ev.IsValid && ev.Failure == BasePlacementFailure.NotRevealed)
             {
                 bool touchesWater = false;
                 for (int i = 0; i < ev.Tiles.Count; i++)
                     if (withoutSelf.IsWaterGround(ev.Tiles[i].X, ev.Tiles[i].Z)) { touchesWater = true; break; }
                 bool waterOk = !touchesWater || !def.CanPlaceOnWater || HasLandAnchorForBridge(withoutSelf, ev.OriginX, ev.OriginZ, ev.Width, ev.Depth);
-                bool allRevealedBefore = waterOk;
-                for (int i = 0; allRevealedBefore && i < ev.Tiles.Count; i++)
+                bool inPlaceRotate = newOriginX == target.OriginX && newOriginZ == target.OriginZ;
+                bool allAllowed = waterOk;
+                for (int i = 0; allAllowed && i < ev.Tiles.Count; i++)
                 {
                     var t = ev.Tiles[i];
+                    bool insideOld = t.X >= target.OriginX && t.X < target.OriginX + Math.Max(1, target.Width)
+                                     && t.Z >= target.OriginZ && t.Z < target.OriginZ + Math.Max(1, target.Depth);
+                    bool revealedOk = IsRevealed(withoutSelf, t.X, t.Z)
+                                      || insideOld
+                                      || (inPlaceRotate && IsRevealed(grid, t.X, t.Z));
                     if (!withoutSelf.Zone.Contains(t.X, t.Z) || !CanTileHostBuilding(withoutSelf, def, t.X, t.Z)
-                        || withoutSelf.IsOccupied(t.X, t.Z) || !IsRevealed(grid, t.X, t.Z))
+                        || withoutSelf.IsOccupied(t.X, t.Z) || !revealedOk)
                     {
-                        allRevealedBefore = false;
+                        allAllowed = false;
                         break;
                     }
                 }
-                if (allRevealedBefore)
+                if (allAllowed)
                 {
                     ev.Failure = BasePlacementFailure.None;
                     ev.IsValid = true;
