@@ -372,6 +372,84 @@ namespace PlanetDiscover.Presentation.UI
             p.Stroke();
         }
 
+        /// <summary>
+        /// Atmosfera ambiente limpa e discreta para a oficina de 3 colunas do Santuário das Gemas
+        /// (brilho radial suave, brasas lentas e vinheta sutil, sem feixes em Y sobre o texto).
+        /// </summary>
+        public static void PaintWorkshopBackdropGlow(
+            MeshGenerationContext ctx,
+            Rect r,
+            GemSanctuaryPalette pal,
+            float time,
+            float charge01)
+        {
+            if (ctx == null || r.width < 64f || r.height < 64f || float.IsNaN(r.width)) return;
+
+            var p = ctx.painter2D;
+            Color primary = ResolveReactivePrimary(pal, time);
+            Color secondary = ResolveReactiveSecondary(pal, time);
+
+            Vector2 center = new Vector2(r.center.x, r.yMin + r.height * 0.44f);
+            float minDim = Mathf.Min(r.width, r.height);
+            float charge = Mathf.Clamp01(charge01);
+            float pulse = 0.90f + 0.10f * Mathf.Sin(time * 2.0f) + charge * 0.35f;
+
+            // 1. Halo radial ambiente suave (6 círculos concêntricos de baixo alfa)
+            const int ringCount = 6;
+            for (int i = ringCount; i >= 1; i--)
+            {
+                float rad = minDim * (0.12f + i * 0.085f);
+                float baseAlpha = Mathf.Lerp(0.035f, 0.015f, (i - 1f) / (ringCount - 1f));
+                float alpha = baseAlpha * pulse;
+                p.fillColor = WithA((i % 2 == 0) ? secondary : primary, alpha);
+                p.BeginPath();
+                p.Arc(center, rad, 0f, 360f);
+                p.ClosePath();
+                p.Fill();
+            }
+
+            // 2. 14 brasas sutis e lentas distribuídas pelo fundo do painel
+            const int emberCount = 14;
+            for (int i = 0; i < emberCount; i++)
+            {
+                float seed = i * 1.9137f;
+                float speed = 0.038f + (i % 4) * 0.011f + charge * 0.075f;
+                float life = Mathf.Repeat(time * speed + seed * 0.31f, 1f);
+                float rawX = r.xMin + r.width * (0.06f + 0.88f * Mathf.Repeat(seed * 0.618f, 1f))
+                             + Mathf.Sin(time * 1.1f + seed) * 12f;
+                float ex = Mathf.Clamp(rawX, r.xMin + 8f, r.xMax - 8f);
+                float ey = Mathf.Lerp(r.yMax - 12f, r.yMin + r.height * 0.08f, life);
+                float alpha = Mathf.Sin(life * Mathf.PI) * (0.38f + charge * 0.26f);
+                float rad = (1.25f + (i % 3) * 0.65f) * (1f - life * 0.30f);
+                Color ec = (i % 3 == 0) ? primary : Color.Lerp(GoldBright, secondary, 0.28f);
+
+                // Halo externo suave
+                p.fillColor = WithA(ec, alpha * 0.26f);
+                p.BeginPath();
+                p.Arc(new Vector2(ex, ey), rad * 2.3f, 0f, 360f);
+                p.ClosePath();
+                p.Fill();
+
+                // Núcleo discreto
+                p.fillColor = WithA(Color.Lerp(ec, Color.white, 0.48f), alpha);
+                p.BeginPath();
+                p.Arc(new Vector2(ex, ey), rad, 0f, 360f);
+                p.ClosePath();
+                p.Fill();
+            }
+
+            // 3. Vinheta escura sutil nas bordas do painel
+            p.lineWidth = 28f;
+            p.strokeColor = new Color(0.008f, 0.012f, 0.024f, 0.34f);
+            p.BeginPath();
+            p.MoveTo(new Vector2(r.xMin, r.yMin));
+            p.LineTo(new Vector2(r.xMax, r.yMin));
+            p.LineTo(new Vector2(r.xMax, r.yMax));
+            p.LineTo(new Vector2(r.xMin, r.yMax));
+            p.ClosePath();
+            p.Stroke();
+        }
+
         // =====================================================================
         // CAMADA 20 — CONDUTOS DINÂMICOS DE ÉTER NEON EM 45° (TRIPLA CAMADA)
         // =====================================================================
