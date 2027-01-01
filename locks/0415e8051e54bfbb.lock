@@ -1,6 +1,0 @@
-path=Game/Assets/Resources/Models/Mounts/mount_void_prism_drill.fbx
-agent=mira
-task=recreate-vehicle-mounts-smooth-hover
-branch=agent/mira/recreate-vehicle-mounts-smooth-hover
-since=2027-01-01T22:13:01Z
-expires=1798870381
