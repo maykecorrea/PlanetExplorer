@@ -20,8 +20,8 @@ namespace PlanetDiscover.Tests
         [Test]
         public void All64Pets_RegisteredWithUniqueIds_ProtectedFromSale_AndProperGemSlots()
         {
-            Assert.AreEqual(60, ExpandedPetCatalog.AllSixtyNewPetIds.Length);
-            Assert.AreEqual(64, PetPassiveEffectsSystem.Count, "4 iniciais + 60 novos = 64 passivas únicas de pet.");
+            Assert.AreEqual(61, ExpandedPetCatalog.AllSixtyNewPetIds.Length);
+            Assert.AreEqual(65, PetPassiveEffectsSystem.Count, "4 iniciais + 61 novos = 65 passivas únicas de pet.");
 
             var seenIds = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             var seenPassives = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
@@ -123,7 +123,7 @@ namespace PlanetDiscover.Tests
         public void ExpandedPetRoster_PreservesFourStarterRosterCount_AndResolvesAllSixty()
         {
             Assert.AreEqual(4, PetCompanionController.Roster.Length);
-            Assert.AreEqual(60, PetCompanionExpandedRoster.All.Length);
+            Assert.AreEqual(61, PetCompanionExpandedRoster.All.Length);
         }
     }
 }

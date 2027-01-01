@@ -107,6 +107,7 @@ namespace PlanetDiscover.Presentation
             public GameObject Root;
             public Transform Visual;
             public Animation Anim;
+            public bool HasAnimatedClips;
             public readonly List<Transform> Wheels = new List<Transform>();
             public readonly List<Vector3> WheelLocalCenters = new List<Vector3>();
             public float WheelRadius = 0.12f;
@@ -587,6 +588,8 @@ namespace PlanetDiscover.Presentation
             pet.State = PetLocomotionState.Run;
             if (pet.Def.Kind == PetMotionKind.QuadrupedAnimated)
                 PlayClip(pet, "Run", Mathf.Clamp(runSpeed / Mathf.Max(0.5f, RefSpeed(pet, "Run", pet.Def.RunAnimRefSpeed)), 0.9f, 1.5f), 0f);
+            else if (IsPbrMotionKind(pet.Def.Kind) && pet.Anim != null && pet.HasAnimatedClips)
+                PlayClip(pet, "Run", Mathf.Clamp(runSpeed / Mathf.Max(0.5f, pet.Def.RunAnimRefSpeed), 0.85f, 1.9f), 0f);
             ApplyTransform(pet, 0f);
         }
 
@@ -821,13 +824,21 @@ namespace PlanetDiscover.Presentation
                     UpdateRover(pet, speed, dt);
                     break;
                 case PetMotionKind.HoverShip:
+                    UpdateHoverShip(pet, speed, yawRate, dt);
+                    break;
                 case PetMotionKind.PbrHover:
                 case PetMotionKind.PbrWinged:
                 case PetMotionKind.PbrShip:
-                    UpdateHoverShip(pet, speed, yawRate, dt);
+                    bool animPbrAir = pet.Anim != null && pet.HasAnimatedClips;
+                    UpdateHoverShip(pet, speed, yawRate, dt, updateState: !animPbrAir);
+                    if (animPbrAir)
+                        UpdateAnimatedPbrPet(pet, speed, dt);
                     break;
                 case PetMotionKind.PbrGround:
-                    UpdatePbrGround(pet, speed, yawRate, dt);
+                    bool animPbrGround = pet.Anim != null && pet.HasAnimatedClips;
+                    UpdatePbrGround(pet, speed, yawRate, dt, updateState: !animPbrGround);
+                    if (animPbrGround)
+                        UpdateAnimatedPbrPet(pet, speed, dt);
                     break;
             }
 
@@ -930,18 +941,115 @@ namespace PlanetDiscover.Presentation
             pet.Pitch = Mathf.Lerp(pet.Pitch, -accelTilt * 0.5f, Mathf.Clamp01(dt * 6f));
         }
 
-        private void UpdateHoverShip(PetInstance pet, float speed, float yawRate, float dt)
+        private static bool IsPbrMotionKind(PetMotionKind kind)
         {
-            pet.State = EvaluateLocomotion(speed, pet.Def.RunThreshold);
+            return kind == PetMotionKind.PbrGround
+                || kind == PetMotionKind.PbrHover
+                || kind == PetMotionKind.PbrWinged
+                || kind == PetMotionKind.PbrShip;
+        }
+
+        private void UpdateAnimatedPbrPet(PetInstance pet, float speed, float dt)
+        {
+            if (pet == null || pet.Anim == null) return;
+            var def = pet.Def;
+            float runThreshold = def.RunThreshold < 20f
+                ? def.RunThreshold
+                : Mathf.Max(2.8f, def.RunAnimRefSpeed * 0.60f);
+            PetLocomotionState loco = speed <= IdleSpeedThreshold
+                ? PetLocomotionState.Idle
+                : (speed >= runThreshold ? PetLocomotionState.Run : PetLocomotionState.Walk);
+
+            if (loco == PetLocomotionState.Idle)
+            {
+                pet.IdleTimer += dt;
+                if (pet.State == PetLocomotionState.IdleVariation)
+                {
+                    pet.VariationTimeLeft -= dt;
+                    AnimationState activeAction = FindState(pet.Anim, "Action");
+                    bool done = pet.VariationTimeLeft <= 0f
+                        || activeAction == null
+                        || (Application.isPlaying && !pet.Anim.IsPlaying(activeAction.name));
+                    if (done)
+                    {
+                        pet.State = PetLocomotionState.Idle;
+                        pet.IdleTimer = 0f;
+                        pet.VariationTimeLeft = 0f;
+                        pet.NextIdleVariationAt = 6f + (float)_rng.NextDouble() * 6f;
+                        PlayClip(pet, "Idle", 1f, 0.25f);
+                    }
+                    return;
+                }
+
+                if (pet.State != PetLocomotionState.Idle)
+                {
+                    pet.State = PetLocomotionState.Idle;
+                    pet.IdleTimer = 0f;
+                    pet.VariationTimeLeft = 0f;
+                    pet.NextIdleVariationAt = 6f + (float)_rng.NextDouble() * 6f;
+                    PlayClip(pet, "Idle", 1f, 0.25f);
+                }
+                else
+                {
+                    if (pet.NextIdleVariationAt <= 0f)
+                        pet.NextIdleVariationAt = 6f + (float)_rng.NextDouble() * 6f;
+                    if (pet.CurrentClip == null)
+                        PlayClip(pet, "Idle", 1f, 0f);
+                }
+
+                if (pet.IdleTimer >= pet.NextIdleVariationAt)
+                {
+                    AnimationState actionState = FindState(pet.Anim, "Action");
+                    if (actionState != null)
+                    {
+                        actionState.wrapMode = WrapMode.Once;
+                        actionState.time = 0f;
+                        actionState.speed = 1f;
+                        pet.Anim.CrossFade(actionState.name, 0.2f);
+                        pet.CurrentClip = actionState.name;
+                        pet.State = PetLocomotionState.IdleVariation;
+                        pet.VariationTimeLeft = Mathf.Max(0.25f, actionState.length);
+                    }
+                    else
+                    {
+                        pet.IdleTimer = 0f;
+                        pet.NextIdleVariationAt = 6f + (float)_rng.NextDouble() * 6f;
+                    }
+                }
+                return;
+            }
+
+            pet.IdleTimer = 0f;
+            pet.VariationTimeLeft = 0f;
+            pet.State = loco;
+            if (loco == PetLocomotionState.Walk)
+            {
+                float walkRef = Mathf.Max(0.5f, def.WalkAnimRefSpeed);
+                float wingBoost = def.Kind == PetMotionKind.PbrWinged ? 1.18f : 1.0f;
+                float walkRate = Mathf.Clamp((speed / walkRef) * wingBoost, 0.7f, 1.8f);
+                PlayClip(pet, "Walk", walkRate, 0.2f);
+            }
+            else
+            {
+                float runRef = Mathf.Max(0.5f, def.RunAnimRefSpeed);
+                float wingBoost = def.Kind == PetMotionKind.PbrWinged ? 1.12f : 1.0f;
+                float runRate = Mathf.Clamp((speed / runRef) * wingBoost, 0.85f, 1.9f);
+                PlayClip(pet, "Run", runRate, 0.18f);
+            }
+        }
+
+        private void UpdateHoverShip(PetInstance pet, float speed, float yawRate, float dt, bool updateState = true)
+        {
+            if (updateState) pet.State = EvaluateLocomotion(speed, pet.Def.RunThreshold);
             float targetBank = Mathf.Clamp(-yawRate * 0.10f, -28f, 28f);
             float targetPitch = Mathf.Clamp(speed * 1.6f, 0f, 16f);
             pet.Bank = Mathf.Lerp(pet.Bank, targetBank, Mathf.Clamp01(dt * 4f));
             pet.Pitch = Mathf.Lerp(pet.Pitch, targetPitch, Mathf.Clamp01(dt * 4f));
         }
 
-        private void UpdatePbrGround(PetInstance pet, float speed, float yawRate, float dt)
+        private void UpdatePbrGround(PetInstance pet, float speed, float yawRate, float dt, bool updateState = true)
         {
-            pet.State = EvaluateLocomotion(speed, pet.Def.RunThreshold);
+            if (updateState) pet.State = EvaluateLocomotion(speed, pet.Def.RunThreshold);
             float targetBank = Mathf.Clamp(-yawRate * 0.06f, -12f, 12f);
             float targetPitch = Mathf.Clamp(speed * 0.8f, 0f, 6f);
             pet.Bank = Mathf.Lerp(pet.Bank, targetBank, Mathf.Clamp01(dt * 6f));
@@ -974,24 +1082,30 @@ namespace PlanetDiscover.Presentation
                 float flapFreq = speed > 0.4f ? 6.2f : 4.2f;
                 y += pet.Def.HoverAltitude + Mathf.Sin(_clock * flapFreq + pet.Phase) * 0.11f;
                 t.position = new Vector3(pet.Position.x, y, pet.Position.z);
-                float bankFlap = Mathf.Sin(_clock * (flapFreq * 0.5f) + pet.Phase) * 4.5f;
+                float flapWobbleScale = pet.HasAnimatedClips ? 0.35f : 1.0f;
+                float bankFlap = Mathf.Sin(_clock * (flapFreq * 0.5f) + pet.Phase) * (4.5f * flapWobbleScale);
                 t.rotation = Quaternion.Euler(pet.Pitch * 0.85f, pet.Yaw, pet.Bank + bankFlap);
             }
             else if (pet.Def.Kind == PetMotionKind.PbrGround)
             {
                 float speed = new Vector2(pet.Velocity.x, pet.Velocity.z).magnitude;
+                float procScale = pet.HasAnimatedClips ? 0.25f : 1.0f;
                 float hop = speed > 0.2f
-                    ? Mathf.Abs(Mathf.Sin(pet.DistanceTravelled * 5.2f + pet.Phase)) * (pet.Def.TargetHeight * 0.08f)
+                    ? Mathf.Abs(Mathf.Sin(pet.DistanceTravelled * 5.2f + pet.Phase)) * (pet.Def.TargetHeight * 0.08f * procScale)
                     : 0f;
-                float breathe = speed <= 0.2f ? 1f + Mathf.Sin(_clock * 2.2f + pet.Phase) * 0.015f : 1f;
+                float breathe = (!pet.HasAnimatedClips && speed <= 0.2f)
+                    ? 1f + Mathf.Sin(_clock * 2.2f + pet.Phase) * 0.015f
+                    : 1f;
                 t.position = new Vector3(pet.Position.x, y + hop, pet.Position.z);
-                float gaitRoll = speed > 0.2f ? Mathf.Sin(pet.DistanceTravelled * 5.2f + pet.Phase) * 3.0f : 0f;
+                float gaitRoll = speed > 0.2f
+                    ? Mathf.Sin(pet.DistanceTravelled * 5.2f + pet.Phase) * (3.0f * procScale)
+                    : 0f;
                 t.rotation = Quaternion.Euler(pet.Pitch * 0.5f, pet.Yaw, pet.Bank + gaitRoll);
                 if (pet.Visual != null)
                 {
                     Vector3 baseS = pet.Visual.localScale;
                     if (Mathf.Abs(baseS.y) > 1e-4f)
-                        t.localScale = new Vector3(1f, breathe, 1f);
+                        t.localScale = pet.HasAnimatedClips ? Vector3.one : new Vector3(1f, breathe, 1f);
                 }
             }
             else if (pet.Def.Kind == PetMotionKind.WheeledRover)
@@ -1117,7 +1231,7 @@ namespace PlanetDiscover.Presentation
             ApplyAtlasMaterial(visual, def);
             NormalizeVisual(pet);
 
-            pet.Anim = visual.GetComponentInChildren<Animation>();
+            pet.Anim = visual.GetComponentInChildren<Animation>(true);
             if (pet.Anim != null)
             {
                 pet.Anim.cullingType = AnimationCullingType.AlwaysAnimate;
@@ -1128,8 +1242,10 @@ namespace PlanetDiscover.Presentation
                     int bar = n.LastIndexOf('|');
                     if (bar >= 0) n = n.Substring(bar + 1);
                     bool loop = n == "Idle" || n == "Walk" || n == "Run" || n == "Sniff" || n == "Idle2";
-                    s.wrapMode = loop ? WrapMode.Loop : WrapMode.ClampForever;
+                    bool isAction = string.Equals(n, "Action", StringComparison.OrdinalIgnoreCase);
+                    s.wrapMode = loop ? WrapMode.Loop : (isAction ? WrapMode.Once : WrapMode.ClampForever);
                 }
+                pet.HasAnimatedClips = pet.Anim.GetClipCount() > 0;
                 PlayClip(pet, "Idle", 1f, 0f);
             }
 

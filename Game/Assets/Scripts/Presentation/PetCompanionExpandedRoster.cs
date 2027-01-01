@@ -5,7 +5,7 @@ using UnityEngine;
 namespace PlanetDiscover.Presentation
 {
     /// <summary>
-    /// Perfis de movimento, escala física e aparência PBR dos 60 novos Pets (T1..T6).
+    /// Perfis de movimento, escala física e aparência PBR dos 61 novos Pets (T1..T6).
     /// Mantém <see cref="PetCompanionController.Roster"/> com os 4 pets iniciais intactos.
     /// </summary>
     public static class PetCompanionExpandedRoster
@@ -17,7 +17,7 @@ namespace PlanetDiscover.Presentation
 
         static PetCompanionExpandedRoster()
         {
-            var list = new List<PetDefinition>(60);
+            var list = new List<PetDefinition>(61);
 
             void Add(string id, string name, PetMotionKind kind, float h, float hoverAlt = 0f, float metallic = 0.25f, float smoothness = 0.50f)
             {
@@ -108,12 +108,13 @@ namespace PlanetDiscover.Presentation
             Add("pet_t5_mantis_eclipse", "Mantis do Eclipse", PetMotionKind.PbrGround, 0.92f, 0f, 0.48f, 0.68f);
             Add("pet_t5_serafim_plasma", "Serafim de Plasma", PetMotionKind.PbrWinged, 0.98f, 2.00f, 0.52f, 0.66f);
 
-            // ===== T6 ÚNICO (10) =====
+            // ===== T6 ÚNICO (11) =====
             Add("pet_t6_borboleta_anu", "Borboleta Soberana de ANU", PetMotionKind.PbrWinged, 0.84f, 2.10f, 0.42f, 0.72f);
             Add("pet_t6_egide_arquiteto", "Égide do Arquiteto", PetMotionKind.PbrGround, 1.00f, 0f, 0.46f, 0.56f);
             Add("pet_t6_fenix_relogio", "Fênix Relógio Astral", PetMotionKind.PbrWinged, 0.92f, 2.10f, 0.52f, 0.68f);
             Add("pet_t6_gemeos_polaridade", "Gêmeos da Polaridade", PetMotionKind.PbrHover, 0.94f, 1.65f, 0.38f, 0.68f);
             Add("pet_t6_herdeiro_draconis", "Herdeiro de Draconis", PetMotionKind.PbrWinged, 0.96f, 2.05f, 0.42f, 0.66f);
+            Add("pet_t6_kirin_aureo", "Kirin Áureo", PetMotionKind.PbrWinged, 0.96f, 2.08f, 0.48f, 0.70f);
             Add("pet_t6_lotus_eterno", "Lótus Eterno", PetMotionKind.PbrHover, 0.82f, 1.85f, 0.25f, 0.68f);
             Add("pet_t6_olho_astrolabio", "Olho do Astrolábio", PetMotionKind.PbrHover, 0.84f, 2.05f, 0.64f, 0.72f);
             Add("pet_t6_pantera_singular", "Pantera Singular", PetMotionKind.PbrGround, 0.88f, 0f, 0.45f, 0.70f);

@@ -804,6 +804,7 @@ namespace PlanetDiscover.Core
             ["Fênix Relógio Astral (Pet)"] = "Astral Clockwork Phoenix (Pet)",
             ["Gêmeos da Polaridade (Pet)"] = "Twins of Polarity (Pet)",
             ["Herdeiro de Draconis (Pet)"] = "Heir of Draconis (Pet)",
+            ["Kirin Áureo Celestial (Pet)"] = "Celestial Golden Kirin (Pet)",
             ["Lótus Eterno (Pet)"] = "Eternal Lotus (Pet)",
             ["Olho do Astrolábio (Pet)"] = "Eye of the Astrolabe (Pet)",
             ["Pantera Singular (Pet)"] = "Singularity Panther (Pet)",
@@ -812,7 +813,7 @@ namespace PlanetDiscover.Core
         };
 
         /// <summary>
-        /// Nomes dos 64 pets sem o sufixo " (Pet)" (incluindo os rótulos curtos do Roster).
+        /// Nomes dos 65 pets sem o sufixo " (Pet)" (incluindo os rótulos curtos do Roster).
         /// Mantido separado de ItemExact para nunca interceptar nomes compostos como "Turíbulo Vivo da Aurora".
         /// </summary>
         private static readonly Dictionary<string, string> BarePetExact =
@@ -886,6 +887,8 @@ namespace PlanetDiscover.Core
             ["Fênix Relógio Astral"] = "Astral Clockwork Phoenix",
             ["Gêmeos da Polaridade"] = "Twins of Polarity",
             ["Herdeiro de Draconis"] = "Heir of Draconis",
+            ["Kirin Áureo Celestial"] = "Celestial Golden Kirin",
+            ["Kirin Áureo"] = "Golden Kirin",
             ["Lótus Eterno"] = "Eternal Lotus",
             ["Olho do Astrolábio"] = "Eye of the Astrolabe",
             ["Pantera Singular"] = "Singularity Panther",

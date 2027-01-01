@@ -721,12 +721,12 @@ namespace PlanetDiscover.Core
             ["Néctar real soberano (empilha com banquetes!): +12 ATQ, +10 MAG, +8 DEF, +3 VEL e +55 HP Máx por 20 min, +25% CT, purifica todos os debuffs, +100 Sede, +35 Fome, +60 HP e Escudo (-55% sede por 16h)."] = "Sovereign royal nectar (stacks with feasts!): +12 ATK, +10 MAG, +8 DEF, +3 SPD and +55 Max HP for 20 min, +25% CT, clears all debuffs, +100 Thirst, +35 Hunger, +60 HP and Shield (-55% thirst for 16h).",
             ["Receita tradicional dos anões de Koor: +9 ATQ, +6 DEF e +25 HP Máx por 10 min. Restaura +75 Sede, +15 Fome, +24 HP e Escudo (-30% sede por 8h)."] = "Traditional recipe from the dwarves of Koor: +9 ATK, +6 DEF and +25 Max HP for 10 min. Refills +75 Thirst, +15 Hunger, +24 HP and Shield (-30% thirst for 8h).",
             ["Suco cristalino revigorante: +7 MAG e +15 MP Máx por 10 min. Restaura +82 Sede, +16 Fome, +22 HP e Escudo (-30% sede por 7h)."] = "Refreshing crystalline juice: +7 MAG and +15 Max MP for 10 min. Refills +82 Thirst, +16 Hunger, +22 HP and Shield (-30% thirst for 7h).",
-            // Pets Companheiros & Passivas Únicas (4 Iniciais + 60 T1..T6)
+            // Pets Companheiros & Passivas Únicas (4 Iniciais + 61 T1..T6)
             ["Companheiro cósmico que segue o herói 24h no mapa."] = "Cosmic companion that follows the hero across the map at all times.",
             ["Companheiro cósmico que segue o herói 24h no mapa"] = "Cosmic companion that follows the hero across the map at all times",
             ["Passiva Única"] = "Unique Passive",
             ["PASSIVA ÚNICA"] = "UNIQUE PASSIVE",
-            // Nomes das 64 passivas de Pet
+            // Nomes das 65 passivas de Pet
             ["Guardião Fiel"] = "Faithful Guardian",
             ["Farejo Estelar"] = "Stellar Scent",
             ["Bússola Blindada"] = "Armored Compass",
@@ -786,12 +786,13 @@ namespace PlanetDiscover.Core
             ["Renascimento Cronal"] = "Chronal Rebirth",
             ["Dupla Polaridade"] = "Dual Polarity",
             ["Sopro Draconis"] = "Draconis Breath",
+            ["Graça do Kirin Áureo"] = "Golden Kirin's Grace",
             ["Lótus Imortal"] = "Immortal Lotus",
             ["Visão do Astrolábio"] = "Astrolabe Vision",
             ["Salto Singular"] = "Singularity Leap",
             ["Fortaleza Ambulante"] = "Walking Fortress",
             ["Fúria da Armada"] = "Armada Fury",
-            // Descrições numéricas das 64 passivas de Pet
+            // Descrições numéricas das 65 passivas de Pet
             ["+3% Dano Físico e -2% Dano Físico recebido."] = "+3% Physical Damage and -2% Physical Damage taken.",
             ["+3% Dano Mágico e -3% custo de MP."] = "+3% Magic Damage and -3% MP cost.",
             ["+4% Res. Elemental e +3% Res. Debuff."] = "+4% Elemental Res. and +3% Debuff Res.",
@@ -851,12 +852,13 @@ namespace PlanetDiscover.Core
             ["Inicia com Reraise, +18% Dano de Fogo e +12% Recarga (CDR)."] = "Starts with Reraise, +18% Fire Damage and +12% Cooldown Reduction (CDR).",
             ["+14% Eco Duplo, +16% Dano Físico e +16% Dano Mágico."] = "+14% Double Echo, +16% Physical Damage and +16% Magic Damage.",
             ["+22% Dano Mágico, +20% Perfuração DEF/MDEF e +16% Dano de Fogo."] = "+22% Magic Damage, +20% DEF/MDEF Penetration and +16% Fire Damage.",
+            ["+14% Vel. Movimento, +16% Dano Crítico, +18% Cura e -12% todo Dano recebido."] = "+14% Move Speed, +16% Critical Damage, +18% Healing, and -12% all Damage taken.",
             ["Inicia com Reraise, +28% Cura, -18% custo de MP e +18% Res. Debuff."] = "Starts with Reraise, +28% Healing, -18% MP cost and +18% Debuff Res.",
             ["+22% Ouro, +22% XP, +20% Drop e +12% Recarga (CDR)."] = "+22% SOB, +22% XP, +20% Drop Rate and +12% Cooldown Reduction (CDR).",
             ["+26% Dano Crítico, +22% Executar (<50% HP) e +16% Vel. Ataque."] = "+26% Critical Damage, +22% Execute (<50% HP) and +16% Attack Speed.",
             ["-18% todo Dano, +15% Reflexão Geral, +20% Res. Elemental e imune Knockback."] = "-18% all Damage taken, +15% All-Damage Reflect, +20% Elemental Res., and immune to Knockback.",
             ["+22% Dano Físico, +18% Vel. Ataque, +18% Vel. Movimento e +10% Eco Duplo."] = "+22% Physical Damage, +18% Attack Speed, +18% Move Speed and +10% Double Echo.",
-            // SpecialEffect completo de todos os 64 Pets ("NamePt: DescriptionPt")
+            // SpecialEffect completo de todos os 65 Pets ("NamePt: DescriptionPt")
             ["Guardião Fiel: +3% Dano Físico e -2% Dano Físico recebido."] = "Faithful Guardian: +3% Physical Damage and -2% Physical Damage taken.",
             ["Farejo Estelar: +3% Dano Mágico e -3% custo de MP."] = "Stellar Scent: +3% Magic Damage and -3% MP cost.",
             ["Bússola Blindada: +4% Res. Elemental e +3% Res. Debuff."] = "Armored Compass: +4% Elemental Res. and +3% Debuff Res.",
@@ -916,12 +918,13 @@ namespace PlanetDiscover.Core
             ["Renascimento Cronal: Inicia com Reraise, +18% Dano de Fogo e +12% Recarga (CDR)."] = "Chronal Rebirth: Starts with Reraise, +18% Fire Damage and +12% Cooldown Reduction (CDR).",
             ["Dupla Polaridade: +14% Eco Duplo, +16% Dano Físico e +16% Dano Mágico."] = "Dual Polarity: +14% Double Echo, +16% Physical Damage and +16% Magic Damage.",
             ["Sopro Draconis: +22% Dano Mágico, +20% Perfuração DEF/MDEF e +16% Dano de Fogo."] = "Draconis Breath: +22% Magic Damage, +20% DEF/MDEF Penetration and +16% Fire Damage.",
+            ["Graça do Kirin Áureo: +14% Vel. Movimento, +16% Dano Crítico, +18% Cura e -12% todo Dano recebido."] = "Golden Kirin's Grace: +14% Move Speed, +16% Critical Damage, +18% Healing, and -12% all Damage taken.",
             ["Lótus Imortal: Inicia com Reraise, +28% Cura, -18% custo de MP e +18% Res. Debuff."] = "Immortal Lotus: Starts with Reraise, +28% Healing, -18% MP cost and +18% Debuff Res.",
             ["Visão do Astrolábio: +22% Ouro, +22% XP, +20% Drop e +12% Recarga (CDR)."] = "Astrolabe Vision: +22% SOB, +22% XP, +20% Drop Rate and +12% Cooldown Reduction (CDR).",
             ["Salto Singular: +26% Dano Crítico, +22% Executar (<50% HP) e +16% Vel. Ataque."] = "Singularity Leap: +26% Critical Damage, +22% Execute (<50% HP) and +16% Attack Speed.",
             ["Fortaleza Ambulante: -18% todo Dano, +15% Reflexão Geral, +20% Res. Elemental e imune Knockback."] = "Walking Fortress: -18% all Damage taken, +15% All-Damage Reflect, +20% Elemental Res., and immune to Knockback.",
             ["Fúria da Armada: +22% Dano Físico, +18% Vel. Ataque, +18% Vel. Movimento e +10% Eco Duplo."] = "Armada Fury: +22% Physical Damage, +18% Attack Speed, +18% Move Speed and +10% Double Echo.",
-            // Descrições completas dos 60 Pets Expandidos (ExpandedPetCatalog.cs)
+            // Descrições completas dos 61 Pets Expandidos (ExpandedPetCatalog.cs)
             ["Companheiro cósmico que segue o herói 24h no mapa. Passiva [Pulso Binário]: +3% Vel. Ataque e +2% Perfuração DEF."] = "Cosmic companion that follows the hero across the map at all times. Passive [Binary Pulse]: +3% Attack Speed and +2% DEF Penetration.",
             ["Companheiro cósmico que segue o herói 24h no mapa. Passiva [Véu de Neblina]: +4% Res. Elemental e +2% Cura."] = "Cosmic companion that follows the hero across the map at all times. Passive [Mist Veil]: +4% Elemental Res. and +2% Healing.",
             ["Companheiro cósmico que segue o herói 24h no mapa. Passiva [Centelha de Brasa]: +5% Dano de Fogo."] = "Cosmic companion that follows the hero across the map at all times. Passive [Ember Spark]: +5% Fire Damage.",
@@ -977,6 +980,7 @@ namespace PlanetDiscover.Core
             ["Companheiro cósmico que segue o herói 24h no mapa. Passiva [Renascimento Cronal]: Inicia com Reraise, +18% Dano de Fogo e +12% Recarga (CDR)."] = "Cosmic companion that follows the hero across the map at all times. Passive [Chronal Rebirth]: Starts with Reraise, +18% Fire Damage and +12% Cooldown Reduction (CDR).",
             ["Companheiro cósmico que segue o herói 24h no mapa. Passiva [Dupla Polaridade]: +14% Eco Duplo, +16% Dano Físico e +16% Dano Mágico."] = "Cosmic companion that follows the hero across the map at all times. Passive [Dual Polarity]: +14% Double Echo, +16% Physical Damage and +16% Magic Damage.",
             ["Companheiro cósmico que segue o herói 24h no mapa. Passiva [Sopro Draconis]: +22% Dano Mágico, +20% Perfuração DEF/MDEF e +16% Dano de Fogo."] = "Cosmic companion that follows the hero across the map at all times. Passive [Draconis Breath]: +22% Magic Damage, +20% DEF/MDEF Penetration and +16% Fire Damage.",
+            ["Companheiro cósmico que segue o herói 24h no mapa. Passiva [Graça do Kirin Áureo]: +14% Vel. Movimento, +16% Dano Crítico, +18% Cura e -12% todo Dano recebido."] = "Cosmic companion that follows the hero across the map at all times. Passive [Golden Kirin's Grace]: +14% Move Speed, +16% Critical Damage, +18% Healing, and -12% all Damage taken.",
             ["Companheiro cósmico que segue o herói 24h no mapa. Passiva [Lótus Imortal]: Inicia com Reraise, +28% Cura, -18% custo de MP e +18% Res. Debuff."] = "Cosmic companion that follows the hero across the map at all times. Passive [Immortal Lotus]: Starts with Reraise, +28% Healing, -18% MP cost and +18% Debuff Res.",
             ["Companheiro cósmico que segue o herói 24h no mapa. Passiva [Visão do Astrolábio]: +22% Ouro, +22% XP, +20% Drop e +12% Recarga (CDR)."] = "Cosmic companion that follows the hero across the map at all times. Passive [Astrolabe Vision]: +22% SOB, +22% XP, +20% Drop Rate and +12% Cooldown Reduction (CDR).",
             ["Companheiro cósmico que segue o herói 24h no mapa. Passiva [Salto Singular]: +26% Dano Crítico, +22% Executar (<50% HP) e +16% Vel. Ataque."] = "Cosmic companion that follows the hero across the map at all times. Passive [Singularity Leap]: +26% Critical Damage, +22% Execute (<50% HP) and +16% Attack Speed.",

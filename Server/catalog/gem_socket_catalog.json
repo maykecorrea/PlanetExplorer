@@ -12289,6 +12289,12 @@
             "unique": false
         },
         {
+            "id": "pet_t6_kirin_aureo",
+            "slot": "Pet",
+            "gemSlots": 5,
+            "unique": false
+        },
+        {
             "id": "pet_t6_lotus_eterno",
             "slot": "Pet",
             "gemSlots": 5,
@@ -13183,6 +13189,10 @@
         },
         {
             "id": "pet_t6_herdeiro_draconis",
+            "reason": "pet"
+        },
+        {
+            "id": "pet_t6_kirin_aureo",
             "reason": "pet"
         },
         {
