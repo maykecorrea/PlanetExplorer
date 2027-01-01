@@ -119,6 +119,8 @@ namespace PlanetDiscover.Core.SquadBattle
                 EndDeferredVictoryCheck();
             }
             if (IsOver) return;
+            SquadStructureUpgradeTimerRules.TickUpgrades(this, Players[(int)SquadFaction.Expedition], dt);
+            SquadStructureUpgradeTimerRules.TickUpgrades(this, Players[(int)SquadFaction.Void], dt);
             ResolveSeparation(dt);
             TickRelays(dt);
             TickOrbitalStrikes(dt);
@@ -1125,7 +1127,10 @@ namespace PlanetDiscover.Core.SquadBattle
             }
             RemoveNonHeroEntity(t, killer);
             if (t.IsBuilding && t.Building != null)
+            {
+                SquadStructureUpgradeTimerRules.OnBranchBuildingRemoved(this, t.Faction, t.Building.StructureBranch, t.Id);
                 RequestVictoryCheck();
+            }
         }
 
         private void GrantKillXp(SquadFaction f, SquadEntity victim)
@@ -1865,6 +1870,7 @@ namespace PlanetDiscover.Core.SquadBattle
             _repairMinAccumByEntity.Remove(b.Id);
             _repairMetAccumByEntity.Remove(b.Id);
             _lastRepairNoResAlertTime.Remove(b.Id);
+            SquadStructureUpgradeTimerRules.SyncEntityUpgradeVisualState(Player(b.Faction), b);
             RecomputeSupply();
             Emit(new SquadEvent { Type = SquadEventType.BuildingComplete, SourceId = b.Id, Point = b.Pos, Faction = b.Faction, Text = b.NamePt });
 

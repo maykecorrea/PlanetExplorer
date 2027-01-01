@@ -208,6 +208,7 @@ namespace PlanetDiscover.Core.SquadBattle
             if (p == null) return SquadCommandResult.Invalid;
             var spec = GetUpgradeSpec(p, branch, faction);
             if (spec.IsMaxed) return SquadCommandResult.Invalid;
+            if (p.ActiveStructureUpgrades.ContainsKey(branch)) return SquadCommandResult.NotReady;
 
             // Exige ao menos 1 estrutura concluída desse ramo (incluindo Torres — impede evoluir com 0 torres construídas)
             int activeCount = CountBuildingsOfBranch(sim, faction, branch);
@@ -231,36 +232,60 @@ namespace PlanetDiscover.Core.SquadBattle
             var spec = GetUpgradeSpec(p, branch, faction);
             p.Minerals -= spec.CostMinerals;
             p.Metals -= spec.CostMetals;
-            p.SetStructureLevel(branch, spec.NextLevel);
+            ApplyCompletedUpgradeLevel(sim, faction, branch, spec.NextLevel, out _, out _);
+            return SquadCommandResult.Ok;
+        }
+
+        /// <summary>Aplica um nivel de estrutura concluido a faccao e a todas as construcoes vivas daquele ramo, recomputa suprimento e emite StructureUpgraded.</summary>
+        public static void ApplyCompletedUpgradeLevel(
+            SquadBattleSim sim,
+            SquadFaction faction,
+            SquadStructureBranch branch,
+            int targetLevel,
+            out int fxSource,
+            out Vec2 fxPoint)
+        {
+            fxSource = 0;
+            fxPoint = Vec2.Zero;
+            if (sim == null || branch == SquadStructureBranch.None) return;
+            var p = sim.Player(faction);
+            if (p == null) return;
+
+            int level = ClampLevel(targetLevel);
+            p.SetStructureLevel(branch, level);
 
             // Aplica imediatamente em TODAS as estruturas ativas daquele ramo
-            Vec2 fxPoint = Vec2.Zero;
-            int fxSource = 0;
             bool fxFromComplete = false;
+            bool fxFromPrimary = false;
             foreach (var e in sim.Entities)
             {
                 if (!e.IsBuilding || !e.Alive || e.Faction != faction || e.Building == null) continue;
                 if (e.Building.StructureBranch != branch) continue;
-                ApplyLevelToBuildingEntity(e, spec.NextLevel);
-                if (fxSource == 0 || (e.IsCompleteBuilding && !fxFromComplete))
+                ApplyLevelToBuildingEntity(e, level);
+                SquadStructureUpgradeTimerRules.ClearEntityUpgradeVisualState(e);
+                bool isPrimaryComplete = branch == SquadStructureBranch.Citadel && e.IsPrimaryCitadel && e.IsCompleteBuilding;
+                if (fxSource == 0
+                    || (e.IsCompleteBuilding && !fxFromComplete)
+                    || (isPrimaryComplete && !fxFromPrimary))
                 {
                     fxSource = e.Id;
                     fxPoint = e.Pos;
                     fxFromComplete = e.IsCompleteBuilding;
+                    fxFromPrimary = isPrimaryComplete;
                 }
             }
 
             sim.RecomputeSupply();
+            string titlePt = BranchNamePt(branch, faction);
             sim.Emit(new SquadEvent
             {
                 Type = SquadEventType.StructureUpgraded,
                 SourceId = fxSource,
                 Point = fxPoint,
                 Faction = faction,
-                Amount = spec.NextLevel,
-                Text = $"{spec.TitlePt} Nv.{spec.NextLevel}"
+                Amount = level,
+                Text = $"{titlePt} Nv.{level}"
             });
-            return SquadCommandResult.Ok;
         }
 
         public static void ApplyLevelToBuildingEntity(SquadEntity b, int level)

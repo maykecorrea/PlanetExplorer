@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using PlanetDiscover.Core.Items;
 using PlanetDiscover.Core.SquadBattle;
 
@@ -13,6 +14,44 @@ namespace PlanetDiscover.Core.Base
         ArmoryLab = 3,
         WarpDock = 4,
         PlanetaryShield = 5
+    }
+
+    /// <summary>Ordem persistente em tempo real (UTC) de evolução de um módulo da base.</summary>
+    [Serializable]
+    public sealed class BaseModuleUpgradeOrder
+    {
+        public BaseModuleType Module;
+        public int TargetLevel;
+        public string StartedAtUtcIso = "";
+        public string CompletesAtUtcIso = "";
+        public float TotalSeconds;
+        public float RemainingSeconds;
+        public int PaidGold;
+        public int PaidMetals;
+        public int PaidOrganic;
+        public int PaidMinerals;
+
+        public float Progress01 =>
+            TotalSeconds > 0f
+            && !float.IsNaN(TotalSeconds)
+            && !float.IsInfinity(TotalSeconds)
+            && !float.IsNaN(RemainingSeconds)
+            && !float.IsInfinity(RemainingSeconds)
+                ? Math.Max(0f, Math.Min(1f, 1f - RemainingSeconds / TotalSeconds))
+                : 1f;
+    }
+
+    /// <summary>Snapshot serializável dos níveis e timers ativos dos módulos da base.</summary>
+    [Serializable]
+    public sealed class BaseUpgradeSnapshot
+    {
+        public int SiloLevel = 1;
+        public int BarnLevel = 1;
+        public int GreenhouseLevel = 0;
+        public int ArmoryLabLevel = 1;
+        public int WarpDockLevel = 1;
+        public int PlanetaryShieldLevel = 0;
+        public List<BaseModuleUpgradeOrder> ActiveUpgrades = new List<BaseModuleUpgradeOrder>();
     }
 
     /// <summary>Contagem unificada de progresso da colônia (prédios nucleares vs. defesas/fortificações Drive).</summary>
@@ -95,12 +134,18 @@ namespace PlanetDiscover.Core.Base
     [Serializable]
     public class BaseUpgradeManager
     {
+        public const float CancelRefundRatio = 0.75f;
+
         public int SiloLevel = 1;
         public int BarnLevel = 1;
         public int GreenhouseLevel = 0;
         public int ArmoryLabLevel = 1;
         public int WarpDockLevel = 1;
         public int PlanetaryShieldLevel = 0;
+        public List<BaseModuleUpgradeOrder> ActiveUpgrades = new List<BaseModuleUpgradeOrder>();
+
+        [field: NonSerialized]
+        public event Action<BaseModuleType, int> OnModuleUpgradeCompleted;
 
         public static readonly Dictionary<BaseModuleType, BaseModuleDefinition> Catalog =
             new Dictionary<BaseModuleType, BaseModuleDefinition>
@@ -239,14 +284,92 @@ namespace PlanetDiscover.Core.Base
             );
         }
 
-        public bool TryUpgrade(BaseModuleType module, InventorySystem inv, out string reason)
+        public static float GetUpgradeDurationSeconds(int nextLevel)
         {
-            return TryUpgrade(module, inv, null, out reason);
+            int clamped = Math.Max(1, Math.Min(5, nextLevel));
+            switch (clamped)
+            {
+                case 1: return 15f;
+                case 2: return 25f;
+                case 3: return 40f;
+                case 4: return 65f;
+                case 5: return 95f;
+                default: return 95f;
+            }
         }
 
-        public bool TryUpgrade(BaseModuleType module, InventorySystem inv, ResourceMineSystem resourceMine, out string reason)
+        private void EnsureActiveUpgradesList()
         {
-            GameLanguage lang = LocalizationCatalog.ActiveLanguage;
+            if (ActiveUpgrades == null)
+                ActiveUpgrades = new List<BaseModuleUpgradeOrder>();
+        }
+
+        private static bool TryParseUtcIso(string iso, out DateTime utcResult)
+        {
+            utcResult = default;
+            if (string.IsNullOrWhiteSpace(iso)) return false;
+            return DateTime.TryParse(
+                iso.Trim(),
+                CultureInfo.InvariantCulture,
+                DateTimeStyles.AdjustToUniversal | DateTimeStyles.AssumeUniversal,
+                out utcResult);
+        }
+
+        public BaseModuleUpgradeOrder GetActiveUpgrade(BaseModuleType module)
+        {
+            if (ActiveUpgrades == null) return null;
+            for (int i = 0; i < ActiveUpgrades.Count; i++)
+            {
+                var order = ActiveUpgrades[i];
+                if (order != null && order.Module == module)
+                    return order;
+            }
+            return null;
+        }
+
+        public bool IsModuleUpgrading(BaseModuleType module) => GetActiveUpgrade(module) != null;
+
+        private void RemoveActiveUpgrade(BaseModuleType module)
+        {
+            if (ActiveUpgrades == null) return;
+            for (int i = ActiveUpgrades.Count - 1; i >= 0; i--)
+            {
+                var order = ActiveUpgrades[i];
+                if (order == null || order.Module == module)
+                    ActiveUpgrades.RemoveAt(i);
+            }
+        }
+
+        public void SyncSiloInventoryCapacity(InventorySystem inv)
+        {
+            if (inv == null) return;
+            int siloLv = Math.Max(1, SiloLevel);
+            inv.MaxSlots = Math.Max(inv.MaxSlots, 48 + (siloLv - 1) * 12);
+        }
+
+        private bool ValidateAndCheckCost(
+            BaseModuleType module,
+            InventorySystem inv,
+            ResourceMineSystem resourceMine,
+            out BaseModuleDefinition def,
+            out string modName,
+            out int curr,
+            out int goldCost,
+            out int metalsCost,
+            out int organicCost,
+            out int mineralsCost,
+            out GameLanguage lang,
+            out string reason)
+        {
+            lang = LocalizationCatalog.ActiveLanguage;
+            def = null;
+            modName = module.ToString();
+            curr = 0;
+            goldCost = 0;
+            metalsCost = 0;
+            organicCost = 0;
+            mineralsCost = 0;
+
             if (inv == null)
             {
                 reason = PickText(
@@ -260,7 +383,7 @@ namespace PlanetDiscover.Core.Base
                     "المخزون غير متاح.");
                 return false;
             }
-            if (!Catalog.TryGetValue(module, out var def))
+            if (!Catalog.TryGetValue(module, out def))
             {
                 reason = string.Format(
                     PickText(
@@ -276,8 +399,8 @@ namespace PlanetDiscover.Core.Base
                 return false;
             }
 
-            string modName = GetModuleDisplayName(module, lang);
-            int curr = Math.Max(0, GetLevel(module));
+            modName = GetModuleDisplayName(module, lang);
+            curr = Math.Max(0, GetLevel(module));
             if (curr >= def.MaxLevel)
             {
                 reason = string.Format(
@@ -295,7 +418,7 @@ namespace PlanetDiscover.Core.Base
                 return false;
             }
 
-            var (goldCost, metalsCost, organicCost, mineralsCost) = GetNextUpgradeCost(module);
+            (goldCost, metalsCost, organicCost, mineralsCost) = GetNextUpgradeCost(module);
             if (inv.Gold < goldCost)
             {
                 reason = string.Format(
@@ -351,6 +474,18 @@ namespace PlanetDiscover.Core.Base
                 return false;
             }
 
+            reason = "";
+            return true;
+        }
+
+        private static void SpendCost(
+            InventorySystem inv,
+            ResourceMineSystem resourceMine,
+            int goldCost,
+            int metalsCost,
+            int organicCost,
+            int mineralsCost)
+        {
             inv.Gold -= goldCost;
             if (resourceMine != null)
             {
@@ -366,12 +501,34 @@ namespace PlanetDiscover.Core.Base
                     inv.RemoveItem("res_organic", organicCost);
                 inv.RemoveItem("res_minerals", mineralsCost);
             }
+        }
+
+        public bool TryUpgrade(BaseModuleType module, InventorySystem inv, out string reason)
+        {
+            return TryUpgrade(module, inv, null, out reason);
+        }
+
+        public bool TryUpgrade(BaseModuleType module, InventorySystem inv, ResourceMineSystem resourceMine, out string reason)
+        {
+            if (!ValidateAndCheckCost(
+                module, inv, resourceMine,
+                out _, out string modName, out int curr,
+                out int goldCost, out int metalsCost, out int organicCost, out int mineralsCost,
+                out GameLanguage lang, out reason))
+            {
+                return false;
+            }
+
+            SpendCost(inv, resourceMine, goldCost, metalsCost, organicCost, mineralsCost);
 
             int nextLevel = curr + 1;
             SetLevel(module, nextLevel);
+            var activeOrder = GetActiveUpgrade(module);
+            if (activeOrder != null && activeOrder.TargetLevel <= nextLevel)
+                RemoveActiveUpgrade(module);
 
             if (module == BaseModuleType.Silo)
-                inv.MaxSlots = Math.Max(inv.MaxSlots, 48 + (nextLevel - 1) * 12);
+                SyncSiloInventoryCapacity(inv);
 
             reason = string.Format(
                 PickText(
@@ -386,6 +543,287 @@ namespace PlanetDiscover.Core.Base
                 modName,
                 nextLevel);
             return true;
+        }
+
+        public bool TryStartUpgrade(BaseModuleType module, DateTime utcNow, InventorySystem inv, out string reason)
+            => TryStartUpgrade(module, utcNow, inv, resourceMine: null, out _, out reason);
+
+        public bool TryStartUpgrade(
+            BaseModuleType module,
+            DateTime utcNow,
+            InventorySystem inv,
+            ResourceMineSystem resourceMine,
+            out string reason)
+            => TryStartUpgrade(module, utcNow, inv, resourceMine, out _, out reason);
+
+        public bool TryStartUpgrade(
+            BaseModuleType module,
+            DateTime utcNow,
+            InventorySystem inv,
+            ResourceMineSystem resourceMine,
+            out BaseModuleUpgradeOrder startedOrder,
+            out string reason)
+        {
+            startedOrder = null;
+            GameLanguage lang = LocalizationCatalog.ActiveLanguage;
+            if (Catalog.TryGetValue(module, out _) && IsModuleUpgrading(module))
+            {
+                string busyName = GetModuleDisplayName(module, lang);
+                reason = string.Format(
+                    PickText(
+                        lang,
+                        "{0} upgrade is already in progress.",
+                        "Evolução de {0} já está em andamento.",
+                        "Melhoria de {0} já está em curso.",
+                        "{0} 正在升级中。",
+                        "Amélioration de {0} déjà en cours.",
+                        "Verbesserung von {0} läuft bereits.",
+                        "ترقية {0} قيد التنفيذ بالفعل."),
+                    busyName);
+                return false;
+            }
+
+            if (!ValidateAndCheckCost(
+                module, inv, resourceMine,
+                out _, out string modName, out int curr,
+                out int goldCost, out int metalsCost, out int organicCost, out int mineralsCost,
+                out lang, out reason))
+            {
+                return false;
+            }
+
+            SpendCost(inv, resourceMine, goldCost, metalsCost, organicCost, mineralsCost);
+
+            int nextLevel = curr + 1;
+            float duration = GetUpgradeDurationSeconds(nextLevel);
+            DateTime nowUtc = utcNow == default ? DateTime.UtcNow : utcNow.ToUniversalTime();
+
+            EnsureActiveUpgradesList();
+            startedOrder = new BaseModuleUpgradeOrder
+            {
+                Module = module,
+                TargetLevel = nextLevel,
+                StartedAtUtcIso = nowUtc.ToString("O"),
+                CompletesAtUtcIso = nowUtc.AddSeconds(duration).ToString("O"),
+                TotalSeconds = duration,
+                RemainingSeconds = duration,
+                PaidGold = goldCost,
+                PaidMetals = metalsCost,
+                PaidOrganic = organicCost,
+                PaidMinerals = mineralsCost
+            };
+            ActiveUpgrades.Add(startedOrder);
+
+            reason = string.Format(
+                PickText(
+                    lang,
+                    "Upgrading {0} to Level {1} ({2:0}s).",
+                    "Evoluindo {0} para Nível {1} ({2:0}s).",
+                    "A melhorar {0} para Nível {1} ({2:0}s).",
+                    "正在将 {0} 升级至 {1} 级（{2:0}秒）。",
+                    "Amélioration de {0} vers le niveau {1} ({2:0}s).",
+                    "{0} wird auf Stufe {1} verbessert ({2:0}s).",
+                    "جار ترقية {0} إلى المستوى {1} ({2:0}ث)."),
+                modName,
+                nextLevel,
+                duration);
+            return true;
+        }
+
+        public bool TryCancelUpgrade(
+            BaseModuleType module,
+            out BaseModuleUpgradeOrder canceled,
+            out int refundGold,
+            out int refundMetals,
+            out int refundOrganic,
+            out int refundMinerals)
+        {
+            canceled = null;
+            refundGold = 0;
+            refundMetals = 0;
+            refundOrganic = 0;
+            refundMinerals = 0;
+            if (ActiveUpgrades == null || ActiveUpgrades.Count == 0) return false;
+
+            for (int i = 0; i < ActiveUpgrades.Count; i++)
+            {
+                var order = ActiveUpgrades[i];
+                if (order == null || order.Module != module) continue;
+
+                canceled = order;
+                ActiveUpgrades.RemoveAt(i);
+                refundGold = (int)Math.Floor(Math.Max(0, order.PaidGold) * (double)CancelRefundRatio);
+                refundMetals = (int)Math.Floor(Math.Max(0, order.PaidMetals) * (double)CancelRefundRatio);
+                refundOrganic = (int)Math.Floor(Math.Max(0, order.PaidOrganic) * (double)CancelRefundRatio);
+                refundMinerals = (int)Math.Floor(Math.Max(0, order.PaidMinerals) * (double)CancelRefundRatio);
+                return true;
+            }
+            return false;
+        }
+
+        public bool TickUpgrades(float dt, out List<BaseModuleType> completedModules)
+            => TickUpgrades(dt, inv: null, out completedModules);
+
+        public bool TickUpgrades(float dt, InventorySystem inv, out List<BaseModuleType> completedModules)
+            => ProcessActiveUpgrades(DateTime.UtcNow, dt, refreshFromUtc: false, inv, out completedModules);
+
+        public bool CatchUpOfflineUpgrades(DateTime utcNow, out List<BaseModuleType> completedModules)
+            => CatchUpOfflineUpgrades(utcNow, inv: null, out completedModules);
+
+        public bool CatchUpOfflineUpgrades(DateTime utcNow, InventorySystem inv, out List<BaseModuleType> completedModules)
+        {
+            DateTime nowUtc = utcNow == default ? DateTime.UtcNow : utcNow.ToUniversalTime();
+            return ProcessActiveUpgrades(nowUtc, dt: 0f, refreshFromUtc: true, inv, out completedModules);
+        }
+
+        private bool ProcessActiveUpgrades(
+            DateTime nowUtc,
+            float dt,
+            bool refreshFromUtc,
+            InventorySystem inv,
+            out List<BaseModuleType> completedModules)
+        {
+            completedModules = new List<BaseModuleType>();
+            if (ActiveUpgrades == null || ActiveUpgrades.Count == 0) return false;
+
+            float safeDt = dt > 0f && !float.IsNaN(dt) && !float.IsInfinity(dt) ? dt : 0f;
+            for (int i = ActiveUpgrades.Count - 1; i >= 0; i--)
+            {
+                var order = ActiveUpgrades[i];
+                if (order == null)
+                {
+                    ActiveUpgrades.RemoveAt(i);
+                    continue;
+                }
+
+                if (float.IsNaN(order.TotalSeconds) || float.IsInfinity(order.TotalSeconds) || order.TotalSeconds <= 0f)
+                    order.TotalSeconds = GetUpgradeDurationSeconds(order.TargetLevel);
+
+                if (float.IsNaN(order.RemainingSeconds) || float.IsInfinity(order.RemainingSeconds) || order.RemainingSeconds < 0f)
+                    order.RemainingSeconds = 0f;
+
+                bool hasIso = TryParseUtcIso(order.CompletesAtUtcIso, out var completesUtc);
+                if (refreshFromUtc)
+                {
+                    if (hasIso)
+                    {
+                        double utcRem = (completesUtc - nowUtc).TotalSeconds;
+                        order.RemainingSeconds = utcRem <= 0d
+                            ? 0f
+                            : (float)Math.Min(order.TotalSeconds, utcRem);
+                    }
+                }
+                else
+                {
+                    float nextRem = Math.Max(0f, order.RemainingSeconds - safeDt);
+                    if (hasIso)
+                    {
+                        double utcRem = Math.Max(0d, (completesUtc - nowUtc).TotalSeconds);
+                        nextRem = (float)Math.Min(nextRem, utcRem);
+                    }
+                    order.RemainingSeconds = Math.Min(order.TotalSeconds, nextRem);
+                }
+
+                if (order.RemainingSeconds > 0f) continue;
+
+                int maxLv = Catalog.TryGetValue(order.Module, out var def) ? def.MaxLevel : 5;
+                int clampedTarget = Math.Max(GetLevel(order.Module), Math.Min(maxLv, order.TargetLevel));
+                SetLevel(order.Module, clampedTarget);
+                if (order.Module == BaseModuleType.Silo)
+                    SyncSiloInventoryCapacity(inv);
+
+                ActiveUpgrades.RemoveAt(i);
+                completedModules.Add(order.Module);
+                OnModuleUpgradeCompleted?.Invoke(order.Module, clampedTarget);
+            }
+
+            if (completedModules.Count > 1)
+                completedModules.Reverse();
+
+            return completedModules.Count > 0;
+        }
+
+        public BaseUpgradeSnapshot ExportSnapshot()
+        {
+            var snap = new BaseUpgradeSnapshot
+            {
+                SiloLevel = SiloLevel,
+                BarnLevel = BarnLevel,
+                GreenhouseLevel = GreenhouseLevel,
+                ArmoryLabLevel = ArmoryLabLevel,
+                WarpDockLevel = WarpDockLevel,
+                PlanetaryShieldLevel = PlanetaryShieldLevel,
+                ActiveUpgrades = new List<BaseModuleUpgradeOrder>()
+            };
+
+            if (ActiveUpgrades != null)
+            {
+                for (int i = 0; i < ActiveUpgrades.Count; i++)
+                {
+                    var o = ActiveUpgrades[i];
+                    if (o == null) continue;
+                    snap.ActiveUpgrades.Add(new BaseModuleUpgradeOrder
+                    {
+                        Module = o.Module,
+                        TargetLevel = o.TargetLevel,
+                        StartedAtUtcIso = o.StartedAtUtcIso ?? "",
+                        CompletesAtUtcIso = o.CompletesAtUtcIso ?? "",
+                        TotalSeconds = o.TotalSeconds,
+                        RemainingSeconds = o.RemainingSeconds,
+                        PaidGold = o.PaidGold,
+                        PaidMetals = o.PaidMetals,
+                        PaidOrganic = o.PaidOrganic,
+                        PaidMinerals = o.PaidMinerals
+                    });
+                }
+            }
+            return snap;
+        }
+
+        public void ApplySnapshot(BaseUpgradeSnapshot snapshot)
+        {
+            if (snapshot == null) return;
+            SiloLevel = Math.Max(0, snapshot.SiloLevel);
+            BarnLevel = Math.Max(0, snapshot.BarnLevel);
+            GreenhouseLevel = Math.Max(0, snapshot.GreenhouseLevel);
+            ArmoryLabLevel = Math.Max(0, snapshot.ArmoryLabLevel);
+            WarpDockLevel = Math.Max(0, snapshot.WarpDockLevel);
+            PlanetaryShieldLevel = Math.Max(0, snapshot.PlanetaryShieldLevel);
+
+            EnsureActiveUpgradesList();
+            ActiveUpgrades.Clear();
+            if (snapshot.ActiveUpgrades == null) return;
+
+            for (int i = 0; i < snapshot.ActiveUpgrades.Count; i++)
+            {
+                var o = snapshot.ActiveUpgrades[i];
+                if (o == null) continue;
+                int maxLv = Catalog.TryGetValue(o.Module, out var def) ? def.MaxLevel : 5;
+                int currentLv = Math.Max(0, GetLevel(o.Module));
+                if (o.TargetLevel <= currentLv || o.TargetLevel > maxLv) continue;
+                if (IsModuleUpgrading(o.Module)) continue;
+
+                float total = o.TotalSeconds > 0f && !float.IsNaN(o.TotalSeconds) && !float.IsInfinity(o.TotalSeconds)
+                    ? o.TotalSeconds
+                    : GetUpgradeDurationSeconds(o.TargetLevel);
+                float rem = o.RemainingSeconds >= 0f && !float.IsNaN(o.RemainingSeconds) && !float.IsInfinity(o.RemainingSeconds)
+                    ? Math.Min(total, o.RemainingSeconds)
+                    : total;
+
+                ActiveUpgrades.Add(new BaseModuleUpgradeOrder
+                {
+                    Module = o.Module,
+                    TargetLevel = o.TargetLevel,
+                    StartedAtUtcIso = o.StartedAtUtcIso ?? "",
+                    CompletesAtUtcIso = o.CompletesAtUtcIso ?? "",
+                    TotalSeconds = total,
+                    RemainingSeconds = rem,
+                    PaidGold = Math.Max(0, o.PaidGold),
+                    PaidMetals = Math.Max(0, o.PaidMetals),
+                    PaidOrganic = Math.Max(0, o.PaidOrganic),
+                    PaidMinerals = Math.Max(0, o.PaidMinerals)
+                });
+            }
         }
 
         /// <summary>Mapeia um predio do <see cref="BaseBuildingCatalog"/> para seu modulo de upgrade correspondente.</summary>

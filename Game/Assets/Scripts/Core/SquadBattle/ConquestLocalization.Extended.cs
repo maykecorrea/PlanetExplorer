@@ -2244,6 +2244,64 @@ namespace PlanetDiscover.Core.SquadBattle
                 "Organic", "Orgânica", "Orgânica", "有机质", "Organique", "Organik", "عضوي");
             Add(d, "hud.resource_sovereigns",
                 "Sovereigns", "Soberanos", "Soberanos", "主权币", "Souverains", "Souveräne", "عملة SOB");
+
+            // =========================================================================
+            // TIMED CONSTRUCTION & UPGRADES (pc.*, base_build.*, cmd.*) (27)
+            // =========================================================================
+            Add(d, "pc.upgrade_time_fmt",
+                "Time: {0}", "Tempo: {0}", "Tempo: {0}", "耗时: {0}", "Durée : {0}", "Dauer: {0}", "الوقت: {0}");
+            Add(d, "pc.upgrading_btn_fmt",
+                "Upgrading {0}% ({1})", "Evoluindo {0}% ({1})", "A melhorar {0}% ({1})", "升级中 {0}% ({1})", "Amélioration {0} % ({1})", "Ausbau {0} % ({1})", "جاري الترقية {0}% ({1})");
+            Add(d, "pc.upgrading_status_fmt",
+                "Upgrading Lv.{0} · {1}% · {2}", "Evoluindo Nv.{0} · {1}% · {2}", "A melhorar Nv.{0} · {1}% · {2}", "正在升至 {0} 级 · {1}% · {2}", "Amélioration Niv.{0} · {1} % · {2}", "Ausbau St.{0} · {1} % · {2}", "جاري الترقية للمستوى {0} · {1}% · {2}");
+            Add(d, "pc.upgrade_cancel_btn",
+                "Cancel (75%)", "Cancelar (75%)", "Cancelar (75%)", "取消 (75%)", "Annuler (75 %)", "Abbrechen (75 %)", "إلغاء (75%)");
+            Add(d, "pc.upgrade_cancel_tip_fmt",
+                "Cancel upgrade of {0} (refunds {1} crystals, {2} metals)", "Cancelar evolução de {0} (reembolsa {1} cristais, {2} metais)", "Cancelar melhoria de {0} (reembolsa {1} cristais, {2} metais)", "取消升级 {0}（返还 {1} 水晶、{2} 金属）", "Annuler l'amélioration de {0} (rembourse {1} cristaux, {2} métaux)", "Ausbau von {0} abbrechen (erstattet {1} Kristalle, {2} Metalle)", "إلغاء ترقية {0} (يسترد {1} بلورات، {2} فلزات)");
+            Add(d, "pc.upgrade_started_fmt",
+                "Upgrading {0} to Lv.{1} ({2})...", "Evoluindo {0} para Nv.{1} ({2})...", "A melhorar {0} para Nv.{1} ({2})...", "正在将 {0} 升级至 {1} 级（{2}）...", "Amélioration de {0} vers Niv.{1} ({2})...", "Ausbau von {0} auf St.{1} ({2})...", "بدء ترقية {0} إلى المستوى {1} ({2})...");
+            Add(d, "pc.upgrade_canceled_fmt",
+                "Upgrade canceled: {0} (+75% refund)", "Evolução cancelada: {0} (reembolso +75%)", "Melhoria cancelada: {0} (reembolso +75%)", "已取消升级：{0}（返还 +75%）", "Amélioration annulée : {0} (remboursement +75 %)", "Ausbau abgebrochen: {0} (+75 % Erstattung)", "تم إلغاء الترقية: {0} (استرداد +75%)");
+            Add(d, "pc.upgrade_completed_fmt",
+                "{0} reached Lv.{1}!", "{0} alcançou Nv.{1}!", "{0} atingiu Nv.{1}!", "{0} 已升至 {1} 级！", "{0} atteint le Niv.{1} !", "{0} hat St.{1} erreicht!", "وصل {0} إلى المستوى {1}!");
+            Add(d, "pc.err.upgrade_in_progress",
+                "Already upgrading this structure.", "Esta estrutura já está em evolução.", "Esta estrutura já está em melhoria.", "该建筑正在升级中。", "Cette structure est déjà en cours d'amélioration.", "Diese Struktur wird bereits ausgebaut.", "هذه البنية قيد الترقية بالفعل.");
+            Add(d, "pc.queue_upgrade_tag",
+                "UPG", "EVO", "MEL", "升级", "AMÉ", "AUS", "ترقية");
+            Add(d, "pc.world_building_badge",
+                "BUILDING {0}%", "CONSTRUINDO {0}%", "A CONSTRUIR {0}%", "建造中 {0}%", "CONSTRUCTION {0} %", "BAU {0} %", "بناء {0}%");
+            Add(d, "pc.world_upgrading_badge",
+                "UPG {0}% · {1}", "EVO {0}% · {1}", "MEL {0}% · {1}", "升级 {0}% · {1}", "AMÉ {0} % · {1}", "AUS {0} % · {1}", "ترقية {0}% · {1}");
+            Add(d, "base_build.colony_upgrading_fmt",
+                "EVOLVING LV.{0} ({1})", "EVOLUINDO NV.{0} ({1})", "A MELHORAR NV.{0} ({1})", "升级至 {0} 级 ({1})", "AMÉLIORATION NIV.{0} ({1})", "AUSBAU ST.{0} ({1})", "ترقية مستوى {0} ({1})");
+            Add(d, "base_build.colony_cancel_btn",
+                "CANCEL", "CANCELAR", "CANCELAR", "取消", "ANNULER", "ABBRECHEN", "إلغاء");
+            Add(d, "base_build.colony_upgrade_time_fmt",
+                "Time: {0}", "Tempo: {0}", "Tempo: {0}", "耗时: {0}", "Durée : {0}", "Dauer: {0}", "الوقت: {0}");
+            Add(d, "base_build.colony_upgrade_started_fmt",
+                "Colony upgrade to Lv.{0} started ({1}).", "Evolução da colônia para Nv.{0} iniciada ({1}).", "Melhoria da colónia para Nv.{0} iniciada ({1}).", "殖民地升至 {0} 级的升级已开始（{1}）。", "Amélioration de la colonie vers Niv.{0} lancée ({1}).", "Kolonie-Ausbau auf St.{0} gestartet ({1}).", "بدأت ترقية المستعمرة إلى المستوى {0} ({1}).");
+            Add(d, "base_build.colony_upgrade_canceled_fmt",
+                "Colony upgrade canceled (+75% refund).", "Evolução da colônia cancelada (+75% reembolsado).", "Melhoria da colónia cancelada (+75% reembolsado).", "已取消殖民地升级（返还 +75%）。", "Amélioration de la colonie annulée (remboursement +75 %).", "Kolonie-Ausbau abgebrochen (+75 % Erstattung).", "تم إلغاء ترقية المستعمرة (استرداد +75%).");
+            Add(d, "base_build.colony_upgrade_completed_fmt",
+                "Colony reached Lv.{0}!", "Colônia alcançou Nv.{0}!", "Colónia atingiu Nv.{0}!", "殖民地已升至 {0} 级！", "La colonie atteint le Niv.{0} !", "Kolonie hat St.{0} erreicht!", "وصلت المستعمرة إلى المستوى {0}!");
+            Add(d, "base_build.module_upgrading_fmt",
+                "Upgrading Lv.{0} ({1})", "Evoluindo Nv.{0} ({1})", "A melhorar Nv.{0} ({1})", "升级至 {0} 级 ({1})", "Amélioration Niv.{0} ({1})", "Ausbau St.{0} ({1})", "جاري الترقية لمستوى {0} ({1})");
+            Add(d, "base_build.module_upgrade_time_fmt",
+                "Upgrade time: {0}", "Tempo de evolução: {0}", "Tempo de melhoria: {0}", "升级耗时: {0}", "Temps d'amélioration : {0}", "Ausbauzeit: {0}", "وقت الترقية: {0}");
+            Add(d, "base_build.module_cancel_btn",
+                "Cancel (75%)", "Cancelar (75%)", "Cancelar (75%)", "取消 (75%)", "Annuler (75 %)", "Abbrechen (75 %)", "إلغاء (75%)");
+            Add(d, "base_build.module_upgrade_started_fmt",
+                "Upgrading {0} to Lv.{1} ({2}).", "Evoluindo {0} para Nv.{1} ({2}).", "A melhorar {0} para Nv.{1} ({2}).", "正在将 {0} 升级至 {1} 级（{2}）。", "Amélioration de {0} vers Niv.{1} ({2}).", "Ausbau von {0} auf St.{1} ({2}).", "بدء ترقية {0} إلى المستوى {1} ({2}).");
+            Add(d, "base_build.module_upgrade_canceled_fmt",
+                "Module upgrade canceled (+75% refund).", "Evolução do módulo cancelada (+75% reembolsado).", "Melhoria do módulo cancelada (+75% reembolsado).", "已取消模块升级（返还 +75%）。", "Amélioration du module annulée (remboursement +75 %).", "Modulausbau abgebrochen (+75 % Erstattung).", "تم إلغاء ترقية الوحدة (استرداد +75%).");
+            Add(d, "base_build.module_upgrade_completed_fmt",
+                "{0} reached Lv.{1}!", "{0} alcançou Nv.{1}!", "{0} atingiu Nv.{1}!", "{0} 已升至 {1} 级！", "{0} atteint le Niv.{1} !", "{0} hat St.{1} erreicht!", "وصل {0} إلى المستوى {1}!");
+            Add(d, "base_build.err.upgrade_in_progress",
+                "Upgrade already in progress.", "Evolução já em andamento.", "Melhoria já em curso.", "升级已在进行中。", "Amélioration déjà en cours.", "Ausbau läuft bereits.", "الترقية قيد التنفيذ بالفعل.");
+            Add(d, "cmd.upgrade_structure_fmt",
+                "Upgrade {0} -> Lv.{1} ({2})", "Evoluir {0} -> Nv.{1} ({2})", "Melhorar {0} -> Nv.{1} ({2})", "升级 {0} -> {1} 级 ({2})", "Améliorer {0} -> Niv.{1} ({2})", "{0} ausbauen -> St.{1} ({2})", "ترقية {0} -> المستوى {1} ({2})");
+            Add(d, "cmd.cancel_upgrade",
+                "Cancel Upgrade (75%)", "Cancelar Evolução (75%)", "Cancelar Melhoria (75%)", "取消升级 (75%)", "Annuler l'amélioration (75 %)", "Ausbau abbrechen (75 %)", "إلغاء الترقية (75%)");
         }
     }
 }

@@ -28,6 +28,19 @@ namespace PlanetDiscover.Core.SquadBattle
     }
 
     [Serializable]
+    public sealed class SquadStructureUpgradeOrderSnapshot
+    {
+        public SquadStructureBranch Branch;
+        public int TargetLevel;
+        public float TotalSeconds;
+        public float RemainingSeconds;
+        public int AnchorEntityId;
+        public Vec2 AnchorPos;
+        public int PaidCrystals;
+        public int PaidMetals;
+    }
+
+    [Serializable]
     public sealed class SquadWaveConfigSnapshot
     {
         public bool AutoWavesEnabled;
@@ -60,6 +73,7 @@ namespace PlanetDiscover.Core.SquadBattle
         public List<SquadStringIntEntry> UpgradeLevels = new List<SquadStringIntEntry>();
         public List<string> ResearchInProgress = new List<string>();
         public List<SquadBranchLevelEntry> StructureLevels = new List<SquadBranchLevelEntry>();
+        public List<SquadStructureUpgradeOrderSnapshot> ActiveStructureUpgrades = new List<SquadStructureUpgradeOrderSnapshot>();
         public SquadWaveConfigSnapshot WaveConfig = new SquadWaveConfigSnapshot();
     }
 
@@ -221,6 +235,11 @@ namespace PlanetDiscover.Core.SquadBattle
         public bool IsPrimaryCitadel;
         public float BuildProgress = 1f;
         public int StructureLevel = 1;
+        public bool Upgrading;
+        public int UpgradeTargetLevel;
+        public float UpgradeProgress;
+        public float UpgradeRemainingSeconds;
+        public float UpgradeTotalSeconds;
         public List<SquadProductionItemSnapshot> Production = new List<SquadProductionItemSnapshot>();
         public bool HasRally;
         public Vec2 RallyPoint;
@@ -1093,6 +1112,29 @@ namespace PlanetDiscover.Core.SquadBattle
                     ps.ResearchInProgress.Add(id);
                 foreach (var kv in p.StructureLevels)
                     ps.StructureLevels.Add(new SquadBranchLevelEntry { Branch = kv.Key, Level = kv.Value });
+                if (p.ActiveStructureUpgrades.Count > 0)
+                {
+                    var activeBranches = new List<SquadStructureBranch>(p.ActiveStructureUpgrades.Count);
+                    foreach (var kv in p.ActiveStructureUpgrades)
+                        activeBranches.Add(kv.Key);
+                    activeBranches.Sort((a, b) => ((int)a).CompareTo((int)b));
+                    for (int bi = 0; bi < activeBranches.Count; bi++)
+                    {
+                        var br = activeBranches[bi];
+                        if (!p.ActiveStructureUpgrades.TryGetValue(br, out var ord) || ord == null) continue;
+                        ps.ActiveStructureUpgrades.Add(new SquadStructureUpgradeOrderSnapshot
+                        {
+                            Branch = ord.Branch,
+                            TargetLevel = ord.TargetLevel,
+                            TotalSeconds = ord.TotalSeconds,
+                            RemainingSeconds = ord.RemainingSeconds,
+                            AnchorEntityId = ord.AnchorEntityId,
+                            AnchorPos = ord.AnchorPos,
+                            PaidCrystals = ord.PaidCrystals,
+                            PaidMetals = ord.PaidMetals
+                        });
+                    }
+                }
                 ps.WaveConfig.GroundLineup.AddRange(p.WaveConfig.GroundLineup);
                 ps.WaveConfig.MonsterLineup.AddRange(p.WaveConfig.MonsterLineup);
                 ps.WaveConfig.ShipLineup.AddRange(p.WaveConfig.ShipLineup);
@@ -1157,6 +1199,11 @@ namespace PlanetDiscover.Core.SquadBattle
                     IsPrimaryCitadel = e.IsPrimaryCitadel,
                     BuildProgress = e.BuildProgress,
                     StructureLevel = e.StructureLevel,
+                    Upgrading = e.Upgrading,
+                    UpgradeTargetLevel = e.UpgradeTargetLevel,
+                    UpgradeProgress = e.UpgradeProgress,
+                    UpgradeRemainingSeconds = e.UpgradeRemainingSeconds,
+                    UpgradeTotalSeconds = e.UpgradeTotalSeconds,
                     HasRally = e.HasRally,
                     RallyPoint = e.RallyPoint,
                     RallyTargetId = e.RallyTargetId,
@@ -1503,6 +1550,7 @@ namespace PlanetDiscover.Core.SquadBattle
                 p.UpgradeLevels.Clear();
                 p.ResearchInProgress.Clear();
                 p.StructureLevels.Clear();
+                p.ActiveStructureUpgrades.Clear();
                 p.WaveConfig.GroundLineup.Clear();
                 p.WaveConfig.MonsterLineup.Clear();
                 p.WaveConfig.ShipLineup.Clear();
@@ -1551,6 +1599,35 @@ namespace PlanetDiscover.Core.SquadBattle
                             p.SetStructureLevel(b.Branch, b.Level);
                         }
                     }
+                    if (ps.ActiveStructureUpgrades != null)
+                    {
+                        for (int k = 0; k < ps.ActiveStructureUpgrades.Count; k++)
+                        {
+                            var ord = ps.ActiveStructureUpgrades[k];
+                            if (ord == null || ord.Branch == SquadStructureBranch.None) continue;
+                            int curLv = p.GetStructureLevel(ord.Branch);
+                            int targetLv = Math.Max(2, Math.Min(SquadStructureUpgradeRules.MaxLevel, ord.TargetLevel));
+                            if (targetLv <= curLv) continue;
+                            float total = SquadBattleSnapshot.IsFinite(ord.TotalSeconds) && ord.TotalSeconds > 0f
+                                ? ord.TotalSeconds
+                                : SquadStructureUpgradeTimerRules.GetUpgradeDurationSeconds(ord.Branch, targetLv);
+                            float rem = SquadBattleSnapshot.IsFinite(ord.RemainingSeconds)
+                                ? Math.Max(0f, Math.Min(total, ord.RemainingSeconds))
+                                : total;
+                            Vec2 anchorPos = SquadBattleSnapshot.IsFinite(ord.AnchorPos) ? ord.AnchorPos : Vec2.Zero;
+                            p.ActiveStructureUpgrades[ord.Branch] = new SquadStructureUpgradeOrder
+                            {
+                                Branch = ord.Branch,
+                                TargetLevel = targetLv,
+                                TotalSeconds = total,
+                                RemainingSeconds = rem,
+                                AnchorEntityId = Math.Max(0, ord.AnchorEntityId),
+                                AnchorPos = anchorPos,
+                                PaidCrystals = Math.Max(0, ord.PaidCrystals),
+                                PaidMetals = Math.Max(0, ord.PaidMetals)
+                            };
+                        }
+                    }
                     if (ps.WaveConfig != null)
                     {
                         p.WaveConfig.AutoWavesEnabled = ps.WaveConfig.AutoWavesEnabled;
@@ -1573,7 +1650,10 @@ namespace PlanetDiscover.Core.SquadBattle
                 Entities.Add(e);
                 _byId[e.Id] = e;
                 if (e.IsBuilding && e.Alive)
+                {
                     Grid.Occupy(e.Pos, e.Footprint, e.Id);
+                    SquadStructureUpgradeTimerRules.SyncEntityUpgradeVisualState(Player(e.Faction), e);
+                }
                 else if (e.IsResource && e.ResourceAmount > 0)
                     Grid.Occupy(e.Pos, 1, e.Id);
 
@@ -1858,6 +1938,11 @@ namespace PlanetDiscover.Core.SquadBattle
                 IsPrimaryCitadel = es.IsPrimaryCitadel,
                 BuildProgress = es.BuildProgress,
                 StructureLevel = Math.Max(1, es.StructureLevel),
+                Upgrading = es.Upgrading,
+                UpgradeTargetLevel = es.UpgradeTargetLevel,
+                UpgradeProgress = es.UpgradeProgress,
+                UpgradeRemainingSeconds = es.UpgradeRemainingSeconds,
+                UpgradeTotalSeconds = es.UpgradeTotalSeconds,
                 HasRally = es.HasRally,
                 RallyPoint = es.RallyPoint,
                 RallyTargetId = es.RallyTargetId,

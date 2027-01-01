@@ -136,6 +136,11 @@ namespace PlanetDiscover.Core.SquadBattle
         public bool IsPrimaryCitadel;
         public float BuildProgress = 1f;
         public int StructureLevel = 1;
+        public bool Upgrading;
+        public int UpgradeTargetLevel;
+        public float UpgradeProgress;
+        public float UpgradeRemainingSeconds;
+        public float UpgradeTotalSeconds;
         public readonly List<SquadProductionItem> Production = new List<SquadProductionItem>();
         public bool HasRally;
         public Vec2 RallyPoint;
@@ -312,7 +317,8 @@ namespace PlanetDiscover.Core.SquadBattle
     {
         Spawned = 0, Died = 1, Attack = 2, Hit = 3, Cast = 4, LevelUp = 5, BuildingPlaced = 6, BuildingComplete = 7,
         TrainComplete = 8, ResearchComplete = 9, Alert = 10, ResourceDelivered = 11, HeroRevived = 12,
-        UnderAttack = 13, Victory = 14, Defeat = 15, StructureUpgraded = 16, WaveSpawned = 17, Draw = 18
+        UnderAttack = 13, Victory = 14, Defeat = 15, StructureUpgraded = 16, WaveSpawned = 17, Draw = 18,
+        StructureUpgradeStarted = 19, StructureUpgradeCanceled = 20
     }
 
     public struct SquadEvent
@@ -359,6 +365,7 @@ namespace PlanetDiscover.Core.SquadBattle
         public readonly Dictionary<string, int> UpgradeLevels = new Dictionary<string, int>(StringComparer.Ordinal);
         public readonly HashSet<string> ResearchInProgress = new HashSet<string>(StringComparer.Ordinal);
         public readonly Dictionary<SquadStructureBranch, int> StructureLevels = new Dictionary<SquadStructureBranch, int>();
+        public readonly Dictionary<SquadStructureBranch, SquadStructureUpgradeOrder> ActiveStructureUpgrades = new Dictionary<SquadStructureBranch, SquadStructureUpgradeOrder>();
         public readonly SquadFactionWaveConfig WaveConfig = new SquadFactionWaveConfig();
 
         public int UpgradeLevel(string id) => id != null && UpgradeLevels.TryGetValue(id, out int l) ? l : 0;
