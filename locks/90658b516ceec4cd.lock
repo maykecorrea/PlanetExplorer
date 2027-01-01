@@ -1,6 +1,0 @@
-path=Game/Assets/Scripts/Presentation/HeroAnimationController.cs
-agent=mira
-task=fix-kael-idle-and-holster
-branch=agent/mira/fix-kael-idle-and-holster
-since=2027-01-01T23:19:40Z
-expires=1798874380
