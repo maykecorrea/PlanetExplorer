@@ -1215,7 +1215,7 @@ namespace PlanetDiscover.Presentation.SquadBattle
                                 if (!shouldSyncFoundColony) return;
                                 if (reportRes == null || !reportRes.Ok)
                                 {
-                                    if (reportRes == null || PlanetConquestApiClient.IsTransientHttpStatus(reportRes.Status))
+                                    if (reportRes == null || reportRes.Status == 401 || PlanetConquestApiClient.IsTransientHttpStatus(reportRes.Status))
                                         QueuePendingFoundColony(activeSession, pendingFoundPlanetId, pendingLandingX, pendingLandingZ);
                                     Debug.LogWarning($"[SquadBattle] FoundColony ({pendingFoundPlanetId}) enfileirado para retry porque ReportBattle falhou.");
                                     return;
@@ -1507,7 +1507,7 @@ namespace PlanetDiscover.Presentation.SquadBattle
                 string baseUrl = !string.IsNullOrWhiteSpace(vps.ActiveApiBaseUrl)
                     ? vps.ActiveApiBaseUrl
                     : BackendEndpointConfig.ResolveApiBaseUrl();
-                client = GetOrCreateQueueClient(baseUrl, accountId);
+                client = GetOrCreateQueueClient(session, baseUrl, accountId);
                 return true;
             }
             catch (System.Exception ex)
@@ -1641,7 +1641,7 @@ namespace PlanetDiscover.Presentation.SquadBattle
         private static string _lastQueueAccountId;
         private static PlanetConquestApiClient _offlineQueueClient;
 
-        private static PlanetConquestApiClient GetOrCreateQueueClient(string baseUrl, string accountId)
+        private static PlanetConquestApiClient GetOrCreateQueueClient(GameSession session, string baseUrl, string accountId)
         {
             string cleanAccount = (accountId ?? string.Empty).Trim();
             string cleanBaseUrl = (baseUrl ?? string.Empty).Trim().TrimEnd('/');
@@ -1649,13 +1649,14 @@ namespace PlanetDiscover.Presentation.SquadBattle
                 && !string.IsNullOrEmpty(cleanAccount)
                 && !string.Equals(_lastQueueAccountId, cleanAccount, System.StringComparison.OrdinalIgnoreCase))
             {
-                // Limpa apenas a fila em memória para não vazar entre contas; a fila persistida fica particionada por accountId
-                // (alinhado com GameSession.ResetConquestPendingQueueForAccountSwitch).
+                // Limpa apenas a fila de fallback em memória (quando session == null); a fila da sessão fica sob controle de GameSession.
                 _offlineQueueClient?.ClearPendingOps();
                 _offlineQueueClient = null;
             }
             if (!string.IsNullOrEmpty(cleanAccount))
                 _lastQueueAccountId = cleanAccount;
+            if (session != null)
+                return session.GetOrCreateConquestApiClient(baseUrl);
             if (_offlineQueueClient == null
                 || !string.Equals(_offlineQueueClient.BaseUrl, cleanBaseUrl, System.StringComparison.OrdinalIgnoreCase))
             {
@@ -1671,8 +1672,7 @@ namespace PlanetDiscover.Presentation.SquadBattle
             string baseUrl = VpsAccountBackend.ActiveBackend != null && !string.IsNullOrWhiteSpace(VpsAccountBackend.ActiveBackend.ActiveApiBaseUrl)
                 ? VpsAccountBackend.ActiveBackend.ActiveApiBaseUrl
                 : BackendEndpointConfig.ResolveApiBaseUrl();
-            var client = GetOrCreateQueueClient(baseUrl, accountId);
-            return client;
+            return GetOrCreateQueueClient(session, baseUrl, accountId);
         }
 
         private static void EnqueuePendingOpSafe(GameSession session, ConquestPendingOpDto op)
@@ -1702,7 +1702,8 @@ namespace PlanetDiscover.Presentation.SquadBattle
                 accountId = accountId,
                 planetId = planetId.Trim(),
                 tileX = tileX,
-                tileZ = tileZ
+                tileZ = tileZ,
+                heroLevel = Mathf.Max(1, ResolvePrimaryHeroLevel(session))
             };
             EnqueuePendingOpSafe(session, PlanetConquestApiClient.CreateFoundColonyPendingOp(body));
         }
@@ -1722,72 +1723,7 @@ namespace PlanetDiscover.Presentation.SquadBattle
         }
 
         private static ConquestServerStateSnapshot ConvertServerStateToSnapshot(ConquestStateDto dto)
-        {
-            var snap = new ConquestServerStateSnapshot
-            {
-                FirstBasePlanetId = dto.firstBasePlanetId ?? string.Empty,
-                TotalConquered = dto.totalConquered
-            };
-            if (dto.records != null)
-            {
-                for (int i = 0; i < dto.records.Count; i++)
-                {
-                    var r = dto.records[i];
-                    if (r == null || string.IsNullOrWhiteSpace(r.planetId)) continue;
-                    snap.Records.Add(new ConquestServerRecordSnapshot
-                    {
-                        PlanetId = r.planetId,
-                        Stage = r.stage,
-                        OrbitCleared = r.orbitCleared,
-                        GroundBattleWon = r.groundBattleWon,
-                        GroundBattlesWonCount = r.groundBattlesWonCount,
-                        MothershipLanded = r.mothershipLanded,
-                        LandingTileX = r.landingTileX,
-                        LandingTileZ = r.landingTileZ,
-                        ConqueredOrder = r.conqueredOrder,
-                        ConqueredTimestampIso = r.conqueredTimestampIso ?? string.Empty,
-                        ColonyLevel = r.colonyLevel,
-                        PendingSovereigns = r.pendingSovereigns,
-                        PendingMetals = r.pendingMetals,
-                        PendingMinerals = r.pendingMinerals,
-                        PendingOrganic = r.pendingOrganic,
-                        AccumulatedSovereigns = r.accumulatedSovereigns,
-                        AccumulatedMetals = r.accumulatedMetals,
-                        AccumulatedMinerals = r.accumulatedMinerals,
-                        AccumulatedOrganic = r.accumulatedOrganic,
-                        SiegeActive = r.siegeActive,
-                        SiegeStrength = r.siegeStrength,
-                        SiegeStartedAtIso = r.siegeStartedAtIso ?? string.Empty,
-                        SiegeExpiresAtIso = r.siegeExpiresAtIso ?? string.Empty,
-                        SiegeLastResolvedAtIso = r.siege_last_resolved_at_iso ?? string.Empty,
-                        TotalBattlesFought = r.totalBattlesFought,
-                        TotalCreepsKilled = r.totalCreepsKilled,
-                        TotalGeneralsDefeated = r.totalGeneralsDefeated
-                    });
-                }
-            }
-            if (dto.activeSieges != null)
-            {
-                for (int i = 0; i < dto.activeSieges.Count; i++)
-                {
-                    var s = dto.activeSieges[i];
-                    if (s == null || string.IsNullOrWhiteSpace(s.planetId)) continue;
-                    snap.ActiveSieges.Add(new ConquestServerSiegeSnapshot
-                    {
-                        PlanetId = s.planetId,
-                        PlanetName = s.planetName ?? string.Empty,
-                        SiegeId = s.siegeId ?? string.Empty,
-                        Active = s.active,
-                        ColonyLevel = s.colonyLevel,
-                        SiegeStrength = s.siegeStrength,
-                        StartedAtIso = !string.IsNullOrWhiteSpace(s.startedAtIso) ? s.startedAtIso : (s.startedAt ?? string.Empty),
-                        ExpiresAtIso = !string.IsNullOrWhiteSpace(s.expiresAtIso) ? s.expiresAtIso : (s.expiresAt ?? string.Empty),
-                        SiegeLastResolvedAtIso = string.Empty
-                    });
-                }
-            }
-            return snap;
-        }
+            => dto == null ? new ConquestServerStateSnapshot() : dto.ToSnapshot();
 
         private static void PersistPendingBattleNonce(string accountId, string planetId, string nonce, bool isSiege = false)
         {
@@ -2041,7 +1977,7 @@ namespace PlanetDiscover.Presentation.SquadBattle
                         {
                             string err = res != null ? FormatVpsErr(res.Status, res.Body?.error, res.Body?.code) : "sem resposta";
                             Debug.LogWarning($"[SquadBattle] ReportBattle ({cleanPlanetId}, orbitCleared={orbitCleared}, heroLv={heroLevel}) falhou: {err}");
-                            if (res == null || PlanetConquestApiClient.IsTransientHttpStatus(res.Status))
+                            if (res == null || res.Status == 401 || PlanetConquestApiClient.IsTransientHttpStatus(res.Status))
                                 EnqueuePendingOpSafe(session, PlanetConquestApiClient.CreateReportBattlePendingOp(offlineBody));
                         }
                         else
@@ -2081,7 +2017,7 @@ namespace PlanetDiscover.Presentation.SquadBattle
                     {
                         string err = res != null ? FormatVpsErr(res.Status, res.Body?.error, res.Body?.code) : "sem resposta";
                         Debug.LogWarning($"[SquadBattle] ClearOrbit ({cleanPlanetId}) falhou: {err}");
-                        if (res == null || PlanetConquestApiClient.IsTransientHttpStatus(res.Status))
+                        if (res == null || res.Status == 401 || PlanetConquestApiClient.IsTransientHttpStatus(res.Status))
                             EnqueuePendingOpSafe(session, PlanetConquestApiClient.CreateClearOrbitPendingOp(accountId, cleanPlanetId, heroLevel));
                     }
                     else
@@ -2133,7 +2069,7 @@ namespace PlanetDiscover.Presentation.SquadBattle
                     {
                         string err = res != null ? FormatVpsErr(res.Status, res.Body?.error, res.Body?.code) : "sem resposta";
                         Debug.LogWarning($"[SquadBattle] ResolveSiege ({cleanPlanetId}, won={victory}) falhou: {err}");
-                        if (res == null || PlanetConquestApiClient.IsTransientHttpStatus(res.Status))
+                        if (res == null || res.Status == 401 || PlanetConquestApiClient.IsTransientHttpStatus(res.Status))
                             EnqueuePendingOpSafe(session, PlanetConquestApiClient.CreateResolveSiegePendingOp(body));
                     }
                     else
@@ -2221,7 +2157,8 @@ namespace PlanetDiscover.Presentation.SquadBattle
                     accountId = accountId.Trim(),
                     planetId = planetId.Trim(),
                     tileX = tileX,
-                    tileZ = tileZ
+                    tileZ = tileZ,
+                    heroLevel = Mathf.Max(1, ResolvePrimaryHeroLevel(session))
                 };
                 client.FoundColony(token, body, blocking: false, cb: res =>
                 {
@@ -2229,7 +2166,7 @@ namespace PlanetDiscover.Presentation.SquadBattle
                     {
                         string err = res != null ? FormatVpsErr(res.Status, res.Body?.error, res.Body?.code) : "sem resposta";
                         Debug.LogWarning($"[SquadBattle] FoundColony ({planetId}) falhou: {err}");
-                        if (res == null || PlanetConquestApiClient.IsTransientHttpStatus(res.Status))
+                        if (res == null || res.Status == 401 || PlanetConquestApiClient.IsTransientHttpStatus(res.Status))
                             EnqueuePendingOpSafe(session, PlanetConquestApiClient.CreateFoundColonyPendingOp(body));
                     }
                     else
@@ -2251,19 +2188,47 @@ namespace PlanetDiscover.Presentation.SquadBattle
         public static bool TrySyncUpgradeColonyWithBackend(GameSession session, string planetId, ConquestWalletDto wallet, System.Action<VpsResult<ConquestUpgradeColonyResponseDto>> cb = null)
         {
             if (string.IsNullOrEmpty(planetId)) return false;
+            string cleanPlanet = planetId.Trim();
+            string fallbackAccount = ResolveFallbackAccountId(session);
             try
             {
-                if (!TryResolveBackendContext(session, out var client, out string token, out string accountId)) return false;
-                client.UpgradeColony(token, accountId, planetId, wallet, blocking: false, cb: res =>
+                if (!TryResolveBackendContext(session, out var client, out string token, out string accountId))
+                {
+                    if (!string.IsNullOrWhiteSpace(fallbackAccount))
+                    {
+                        EnqueuePendingOpSafe(session, PlanetConquestApiClient.CreateUpgradeColonyPendingOp(
+                            new ConquestUpgradeColonyBody
+                            {
+                                accountId = fallbackAccount,
+                                planetId = cleanPlanet,
+                                wallet = wallet
+                            }));
+                    }
+                    return false;
+                }
+                client.UpgradeColony(token, accountId, cleanPlanet, wallet, blocking: false, cb: res =>
                 {
                     if (res == null || !res.Ok)
                     {
                         string err = res != null ? FormatVpsErr(res.Status, res.Body?.error, res.Body?.code) : "sem resposta";
-                        Debug.LogWarning($"[SquadBattle] UpgradeColony ({planetId}) falhou: {err}");
+                        Debug.LogWarning($"[SquadBattle] UpgradeColony ({cleanPlanet}) falhou: {err}");
+                        if (res == null || res.Status == 401 || PlanetConquestApiClient.IsTransientHttpStatus(res.Status))
+                        {
+                            EnqueuePendingOpSafe(session, PlanetConquestApiClient.CreateUpgradeColonyPendingOp(
+                                new ConquestUpgradeColonyBody
+                                {
+                                    accountId = accountId,
+                                    planetId = cleanPlanet,
+                                    wallet = wallet
+                                }));
+                        }
                     }
-                    else
+                    else if (res.Body != null)
                     {
-                        ApplyServerStateIfPresent(session, res.Body?.state);
+                        if (res.Body.state != null)
+                            ApplyServerStateIfPresent(session, res.Body.state);
+                        else if (res.Body.record != null && session?.PlanetConquest != null)
+                            session.PlanetConquest.ApplyServerRecord(res.Body.record.ToSnapshot(), session.Galaxy);
                     }
                     cb?.Invoke(res);
                 });
@@ -2271,6 +2236,16 @@ namespace PlanetDiscover.Presentation.SquadBattle
             }
             catch (System.Exception ex)
             {
+                if (!string.IsNullOrWhiteSpace(fallbackAccount))
+                {
+                    EnqueuePendingOpSafe(session, PlanetConquestApiClient.CreateUpgradeColonyPendingOp(
+                        new ConquestUpgradeColonyBody
+                        {
+                            accountId = fallbackAccount,
+                            planetId = cleanPlanet,
+                            wallet = wallet
+                        }));
+                }
                 Debug.LogWarning("[SquadBattle] UpgradeColony offline-safe ignorado: " + ex.Message);
                 return false;
             }
@@ -2278,15 +2253,24 @@ namespace PlanetDiscover.Presentation.SquadBattle
 
         public static bool TrySyncCollectTributesWithBackend(GameSession session, string planetId = null, System.Action<VpsResult<ConquestCollectTributesResponseDto>> cb = null)
         {
+            string cleanPlanet = string.IsNullOrWhiteSpace(planetId) ? null : planetId.Trim();
+            string fallbackAccount = ResolveFallbackAccountId(session);
             try
             {
-                if (!TryResolveBackendContext(session, out var client, out string token, out string accountId)) return false;
-                client.CollectTributes(token, accountId, planetId, blocking: false, cb: res =>
+                if (!TryResolveBackendContext(session, out var client, out string token, out string accountId))
+                {
+                    if (!string.IsNullOrWhiteSpace(fallbackAccount))
+                        EnqueuePendingOpSafe(session, PlanetConquestApiClient.CreateCollectTributesPendingOp(fallbackAccount, cleanPlanet));
+                    return false;
+                }
+                client.CollectTributes(token, accountId, cleanPlanet, blocking: false, cb: res =>
                 {
                     if (res == null || !res.Ok)
                     {
                         string err = res != null ? FormatVpsErr(res.Status, res.Body?.error, res.Body?.code) : "sem resposta";
                         Debug.LogWarning("[SquadBattle] CollectTributes falhou: " + err);
+                        if (res == null || res.Status == 401 || PlanetConquestApiClient.IsTransientHttpStatus(res.Status))
+                            EnqueuePendingOpSafe(session, PlanetConquestApiClient.CreateCollectTributesPendingOp(accountId, cleanPlanet));
                     }
                     else
                     {
@@ -2298,6 +2282,8 @@ namespace PlanetDiscover.Presentation.SquadBattle
             }
             catch (System.Exception ex)
             {
+                if (!string.IsNullOrWhiteSpace(fallbackAccount))
+                    EnqueuePendingOpSafe(session, PlanetConquestApiClient.CreateCollectTributesPendingOp(fallbackAccount, cleanPlanet));
                 Debug.LogWarning("[SquadBattle] CollectTributes offline-safe ignorado: " + ex.Message);
                 return false;
             }

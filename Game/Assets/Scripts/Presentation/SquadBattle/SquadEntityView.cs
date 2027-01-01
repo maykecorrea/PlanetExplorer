@@ -2559,20 +2559,56 @@ namespace PlanetDiscover.Presentation.SquadBattle
             return gameObject.layer != 0 ? gameObject.layer : SquadBattleController.WorldLayer;
         }
 
+        private static Camera _cachedLayerCamera;
+        private static int _cachedLayerMask;
+        private static int _lastLayerCamMissCount = -1;
+        private static float _lastLayerCamMissTime = -10f;
+
         private static Camera ResolveLayerCamera(int layer)
         {
             int mask = 1 << Mathf.Clamp(layer, 0, 31);
             Camera mainCam = Camera.main;
             if (mainCam != null && mainCam.isActiveAndEnabled && (mainCam.cullingMask & mask) != 0)
+            {
+                _cachedLayerCamera = mainCam;
+                _cachedLayerMask = mask;
+                _lastLayerCamMissCount = -1;
                 return mainCam;
+            }
+
+            if (_cachedLayerCamera != null
+                && _cachedLayerMask == mask
+                && _cachedLayerCamera.isActiveAndEnabled
+                && (_cachedLayerCamera.cullingMask & mask) != 0)
+            {
+                return _cachedLayerCamera;
+            }
+
+            int camCount = Camera.allCamerasCount;
+            if (_cachedLayerCamera == null
+                && _cachedLayerMask == mask
+                && camCount == _lastLayerCamMissCount
+                && Mathf.Abs(Time.unscaledTime - _lastLayerCamMissTime) < 0.5f)
+            {
+                return mainCam;
+            }
 
             Camera[] all = Camera.allCameras;
             for (int i = 0; i < all.Length; i++)
             {
                 Camera c = all[i];
                 if (c != null && c.isActiveAndEnabled && (c.cullingMask & mask) != 0)
+                {
+                    _cachedLayerCamera = c;
+                    _cachedLayerMask = mask;
+                    _lastLayerCamMissCount = -1;
                     return c;
+                }
             }
+            _cachedLayerCamera = null;
+            _cachedLayerMask = mask;
+            _lastLayerCamMissCount = camCount;
+            _lastLayerCamMissTime = Time.unscaledTime;
             return mainCam;
         }
 
@@ -2613,10 +2649,23 @@ namespace PlanetDiscover.Presentation.SquadBattle
 
         private static string ResolveLevelPrefix()
         {
-            var lang = PlanetDiscover.Core.LocalizationCatalog.ActiveLanguage;
-            return (lang == PlanetDiscover.Core.GameLanguage.BR || lang == PlanetDiscover.Core.GameLanguage.PT)
-                ? "NV."
-                : "LV.";
+            switch (PlanetDiscover.Core.LocalizationCatalog.ActiveLanguage)
+            {
+                case PlanetDiscover.Core.GameLanguage.BR:
+                case PlanetDiscover.Core.GameLanguage.PT:
+                    return "NV.";
+                case PlanetDiscover.Core.GameLanguage.FR:
+                    return "NIV.";
+                case PlanetDiscover.Core.GameLanguage.AL:
+                    return "ST.";
+                case PlanetDiscover.Core.GameLanguage.CH:
+                case PlanetDiscover.Core.GameLanguage.AR:
+                case PlanetDiscover.Core.GameLanguage.EN:
+                default:
+                    // PlanetDiscoverRunic.ttf lacks CJK/Arabic glyphs and has no fallback fonts configured;
+                    // keep ASCII-safe "LV." for EN/CH/AR so world-space build badges never render tofu boxes.
+                    return "LV.";
+            }
         }
 
         private static string FormatRemainingSeconds(float seconds)

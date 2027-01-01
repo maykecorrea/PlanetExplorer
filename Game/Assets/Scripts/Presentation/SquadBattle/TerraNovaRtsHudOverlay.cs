@@ -170,6 +170,7 @@ namespace PlanetDiscover.Presentation.SquadBattle
         private RectTransform _tutorialCard;
         private Image _tutorialCardFrame;
         private Text _tutTitle;
+        private RectTransform _tutBodyClipRt;
         private Text _tutBody;
         private Text _tutProgress;
         private Text _tutSkipTxt;
@@ -220,7 +221,7 @@ namespace PlanetDiscover.Presentation.SquadBattle
         private static Sprite _white;
 
         // Obsidian-Gold AAA Palette
-        private static readonly Color BgObsidian = new Color(0.031f, 0.039f, 0.059f, 0.92f);
+        private static readonly Color BgObsidian = new Color(0.031f, 0.031f, 0.027f, 0.92f);
         private static readonly Color Gold = new Color(0.847f, 0.706f, 0.424f, 1f);
         private static readonly Color GoldBright = new Color(0.98f, 0.86f, 0.50f, 1f);
         private static readonly Color Emerald = new Color(0.28f, 0.90f, 0.58f, 1f);
@@ -241,7 +242,7 @@ namespace PlanetDiscover.Presentation.SquadBattle
             {
                 var body = PlanetDiscover.Presentation.Party.PartyUiKit.BodyFont;
                 if (body != null) return body;
-                return _fallbackFont != null ? _fallbackFont : (_fallbackFont = Resources.Load<Font>("LegacyRuntime") ?? Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf"));
+                return _fallbackFont != null ? _fallbackFont : (_fallbackFont = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf"));
             }
         }
 
@@ -384,8 +385,21 @@ namespace PlanetDiscover.Presentation.SquadBattle
                 _lastSim?.TerraNovaTutorial?.ResetForReplay();
         }
 
-        private static string FormatEnemyBaseTitle(string baseName) =>
-            LocOr7("tn.hud.enemy_base_fmt", $"ENEMY BASE | {baseName}", $"BASE INIMIGA | {baseName}", $"BASE INIMIGA | {baseName}", $"敌方基地 | {baseName}", $"BASE ENNEMIE | {baseName}", $"FEINDBASIS | {baseName}", $"قاعدة العدو | {baseName}");
+        private static string FormatEnemyBaseTitle(string baseName)
+        {
+            string fmt = LocOr7(
+                "tn.hud.enemy_base_fmt",
+                "ENEMY BASE | {0}",
+                "BASE INIMIGA | {0}",
+                "BASE INIMIGA | {0}",
+                "敌方基地 | {0}",
+                "BASE ENNEMIE | {0}",
+                "FEINDBASIS | {0}",
+                "قاعدة العدو | {0}");
+            string safeName = baseName ?? "";
+            try { return string.Format(fmt, safeName); }
+            catch (FormatException) { return fmt.Replace("{0}", safeName); }
+        }
 
         private static string ReplayTutorialLabel() =>
             LocOr7("tn.hud.replay_tut", "Replay Tutorial", "Rever Tutorial", "Rever Tutorial", "重看教程", "Revoir tutoriel", "Tutorial neu", "إعادة الشرح");
@@ -595,7 +609,7 @@ namespace PlanetDiscover.Presentation.SquadBattle
             _enemyTitleText.rectTransform.anchorMax = new Vector2(1f, 1f);
             _enemyTitleText.rectTransform.pivot = new Vector2(0f, 1f);
             _enemyTitleText.rectTransform.offsetMin = new Vector2(42f, -21f);
-            _enemyTitleText.rectTransform.offsetMax = new Vector2(-156f, -4f);
+            _enemyTitleText.rectTransform.offsetMax = new Vector2(-140f, -4f);
             _enemyTitleText.horizontalOverflow = HorizontalWrapMode.Wrap;
             _enemyTitleText.verticalOverflow = VerticalWrapMode.Overflow;
             _enemyTitleText.resizeTextForBestFit = true;
@@ -603,11 +617,11 @@ namespace PlanetDiscover.Presentation.SquadBattle
             _enemyTitleText.resizeTextMaxSize = 12;
 
             _enemyHpText = MakeText(_enemyBarRoot, "HpTxt", "2400 / 2400 (100%)", 11, TextAnchor.MiddleRight,
-                new Vector2(-12f, -4f), new Vector2(142f, 17f), Color.white, FontStyle.Bold, anchorRight: true);
-            _enemyHpText.horizontalOverflow = HorizontalWrapMode.Overflow;
+                new Vector2(-12f, -4f), new Vector2(124f, 17f), Color.white, FontStyle.Bold, anchorRight: true);
+            _enemyHpText.horizontalOverflow = HorizontalWrapMode.Wrap;
             _enemyHpText.verticalOverflow = VerticalWrapMode.Overflow;
             _enemyHpText.resizeTextForBestFit = true;
-            _enemyHpText.resizeTextMinSize = 10;
+            _enemyHpText.resizeTextMinSize = 9;
             _enemyHpText.resizeTextMaxSize = 11;
 
             var hpBg = MakePanel(_enemyBarRoot, "HpBg",
@@ -656,7 +670,7 @@ namespace PlanetDiscover.Presentation.SquadBattle
                 trt.anchoredPosition = Vector2.zero;
                 var tImg = tickGo.GetComponent<Image>();
                 tImg.sprite = WhiteSprite;
-                tImg.color = new Color(0.02f, 0.02f, 0.03f, 0.78f);
+                tImg.color = new Color(0.031f, 0.031f, 0.027f, 0.78f);
                 tImg.raycastTarget = false;
             }
 
@@ -701,12 +715,25 @@ namespace PlanetDiscover.Presentation.SquadBattle
                 new Vector2(0f, -39f), new Vector2(-32f, 1f), new Color(Gold.r, Gold.g, Gold.b, 0.36f));
             headerDiv.GetComponent<Image>().raycastTarget = false;
 
-            _tutBody = MakeText(_tutorialCard, "TutBody", "", 13, TextAnchor.UpperLeft,
-                new Vector2(16f, -46f), new Vector2(388f, 100f), TextIvory, FontStyle.Normal);
+            var tutBodyClipGo = new GameObject("TutBodyClip", typeof(RectTransform), typeof(RectMask2D));
+            tutBodyClipGo.transform.SetParent(_tutorialCard, false);
+            _tutBodyClipRt = (RectTransform)tutBodyClipGo.transform;
+            _tutBodyClipRt.anchorMin = new Vector2(0f, 1f);
+            _tutBodyClipRt.anchorMax = new Vector2(0f, 1f);
+            _tutBodyClipRt.pivot = new Vector2(0f, 1f);
+            _tutBodyClipRt.anchoredPosition = new Vector2(16f, -46f);
+            _tutBodyClipRt.sizeDelta = new Vector2(388f, 100f);
+
+            _tutBody = MakeText(_tutBodyClipRt, "TutBody", "", 13, TextAnchor.UpperLeft,
+                Vector2.zero, Vector2.zero, TextIvory, FontStyle.Normal);
+            _tutBody.rectTransform.anchorMin = Vector2.zero;
+            _tutBody.rectTransform.anchorMax = Vector2.one;
+            _tutBody.rectTransform.offsetMin = Vector2.zero;
+            _tutBody.rectTransform.offsetMax = Vector2.zero;
             _tutBody.horizontalOverflow = HorizontalWrapMode.Wrap;
             _tutBody.verticalOverflow = VerticalWrapMode.Overflow;
             _tutBody.resizeTextForBestFit = true;
-            _tutBody.resizeTextMinSize = 10;
+            _tutBody.resizeTextMinSize = 9;
             _tutBody.resizeTextMaxSize = 13;
             _tutBody.lineSpacing = 1.12f;
 
@@ -741,7 +768,7 @@ namespace PlanetDiscover.Presentation.SquadBattle
             {
                 var pill = MakePanel(_tutorialCard, "Dot" + i,
                     new Vector2(0f, 0f), new Vector2(0f, 0f), new Vector2(0f, 0f),
-                    new Vector2(16f + i * 99f, 12f), new Vector2(91f, 20f), new Color(0.06f, 0.07f, 0.10f, 0.96f));
+                    new Vector2(16f + i * 99f, 12f), new Vector2(91f, 20f), new Color(0.078f, 0.071f, 0.055f, 0.96f));
                 var pillImg = pill.GetComponent<Image>();
                 pillImg.raycastTarget = false;
                 var border = pill.gameObject.AddComponent<Outline>();
@@ -807,11 +834,7 @@ namespace PlanetDiscover.Presentation.SquadBattle
                 Cyan, x, 104f, () => OnTrainSoldier?.Invoke()); x += 110f;
             AddDockAction("guard", FrameBtnGoldPath, BtnGoldBorder, NeutralBtnTint, IconShieldPath,
                 HeroGuardLabel(),
-                new Color(0.84f, 0.90f, 0.98f), x, 108f, () =>
-                {
-                    if (OnToggleHeroGuardStance != null) OnToggleHeroGuardStance.Invoke();
-                    else OnUpgradeDefenseTower?.Invoke();
-                }, persistentBorder: true);
+                new Color(0.84f, 0.90f, 0.98f), x, 108f, () => OnToggleHeroGuardStance?.Invoke(), persistentBorder: true);
             x += 116f;
 
             // Separador vertical dourado
@@ -843,9 +866,10 @@ namespace PlanetDiscover.Presentation.SquadBattle
                 new Vector2(0f, 280f), new Vector2(BuildStripWidth, BuildStripHeight), BgObsidian);
             _buildStripFrame = AddGlassPanelFrame(_buildStrip, new Color(Gold.r, Gold.g, Gold.b, 0.92f), BuildStripWidth, BuildStripHeight);
 
+            // Lifted to y=16 so it sits cleanly above the StepBadge band (y=-4..+11) of cards 0 and 1.
             var stripHeaderRt = MakePanel(_buildStrip, "QuickBuildHeader",
                 new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(0f, 0f),
-                new Vector2(8f, 2f), new Vector2(280f, 18f), new Color(0.03f, 0.04f, 0.06f, 0.90f));
+                new Vector2(8f, 16f), new Vector2(320f, 18f), new Color(0.031f, 0.031f, 0.027f, 0.90f));
             var hdrImg = stripHeaderRt.GetComponent<Image>();
             hdrImg.raycastTarget = false;
             var hdrOutline = stripHeaderRt.gameObject.AddComponent<Outline>();
@@ -858,10 +882,10 @@ namespace PlanetDiscover.Presentation.SquadBattle
             _buildStripHeaderTxt.rectTransform.anchorMax = Vector2.one;
             _buildStripHeaderTxt.rectTransform.offsetMin = new Vector2(6f, 0f);
             _buildStripHeaderTxt.rectTransform.offsetMax = new Vector2(-6f, 0f);
-            _buildStripHeaderTxt.horizontalOverflow = HorizontalWrapMode.Overflow;
+            _buildStripHeaderTxt.horizontalOverflow = HorizontalWrapMode.Wrap;
             _buildStripHeaderTxt.verticalOverflow = VerticalWrapMode.Overflow;
             _buildStripHeaderTxt.resizeTextForBestFit = true;
-            _buildStripHeaderTxt.resizeTextMinSize = 10;
+            _buildStripHeaderTxt.resizeTextMinSize = 9;
             _buildStripHeaderTxt.resizeTextMaxSize = 10;
 
             var buildItems = new (string id, string icon, Color accent)[]
@@ -898,7 +922,7 @@ namespace PlanetDiscover.Presentation.SquadBattle
                 // Visual quick-slot badge [1..6] (nao intercepta Digit1..6 de grupos de controle!)
                 var keyChip = MakePanel(brt, "KeyChip",
                     new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), new Vector2(0f, 0.5f),
-                    new Vector2(4f, 0f), new Vector2(15f, 16f), new Color(0.03f, 0.04f, 0.06f, 0.94f));
+                    new Vector2(4f, 0f), new Vector2(15f, 16f), new Color(0.055f, 0.047f, 0.035f, 0.94f));
                 keyChip.GetComponent<Image>().raycastTarget = false;
                 var kOl = keyChip.gameObject.AddComponent<Outline>();
                 kOl.effectColor = new Color(Gold.r, Gold.g, Gold.b, 0.65f);
@@ -924,15 +948,21 @@ namespace PlanetDiscover.Presentation.SquadBattle
 
                 var cIcon = AddPngIcon(brt, "CrystalIcon", IconCrystalPath, new Vector2(49f, -18f), 11f);
                 var cTxt = MakeText(brt, "CrystalCost", "0", 10, TextAnchor.MiddleLeft,
-                    new Vector2(62f, -16f), new Vector2(36f, 14f), Cyan, FontStyle.Bold);
-                cTxt.horizontalOverflow = HorizontalWrapMode.Overflow;
+                    new Vector2(61f, -16f), new Vector2(34f, 14f), Cyan, FontStyle.Bold);
+                cTxt.horizontalOverflow = HorizontalWrapMode.Wrap;
                 cTxt.verticalOverflow = VerticalWrapMode.Overflow;
+                cTxt.resizeTextForBestFit = true;
+                cTxt.resizeTextMinSize = 8;
+                cTxt.resizeTextMaxSize = 10;
 
-                var mIcon = AddPngIcon(brt, "MetalIcon", IconMetalPath, new Vector2(96f, -18f), 11f);
+                var mIcon = AddPngIcon(brt, "MetalIcon", IconMetalPath, new Vector2(100f, -18f), 11f);
                 var mTxt = MakeText(brt, "MetalCost", "0", 10, TextAnchor.MiddleLeft,
-                    new Vector2(109f, -16f), new Vector2(44f, 14f), new Color(0.86f, 0.90f, 0.96f), FontStyle.Bold);
-                mTxt.horizontalOverflow = HorizontalWrapMode.Overflow;
+                    new Vector2(113f, -16f), new Vector2(41f, 14f), new Color(0.86f, 0.90f, 0.96f), FontStyle.Bold);
+                mTxt.horizontalOverflow = HorizontalWrapMode.Wrap;
                 mTxt.verticalOverflow = VerticalWrapMode.Overflow;
+                mTxt.resizeTextForBestFit = true;
+                mTxt.resizeTextMinSize = 8;
+                mTxt.resizeTextMaxSize = 10;
 
                 // Micro-badge contextual (ex.: "1/2" na Refinaria no Passo 2, ou "TREINO" no Quartel apos construir)
                 var badgeRt = MakePanel(brt, "StepBadge",
@@ -1052,7 +1082,7 @@ namespace PlanetDiscover.Presentation.SquadBattle
             // 3. EnemyBar (topo central livre de TacticalBar e rails laterais)
             if (_enemyBarRoot != null && !metrics.TerraNovaEnemyBar.IsEmpty)
             {
-                float barW = Mathf.Max(220f, metrics.TerraNovaEnemyBar.Width);
+                float barW = Mathf.Max(320f, metrics.TerraNovaEnemyBar.Width);
                 float barH = metrics.TerraNovaEnemyBar.Height;
                 _enemyBarRoot.sizeDelta = new Vector2(barW, barH);
                 _enemyBarRoot.anchoredPosition = new Vector2(
@@ -1163,6 +1193,7 @@ namespace PlanetDiscover.Presentation.SquadBattle
             _tutorialCard = null;
             _tutorialCardFrame = null;
             _tutTitle = null;
+            _tutBodyClipRt = null;
             _tutBody = null;
             _tutProgress = null;
             _tutSkipTxt = null;
@@ -1309,7 +1340,7 @@ namespace PlanetDiscover.Presentation.SquadBattle
             float parentScale = Mathf.Max(0.35f, safeParent != null ? safeParent.localScale.x : 1f);
             float invScale = Mathf.Clamp(1f / parentScale, 0.9f, 2.1f);
             float bobY = Mathf.Sin(unscaledTime * 5.8f) * 4f * invScale;
-            float offsetY = (safeParent == _buildStrip ? 36f : 26f) * invScale;
+            float offsetY = (safeParent == _buildStrip ? 44f : 26f) * invScale;
             float targetX = targetBtnRt.anchoredPosition.x + targetBtnRt.sizeDelta.x * 0.5f;
             float targetY = targetBtnRt.anchoredPosition.y + offsetY + bobY;
             _pointerBeaconRt.anchoredPosition = new Vector2(targetX, targetY);
@@ -1760,7 +1791,7 @@ namespace PlanetDiscover.Presentation.SquadBattle
                 bool active = !allDone && (i + 1 == stepNum);
                 if (done)
                 {
-                    _tutDots[i].color = new Color(0.06f, 0.22f, 0.14f, 0.96f);
+                    _tutDots[i].color = new Color(0.118f, 0.196f, 0.141f, 0.96f);
                     if (_tutDotBorders[i] != null) _tutDotBorders[i].effectColor = Emerald;
                     if (_tutDotLabels[i] != null) _tutDotLabels[i].gameObject.SetActive(false);
                     if (_tutDotChecks[i] != null)
@@ -1783,7 +1814,7 @@ namespace PlanetDiscover.Presentation.SquadBattle
                 }
                 else
                 {
-                    _tutDots[i].color = new Color(0.06f, 0.07f, 0.10f, 0.95f);
+                    _tutDots[i].color = new Color(0.055f, 0.047f, 0.035f, 0.95f);
                     if (_tutDotBorders[i] != null) _tutDotBorders[i].effectColor = SlateDim;
                     if (_tutDotLabels[i] != null)
                     {
@@ -1894,7 +1925,10 @@ namespace PlanetDiscover.Presentation.SquadBattle
 
             if (_tutTitle != null)
                 _tutTitle.rectTransform.sizeDelta = new Vector2(titleWidth, _tutTitle.rectTransform.sizeDelta.y);
-            _tutBody.rectTransform.sizeDelta = new Vector2(innerWidth, _tutBody.rectTransform.sizeDelta.y);
+            if (_tutBodyClipRt != null)
+                _tutBodyClipRt.sizeDelta = new Vector2(innerWidth, _tutBodyClipRt.sizeDelta.y);
+            else
+                _tutBody.rectTransform.sizeDelta = new Vector2(innerWidth, _tutBody.rectTransform.sizeDelta.y);
             _tutProgress.rectTransform.sizeDelta = new Vector2(innerWidth, _tutProgress.rectTransform.sizeDelta.y);
 
             float titleH = _tutTitle != null ? Mathf.Max(24f, Mathf.Ceil(_tutTitle.preferredHeight)) : 24f;
@@ -1905,12 +1939,13 @@ namespace PlanetDiscover.Presentation.SquadBattle
             float bodyH = Mathf.Clamp(Mathf.Ceil(_tutBody.preferredHeight), 46f, maxBodyH);
             float targetH = Mathf.Clamp(fixedChrome + bodyH, 160f, Mathf.Max(160f, _lastTutMaxH));
 
+            float currentBodyH = _tutBodyClipRt != null ? _tutBodyClipRt.sizeDelta.y : _tutBody.rectTransform.sizeDelta.y;
             bool layoutChanged = force
                 || skipVisible != _lastTutorialSkipVisible
                 || continueVisible != _lastTutorialContinueVisible
                 || Mathf.Abs(_tutorialCard.sizeDelta.x - cardWidth) > 1f
                 || Mathf.Abs(targetH - _lastTutorialHeight) > 1f
-                || Mathf.Abs(_tutBody.rectTransform.sizeDelta.y - bodyH) > 1f
+                || Mathf.Abs(currentBodyH - bodyH) > 1f
                 || Mathf.Abs(_tutProgress.rectTransform.sizeDelta.y - progH) > 1f;
 
             if (!layoutChanged) return;
@@ -1933,8 +1968,20 @@ namespace PlanetDiscover.Presentation.SquadBattle
                 divider.anchoredPosition = new Vector2(0f, -(topPad + titleH + 3f));
 
             float bodyY = topPad + titleH + dividerGap;
-            _tutBody.rectTransform.anchoredPosition = new Vector2(16f, -bodyY);
-            _tutBody.rectTransform.sizeDelta = new Vector2(innerWidth, bodyH);
+            if (_tutBodyClipRt != null)
+            {
+                _tutBodyClipRt.anchoredPosition = new Vector2(16f, -bodyY);
+                _tutBodyClipRt.sizeDelta = new Vector2(innerWidth, bodyH);
+                _tutBody.rectTransform.anchorMin = Vector2.zero;
+                _tutBody.rectTransform.anchorMax = Vector2.one;
+                _tutBody.rectTransform.offsetMin = Vector2.zero;
+                _tutBody.rectTransform.offsetMax = Vector2.zero;
+            }
+            else
+            {
+                _tutBody.rectTransform.anchoredPosition = new Vector2(16f, -bodyY);
+                _tutBody.rectTransform.sizeDelta = new Vector2(innerWidth, bodyH);
+            }
 
             float progY = bodyY + bodyH + bodyToProgressGap;
             _tutProgress.rectTransform.anchoredPosition = new Vector2(16f, -progY);

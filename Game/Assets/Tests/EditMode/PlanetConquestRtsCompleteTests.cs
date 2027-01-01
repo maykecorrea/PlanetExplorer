@@ -435,6 +435,7 @@ namespace PlanetDiscover.Tests.EditMode
             reportSim.Player(SquadFaction.Expedition).Kills = 9;
             reportSim.Player(SquadFaction.Expedition).Losses = 3;
             Run(reportSim, 5f);
+            reportSim.Surrender(SquadFaction.Void);
 
             var report = reportSim.BuildMatchReport(SquadFaction.Expedition);
             Assert.IsNotNull(report);

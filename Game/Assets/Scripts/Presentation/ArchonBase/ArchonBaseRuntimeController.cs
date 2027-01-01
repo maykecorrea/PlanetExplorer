@@ -1546,7 +1546,7 @@ namespace PlanetDiscover.Presentation.ArchonBase
 
             var shader = Shader.Find("Universal Render Pipeline/Lit")
                       ?? Shader.Find("Universal Render Pipeline/Simple Lit")
-                      ?? Shader.Find("Standard")
+                      ?? Shader.Find("Universal Render Pipeline/Unlit")
                       ?? Shader.Find("Sprites/Default");
             var mat = new Material(shader) { name = "MAT_ArchonBase_" + key };
             if (!string.IsNullOrEmpty(albedoTexPath))
@@ -2301,7 +2301,7 @@ namespace PlanetDiscover.Presentation.ArchonBase
             if (bgTex != null)
             {
                 pImg.sprite = GetOrCreateSprite(bgTex);
-                pImg.color = new Color(0.06f, 0.03f, 0.04f, 0.94f);
+                pImg.color = new Color(1f, 1f, 1f, 0.98f);
             }
             else
             {
@@ -2370,7 +2370,7 @@ namespace PlanetDiscover.Presentation.ArchonBase
                 "Docked Armada Units:\n- Archon Siege Dreadnought (High Orbit Berth)\n- Void Scythe Squadron (Active Patrol)\n- Lightning Lance Cruiser (Ready to Deploy)\n\nEmbark to return immediately to the Planetary Mothership and Star Map, or open the War Council to launch a Planetary Conquest RTS assault.");
 
             CreateIconModalButton("BtnReturnShip", prt, new Vector2(-175f, -196f), new Vector2(310f, 48f),
-                new Color(0.14f, 0.28f, 0.44f, 0.96f), IconLaunchShipPath,
+                new Color(0.24f, 0.20f, 0.14f, 0.96f), IconLaunchShipPath,
                 ConquestLocalization.T("archon.return", "RETORNAR À NAVE-MÃE", "RETURN TO MOTHERSHIP").ToUpperInvariant(), ReturnToMotherShip);
             CreateIconModalButton("BtnWarCouncil", prt, new Vector2(175f, -196f), new Vector2(310f, 48f),
                 new Color(0.68f, 0.14f, 0.24f, 0.96f), IconPcGatePath,
@@ -2410,7 +2410,7 @@ namespace PlanetDiscover.Presentation.ArchonBase
                     var crt = card.GetComponent<RectTransform>();
                     crt.anchoredPosition = new Vector2((col - 1) * 332f, 128f - row * 190f);
                     crt.sizeDelta = new Vector2(312f, 174f);
-                    card.GetComponent<Image>().color = defeated ? new Color(0.08f, 0.20f, 0.14f, 0.94f) : new Color(0.14f, 0.06f, 0.12f, 0.94f);
+                    card.GetComponent<Image>().color = defeated ? new Color(0.08f, 0.20f, 0.14f, 0.94f) : new Color(0.14f, 0.06f, 0.08f, 0.94f);
                     ApplySlicedFrameOverlay(card.transform, FrameGeneralCardPath, 40f, 0f, FrameCardSlotFallbackPath);
                     var captured = gen;
                     card.GetComponent<Button>().onClick.AddListener(() => OpenGeneralDossierModal(captured));
@@ -2607,7 +2607,7 @@ namespace PlanetDiscover.Presentation.ArchonBase
                 new Color(0.76f, 0.12f, 0.22f, 0.98f), IconPcGatePath,
                 $"{challengeLbl} MALAKOR (RTS)", () => OpenBriefingForGeneral(malakor));
             CreateIconModalButton("BtnOpenDossier", prt, new Vector2(185f, -218f), new Vector2(280f, 48f),
-                new Color(0.18f, 0.16f, 0.28f, 0.96f), IconPcStarPath,
+                new Color(0.24f, 0.20f, 0.14f, 0.96f), IconPcStarPath,
                 ConquestLocalization.T("archon.view_dossier", "VER DOSSIÊ", "VIEW DOSSIER"), () => OpenGeneralDossierModal(malakor));
         }
 
@@ -2966,7 +2966,7 @@ namespace PlanetDiscover.Presentation.ArchonBase
             var srt = scrollGo.GetComponent<RectTransform>();
             srt.anchoredPosition = new Vector2(0f, -20f);
             srt.sizeDelta = new Vector2(1020f, 430f);
-            scrollGo.GetComponent<Image>().color = new Color(0.04f, 0.03f, 0.06f, 0.86f);
+            scrollGo.GetComponent<Image>().color = new Color(0.045f, 0.038f, 0.032f, 0.88f);
 
             var contentGo = new GameObject("Content", typeof(RectTransform));
             contentGo.transform.SetParent(scrollGo.transform, false);
@@ -3025,7 +3025,7 @@ namespace PlanetDiscover.Presentation.ArchonBase
             var pfrt = portFrame.GetComponent<RectTransform>();
             pfrt.anchoredPosition = new Vector2(-310f, 0f);
             pfrt.sizeDelta = new Vector2(268f, 340f);
-            portFrame.GetComponent<Image>().color = defeated ? new Color(0.08f, 0.18f, 0.14f, 0.96f) : new Color(0.10f, 0.04f, 0.10f, 0.96f);
+            portFrame.GetComponent<Image>().color = defeated ? new Color(0.08f, 0.18f, 0.14f, 0.96f) : new Color(0.10f, 0.05f, 0.05f, 0.96f);
 
             var portTex = Resources.Load<Texture2D>(gen.PortraitResourcePath);
             if (portTex != null)
@@ -3103,7 +3103,7 @@ namespace PlanetDiscover.Presentation.ArchonBase
                     var art = abCard.GetComponent<RectTransform>();
                     art.anchoredPosition = new Vector2(cx, cy);
                     art.sizeDelta = new Vector2(292f, 60f);
-                    abCard.GetComponent<Image>().color = new Color(0.11f, 0.05f, 0.13f, 0.92f);
+                    abCard.GetComponent<Image>().color = new Color(0.11f, 0.06f, 0.05f, 0.92f);
                     ApplySlicedFrameOverlay(abCard.transform, FrameCardSlotFallbackPath, 38f, 0f);
 
                     var abTex = ResolveArchonAbilityIcon(ab);
@@ -3147,7 +3147,7 @@ namespace PlanetDiscover.Presentation.ArchonBase
                 $"{actionWord} {genName.ToUpperInvariant()}",
                 () => OpenBriefingForGeneral(gen));
             CreateIconModalButton("BtnViewAll", prt, new Vector2(175f, -254f), new Vector2(300f, 46f),
-                new Color(0.18f, 0.22f, 0.34f, 0.96f), IconArchonAltarPath,
+                new Color(0.24f, 0.20f, 0.14f, 0.96f), IconArchonAltarPath,
                 ConquestLocalization.T("archon.view_all_generals", "VER TODOS OS 6 GENERAIS", "VIEW ALL 6 GENERALS"), OpenWarCouncilModal);
         }
 
@@ -3203,7 +3203,7 @@ namespace PlanetDiscover.Presentation.ArchonBase
                     {
                         c.CardBg.color = defeated
                             ? new Color(0.08f, 0.20f, 0.14f, 0.94f)
-                            : new Color(0.11f, 0.05f, 0.11f, 0.94f);
+                            : new Color(0.11f, 0.055f, 0.065f, 0.94f);
                     }
                 }
                 if (c.SelectionAccent != null)
@@ -3249,7 +3249,7 @@ namespace PlanetDiscover.Presentation.ArchonBase
                 bool active = (int)_selectedDifficulty == i;
                 _difficultyBtnImages[i].color = active
                     ? new Color(0.76f, 0.16f, 0.24f, 0.96f)
-                    : new Color(0.16f, 0.12f, 0.20f, 0.90f);
+                    : new Color(0.18f, 0.15f, 0.12f, 0.92f);
             }
         }
 
@@ -3368,7 +3368,7 @@ namespace PlanetDiscover.Presentation.ArchonBase
                 new Color(0.58f, 0.12f, 0.18f, 0.94f), OpenWarCouncilModal);
             _btnReturnShipLbl = CreateHudActionButton("BtnReturnShip", canvasGo.transform, new Vector2(148f, -78f), new Vector2(246f, 42f),
                 IconArchonDockPath, ConquestLocalization.T("archon.return", "Retornar à Nave-Mãe", "Return to Mothership").ToUpperInvariant(),
-                new Color(0.14f, 0.22f, 0.34f, 0.92f), ReturnToMotherShip);
+                new Color(0.24f, 0.20f, 0.14f, 0.94f), ReturnToMotherShip);
 
             // Toast transitorio
             _toastRootGo = new GameObject("ToastCard", typeof(RectTransform));
@@ -3424,7 +3424,7 @@ namespace PlanetDiscover.Presentation.ArchonBase
             if (bgTex != null)
             {
                 panelImg.sprite = GetOrCreateSprite(bgTex);
-                panelImg.color = new Color(0.06f, 0.03f, 0.04f, 0.94f);
+                panelImg.color = new Color(1f, 1f, 1f, 0.98f);
             }
             else
             {
@@ -3523,7 +3523,7 @@ namespace PlanetDiscover.Presentation.ArchonBase
                         && string.Equals(_selectedGeneral.GeneralId, gen.GeneralId, StringComparison.OrdinalIgnoreCase);
                     cardBg.color = isSelected
                         ? (defeated ? new Color(0.16f, 0.34f, 0.24f, 0.98f) : new Color(0.28f, 0.09f, 0.16f, 0.98f))
-                        : (defeated ? new Color(0.08f, 0.20f, 0.14f, 0.94f) : new Color(0.11f, 0.05f, 0.11f, 0.94f));
+                        : (defeated ? new Color(0.08f, 0.20f, 0.14f, 0.94f) : new Color(0.11f, 0.055f, 0.065f, 0.94f));
 
                     var accentGo = new GameObject("SelectionAccent", typeof(RectTransform), typeof(Image));
                     accentGo.transform.SetParent(panel.transform, false);
@@ -3610,10 +3610,10 @@ namespace PlanetDiscover.Presentation.ArchonBase
                 new Color(0.76f, 0.16f, 0.24f, 0.98f), IconPcGatePath,
                 ConquestLocalization.T("archon.launch_selected", "LANÇAR CONQUISTA RTS", "LAUNCH SELECTED CONQUEST"), () => OpenBriefingForGeneral(_selectedGeneral));
             CreateIconModalButton("BtnBackShip", panel.transform, new Vector2(64f, -298f), new Vector2(288f, 46f),
-                new Color(0.16f, 0.26f, 0.42f, 0.96f), IconArchonDockPath,
+                new Color(0.24f, 0.20f, 0.14f, 0.96f), IconArchonDockPath,
                 ConquestLocalization.T("archon.return", "RETORNAR À NAVE-MÃE", "RETURN TO MOTHERSHIP").ToUpperInvariant(), ReturnToMotherShip);
             CreateIconModalButton("BtnCloseModal", panel.transform, new Vector2(334f, -298f), new Vector2(204f, 46f),
-                new Color(0.22f, 0.20f, 0.26f, 0.96f), IconPcClosePath,
+                new Color(0.20f, 0.17f, 0.14f, 0.96f), IconPcClosePath,
                 ConquestLocalization.T("modal.close", "FECHAR", "CLOSE").ToUpperInvariant() + " [ESC]", CloseWarCouncilModal);
 
             _warCouncilRootGo.SetActive(false);

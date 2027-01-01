@@ -980,21 +980,16 @@ namespace PlanetDiscover.Tests
             bool ExistsInResources(string relPath) => ExistsNonEmptyModelInResources(resourcesRoot, relPath);
 
             // Allowlists EXATAS (zero isencao generica por prefixo Models/ArchonBase/):
-            // 0 unidades + 0 generais = 0 + 1 interagivel (archon_war_table) = 1 FBX primario ausente,
-            // com FallbackModelPath real (>0 bytes) em disco.
+            // 0 unidades + 0 generais + 0 interagiveis = 0 FBXs primarios ausentes (24/24 em disco, incl. archon_war_table).
             var pendingDropInUnitModels = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
 
             var pendingDropInGeneralModels = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
 
-            var pendingDropInInteractableModels = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
-            {
-                // 1 drop-in pendente interagivel (ArchonBaseWorldData.GetInteractables)
-                "Models/ArchonBase/archon_war_table",
-            };
+            var pendingDropInInteractableModels = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
 
             Assert.AreEqual(0, pendingDropInUnitModels.Count, "Allowlist de unidades pendentes deve conter exatamente 0 paths (todas as unidades Void base presentes em disco).");
             Assert.AreEqual(0, pendingDropInGeneralModels.Count, "Allowlist de generais pendentes deve conter exatamente 0 paths (6/6 presentes em disco).");
-            Assert.AreEqual(1, pendingDropInInteractableModels.Count, "Allowlist de interagiveis pendentes deve conter exatamente 1 path.");
+            Assert.AreEqual(0, pendingDropInInteractableModels.Count, "Allowlist de interagiveis pendentes deve conter exatamente 0 paths (archon_war_table presente em disco).");
 
             var observedMissingUnitModels = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             var observedMissingGeneralModels = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
@@ -1112,9 +1107,9 @@ namespace PlanetDiscover.Tests
                 observedMissingUnitModels.Count + observedMissingGeneralModels.Count,
                 "Total de unidades + generais com FBX primario pendente deve ser exatamente 0.");
             Assert.AreEqual(
-                1,
+                0,
                 observedMissingUnitModels.Count + observedMissingGeneralModels.Count + observedMissingInteractableModels.Count,
-                "Total de FBXs primarios ausentes (apenas archon_war_table) deve ser exatamente 1.");
+                "Total de FBXs primarios ausentes deve ser exatamente 0 (24/24 presentes em disco, incl. archon_war_table).");
 
             // Valida presenca fisica dos novos FBXs AAA instalados por @drive-assets (#695)
             string[] driveRequiredModels =
