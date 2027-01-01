@@ -78,8 +78,8 @@ namespace PlanetDiscover.Presentation.AureaNexo
             switch (MotionKind)
             {
                 case AureaNexoAmbientMotionKind.HoverOrbitVehicle:
-                    bobY = Mathf.Sin(t * 2.1f + PhaseOffset) * 0.24f;
-                    rollDeg = -dir * 5.5f;
+                    bobY = Mathf.Sin(t * 0.65f + PhaseOffset) * 0.045f;
+                    rollDeg = -dir * 2.2f;
                     break;
                 case AureaNexoAmbientMotionKind.GlideSkyManta:
                     radius = OrbitRadius + Mathf.Sin(_angle * 2f) * 8.5f;
