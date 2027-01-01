@@ -17,50 +17,46 @@ namespace PlanetDiscover.Presentation
         public bool CombatReadyIdleActive => _combatReadyIdle;
 
         /// <summary>True quando o nome de clip pertence a uma guarda/mira de combate ou rifle que jamais pode ficar presa em exploração.</summary>
-        internal static bool IsCombatOrGunStanceClipName(string clipName)
-        {
-            if (string.IsNullOrEmpty(clipName)) return false;
-            if (string.Equals(clipName, HeroCombatReadyRules.GuardClipName, System.StringComparison.OrdinalIgnoreCase)
-                || string.Equals(clipName, GunAnimationRules.RifleCombatIdleClip, System.StringComparison.OrdinalIgnoreCase)
-                || string.Equals(clipName, "Rifle_Idle_Espingarda", System.StringComparison.OrdinalIgnoreCase)
-                || string.Equals(clipName, GunAnimationRules.PistolCombatIdleClip, System.StringComparison.OrdinalIgnoreCase)
-                || string.Equals(clipName, GunAnimationRules.DualPistolCombatIdleClip, System.StringComparison.OrdinalIgnoreCase)
-                || string.Equals(clipName, GunAnimationRules.BowCombatIdleClip, System.StringComparison.OrdinalIgnoreCase)
-                || clipName.StartsWith("ClassAnim_Stance_", System.StringComparison.OrdinalIgnoreCase)
-                || clipName.StartsWith("Sword_and_Shield_Pack_sword and shield idle", System.StringComparison.OrdinalIgnoreCase)
-                || clipName.StartsWith("Capoeira_Pack_ginga", System.StringComparison.OrdinalIgnoreCase))
-                return true;
-            return false;
-        }
+        internal static bool IsCombatOrGunStanceClipName(string clipName) =>
+            HeroRelaxedIdleRules.IsForbiddenRelaxedCombatClip(clipName);
 
-        /// <summary>Garante que o slot IdleOrStop contenha um clip relaxado de exploração válido (nunca uma pose de rifle/guarda).</summary>
+        /// <summary>Garante que o slot IdleOrStop contenha um clip relaxado de exploração válido (nunca uma pose de rifle/guarda/agachada).</summary>
         private AnimationClip EnsureRelaxedIdleSlotHealthy()
         {
             if (_isMonsterHumanoidLocomotion)
                 return _loadedClips.TryGetValue(HeroMotionState.IdleOrStop, out var monsterClip) ? monsterClip : null;
 
-            if (HasEquippedWeapon)
+            if (_gunRelaxedIdleApplied && _gunFamily != GunFamily.None && !IsInCombatStance && !_combatReadyIdle
+                && _loadedClips.TryGetValue(HeroMotionState.IdleOrStop, out var activeGunRelaxed)
+                && activeGunRelaxed != null)
             {
-                string weaponRelaxedName = ResolveRelaxedIdleClipName();
-                var weaponRelaxed = LoadClipByResourceName(weaponRelaxedName);
-                if (weaponRelaxed != null)
-                {
-                    _loadedClips[HeroMotionState.IdleOrStop] = weaponRelaxed;
-                    return weaponRelaxed;
-                }
+                string expectedGunRelaxed = GunAnimationRules.RelaxedIdleClip(_gunFamily);
+                if (!string.IsNullOrEmpty(expectedGunRelaxed)
+                    && string.Equals(GetResourceNameOfClip(activeGunRelaxed), expectedGunRelaxed, System.StringComparison.OrdinalIgnoreCase))
+                    return activeGunRelaxed;
             }
 
-            if (_gunRelaxedIdleApplied && _loadedClips.TryGetValue(HeroMotionState.IdleOrStop, out var gunRelaxed)
-                && gunRelaxed != null && !IsCombatOrGunStanceClipName(GetResourceNameOfClip(gunRelaxed)))
-                return gunRelaxed;
+            UseCustomAvatarRelaxedIdle(out string customRelaxedIdle);
+            bool hasGunFamily = _gunFamily != GunFamily.None;
+            bool arcanaActive = _arcanaPersonalityActive && _activeArcanaGenderSet != null;
+            var candidates = HeroRelaxedIdleRules.BuildRelaxedIdleCandidateOrder(
+                customAvatarIdleClip: customRelaxedIdle,
+                hasGunFamily: hasGunFamily,
+                gunRelaxedIdleClip: hasGunFamily ? GunAnimationRules.RelaxedIdleClip(_gunFamily) : null,
+                arcanaPersonalityActive: arcanaActive,
+                arcanaExplorationIdleClip: arcanaActive ? ResolveArcanaExplorationIdleClipName() : null,
+                preferredIdleOverride: _preferredIdleClipOverride,
+                profileIdleClip: ActiveProfile != null ? ActiveProfile.IdleClip : null,
+                profileIdleFallbackClip: ActiveProfile != null ? ActiveProfile.IdleClipFallback : null,
+                weaponRelaxedIdleClip: HasEquippedWeapon && ActiveWeaponPreset != null ? ActiveWeaponPreset.RelaxedIdleClip : null);
 
-            if (_arcanaPersonalityActive && _activeArcanaGenderSet != null)
+            for (int i = 0; i < candidates.Count; i++)
             {
-                var arcanaClip = LoadClipByResourceName(ResolveArcanaExplorationIdleClipName());
-                if (arcanaClip != null)
+                var candidateClip = LoadClipByResourceName(candidates[i]);
+                if (candidateClip != null)
                 {
-                    _loadedClips[HeroMotionState.IdleOrStop] = arcanaClip;
-                    return arcanaClip;
+                    _loadedClips[HeroMotionState.IdleOrStop] = candidateClip;
+                    return candidateClip;
                 }
             }
 
@@ -68,13 +64,7 @@ namespace PlanetDiscover.Presentation
                 && cur != null && !IsCombatOrGunStanceClipName(GetResourceNameOfClip(cur)))
                 return cur;
 
-            var healed = LoadClipByResourceName(ResolveRelaxedIdleClipName());
-            if (healed != null)
-            {
-                _loadedClips[HeroMotionState.IdleOrStop] = healed;
-                return healed;
-            }
-            return cur;
+            return null;
         }
 
         /// <summary>Liga/desliga a guarda no parado. Idempotente; seguro chamar todo quadro.</summary>
