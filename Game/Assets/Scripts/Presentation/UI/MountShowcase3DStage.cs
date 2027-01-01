@@ -27,7 +27,7 @@ namespace PlanetDiscover.Presentation.UI
         private const float CameraNear = 0.1f;
         private const float CameraFar = 45f;
         private const float MinCamDistance = 3.20f;
-        private const float MaxCamDistance = 12.20f;
+        private const float MaxCamDistance = 13.60f;
         private const float DefaultCamDistance = 7.20f;
         private const float DefaultYawDegrees = -34f;
         private const float DefaultPitchDegrees = 13f;
@@ -421,8 +421,21 @@ namespace PlanetDiscover.Presentation.UI
             float distFlightH = (flightSpan * 0.5f * 1.28f) / tanHalfVFov;
             float distWidth = (_fittedBoundsRadius * 1.38f) / tanHalfHFov;
 
-            _groundBaseCamDistance = Mathf.Clamp(Mathf.Max(distGroundH, distWidth), 5.80f, 10.40f);
-            float flightTarget = Mathf.Clamp(Mathf.Max(distFlightH, distWidth), 6.50f, MaxCamDistance);
+            // Keep the closest edge of the obsidian pedestal skirt above NDC -0.88 at default pitch.
+            float pitchRad = DefaultPitchDegrees * Mathf.Deg2Rad;
+            float cosP = Mathf.Cos(pitchRad);
+            float sinP = Mathf.Sin(pitchRad);
+            float groundLookY = Mathf.Max(0.70f, (PedestalBottomY + GroundHoverY + _fittedBoundsHeight) * 0.50f);
+            float flightLookY = Mathf.Max(1.05f, (PedestalBottomY + FlightHoverY + _fittedBoundsHeight) * 0.50f);
+            float groundDrop = groundLookY - PedestalBottomY;
+            float flightDrop = flightLookY - PedestalBottomY;
+            float distGroundPed = (groundDrop * cosP + PedestalSkirtRadius * sinP) / (0.88f * tanHalfVFov)
+                + PedestalSkirtRadius * cosP - groundDrop * sinP;
+            float distFlightPed = (flightDrop * cosP + PedestalSkirtRadius * sinP) / (0.88f * tanHalfVFov)
+                + PedestalSkirtRadius * cosP - flightDrop * sinP;
+
+            _groundBaseCamDistance = Mathf.Clamp(Mathf.Max(Mathf.Max(distGroundH, distGroundPed), distWidth), 5.80f, 12.00f);
+            float flightTarget = Mathf.Clamp(Mathf.Max(Mathf.Max(distFlightH, distFlightPed), distWidth), 6.50f, MaxCamDistance);
             _flightExtraCamDistance = Mathf.Clamp(Mathf.Max(0.75f, flightTarget - _groundBaseCamDistance), 0.75f, 1.80f);
         }
 
@@ -883,69 +896,7 @@ namespace PlanetDiscover.Presentation.UI
 
         private static bool TryMeasureBoundsInPivotSpace(GameObject modelGo, Transform pivot, out Bounds result)
         {
-            result = default;
-            if (modelGo == null || pivot == null)
-            {
-                return false;
-            }
-
-            Matrix4x4 pivotInv = pivot.worldToLocalMatrix;
-            bool hasBounds = false;
-            Vector3 min = Vector3.zero;
-            Vector3 max = Vector3.zero;
-
-            MeshFilter[] meshFilters = modelGo.GetComponentsInChildren<MeshFilter>(true);
-            for (int i = 0; i < meshFilters.Length; i++)
-            {
-                MeshFilter mf = meshFilters[i];
-                if (mf == null || mf.sharedMesh == null) continue;
-                Renderer mr = mf.GetComponent<Renderer>();
-                if (mr == null || !mr.enabled) continue;
-                AccumulateBounds(pivotInv * mf.transform.localToWorldMatrix, mf.sharedMesh.bounds, ref hasBounds, ref min, ref max);
-            }
-
-            SkinnedMeshRenderer[] skinned = modelGo.GetComponentsInChildren<SkinnedMeshRenderer>(true);
-            for (int i = 0; i < skinned.Length; i++)
-            {
-                SkinnedMeshRenderer smr = skinned[i];
-                if (smr == null || !smr.enabled || smr.sharedMesh == null) continue;
-                AccumulateBounds(pivotInv * smr.transform.localToWorldMatrix, smr.localBounds, ref hasBounds, ref min, ref max);
-            }
-
-            if (!hasBounds)
-            {
-                return false;
-            }
-
-            result = new Bounds((min + max) * 0.5f, max - min);
-            return true;
-        }
-
-        private static void AccumulateBounds(Matrix4x4 toPivot, Bounds bounds, ref bool hasBounds, ref Vector3 min, ref Vector3 max)
-        {
-            Vector3 c = bounds.center;
-            Vector3 e = bounds.extents;
-            for (int sx = -1; sx <= 1; sx += 2)
-            {
-                for (int sy = -1; sy <= 1; sy += 2)
-                {
-                    for (int sz = -1; sz <= 1; sz += 2)
-                    {
-                        Vector3 p = toPivot.MultiplyPoint3x4(new Vector3(c.x + e.x * sx, c.y + e.y * sy, c.z + e.z * sz));
-                        if (!hasBounds)
-                        {
-                            min = p;
-                            max = p;
-                            hasBounds = true;
-                        }
-                        else
-                        {
-                            min = Vector3.Min(min, p);
-                            max = Vector3.Max(max, p);
-                        }
-                    }
-                }
-            }
+            return PlanetDiscover.Presentation.Mounts.MountBoundsUtility.TryMeasureBoundsInSpace(modelGo, pivot, out result);
         }
 
         private static void StripPhysicsComponents(GameObject root)

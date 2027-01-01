@@ -1039,56 +1039,13 @@ namespace PlanetDiscover.Presentation.Mounts
                 return;
             }
 
-            Matrix4x4 pivotInv = pivot.worldToLocalMatrix;
-            bool hasBounds = false;
-            float minY = float.PositiveInfinity;
-
-            MeshFilter[] meshFilters = modelGo.GetComponentsInChildren<MeshFilter>(true);
-            for (int i = 0; i < meshFilters.Length; i++)
-            {
-                MeshFilter mf = meshFilters[i];
-                if (mf == null || mf.sharedMesh == null) continue;
-                Renderer mr = mf.GetComponent<Renderer>();
-                if (mr == null || !mr.enabled) continue;
-                AccumulateBoundsMinY(pivotInv * mf.transform.localToWorldMatrix, mf.sharedMesh.bounds, ref hasBounds, ref minY);
-            }
-
-            SkinnedMeshRenderer[] skinned = modelGo.GetComponentsInChildren<SkinnedMeshRenderer>(true);
-            for (int i = 0; i < skinned.Length; i++)
-            {
-                SkinnedMeshRenderer smr = skinned[i];
-                if (smr == null || !smr.enabled || smr.sharedMesh == null) continue;
-                AccumulateBoundsMinY(pivotInv * smr.transform.localToWorldMatrix, smr.localBounds, ref hasBounds, ref minY);
-            }
-
+            bool hasBounds = MountBoundsUtility.TryMeasureMinYInSpace(modelGo, pivot, out float minY);
             if (hasBounds && Mathf.Abs(minY) > 0.02f)
             {
                 float lift = Mathf.Clamp(-minY, -MaxBoundsLiftClamp, MaxBoundsLiftClamp);
                 Vector3 lp = modelGo.transform.localPosition;
                 lp.y += lift;
                 modelGo.transform.localPosition = lp;
-            }
-        }
-
-        private static void AccumulateBoundsMinY(Matrix4x4 toPivot, Bounds bounds, ref bool hasBounds, ref float minY)
-        {
-            Vector3 c = bounds.center;
-            Vector3 e = bounds.extents;
-            for (int sx = -1; sx <= 1; sx += 2)
-            {
-                for (int sy = -1; sy <= 1; sy += 2)
-                {
-                    for (int sz = -1; sz <= 1; sz += 2)
-                    {
-                        Vector3 corner = new Vector3(c.x + e.x * sx, c.y + e.y * sy, c.z + e.z * sz);
-                        float y = toPivot.MultiplyPoint3x4(corner).y;
-                        if (y < minY)
-                        {
-                            minY = y;
-                            hasBounds = true;
-                        }
-                    }
-                }
             }
         }
 

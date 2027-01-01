@@ -497,28 +497,25 @@ namespace PlanetDiscover.Presentation.Mounts
 
             if (_modelInstance != null && _visualRoot != null)
             {
-                Matrix4x4 rootInv = _visualRoot.worldToLocalMatrix;
-
-                MeshFilter[] filters = _modelInstance.GetComponentsInChildren<MeshFilter>(true);
-                for (int i = 0; i < filters.Length; i++)
+                if (MountBoundsUtility.TryMeasureBoundsInSpace(
+                    _modelInstance.gameObject,
+                    _visualRoot,
+                    out Bounds measured,
+                    out Vector3 leftmost,
+                    out Vector3 rightmost,
+                    out bool hasLateral))
                 {
-                    MeshFilter mf = filters[i];
-                    if (mf == null || mf.sharedMesh == null) continue;
-                    Renderer r = mf.GetComponent<Renderer>();
-                    if (r == null || !r.enabled) continue;
-                    Matrix4x4 toRoot = rootInv * mf.transform.localToWorldMatrix;
-                    EncapsulateTransformedBounds(toRoot, mf.sharedMesh.bounds, ref hasBounds, ref combined,
-                        ref leftmostX, ref leftmostY, ref leftmostZ, ref rightmostX, ref rightmostY, ref rightmostZ);
-                }
-
-                SkinnedMeshRenderer[] skinned = _modelInstance.GetComponentsInChildren<SkinnedMeshRenderer>(true);
-                for (int i = 0; i < skinned.Length; i++)
-                {
-                    SkinnedMeshRenderer smr = skinned[i];
-                    if (smr == null || !smr.enabled || smr.sharedMesh == null) continue;
-                    Matrix4x4 toRoot = rootInv * smr.transform.localToWorldMatrix;
-                    EncapsulateTransformedBounds(toRoot, smr.localBounds, ref hasBounds, ref combined,
-                        ref leftmostX, ref leftmostY, ref leftmostZ, ref rightmostX, ref rightmostY, ref rightmostZ);
+                    hasBounds = true;
+                    combined = measured;
+                    if (hasLateral)
+                    {
+                        leftmostX = leftmost.x;
+                        leftmostY = leftmost.y;
+                        leftmostZ = leftmost.z;
+                        rightmostX = rightmost.x;
+                        rightmostY = rightmost.y;
+                        rightmostZ = rightmost.z;
+                    }
                 }
             }
 
@@ -556,58 +553,14 @@ namespace PlanetDiscover.Presentation.Mounts
             }
         }
 
-        private static void EncapsulateTransformedBounds(
-            Matrix4x4 toRoot,
-            Bounds b,
-            ref bool hasBounds,
-            ref Bounds combined,
-            ref float leftmostX,
-            ref float leftmostY,
-            ref float leftmostZ,
-            ref float rightmostX,
-            ref float rightmostY,
-            ref float rightmostZ)
-        {
-            Vector3 c = b.center;
-            Vector3 e = b.extents;
-            for (int sx = -1; sx <= 1; sx += 2)
-            {
-                for (int sy = -1; sy <= 1; sy += 2)
-                {
-                    for (int sz = -1; sz <= 1; sz += 2)
-                    {
-                        Vector3 p = toRoot.MultiplyPoint3x4(new Vector3(c.x + e.x * sx, c.y + e.y * sy, c.z + e.z * sz));
-                        if (!hasBounds)
-                        {
-                            combined = new Bounds(p, Vector3.zero);
-                            hasBounds = true;
-                        }
-                        else
-                        {
-                            combined.Encapsulate(p);
-                        }
-
-                        if (p.x < leftmostX)
-                        {
-                            leftmostX = p.x;
-                            leftmostY = p.y;
-                            leftmostZ = p.z;
-                        }
-
-                        if (p.x > rightmostX)
-                        {
-                            rightmostX = p.x;
-                            rightmostY = p.y;
-                            rightmostZ = p.z;
-                        }
-                    }
-                }
-            }
-        }
-
         private void BuildUnderMountPedestalRings()
         {
             float baseRadius = Mathf.Max(0.95f, _profile.SteppingPlatformRadius * 1.15f);
+            if (_showcaseWindSimulated)
+            {
+                baseRadius = Mathf.Min(baseRadius, 1.75f);
+            }
+
             string innerTexPath = string.Equals(_profile.GroundSigilTexturePath, MountVfxProfileCatalog.TexShockRing, StringComparison.Ordinal)
                 ? MountVfxProfileCatalog.TexArcaneRune
                 : MountVfxProfileCatalog.TexShockRing;
@@ -618,13 +571,13 @@ namespace PlanetDiscover.Presentation.Mounts
             float groundY = Mathf.Max(0.03f, _minY + 0.03f);
             GameObject outerGo = CreateQuadObject("UnderMountPedestalRing_Outer", _vfxRootTr, _xzQuadMesh, outerMat);
             _underOuterRingTr = outerGo.transform;
-            _underOuterRingTr.localPosition = new Vector3(0f, groundY, 0f);
+            _underOuterRingTr.localPosition = new Vector3(_localBounds.center.x, groundY, _localBounds.center.z);
             _underOuterRingTr.localScale = Vector3.one * (baseRadius * 2f);
             _underOuterRingRenderer = outerGo.GetComponent<MeshRenderer>();
 
             GameObject innerGo = CreateQuadObject("UnderMountPedestalRing_Inner", _vfxRootTr, _xzQuadMesh, innerMat);
             _underInnerRingTr = innerGo.transform;
-            _underInnerRingTr.localPosition = new Vector3(0f, groundY + 0.015f, 0f);
+            _underInnerRingTr.localPosition = new Vector3(_localBounds.center.x, groundY + 0.015f, _localBounds.center.z);
             _underInnerRingTr.localScale = Vector3.one * (baseRadius * 1.44f);
             _underInnerRingRenderer = innerGo.GetComponent<MeshRenderer>();
         }
@@ -734,9 +687,9 @@ namespace PlanetDiscover.Presentation.Mounts
 
         private void BuildThrusterPlumes()
         {
-            float spreadX = Mathf.Clamp(_halfSpanX * 0.28f, 0.22f, 0.65f);
-            float plumeY = Mathf.Clamp(_minY + _heightY * 0.36f, 0.30f, 1.35f);
-            float plumeZ = _rearZ - 0.05f;
+            float spreadX = Mathf.Clamp(_halfSpanX * 0.24f, 0.16f, 0.52f);
+            float plumeY = Mathf.Clamp(_minY + _heightY * 0.42f, 0.25f, 1.65f);
+            float plumeZ = _rearZ - 0.04f;
 
             Vector3 leftPos = new Vector3(-spreadX, plumeY, plumeZ);
             Vector3 rightPos = new Vector3(spreadX, plumeY, plumeZ);
@@ -879,19 +832,18 @@ namespace PlanetDiscover.Presentation.Mounts
                 Color.white,
                 104);
 
-            float bodyRef = Mathf.Clamp(Mathf.Max(_heightY, _halfSpanX) * 0.90f, 1.05f, 2.55f);
-            float haloZ = _localBounds.center.z - _localBounds.extents.z * 0.22f;
-            float haloY = _centerY + _heightY * 0.08f;
+            float footprint = Mathf.Clamp(Mathf.Max(_halfSpanX * 2f, _frontZ - _rearZ) * 0.92f, 1.55f, 3.25f);
+            float baseY = Mathf.Max(0.055f, _minY + 0.055f);
 
             Vector3[] presetEulers =
             {
-                new Vector3(16f, 0f, 0f),
-                new Vector3(-22f, 18f, 28f),
-                new Vector3(12f, -16f, -42f)
+                Vector3.zero,
+                new Vector3(4.5f, 0f, -3.5f),
+                new Vector3(-4.0f, 0f, 4.5f)
             };
-            float[] scaleMul = { 1.05f, 1.28f, 0.76f };
+            float[] scaleMul = { 0.92f, 1.12f, 0.68f };
             float[] spinDeg = { 26f, -34f, 44f };
-            float[] wobbleAmp = { 4.5f, 7.0f, 9.0f };
+            float[] wobbleAmp = { 1.2f, 2.2f, 2.8f };
             float[] wobbleFreq = { 0.85f, 1.15f, 1.45f };
             Color[] tints = { _primaryColor, _secondaryColor, Color.Lerp(_coreColor, _primaryColor, 0.45f) };
 
@@ -902,13 +854,17 @@ namespace PlanetDiscover.Presentation.Mounts
                 Transform pivotTr = pivotGo.transform;
                 pivotTr.SetParent(_vfxRootTr, false);
 
-                Vector3 basePos = new Vector3(0f, haloY + (i == 2 ? 0.14f : 0f), haloZ - i * 0.09f);
+                Vector3 basePos = new Vector3(_localBounds.center.x, baseY + i * 0.055f, _localBounds.center.z);
                 pivotTr.localPosition = basePos;
                 pivotTr.localRotation = Quaternion.Euler(presetEulers[i]);
 
-                GameObject quadGo = CreateQuadObject("OrbitingHaloQuad_" + i, pivotTr, _xyQuadMesh, haloMat);
+                GameObject quadGo = CreateQuadObject("OrbitingHaloQuad_" + i, pivotTr, _xzQuadMesh, haloMat);
                 Transform quadTr = quadGo.transform;
-                float ringSize = bodyRef * scaleMul[i];
+                float ringSize = footprint * scaleMul[i];
+                if (_showcaseWindSimulated)
+                {
+                    ringSize = Mathf.Min(ringSize, 3.85f);
+                }
                 quadTr.localScale = Vector3.one * ringSize;
 
                 _haloRings[i] = new HaloRingEntry
@@ -1217,6 +1173,10 @@ namespace PlanetDiscover.Presentation.Mounts
                 : Mathf.Lerp(1.0f, 0.32f, flightBlend);
 
             float baseRadius = Mathf.Max(0.95f, _profile.SteppingPlatformRadius * 1.15f);
+            if (_showcaseWindSimulated)
+            {
+                baseRadius = Mathf.Min(baseRadius, 1.75f);
+            }
             float breathe = Mathf.Lerp(0.96f, 1.05f, Mathf.Clamp01((pulseValue - _profile.EmissivePulseMin)
                 / Mathf.Max(0.05f, _profile.EmissivePulseMax - _profile.EmissivePulseMin)));
 
@@ -1291,6 +1251,26 @@ namespace PlanetDiscover.Presentation.Mounts
                     continue;
                 }
 
+                float edgeFade = 1f;
+                if (slot.LocalMode)
+                {
+                    slot.LocalPos.z -= slot.DriftSpeed * dt;
+                    if (slot.SpawnedInFlight)
+                    {
+                        slot.LocalPos.y -= 0.34f * dt;
+                    }
+
+                    float radialDist = Mathf.Sqrt(slot.LocalPos.x * slot.LocalPos.x + slot.LocalPos.z * slot.LocalPos.z);
+                    if (radialDist >= 2.00f)
+                    {
+                        slot.Active = false;
+                        slot.Go.SetActive(false);
+                        continue;
+                    }
+
+                    edgeFade = 1f - SmoothStep01((radialDist - 1.25f) / 0.70f);
+                }
+
                 anyActive = true;
                 float t = Mathf.Clamp01(slot.Age / Mathf.Max(0.05f, slot.Lifetime));
                 float eased = 1f - (1f - t) * (1f - t) * (1f - t);
@@ -1299,7 +1279,7 @@ namespace PlanetDiscover.Presentation.Mounts
 
                 float fadeIn = SmoothStep01(t / 0.14f);
                 float fadeOut = t <= 0.14f ? 1f : Mathf.Pow(1f - (t - 0.14f) / 0.86f, 1.45f);
-                float alpha = Mathf.Clamp01(fadeIn * fadeOut * (slot.SpawnedInFlight ? 0.92f : 0.82f));
+                float alpha = Mathf.Clamp01(fadeIn * fadeOut * edgeFade * (slot.SpawnedInFlight ? 0.92f : 0.82f));
 
                 Color baseTint = slot.UseSecondaryColor ? _secondaryColor : _primaryColor;
                 float coreFlash = t < 0.22f ? (1f - t / 0.22f) * 0.55f : 0f;
@@ -1310,11 +1290,6 @@ namespace PlanetDiscover.Presentation.Mounts
 
                 if (slot.LocalMode)
                 {
-                    slot.LocalPos.z -= slot.DriftSpeed * dt;
-                    if (slot.SpawnedInFlight)
-                    {
-                        slot.LocalPos.y -= 0.34f * dt;
-                    }
                     slot.Tr.localPosition = slot.LocalPos;
                     slot.Tr.localRotation = Quaternion.Euler(0f, spinAngle, 0f);
                     slot.Tr.localScale = Vector3.one * diameter;
@@ -1351,23 +1326,32 @@ namespace PlanetDiscover.Presentation.Mounts
             float lateral = _profile.IsHoverVehicle ? 0f : _stepSideSign * Mathf.Clamp(_halfSpanX * 0.24f, 0.14f, 0.36f);
             _stepSideSign = -_stepSideSign;
 
+            bool localMode = _showcaseWindSimulated;
             float discY = Mathf.Max(0.03f, _minY + (isFlight ? 0.01f : 0.04f));
             float radius = Mathf.Max(0.65f, _profile.SteppingPlatformRadius * Mathf.Lerp(0.88f, 1.12f, isFlight ? 1f : speedNorm));
+            if (localMode)
+            {
+                radius = Mathf.Min(radius, 0.92f);
+            }
 
             slot.Active = true;
-            slot.LocalMode = _showcaseWindSimulated;
+            slot.LocalMode = localMode;
             slot.Age = 0f;
-            slot.Lifetime = Mathf.Lerp(1.05f, 0.72f, speedNorm);
+            slot.Lifetime = localMode
+                ? Mathf.Lerp(0.75f, 0.50f, speedNorm)
+                : Mathf.Lerp(1.05f, 0.72f, speedNorm);
             slot.BaseRadius = radius;
             slot.StartAngleDeg = (_stepSpawnIndex * 47f) % 360f;
             slot.SpinSpeedDeg = (_stepSideSign > 0 ? 1f : -1f) * Mathf.Lerp(28f, 54f, speedNorm);
             slot.UseSecondaryColor = (_stepSpawnIndex & 1) == 1;
             slot.SpawnedInFlight = isFlight;
-            slot.DriftSpeed = Mathf.Lerp(2.4f, 6.2f, speedNorm);
+            slot.DriftSpeed = localMode
+                ? Mathf.Lerp(1.6f, 3.4f, speedNorm)
+                : Mathf.Lerp(2.4f, 6.2f, speedNorm);
 
             if (slot.LocalMode)
             {
-                slot.LocalPos = new Vector3(lateral, discY, _profile.IsHoverVehicle ? 0.05f : 0.35f);
+                slot.LocalPos = new Vector3(lateral, discY, _profile.IsHoverVehicle ? 0.05f : 0.25f);
                 slot.Tr.localPosition = slot.LocalPos;
                 slot.Tr.localRotation = Quaternion.Euler(0f, slot.StartAngleDeg, 0f);
             }
@@ -1541,14 +1525,14 @@ namespace PlanetDiscover.Presentation.Mounts
                     ThrusterShockSlot slot = _thrusterShockPool[_shockSpawnIndex];
                     _shockSpawnIndex = (_shockSpawnIndex + 1) % _thrusterShockPool.Length;
 
-                    float plumeY = Mathf.Clamp(_minY + _heightY * 0.36f, 0.30f, 1.35f);
-                    Vector3 spawnLocal = new Vector3(0f, plumeY, _rearZ - 0.25f);
+                    float plumeY = Mathf.Clamp(_minY + _heightY * 0.42f, 0.25f, 1.65f);
+                    Vector3 spawnLocal = new Vector3(_localBounds.center.x, plumeY, _rearZ - 0.18f);
 
                     slot.Active = true;
                     slot.LocalMode = _showcaseWindSimulated;
                     slot.Age = 0f;
                     slot.Lifetime = 0.45f;
-                    slot.BaseScale = Mathf.Clamp(_halfSpanX * 0.85f, 0.65f, 1.65f);
+                    slot.BaseScale = Mathf.Clamp(_halfSpanX * 0.52f, 0.42f, 0.95f);
                     slot.DriftSpeed = Mathf.Lerp(4.2f, 8.8f, speedNorm);
 
                     if (slot.LocalMode)
@@ -1594,6 +1578,15 @@ namespace PlanetDiscover.Presentation.Mounts
                 if (slot.LocalMode)
                 {
                     slot.LocalPos.z -= slot.DriftSpeed * dt;
+                    float absZ = Mathf.Abs(slot.LocalPos.z);
+                    if (absZ > 3.1f)
+                    {
+                        slot.Active = false;
+                        slot.Go.SetActive(false);
+                        continue;
+                    }
+
+                    alpha *= 1f - SmoothStep01((absZ - 1.9f) / 1.2f);
                     slot.Tr.localPosition = slot.LocalPos;
                     slot.Tr.localScale = Vector3.one * scale;
                 }
@@ -1635,7 +1628,7 @@ namespace PlanetDiscover.Presentation.Mounts
             float spinBoost = Mathf.Lerp(1.0f, 1.85f, Mathf.Max(speedNorm, flightBlend * 0.65f));
             float breathe = Mathf.Lerp(0.95f, 1.06f, Mathf.Clamp01((pulseValue - _profile.EmissivePulseMin)
                 / Mathf.Max(0.05f, _profile.EmissivePulseMax - _profile.EmissivePulseMin)));
-            float alpha = Mathf.Lerp(0.54f, 0.84f, Mathf.Max(flightBlend * 0.6f, speedNorm));
+            float alpha = Mathf.Lerp(0.36f, 0.60f, Mathf.Max(flightBlend * 0.6f, speedNorm));
 
             for (int i = 0; i < _haloRings.Length; i++)
             {
@@ -1651,10 +1644,15 @@ namespace PlanetDiscover.Presentation.Mounts
                     ring.BaseEuler.x + wobbleX,
                     ring.BaseEuler.y + wobbleY,
                     ring.BaseEuler.z);
-                ring.Pivot.localPosition = ring.BaseLocalPos + new Vector3(0f, Mathf.Sin(_animPhase + ring.PhaseOffset) * 0.045f, 0f);
+                ring.Pivot.localPosition = ring.BaseLocalPos + new Vector3(0f, Mathf.Sin(_animPhase + ring.PhaseOffset) * 0.018f, 0f);
 
-                ring.QuadTr.Rotate(0f, 0f, ring.SpinSpeedDeg * spinBoost * dt, Space.Self);
-                ring.QuadTr.localScale = Vector3.one * (ring.BaseScale * breathe);
+                ring.QuadTr.Rotate(0f, ring.SpinSpeedDeg * spinBoost * dt, 0f, Space.Self);
+                float ringScale = ring.BaseScale * breathe;
+                if (_showcaseWindSimulated)
+                {
+                    ringScale = Mathf.Min(ringScale, 3.85f);
+                }
+                ring.QuadTr.localScale = Vector3.one * ringScale;
 
                 ApplyColorBlock(ring.Renderer, ScaleRgbAlpha(ring.TintColor, 1.02f, alpha));
             }
