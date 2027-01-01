@@ -2820,6 +2820,7 @@ namespace PlanetDiscover.Presentation
                     }
                 }
             }
+            InitializeCaveEntryState(spawnedFromReturnJourney);
 
             var rig = HeroRuntimeSpawnAndLocomotion.SpawnOrReplaceRuntimeHero(
                 existingPlaceholder: placeholderGo,
@@ -3551,6 +3552,7 @@ namespace PlanetDiscover.Presentation
             TickCenarioCCavernCollapseSequence(dt);
             TickKharDunCosmicTimeAndSurvival(dt, cutsceneOrSlowMo || menuWorld.AnyMenuOpen);
             TickReturnJourneyProximity();
+            TickCaveEntranceProximity(dt, menuWorld.AnyMenuOpen);
             UpdatePetCompanion(dt);
             WorldLootDropManager.FindForScene(gameObject.scene)?.TickSobAutoMagnet(CameraFocusPoint, HeroTransform, Session, ShowToast);
             ScanNearestInteractable();
@@ -4587,7 +4589,13 @@ namespace PlanetDiscover.Presentation
                     float d = Vector3.Distance(
                         new Vector3(CameraFocusPoint.x, 0f, CameraFocusPoint.z),
                         new Vector3(nearestLoot.transform.position.x, 0f, nearestLoot.transform.position.z));
-                    if (d <= bestDist)
+                    if (KharDunCaveEntryRules.ShouldLootStealInteractable(
+                        SceneKind == KharDunSceneKind.CenarioA_CrateraDaNave,
+                        IsPendingReturnToCrashedShip,
+                        IsCenarioACaveUnlocked(),
+                        _nearestInteractableName,
+                        bestDist,
+                        d))
                     {
                         bestDist = d;
                         _nearestInteractable = nearestLoot.gameObject;
@@ -4738,7 +4746,7 @@ namespace PlanetDiscover.Presentation
                 true);
             Camera cam = TacticalCamera != null ? TacticalCamera : Camera.main;
             Vector3 world = _nearestInteractable != null
-                ? ResolveInteractPromptAnchor(_nearestInteractable.transform)
+                ? ResolveVisiblePromptAnchor(cam, _nearestInteractable.transform, _nearestInteractableName)
                 : Vector3.zero;
             string text = "";
             Color? promptAccent = null;
@@ -4976,29 +4984,9 @@ namespace PlanetDiscover.Presentation
                 ReturnFromCenarioBToCenarioA();
                 return;
             }
-            if (n == "Trigger_ToCenarioB" || n == "Socket_CaveEntrance_Arch" || n == "Socket_CaveEntrance_ToCenarioB")
+            if (KharDunCaveEntryRules.IsCaveEntranceSocketName(n))
             {
-                if (IsPendingReturnToCrashedShip)
-                {
-                    ShowToast(PlanetDiscover.Core.LocalizationCatalog.T(
-                        "A caverna desabou! Siga o caminho dourado no minimapa até a Nave Acidentada!",
-                        "The cavern collapsed! Follow the golden minimap route back to the Crashed Ship!"));
-                    return;
-                }
-                if (!prog.CenarioBCaveUnlocked &&
-                    (prog.ValeriusKorrRecruited
-                     || prog.IsPartyMember(PartyCompanionIds.ValeriusKorr)
-                     || (Session.Chapter01 != null && Session.Chapter01.CaveEntranceUnlocked)))
-                {
-                    prog.CenarioBCaveUnlocked = true;
-                }
-                if (prog.EnterCenarioB())
-                {
-                    Session.SynchronizeChronologicalStoryProgress();
-                    Session.NotifyStateChanged();
-                    TryEnterNextCenario();
-                }
-                else ShowToast("Fale com Valerius Korr ao sul da entrada antes de descer à caverna!");
+                TryEnterCenarioBFromCenarioA(showLockedToast: true);
                 return;
             }
             if (n == "Socket_FloorInscriptionTablet" || n == "Socket_FloorInscription_Tablet")
@@ -5182,7 +5170,6 @@ namespace PlanetDiscover.Presentation
                 Physics.Raycast(ray, out RaycastHit archHit, 140f, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Collide))
             {
                 Transform ht = archHit.collider != null ? archHit.collider.transform : null;
-                bool isCaveHit = false;
                 bool isReturnDwarfHit = false;
                 bool isShipHit = false;
                 for (Transform t = ht; t != null; t = t.parent)
@@ -5196,13 +5183,6 @@ namespace PlanetDiscover.Presentation
                     if (tn == "Socket_CrashedShip" || tn.IndexOf("crashed_ship", StringComparison.OrdinalIgnoreCase) >= 0)
                     {
                         isShipHit = true;
-                        break;
-                    }
-                    if (tn == "Trigger_ToCenarioB" || tn == "Socket_CaveEntrance_Arch"
-                        || tn == "Socket_CaveEntrance_ToCenarioB"
-                        || tn.IndexOf("cave_entrance", StringComparison.OrdinalIgnoreCase) >= 0)
-                    {
-                        isCaveHit = true;
                         break;
                     }
                 }
@@ -5244,26 +5224,8 @@ namespace PlanetDiscover.Presentation
                         }
                     }
                 }
-                if (isCaveHit)
-                {
-                    Transform caveSocket = FindSocket("Socket_CaveEntrance_Arch")
-                                           ?? FindSocket("Socket_CaveEntrance_ToCenarioB")
-                                           ?? FindSocket("Trigger_ToCenarioB");
-                    if (caveSocket != null)
-                    {
-                        float distXZ = Vector2.Distance(
-                            new Vector2(CameraFocusPoint.x, CameraFocusPoint.z),
-                            new Vector2(caveSocket.position.x, caveSocket.position.z));
-                        if (distXZ <= PassageInteractRadiusMeters + 1.5f)
-                        {
-                            _nearestInteractable = caveSocket.gameObject;
-                            _nearestInteractableName = caveSocket.name;
-                            TryInteractNearest();
-                            return true;
-                        }
-                    }
-                }
             }
+            if (TryHandleCenarioACaveClick(ray)) return true;
 
             // Clique direto no Cristal Verde Flutuante ou na Porta/Portal Oculto no Cenário B
             if (SceneKind == KharDunSceneKind.CenarioB_CavernaDos4Pilares &&
