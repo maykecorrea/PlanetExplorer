@@ -1,0 +1,6 @@
+path=Game/Assets/Resources/Shaders/VFX/VFX_HangarJetTurbineIdle.shader
+agent=pulsar
+task=corrigir-travamento-na-abertura-do-jogo
+branch=agent/pulsar/corrigir-travamento-na-abertura-do-jogo
+since=2027-01-01T12:34:21Z
+expires=1798835661
