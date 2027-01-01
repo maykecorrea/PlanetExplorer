@@ -1,0 +1,6 @@
+path=Game/Assets/Scripts/Backend/GameSettingsManager.cs
+agent=mira
+task=fix-tutorial-narrator-voice
+branch=agent/mira/fix-tutorial-narrator-voice
+since=2027-01-01T22:51:36Z
+expires=1798872696
