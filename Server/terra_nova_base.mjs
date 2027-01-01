@@ -7,6 +7,8 @@
 export const HEADQUARTERS_ID = 'base_hub';
 export const DEMOLISH_REFUND_RATIO = 0.5;
 export const MAX_BRIDGE_CHAIN_TILES = 8;
+export const MAX_TILE_LIST_LENGTH = 2500;
+export const MAX_BUILDINGS_COUNT = 128;
 
 export const DEFAULT_BUILD_ZONE = Object.freeze({
   minX: -15,
@@ -155,12 +157,40 @@ export function computeDemolishRefund(def) {
   };
 }
 
+function parseNonNegFiniteWalletField(value) {
+  if (typeof value !== 'number' || !Number.isFinite(value) || value < 0) return null;
+  return Math.trunc(value);
+}
+
+function parseWalletStrict(raw) {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return { ok: false };
+  const sovereigns = parseNonNegFiniteWalletField(raw.sovereigns);
+  const metals = parseNonNegFiniteWalletField(raw.metals);
+  const minerals = parseNonNegFiniteWalletField(raw.minerals);
+  if (sovereigns === null || metals === null || minerals === null) return { ok: false };
+  let organic = 0;
+  if (raw.organic !== undefined) {
+    organic = parseNonNegFiniteWalletField(raw.organic);
+    if (organic === null) return { ok: false };
+  }
+  return {
+    ok: true,
+    value: { sovereigns, metals, minerals, organic },
+  };
+}
+
+function zeroWallet() {
+  return { sovereigns: 0, metals: 0, minerals: 0, organic: 0 };
+}
+
 export function canAffordCost(wallet, cost) {
-  const w = wallet || {};
+  const parsed = parseWalletStrict(wallet);
+  if (!parsed.ok) return false;
+  const w = parsed.value;
   return (
-    (Number(w.sovereigns) || 0) >= (cost.sovereigns || 0) &&
-    (Number(w.metals) || 0) >= (cost.metals || 0) &&
-    (Number(w.minerals) || 0) >= (cost.minerals || 0)
+    w.sovereigns >= (cost?.sovereigns || 0) &&
+    w.metals >= (cost?.metals || 0) &&
+    w.minerals >= (cost?.minerals || 0)
   );
 }
 
@@ -324,9 +354,27 @@ export function evaluateBaseAction({
     return { ok: false, code: 'InvalidAction', message: 'Ação de base desconhecida.' };
   }
 
+  if (Array.isArray(buildings) && buildings.length > MAX_BUILDINGS_COUNT) {
+    return { ok: false, code: 'TooManyBuildings', message: `Limite máximo de construções excedido (máx. ${MAX_BUILDINGS_COUNT}).` };
+  }
+  if (Array.isArray(blockedTiles) && blockedTiles.length > MAX_TILE_LIST_LENGTH) {
+    return { ok: false, code: 'TooManyTiles', message: `Lista blockedTiles excede o limite (máx. ${MAX_TILE_LIST_LENGTH}).` };
+  }
+  if (Array.isArray(waterTiles) && waterTiles.length > MAX_TILE_LIST_LENGTH) {
+    return { ok: false, code: 'TooManyTiles', message: `Lista waterTiles excede o limite (máx. ${MAX_TILE_LIST_LENGTH}).` };
+  }
+
+  if (rotationQuarterTurns !== undefined && rotationQuarterTurns !== null && parseFiniteInt(rotationQuarterTurns) === null) {
+    return { ok: false, code: 'InvalidRotation', message: 'rotationQuarterTurns deve ser um número finito.' };
+  }
+
   const def = getBuildingDef(buildingId);
   if (!def) {
     return { ok: false, code: 'UnknownBuilding', message: 'Prédio desconhecido.' };
+  }
+
+  if (wallet !== null && wallet !== undefined && !parseWalletStrict(wallet).ok) {
+    return { ok: false, code: 'InvalidWallet', message: 'Valores de wallet devem ser números finitos não-negativos.' };
   }
 
   const isColonyFounded = colonyFounded === true;
@@ -484,7 +532,7 @@ export function evaluateBaseAction({
   else if (!def.isHeadquarters && !hasHq) failure = 'HeadquartersMissing';
   else if (!isMove && countOf >= Math.max(1, def.maxCount)) failure = 'LimitReached';
   else if (tileFailure) failure = tileFailure;
-  else if (!isMove && !def.isHeadquarters && wallet !== null && !canAffordCost(wallet, def.cost)) {
+  else if (!isMove && !def.isHeadquarters && wallet !== null && wallet !== undefined && !canAffordCost(wallet, def.cost)) {
     failure = 'CannotAfford';
   }
 
@@ -548,23 +596,48 @@ export function evaluateBaseAction({
 
 export function simulateBaseAction(input) {
   const action = String(input?.action ?? 'place').trim().toLowerCase() || 'place';
-  const evalRes = evaluateBaseAction({ ...input, action });
-  const buildings = (Array.isArray(input?.buildings) ? input.buildings : [])
-    .map(normalizePlacedBuilding)
-    .filter(Boolean);
-  const wallet = {
-    sovereigns: Math.trunc(Number(input?.wallet?.sovereigns) || 0),
-    metals: Math.trunc(Number(input?.wallet?.metals) || 0),
-    minerals: Math.trunc(Number(input?.wallet?.minerals) || 0),
-    organic: Math.trunc(Number(input?.wallet?.organic) || 0),
-  };
+  const rawBuildings = Array.isArray(input?.buildings) ? input.buildings : [];
+  if (rawBuildings.length > MAX_BUILDINGS_COUNT) {
+    return {
+      ok: false,
+      code: 'TooManyBuildings',
+      message: `Limite máximo de construções excedido (máx. ${MAX_BUILDINGS_COUNT}).`,
+      buildings: [],
+      wallet: zeroWallet(),
+    };
+  }
+  const buildings = rawBuildings.map(normalizePlacedBuilding).filter(Boolean);
+  const hasWallet = input?.wallet !== null && input?.wallet !== undefined;
+  const parsedWallet = hasWallet ? parseWalletStrict(input.wallet) : { ok: true, value: zeroWallet() };
+  const wallet = parsedWallet.ok ? parsedWallet.value : zeroWallet();
 
+  const evalRes = evaluateBaseAction({ ...input, action });
   if (!evalRes.ok) {
     return { ...evalRes, buildings, wallet };
   }
 
   const def = getBuildingDef(evalRes.buildingId);
   if (action === 'place') {
+    if (!def.isHeadquarters && !hasWallet) {
+      return {
+        ...evalRes,
+        ok: false,
+        code: 'CannotAfford',
+        buildings,
+        wallet: zeroWallet(),
+        message: `Recursos insuficientes: informe wallet válido para ${def.namePt}.`,
+      };
+    }
+    if (!def.isHeadquarters && !canAffordCost(wallet, def.cost)) {
+      return {
+        ...evalRes,
+        ok: false,
+        code: 'CannotAfford',
+        buildings,
+        wallet,
+        message: `Recursos insuficientes para ${def.namePt}.`,
+      };
+    }
     wallet.sovereigns -= def.cost.sovereigns;
     wallet.metals -= def.cost.metals;
     wallet.minerals -= def.cost.minerals;
