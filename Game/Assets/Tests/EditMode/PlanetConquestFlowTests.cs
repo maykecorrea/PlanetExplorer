@@ -135,16 +135,23 @@ namespace PlanetDiscover.Tests.EditMode
             Assert.AreEqual(goldBefore + pending.Sovereigns, session.Inventory.Gold);
             Assert.IsFalse(session.PlanetConquest.GetTotalPendingTributes().HasAny);
 
-            // Upgrade da Colônia Nv.1 -> Nv.2
+            // Upgrade da Colônia Nv.1 -> Nv.2 (temporizado: 30s)
             session.Inventory.Gold += 5000;
             session.ResourceMine.AddResource(PlanetResourceType.Metals, 100, session.Inventory);
             session.ResourceMine.AddResource(PlanetResourceType.Minerals, 100, session.Inventory);
             session.ResourceMine.AddResource(PlanetResourceType.OrganicMatter, 100, session.Inventory);
             var upgRes = session.UpgradePlanetColony("planet_terra_verde");
             Assert.IsTrue(upgRes.Ok, upgRes.Message);
-            Assert.AreEqual(2, session.PlanetConquest.GetRecord("planet_terra_verde").ColonyLevel);
+            var upgradingRec = session.PlanetConquest.GetRecord("planet_terra_verde");
+            Assert.IsNotNull(upgradingRec);
+            Assert.IsTrue(upgradingRec.IsUpgrading);
+            Assert.AreEqual(2, upgradingRec.UpgradingTargetLevel);
+            Assert.AreEqual(1, upgradingRec.ColonyLevel);
+            Assert.AreEqual(30f, upgradingRec.UpgradeTotalSeconds, 0.001f);
+            string expectedCompletesAtIso = upgradingRec.UpgradeCompletesAtIso;
+            Assert.IsFalse(string.IsNullOrEmpty(expectedCompletesAtIso));
 
-            // Roundtrip JSON Save/Load
+            // Roundtrip JSON Save/Load preserva upgrade em andamento e prazo UTC exato
             var repo = new LocalJsonSaveRepository();
             string json = repo.SerializeToJson(session);
             var restored = new GameSession(999);
@@ -153,10 +160,18 @@ namespace PlanetDiscover.Tests.EditMode
             var restoredRec = restored.PlanetConquest.GetRecord("planet_terra_verde");
             Assert.IsNotNull(restoredRec);
             Assert.IsTrue(restoredRec.IsConquered);
-            Assert.AreEqual(2, restoredRec.ColonyLevel);
+            Assert.IsTrue(restoredRec.IsUpgrading);
+            Assert.AreEqual(2, restoredRec.UpgradingTargetLevel);
+            Assert.AreEqual(1, restoredRec.ColonyLevel);
+            Assert.AreEqual(expectedCompletesAtIso, restoredRec.UpgradeCompletesAtIso);
             Assert.AreEqual(7, restoredRec.LandingTileX);
             Assert.AreEqual(-3, restoredRec.LandingTileZ);
             Assert.AreEqual("planet_terra_verde", restored.PlanetConquest.FirstBasePlanetId);
+
+            // Avança além de UpgradeCompletesAtIso para concluir a evolução para Nv.2
+            restored.PlanetConquest.CatchUpColonyUpgrades(System.DateTime.UtcNow.AddSeconds(35), restored.Galaxy);
+            Assert.AreEqual(2, restoredRec.ColonyLevel);
+            Assert.IsFalse(restoredRec.IsUpgrading);
         }
 
         [Test]

@@ -3400,3 +3400,288 @@
     border-color: #F0CF86;
     color: #FFF0C2;
 }
+
+/* ----------------------------------------------------------------------------
+ * TIMED STRUCTURE UPGRADES (OBSIDIAN-GOLD / ARCHON CRIMSON-GOLD)
+ * 9-slice progress frames synced to ConstructionVfx asset metas:
+ *   frame_build_progress_anu_9s    : 256x40, border 34/13/34/13, fill [17,13,238,25] -> @24px scale 0.6 (insets 10/10/8/8)
+ *   frame_build_progress_archon_9s : 256x40, border 47/13/47/13, fill [26,13,229,26] -> @24px scale 0.6 (insets 16/16/8/8)
+ * ---------------------------------------------------------------------------- */
+
+.pc-overlay-root .pc-card--upgrading {
+    background-color: rgba(27, 22, 12, 0.96);
+    border-width: 2px;
+    border-color: #E8C06A;
+}
+
+.pc-overlay-root .pc-card--upgrading:hover {
+    background-color: rgba(35, 28, 15, 0.98);
+    border-color: #FFF0C2;
+}
+
+.pc-overlay-root .pc-card--upgrading-archon,
+.pc-overlay-root .pc-modal-shell--archon .pc-card--upgrading {
+    background-color: rgba(32, 13, 18, 0.96);
+    border-width: 2px;
+    border-color: #E86488;
+}
+
+.pc-overlay-root .pc-card--upgrading-archon:hover,
+.pc-overlay-root .pc-modal-shell--archon .pc-card--upgrading:hover {
+    background-color: rgba(43, 18, 24, 0.98);
+    border-color: #F0CF86;
+}
+
+.pc-overlay-root .pc-time-badge {
+    flex-direction: row;
+    align-items: center;
+    background-color: #14100B;
+    border-width: 1px;
+    border-color: rgba(216, 180, 108, 0.56);
+    border-radius: 5px;
+    padding: 2px 7px;
+    margin-right: 5px;
+    margin-top: 2px;
+    flex-shrink: 0;
+}
+
+.pc-overlay-root .pc-time-badge--archon,
+.pc-overlay-root .pc-modal-shell--archon .pc-time-badge {
+    background-color: #180B0F;
+    border-color: rgba(240, 114, 152, 0.64);
+}
+
+.pc-overlay-root .pc-time-badge-icon {
+    width: 12px;
+    height: 12px;
+    min-width: 12px;
+    min-height: 12px;
+    flex-shrink: 0;
+    margin-right: 4px;
+    -unity-background-scale-mode: scale-to-fit;
+}
+
+.pc-overlay-root .pc-time-badge-text,
+.pc-overlay-root Label.pc-time-badge-text {
+    font-size: 11px;
+    -unity-font-style: bold;
+    color: #F0CF86;
+    white-space: nowrap;
+}
+
+.pc-overlay-root .pc-time-badge--archon .pc-time-badge-text,
+.pc-overlay-root .pc-modal-shell--archon .pc-time-badge-text,
+.pc-overlay-root .pc-modal-shell--archon Label.pc-time-badge-text {
+    color: #F7B8CC;
+}
+
+.pc-overlay-root .pc-upgrade-progress-wrap {
+    flex-direction: column;
+    min-width: 0;
+    margin-top: 6px;
+    margin-bottom: 2px;
+    padding: 6px 8px;
+    background-color: #12100C;
+    border-width: 1px;
+    border-color: rgba(216, 180, 108, 0.44);
+    border-radius: 7px;
+}
+
+.pc-overlay-root .pc-modal-shell--archon .pc-upgrade-progress-wrap,
+.pc-overlay-root .pc-upgrade-progress-wrap--archon {
+    background-color: #14090C;
+    border-color: rgba(240, 114, 152, 0.48);
+}
+
+.pc-overlay-root .pc-upgrade-progress-head {
+    flex-direction: row;
+    align-items: center;
+    min-width: 0;
+    margin-bottom: 4px;
+}
+
+.pc-overlay-root .pc-upgrade-progress-icon {
+    width: 14px;
+    height: 14px;
+    min-width: 14px;
+    min-height: 14px;
+    flex-shrink: 0;
+    margin-right: 6px;
+    -unity-background-scale-mode: scale-to-fit;
+}
+
+.pc-overlay-root .pc-upgrade-progress-label,
+.pc-overlay-root Label.pc-upgrade-progress-label {
+    font-size: 11px;
+    letter-spacing: 0.4px;
+    color: #F5DC98;
+    -unity-font-style: bold;
+    white-space: normal;
+    flex-shrink: 1;
+    min-width: 0;
+}
+
+.pc-overlay-root .pc-modal-shell--archon .pc-upgrade-progress-label,
+.pc-overlay-root .pc-upgrade-progress-label--archon,
+.pc-overlay-root .pc-modal-shell--archon Label.pc-upgrade-progress-label {
+    color: #FFC6D8;
+}
+
+.pc-overlay-root .pc-upgrade-progress-frame {
+    position: relative;
+    width: 100%;
+    height: 24px;
+    min-height: 24px;
+    background-color: transparent;
+    -unity-slice-left: 34;
+    -unity-slice-right: 34;
+    -unity-slice-top: 13;
+    -unity-slice-bottom: 13;
+    -unity-slice-scale: 0.6px;
+    overflow: hidden;
+}
+
+.pc-overlay-root .pc-upgrade-progress-frame--archon {
+    -unity-slice-left: 47;
+    -unity-slice-right: 47;
+    -unity-slice-top: 13;
+    -unity-slice-bottom: 13;
+    -unity-slice-scale: 0.6px;
+}
+
+.pc-overlay-root .pc-upgrade-progress-frame--fallback {
+    background-color: #0C0B09;
+    border-width: 1px;
+    border-color: rgba(216, 180, 108, 0.56);
+    border-radius: 5px;
+}
+
+.pc-overlay-root .pc-upgrade-progress-track {
+    position: absolute;
+    left: 10px;
+    right: 10px;
+    top: 8px;
+    bottom: 8px;
+    background-color: #0C0B09;
+    border-radius: 2px;
+    overflow: hidden;
+}
+
+.pc-overlay-root .pc-upgrade-progress-track--archon {
+    left: 16px;
+    right: 16px;
+    top: 8px;
+    bottom: 8px;
+    background-color: #14090C;
+}
+
+.pc-overlay-root .pc-upgrade-progress-fill {
+    height: 100%;
+    min-width: 0;
+    background-color: #F0C65A;
+    border-right-width: 1px;
+    border-right-color: #FFF4C8;
+    border-radius: 2px;
+}
+
+.pc-overlay-root .pc-upgrade-progress-fill--archon {
+    background-color: #E8436A;
+    border-right-width: 1px;
+    border-right-color: #FFB4C6;
+}
+
+.pc-overlay-root .pc-btn--cancel-upgrade,
+.pc-overlay-root Button.pc-btn--cancel-upgrade {
+    background-color: #241012;
+    border-width: 1px;
+    border-color: #D45555;
+    color: #FFD6DA;
+}
+
+.pc-overlay-root .pc-btn--cancel-upgrade:hover,
+.pc-overlay-root Button.pc-btn--cancel-upgrade:hover {
+    background-color: #3A1519;
+    border-color: #F07298;
+    color: #FFFFFF;
+    translate: 0 -1px;
+}
+
+.pc-overlay-root .pc-btn--cancel-upgrade:active,
+.pc-overlay-root Button.pc-btn--cancel-upgrade:active {
+    background-color: #190A0C;
+    border-color: #E05C68;
+    color: #FFD6DA;
+    scale: 0.98 0.98;
+    translate: 0 0;
+}
+
+.pc-overlay-root .pc-btn--cancel-upgrade:focus,
+.pc-overlay-root Button.pc-btn--cancel-upgrade:focus {
+    border-color: #F0CF86;
+}
+
+.pc-overlay-root .pc-btn--cancel-upgrade Label,
+.pc-overlay-root Button.pc-btn--cancel-upgrade Label,
+.pc-overlay-root Button.pc-btn--cancel-upgrade .unity-text-element {
+    color: #FFD6DA;
+    -unity-font-style: bold;
+}
+
+.pc-overlay-root .pc-btn--cancel-upgrade:hover Label,
+.pc-overlay-root Button.pc-btn--cancel-upgrade:hover Label,
+.pc-overlay-root Button.pc-btn--cancel-upgrade:hover .unity-text-element {
+    color: #FFFFFF;
+}
+
+.pc-overlay-root .pc-queue-chip--upgrade {
+    min-width: 176px;
+    max-width: 268px;
+    background-color: #211A0E;
+    border-color: #E8C06A;
+}
+
+.pc-overlay-root .pc-queue-chip--upgrade:hover {
+    background-color: #331418;
+    border-color: #E86470;
+}
+
+.pc-overlay-root .pc-queue-chip--upgrade:active {
+    background-color: #190A0C;
+    border-color: #F49BB4;
+}
+
+.pc-overlay-root .pc-modal-shell--archon .pc-queue-chip--upgrade,
+.pc-overlay-root .pc-queue-chip--upgrade-archon {
+    background-color: #261016;
+    border-color: #F0A06A;
+}
+
+.pc-overlay-root .pc-modal-shell--archon .pc-queue-chip--upgrade:hover,
+.pc-overlay-root .pc-queue-chip--upgrade-archon:hover {
+    background-color: #3A1822;
+    border-color: #F0CF86;
+}
+
+.pc-overlay-root .pc-queue-chip-head {
+    flex-direction: row;
+    align-items: center;
+    min-width: 0;
+}
+
+.pc-overlay-root .pc-queue-chip-icon {
+    width: 12px;
+    height: 12px;
+    min-width: 12px;
+    min-height: 12px;
+    flex-shrink: 0;
+    margin-right: 4px;
+    -unity-background-scale-mode: scale-to-fit;
+}
+
+.pc-overlay-root .pc-queue-chip-fill--upgrade {
+    background-color: #F0C65A;
+}
+
+.pc-overlay-root .pc-queue-chip-fill--upgrade-archon {
+    background-color: #E8436A;
+}

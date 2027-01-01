@@ -2951,8 +2951,9 @@ namespace PlanetDiscover.Presentation
         public void UpgradeBase(BaseModuleType module)
         {
             _surfaceRenderer.LiveHeroAnimator?.TriggerActionById("pegaritensnasfabricas");
-            var res = Session.UpgradeBaseModule(module);
-            Session.Log(res.Message);
+            Session.StartBaseModuleUpgrade(module, out string msg);
+            Session.Log(msg);
+            _surfaceRenderer?.ForceRefreshBuildingUpgradeVfx();
             _hud.RefreshAll();
         }
 
@@ -5448,6 +5449,7 @@ namespace PlanetDiscover.Presentation
             var pid = Session.ActivePlanet != null ? Session.ActivePlanet.PlanetId : null;
             var res = Session.UpgradePlanetColony(pid);
             ExclusiveUI?.Feedback?.ShowToast(res.Message, res.Ok ? CombatFeedbackStyle.AchievementToast : CombatFeedbackStyle.NormalDamage);
+            _surfaceRenderer?.ForceRefreshBuildingUpgradeVfx();
             _hud?.RefreshAll();
             _conquestHud?.RefreshNow(force: true);
         }

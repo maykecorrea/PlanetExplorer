@@ -4,8 +4,10 @@ using PlanetDiscover.Core.Cosmos;
 using PlanetDiscover.Core.Monsters;
 using PlanetDiscover.Core.SquadBattle;
 using PlanetDiscover.Presentation.Combat;
+using PlanetDiscover.Presentation.ConstructionVfx;
 using PlanetDiscover.Presentation.Cosmos;
 using UnityEngine;
+using UnityEngine.UI;
 
 namespace PlanetDiscover.Presentation.SquadBattle
 {
@@ -93,6 +95,27 @@ namespace PlanetDiscover.Presentation.SquadBattle
             return clone;
         }
 
+        private const float CompletionPopDuration = 0.45f;
+        private const float WorldBarCanvasWidth = 276f;
+        private const float WorldBarCanvasHeight = 76f;
+        private const float WorldBarWidth = 222f;
+        private const float WorldBarHeight = 40f;
+        private const float WorldBarIconSize = 38f;
+        private const string BuildFrameAnuPath = "Textures/UI/ConstructionVfx/frame_build_progress_anu_9s";
+        private const string BuildFrameArchonPath = "Textures/UI/ConstructionVfx/frame_build_progress_archon_9s";
+        private const string BuildIconScaffoldPath = "Textures/UI/ConstructionVfx/icon_build_scaffold";
+        private const string BuildIconUpgradingPath = "Textures/UI/ConstructionVfx/icon_build_upgrading";
+        private const string WorldBarFontPath = "Fonts/PlanetDiscoverRunic";
+
+        private static Texture2D _barFillWhiteTex;
+        private static Sprite _barFillWhiteSprite;
+        private static Sprite _frameBuildAnuSprite;
+        private static Sprite _frameBuildArchonSprite;
+        private static Sprite _iconBuildScaffoldSprite;
+        private static Sprite _iconBuildUpgradingSprite;
+        private static Font _worldBarFont;
+        private static bool _worldBarAssetsLoaded;
+
         public static void ClearStaticCaches()
         {
             foreach (var kv in _cloakMaterialCache)
@@ -105,6 +128,22 @@ namespace PlanetDiscover.Presentation.SquadBattle
                 SquadVisualKit.SafeDestroy(_shadowDiscTex);
                 _shadowDiscTex = null;
             }
+            if (_barFillWhiteSprite != null)
+            {
+                SquadVisualKit.SafeDestroy(_barFillWhiteSprite);
+                _barFillWhiteSprite = null;
+            }
+            if (_barFillWhiteTex != null)
+            {
+                SquadVisualKit.SafeDestroy(_barFillWhiteTex);
+                _barFillWhiteTex = null;
+            }
+            _frameBuildAnuSprite = null;
+            _frameBuildArchonSprite = null;
+            _iconBuildScaffoldSprite = null;
+            _iconBuildUpgradingSprite = null;
+            _worldBarFont = null;
+            _worldBarAssetsLoaded = false;
         }
 
         private static Texture2D ShadowDiscTexture
@@ -179,6 +218,32 @@ namespace PlanetDiscover.Presentation.SquadBattle
         private float _baseBuildingPickRadius = 2.2f;
         private float _tierExtraHeight;
         private Color _tierEmissionBoost = Color.black;
+        private ConstructionUpgradeVfxRig _constructionRig;
+        private bool _wasUnderConstruction;
+        private bool _wasUpgrading;
+        private int _lastCompletedLevel = 1;
+        private bool _constructionRigActive;
+        private float _lastConstructionProgress01;
+        private bool _lastConstructionIsUpgrade;
+        private float _completionPopTimer;
+        private Vector3 _buildVisualBaseLocalPos;
+        private bool _appliedHammerOffset;
+        private GameObject _worldProgressRoot;
+        private Canvas _worldProgressCanvas;
+        private Image _worldProgressIconImg;
+        private Image _worldProgressFrameImg;
+        private RectTransform _worldProgressFillSlot;
+        private RectTransform _worldProgressFillRt;
+        private Image _worldProgressFillImg;
+        private Image _worldProgressSheenImg;
+        private Text _worldProgressLabel;
+        private bool _worldProgressLastArchon;
+        private bool _worldProgressLastUpgrade;
+        private bool _worldProgressStyled;
+        private int _worldProgressLastLayer = -1;
+        private int _worldProgressLastPct = -1;
+        private int _worldProgressLastSec = -1;
+        private int _worldProgressLastTargetLv = -1;
         private float _deathStartAltitude;
         private Vector3 _deathStartMotionPos;
         private Quaternion _deathStartMotionRot = Quaternion.identity;
@@ -248,6 +313,21 @@ namespace PlanetDiscover.Presentation.SquadBattle
 
         private void OnDestroy()
         {
+            if (_constructionRig != null)
+            {
+                _constructionRig.SetState(false, 0f, false, false);
+                _constructionRig = null;
+            }
+            _constructionRigActive = false;
+            _worldProgressRoot = null;
+            _worldProgressCanvas = null;
+            _worldProgressIconImg = null;
+            _worldProgressFrameImg = null;
+            _worldProgressFillSlot = null;
+            _worldProgressFillRt = null;
+            _worldProgressFillImg = null;
+            _worldProgressSheenImg = null;
+            _worldProgressLabel = null;
             if (_ownedMaterials == null) return;
             for (int i = 0; i < _ownedMaterials.Count; i++)
             {
@@ -443,6 +523,13 @@ namespace PlanetDiscover.Presentation.SquadBattle
                 _activeBuildingTierPath = SquadVisualKit.TryResolveBuildingTierModelPath(basePath, lv);
                 _buildVisual = SquadVisualKit.BuildBuildingVisual(e.Building, transform, lv);
                 _model = _buildVisual.transform;
+                _buildVisualBaseLocalPos = _buildVisual.transform.localPosition;
+                _appliedHammerOffset = false;
+                _lastCompletedLevel = lv;
+                _wasUnderConstruction = false;
+                _wasUpgrading = false;
+                _constructionRigActive = false;
+                _completionPopTimer = 0f;
                 _baseBuildingFootprintSize = e.Footprint * SquadGrid.TileSize;
                 _baseBuildingPickRadius = _baseBuildingFootprintSize * 0.55f;
                 _baseBuildingHeight = MeasureBuildingBodyHeight(_buildVisual, e.Building);
@@ -935,6 +1022,8 @@ namespace PlanetDiscover.Presentation.SquadBattle
                 _tierExtraHeight = 0f;
                 _buildVisual = SquadVisualKit.BuildBuildingVisual(e.Building, transform, lv);
                 _model = _buildVisual.transform;
+                _buildVisualBaseLocalPos = _buildVisual.transform.localPosition;
+                _appliedHammerOffset = false;
                 SquadBattleController.SetLayerRecursive(_buildVisual, gameObject.layer);
                 _activeBuildingTierPath = desiredTierPath;
                 _baseBuildingHeight = MeasureBuildingBodyHeight(_buildVisual, e.Building);
@@ -1245,7 +1334,9 @@ namespace PlanetDiscover.Presentation.SquadBattle
                 || (_silenceRing != null && t.IsChildOf(_silenceRing.transform))
                 || (_poisonRing != null && t.IsChildOf(_poisonRing.transform))
                 || (_armorShredRing != null && t.IsChildOf(_armorShredRing.transform))
-                || (_tierEvoRoot != null && t.IsChildOf(_tierEvoRoot.transform));
+                || (_tierEvoRoot != null && t.IsChildOf(_tierEvoRoot.transform))
+                || (_constructionRig != null && t.IsChildOf(_constructionRig.transform))
+                || (_worldProgressRoot != null && t.IsChildOf(_worldProgressRoot.transform));
         }
 
         private void CaptureInitialRendererColors(Dictionary<Renderer, (Color emis, bool hasEmis)> preservedEmissions = null)
@@ -1483,6 +1574,9 @@ namespace PlanetDiscover.Presentation.SquadBattle
                 foreach (var r in _renderers)
                 {
                     if (r == null) continue;
+                    if ((_constructionRig != null && r.transform.IsChildOf(_constructionRig.transform))
+                        || (_worldProgressRoot != null && r.transform.IsChildOf(_worldProgressRoot.transform)))
+                        continue;
                     if (r.gameObject == _ring) r.enabled = on && _selected && !IsDying;
                     else if (r.gameObject == _airShadow) r.enabled = on && _airShadowActive && !IsDying;
                     else if (r.gameObject == _cosmicShadow) r.enabled = on && _cosmicShadowActive && !IsDying;
@@ -1490,6 +1584,21 @@ namespace PlanetDiscover.Presentation.SquadBattle
                     else if (r.gameObject == _groundAnchorDisc) r.enabled = on && _anchorActive && !IsDying;
                     else if (r.gameObject == _detectorRing) r.enabled = on && _isDetectorUnit && (_selected || Faction == ViewerFaction) && !IsDying;
                     else r.enabled = on;
+                }
+            }
+            if (_worldProgressRoot != null && (!on || IsDying) && _worldProgressRoot.activeSelf)
+                _worldProgressRoot.SetActive(false);
+            if (_constructionRig != null)
+            {
+                bool shouldEnableRig = on && !IsDying && (_constructionRigActive || _constructionRig.IsPlayingCompletionBurst);
+                if (!on || IsDying)
+                {
+                    if (_constructionRig.gameObject.activeSelf)
+                        _constructionRig.gameObject.SetActive(false);
+                }
+                else if (shouldEnableRig && !_constructionRig.gameObject.activeSelf)
+                {
+                    _constructionRig.gameObject.SetActive(true);
                 }
             }
             ApplyHelperQuadVisibility();
@@ -2121,6 +2230,22 @@ namespace PlanetDiscover.Presentation.SquadBattle
             }
             SetSelected(false);
             if (_teamGlow != null) _teamGlow.SetActive(false);
+            _constructionRigActive = false;
+            _wasUnderConstruction = false;
+            _wasUpgrading = false;
+            _completionPopTimer = 0f;
+            if (_appliedHammerOffset && _buildVisual != null)
+            {
+                _buildVisual.transform.localPosition = _buildVisualBaseLocalPos;
+                _appliedHammerOffset = false;
+            }
+            if (_constructionRig != null)
+            {
+                _constructionRig.SetState(false, 0f, false, false);
+                _constructionRig.gameObject.SetActive(false);
+            }
+            if (_worldProgressRoot != null && _worldProgressRoot.activeSelf)
+                _worldProgressRoot.SetActive(false);
             ApplyHelperQuadVisibility();
             if (_anim != null) _anim.TriggerDeath();
             if (_planetaryAnim != null) _planetaryAnim.TriggerDeath();
@@ -2145,6 +2270,10 @@ namespace PlanetDiscover.Presentation.SquadBattle
             {
                 if (_monsterAnim.UseUnscaledTime == paused) _monsterAnim.UseUnscaledTime = !paused;
                 if (_monsterAnim.enabled == paused) _monsterAnim.enabled = !paused;
+            }
+            if (_constructionRig != null && (_constructionRigActive || _constructionRig.IsActive || _constructionRig.IsPlayingCompletionBurst))
+            {
+                _constructionRig.SetState(_constructionRigActive, _lastConstructionProgress01, _lastConstructionIsUpgrade, paused);
             }
         }
 
@@ -2409,6 +2538,7 @@ namespace PlanetDiscover.Presentation.SquadBattle
                     if (_tierUpperHalo != null)
                         _tierUpperHalo.localRotation = Quaternion.Euler(90f, _statusClock * (isVoid ? 18f : -18f), 0f);
                 }
+                SyncBuildingConstructionVfxAndBar(e, dt, rtsPaused);
                 ApplyStatusVisuals(e, dt);
             }
             else if (e.IsResource && _model != null && e.ResourceMax > 0)
@@ -2416,6 +2546,429 @@ namespace PlanetDiscover.Presentation.SquadBattle
                 float k = Mathf.Lerp(0.55f, 1f, e.ResourceAmount / (float)e.ResourceMax);
                 transform.localScale = new Vector3(k, k, k);
             }
+        }
+
+        private void LateUpdate()
+        {
+            if (_worldProgressRoot != null && _worldProgressRoot.activeSelf)
+                UpdateWorldProgressBillboard(ResolveVfxLayer());
+        }
+
+        private int ResolveVfxLayer()
+        {
+            return gameObject.layer != 0 ? gameObject.layer : SquadBattleController.WorldLayer;
+        }
+
+        private static Camera ResolveLayerCamera(int layer)
+        {
+            int mask = 1 << Mathf.Clamp(layer, 0, 31);
+            Camera mainCam = Camera.main;
+            if (mainCam != null && mainCam.isActiveAndEnabled && (mainCam.cullingMask & mask) != 0)
+                return mainCam;
+
+            Camera[] all = Camera.allCameras;
+            for (int i = 0; i < all.Length; i++)
+            {
+                Camera c = all[i];
+                if (c != null && c.isActiveAndEnabled && (c.cullingMask & mask) != 0)
+                    return c;
+            }
+            return mainCam;
+        }
+
+        private static void EnsureWorldBarAssetsLoaded()
+        {
+            if (_worldBarAssetsLoaded) return;
+            _worldBarAssetsLoaded = true;
+            _frameBuildAnuSprite = Resources.Load<Sprite>(BuildFrameAnuPath);
+            _frameBuildArchonSprite = Resources.Load<Sprite>(BuildFrameArchonPath);
+            _iconBuildScaffoldSprite = Resources.Load<Sprite>(BuildIconScaffoldPath);
+            _iconBuildUpgradingSprite = Resources.Load<Sprite>(BuildIconUpgradingPath);
+            _worldBarFont = Resources.Load<Font>(WorldBarFontPath)
+                ?? Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf")
+                ?? Resources.GetBuiltinResource<Font>("Arial.ttf");
+
+            if (_barFillWhiteTex == null)
+            {
+                _barFillWhiteTex = new Texture2D(4, 4, TextureFormat.RGBA32, false)
+                {
+                    name = "SquadWorldBarWhite",
+                    wrapMode = TextureWrapMode.Clamp
+                };
+                var px = new Color32[16];
+                for (int i = 0; i < px.Length; i++) px[i] = new Color32(255, 255, 255, 255);
+                _barFillWhiteTex.SetPixels32(px);
+                _barFillWhiteTex.Apply(false, true);
+            }
+            if (_barFillWhiteSprite == null && _barFillWhiteTex != null)
+            {
+                _barFillWhiteSprite = Sprite.Create(
+                    _barFillWhiteTex,
+                    new Rect(0f, 0f, _barFillWhiteTex.width, _barFillWhiteTex.height),
+                    new Vector2(0.5f, 0.5f),
+                    100f);
+                _barFillWhiteSprite.name = "SquadWorldBarWhiteSprite";
+            }
+        }
+
+        private static string ResolveLevelPrefix()
+        {
+            var lang = PlanetDiscover.Core.LocalizationCatalog.ActiveLanguage;
+            return (lang == PlanetDiscover.Core.GameLanguage.BR || lang == PlanetDiscover.Core.GameLanguage.PT)
+                ? "NV."
+                : "LV.";
+        }
+
+        private static string FormatRemainingSeconds(float seconds)
+        {
+            int sec = Mathf.Max(0, Mathf.CeilToInt(seconds));
+            if (sec >= 60)
+                return (sec / 60) + "m " + (sec % 60).ToString("00") + "s";
+            return sec + "s";
+        }
+
+        private void SyncBuildingConstructionVfxAndBar(SquadEntity e, float dt, bool isPaused)
+        {
+            if (e == null || _buildVisual == null) return;
+
+            bool isUnderConstruction = e.Alive && e.UnderConstruction;
+            bool isUpgrading = e.Alive && e.Upgrading;
+            bool isActive = isUnderConstruction || isUpgrading;
+            bool isUpgrade = !isUnderConstruction && isUpgrading;
+            float progress = isUnderConstruction
+                ? Mathf.Clamp01(e.BuildProgress)
+                : (isUpgrading ? Mathf.Clamp01(e.UpgradeProgress) : 0f);
+
+            bool buildCompleted = _wasUnderConstruction && !e.UnderConstruction && e.Alive;
+            bool upgradeCompleted = _wasUpgrading && !e.Upgrading && e.Alive && e.StructureLevel > _lastCompletedLevel;
+            bool completed = buildCompleted || upgradeCompleted;
+            bool upgradeCanceled = _wasUpgrading && !e.Upgrading && (!e.Alive || e.StructureLevel <= _lastCompletedLevel);
+            bool buildCanceledOrDead = _wasUnderConstruction && !e.UnderConstruction && !e.Alive;
+            bool deadOrCanceled = !e.Alive || (!isActive && (upgradeCanceled || buildCanceledOrDead));
+
+            int vfxLayer = ResolveVfxLayer();
+            float footprintRadius = Mathf.Max(1.2f, e.Footprint * SquadGrid.TileSize * 0.52f);
+            int targetLv = Mathf.Max(1, isUpgrade && e.UpgradeTargetLevel > 0 ? e.UpgradeTargetLevel : e.StructureLevel);
+            float targetScaleY = ComputeBuildingVertScale(targetLv);
+            float rigHeight = Mathf.Max(2.2f, (_baseBuildingHeight + _tierExtraHeight) * targetScaleY);
+            ConstructionVfxTheme theme = e.Faction == SquadFaction.Void
+                ? ConstructionVfxTheme.ArchonCrimsonViolet
+                : ConstructionVfxTheme.AnuGoldenCyan;
+
+            if (completed)
+            {
+                if (_appliedHammerOffset)
+                {
+                    _buildVisual.transform.localPosition = _buildVisualBaseLocalPos;
+                    _appliedHammerOffset = false;
+                }
+                _lastCompletedLevel = Mathf.Max(_lastCompletedLevel, e.StructureLevel);
+                _constructionRigActive = false;
+                _lastConstructionProgress01 = 1f;
+                _lastConstructionIsUpgrade = upgradeCompleted;
+                if (_visible && !IsDying)
+                {
+                    if (_constructionRig == null)
+                        _constructionRig = ConstructionUpgradeVfxRig.AttachOrGet(transform, footprintRadius, rigHeight, theme, vfxLayer, upgradeCompleted);
+                    else
+                        _constructionRig.Configure(footprintRadius, rigHeight, theme, vfxLayer, upgradeCompleted);
+                    if (_constructionRig != null)
+                    {
+                        if (!_constructionRig.gameObject.activeSelf)
+                            _constructionRig.gameObject.SetActive(true);
+                        _constructionRig.PlayCompletionBurst();
+                    }
+                    _completionPopTimer = CompletionPopDuration;
+                }
+                else if (_constructionRig != null)
+                {
+                    _constructionRig.SetState(false, 0f, false, false);
+                    _constructionRig.gameObject.SetActive(false);
+                }
+            }
+            else if (isActive && _visible && !IsDying)
+            {
+                bool wasActive = _constructionRigActive;
+                if (_constructionRig == null)
+                {
+                    _constructionRig = ConstructionUpgradeVfxRig.AttachOrGet(transform, footprintRadius, rigHeight, theme, vfxLayer, isUpgrade);
+                }
+                else if (!wasActive
+                    || _constructionRig.AssignedLayer != vfxLayer
+                    || _constructionRig.Theme != theme
+                    || Mathf.Abs(_constructionRig.FootprintRadius - footprintRadius) > 0.05f
+                    || Mathf.Abs(_constructionRig.Height - rigHeight) > 0.1f)
+                {
+                    _constructionRig.Configure(footprintRadius, rigHeight, theme, vfxLayer, isUpgrade);
+                }
+
+                if (_constructionRig != null)
+                {
+                    if (!_constructionRig.gameObject.activeSelf)
+                        _constructionRig.gameObject.SetActive(true);
+                    _constructionRig.SetState(true, progress, isUpgrade, isPaused);
+                    _constructionRigActive = true;
+                    _lastConstructionProgress01 = progress;
+                    _lastConstructionIsUpgrade = isUpgrade;
+
+                    if (!isPaused)
+                    {
+                        float vOff = _constructionRig.RecommendedVerticalPulseOffset;
+                        float sy = Mathf.Clamp(_constructionRig.RecommendedSquashScaleY, 0.90f, 1.12f);
+                        _buildVisual.transform.localPosition = _buildVisualBaseLocalPos + new Vector3(0f, vOff, 0f);
+                        Vector3 bs = _buildVisual.transform.localScale;
+                        _buildVisual.transform.localScale = new Vector3(bs.x, bs.y * sy, bs.z);
+                        _appliedHammerOffset = true;
+                    }
+                }
+            }
+            else
+            {
+                if (_constructionRig != null && (_constructionRigActive || deadOrCanceled || _constructionRig.IsActive))
+                {
+                    _constructionRig.SetState(false, 0f, false, false);
+                    if (deadOrCanceled && _constructionRig.gameObject.activeSelf)
+                        _constructionRig.gameObject.SetActive(false);
+                }
+                _constructionRigActive = false;
+                _lastConstructionProgress01 = 0f;
+                if (_appliedHammerOffset)
+                {
+                    _buildVisual.transform.localPosition = _buildVisualBaseLocalPos;
+                    _appliedHammerOffset = false;
+                }
+            }
+
+            if (_completionPopTimer > 0f)
+            {
+                _completionPopTimer = Mathf.Max(0f, _completionPopTimer - dt);
+                float t = 1f - (_completionPopTimer / CompletionPopDuration);
+                float pop = t < 0.28f
+                    ? Mathf.Lerp(1.0f, 1.12f, Mathf.Sin((t / 0.28f) * Mathf.PI * 0.5f))
+                    : Mathf.Lerp(1.12f, 1.0f, 1f - Mathf.Pow(1f - (t - 0.28f) / 0.72f, 2.2f));
+                Vector3 curScale = _buildVisual.transform.localScale;
+                _buildVisual.transform.localScale = new Vector3(curScale.x * pop, curScale.y * pop, curScale.z * pop);
+            }
+
+            if (e.Alive && !e.UnderConstruction && !e.Upgrading && e.StructureLevel > _lastCompletedLevel)
+                _lastCompletedLevel = e.StructureLevel;
+
+            _wasUnderConstruction = isUnderConstruction;
+            _wasUpgrading = isUpgrading;
+
+            UpdateWorldProgressBar(e, isActive && _visible && !IsDying, isUpgrade, progress, footprintRadius, vfxLayer);
+        }
+
+        private void EnsureWorldProgressBar(int layer)
+        {
+            if (_worldProgressRoot != null) return;
+            EnsureWorldBarAssetsLoaded();
+
+            _worldProgressRoot = new GameObject("WorldBuildProgressCanvas");
+            _worldProgressRoot.transform.SetParent(transform, false);
+            var rootRt = _worldProgressRoot.AddComponent<RectTransform>();
+            rootRt.sizeDelta = new Vector2(WorldBarCanvasWidth, WorldBarCanvasHeight);
+            rootRt.pivot = new Vector2(0.5f, 0.5f);
+
+            _worldProgressCanvas = _worldProgressRoot.AddComponent<Canvas>();
+            _worldProgressCanvas.renderMode = RenderMode.WorldSpace;
+            _worldProgressCanvas.overrideSorting = true;
+            _worldProgressCanvas.sortingOrder = 15;
+            _worldProgressCanvas.worldCamera = ResolveLayerCamera(layer);
+
+            var labelGo = new GameObject("StatusLabel", typeof(RectTransform), typeof(CanvasRenderer), typeof(Text), typeof(Outline));
+            labelGo.transform.SetParent(_worldProgressRoot.transform, false);
+            var labelRt = labelGo.GetComponent<RectTransform>();
+            labelRt.anchorMin = new Vector2(0.5f, 0f);
+            labelRt.anchorMax = new Vector2(0.5f, 0f);
+            labelRt.pivot = new Vector2(0.5f, 0f);
+            labelRt.anchoredPosition = new Vector2(23f, 44f);
+            labelRt.sizeDelta = new Vector2(WorldBarWidth + 28f, 28f);
+            _worldProgressLabel = labelGo.GetComponent<Text>();
+            _worldProgressLabel.font = _worldBarFont;
+            _worldProgressLabel.fontSize = 21;
+            _worldProgressLabel.fontStyle = FontStyle.Bold;
+            _worldProgressLabel.alignment = TextAnchor.MiddleCenter;
+            _worldProgressLabel.horizontalOverflow = HorizontalWrapMode.Overflow;
+            _worldProgressLabel.verticalOverflow = VerticalWrapMode.Overflow;
+            _worldProgressLabel.raycastTarget = false;
+            var outline = labelGo.GetComponent<Outline>();
+            outline.effectColor = new Color(0f, 0f, 0f, 0.92f);
+            outline.effectDistance = new Vector2(1.5f, -1.5f);
+
+            var iconGo = new GameObject("BuildIcon", typeof(RectTransform), typeof(CanvasRenderer), typeof(Image));
+            iconGo.transform.SetParent(_worldProgressRoot.transform, false);
+            var iconRt = iconGo.GetComponent<RectTransform>();
+            iconRt.anchorMin = new Vector2(0f, 0f);
+            iconRt.anchorMax = new Vector2(0f, 0f);
+            iconRt.pivot = new Vector2(0f, 0.5f);
+            iconRt.anchoredPosition = new Vector2(4f, 22f);
+            iconRt.sizeDelta = new Vector2(WorldBarIconSize, WorldBarIconSize);
+            _worldProgressIconImg = iconGo.GetComponent<Image>();
+            _worldProgressIconImg.preserveAspect = true;
+            _worldProgressIconImg.raycastTarget = false;
+
+            var frameGo = new GameObject("BarFrame", typeof(RectTransform), typeof(CanvasRenderer), typeof(Image));
+            frameGo.transform.SetParent(_worldProgressRoot.transform, false);
+            var frameRt = frameGo.GetComponent<RectTransform>();
+            frameRt.anchorMin = new Vector2(1f, 0f);
+            frameRt.anchorMax = new Vector2(1f, 0f);
+            frameRt.pivot = new Vector2(1f, 0.5f);
+            frameRt.anchoredPosition = new Vector2(-4f, 22f);
+            frameRt.sizeDelta = new Vector2(WorldBarWidth, WorldBarHeight);
+            _worldProgressFrameImg = frameGo.GetComponent<Image>();
+            _worldProgressFrameImg.type = Image.Type.Sliced;
+            _worldProgressFrameImg.pixelsPerUnitMultiplier = 40f / WorldBarHeight;
+            _worldProgressFrameImg.raycastTarget = false;
+
+            var slotGo = new GameObject("FillSlot", typeof(RectTransform));
+            slotGo.transform.SetParent(frameGo.transform, false);
+            _worldProgressFillSlot = slotGo.GetComponent<RectTransform>();
+            _worldProgressFillSlot.anchorMin = Vector2.zero;
+            _worldProgressFillSlot.anchorMax = Vector2.one;
+
+            var fillGo = new GameObject("FillBar", typeof(RectTransform), typeof(CanvasRenderer), typeof(Image));
+            fillGo.transform.SetParent(slotGo.transform, false);
+            _worldProgressFillRt = fillGo.GetComponent<RectTransform>();
+            _worldProgressFillRt.anchorMin = Vector2.zero;
+            _worldProgressFillRt.anchorMax = new Vector2(0f, 1f);
+            _worldProgressFillRt.offsetMin = Vector2.zero;
+            _worldProgressFillRt.offsetMax = Vector2.zero;
+            _worldProgressFillImg = fillGo.GetComponent<Image>();
+            _worldProgressFillImg.sprite = _barFillWhiteSprite;
+            _worldProgressFillImg.type = Image.Type.Simple;
+            _worldProgressFillImg.raycastTarget = false;
+
+            var sheenGo = new GameObject("FillSheen", typeof(RectTransform), typeof(CanvasRenderer), typeof(Image));
+            sheenGo.transform.SetParent(fillGo.transform, false);
+            var sheenRt = sheenGo.GetComponent<RectTransform>();
+            sheenRt.anchorMin = new Vector2(0f, 0.58f);
+            sheenRt.anchorMax = Vector2.one;
+            sheenRt.offsetMin = Vector2.zero;
+            sheenRt.offsetMax = Vector2.zero;
+            _worldProgressSheenImg = sheenGo.GetComponent<Image>();
+            _worldProgressSheenImg.sprite = _barFillWhiteSprite;
+            _worldProgressSheenImg.type = Image.Type.Simple;
+            _worldProgressSheenImg.raycastTarget = false;
+
+            SquadBattleController.SetLayerRecursive(_worldProgressRoot, layer, includeUi: true);
+            _worldProgressLastLayer = layer;
+            _worldProgressStyled = false;
+        }
+
+        private void UpdateWorldProgressBar(SquadEntity e, bool show, bool isUpgrade, float progress, float footprintRadius, int layer)
+        {
+            if (!show)
+            {
+                if (_worldProgressRoot != null && _worldProgressRoot.activeSelf)
+                    _worldProgressRoot.SetActive(false);
+                return;
+            }
+
+            EnsureWorldProgressBar(layer);
+            if (!_worldProgressRoot.activeSelf)
+                _worldProgressRoot.SetActive(true);
+
+            if (_worldProgressLastLayer != layer)
+            {
+                SquadBattleController.SetLayerRecursive(_worldProgressRoot, layer, includeUi: true);
+                _worldProgressLastLayer = layer;
+            }
+
+            bool isArchon = e.Faction == SquadFaction.Void;
+            if (!_worldProgressStyled || _worldProgressLastArchon != isArchon || _worldProgressLastUpgrade != isUpgrade)
+            {
+                _worldProgressStyled = true;
+                _worldProgressLastArchon = isArchon;
+                _worldProgressLastUpgrade = isUpgrade;
+
+                Sprite frameSprite = isArchon ? _frameBuildArchonSprite : _frameBuildAnuSprite;
+                _worldProgressFrameImg.sprite = frameSprite;
+                _worldProgressFrameImg.enabled = frameSprite != null;
+                _worldProgressFrameImg.type = Image.Type.Sliced;
+                _worldProgressFrameImg.pixelsPerUnitMultiplier = 40f / WorldBarHeight;
+                _worldProgressFrameImg.color = Color.white;
+
+                float s = WorldBarHeight / 40f;
+                if (isArchon)
+                {
+                    _worldProgressFillSlot.offsetMin = new Vector2(26f * s, 13f * s);
+                    _worldProgressFillSlot.offsetMax = new Vector2(-26f * s, -13f * s);
+                }
+                else
+                {
+                    _worldProgressFillSlot.offsetMin = new Vector2(17f * s, 14f * s);
+                    _worldProgressFillSlot.offsetMax = new Vector2(-17f * s, -13f * s);
+                }
+
+                Sprite iconSprite = isUpgrade ? _iconBuildUpgradingSprite : _iconBuildScaffoldSprite;
+                _worldProgressIconImg.sprite = iconSprite;
+                _worldProgressIconImg.enabled = iconSprite != null;
+                _worldProgressIconImg.color = Color.white;
+
+                if (isArchon)
+                {
+                    _worldProgressFillImg.color = isUpgrade
+                        ? new Color(0.86f, 0.22f, 0.64f, 0.98f)
+                        : new Color(0.92f, 0.34f, 0.54f, 0.96f);
+                    _worldProgressSheenImg.color = isUpgrade
+                        ? new Color(1.00f, 0.52f, 0.88f, 0.52f)
+                        : new Color(1.00f, 0.68f, 0.78f, 0.45f);
+                    _worldProgressLabel.color = new Color(1.00f, 0.88f, 0.94f, 1.0f);
+                }
+                else
+                {
+                    _worldProgressFillImg.color = isUpgrade
+                        ? new Color(1.00f, 0.80f, 0.24f, 0.98f)
+                        : new Color(0.36f, 0.92f, 0.96f, 0.96f);
+                    _worldProgressSheenImg.color = isUpgrade
+                        ? new Color(1.00f, 0.96f, 0.72f, 0.55f)
+                        : new Color(1.00f, 0.90f, 0.56f, 0.50f);
+                    _worldProgressLabel.color = isUpgrade
+                        ? new Color(1.00f, 0.92f, 0.64f, 1.0f)
+                        : new Color(0.88f, 0.97f, 1.00f, 1.0f);
+                }
+            }
+
+            float clamped = Mathf.Clamp01(progress);
+            _worldProgressFillRt.anchorMax = new Vector2(clamped, 1f);
+            bool fillVisible = clamped > 0.002f;
+            if (_worldProgressFillImg.enabled != fillVisible)
+                _worldProgressFillImg.enabled = fillVisible;
+            if (_worldProgressSheenImg.enabled != fillVisible)
+                _worldProgressSheenImg.enabled = fillVisible;
+
+            int pct = Mathf.Clamp(Mathf.RoundToInt(clamped * 100f), 0, 100);
+            float remaining = isUpgrade
+                ? Mathf.Max(0f, e.UpgradeRemainingSeconds)
+                : Mathf.Max(0f, (e.Building != null ? Mathf.Max(1f, e.Building.BuildSeconds) : 20f) * (1f - clamped));
+            int remSec = Mathf.Max(0, Mathf.CeilToInt(remaining));
+            int dispTargetLv = isUpgrade ? Mathf.Max(2, e.UpgradeTargetLevel) : 0;
+            if (pct != _worldProgressLastPct || remSec != _worldProgressLastSec || dispTargetLv != _worldProgressLastTargetLv)
+            {
+                _worldProgressLastPct = pct;
+                _worldProgressLastSec = remSec;
+                _worldProgressLastTargetLv = dispTargetLv;
+                string timeText = FormatRemainingSeconds(remaining);
+                _worldProgressLabel.text = isUpgrade
+                    ? ResolveLevelPrefix() + dispTargetLv + " \u00B7 " + pct + "% \u00B7 " + timeText
+                    : pct + "% \u00B7 " + timeText;
+            }
+
+            float worldScale = Mathf.Clamp(0.0155f + footprintRadius * 0.0020f, 0.0175f, 0.0235f);
+            _worldProgressRoot.transform.localScale = new Vector3(worldScale, worldScale, worldScale);
+            _worldProgressRoot.transform.localPosition = new Vector3(0f, Mathf.Max(2.8f, VisualHeight + 1.1f), 0f);
+            UpdateWorldProgressBillboard(layer);
+        }
+
+        private void UpdateWorldProgressBillboard(int layer)
+        {
+            if (_worldProgressRoot == null) return;
+            Camera cam = ResolveLayerCamera(layer);
+            if (cam == null) return;
+            _worldProgressRoot.transform.rotation = Quaternion.LookRotation(cam.transform.forward, cam.transform.up);
+            if (_worldProgressCanvas != null && _worldProgressCanvas.worldCamera != cam)
+                _worldProgressCanvas.worldCamera = cam;
         }
     }
 }

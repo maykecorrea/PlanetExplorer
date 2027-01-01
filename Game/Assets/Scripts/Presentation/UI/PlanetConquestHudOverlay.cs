@@ -41,6 +41,8 @@ namespace PlanetDiscover.Presentation.UI
         private const string IconShield = "Textures/UI/PlanetaryConquest/Icons/icon_pc_cmd_shield";
         private const string IconOrbital = "Textures/UI/PlanetaryConquest/Icons/icon_pc_orbital";
         private const string IconMothership = "Textures/UI/SpaceDeath/icon_space_death_mothership_anchor";
+        private const string IconBuildTimer = "Textures/UI/ConstructionVfx/icon_build_timer";
+        private const string IconBuildUpgrading = "Textures/UI/ConstructionVfx/icon_build_upgrading";
 
         private GameObject _docHost;
         private PanelSettings _panelSettings;
@@ -68,6 +70,12 @@ namespace PlanetDiscover.Presentation.UI
         private VisualElement _colonyBonusWrap;
         private Label _colonyBonusLabel;
         private VisualElement _missingResourcesRow;
+        private VisualElement _colonyUpgradeTimeBadge;
+        private Label _colonyUpgradeTimeLabel;
+        private VisualElement _colonyUpgradeRow;
+        private Label _colonyUpgradeProgressLabel;
+        private VisualElement _colonyUpgradeProgressFill;
+        private Button _colonyUpgradeCancelBtn;
         private Label _resSobValue;
         private Label _resMetValue;
         private Label _resMinValue;
@@ -106,6 +114,7 @@ namespace PlanetDiscover.Presentation.UI
         private Action _onReturnToMotherShip;
         private Action _onLaunchConquestBattle;
         private Action _onDefendSiege;
+        private Action _onCancelColonyUpgrade;
 
         private Action _primaryCallback;
         private Action _secondaryCallback;
@@ -116,6 +125,8 @@ namespace PlanetDiscover.Presentation.UI
         private bool _isVisible;
         private bool _modalHidden;
         private string _lastSignature;
+        private float _upgradeRefreshTimer;
+        private bool _wasColonyUpgrading;
 
         public bool IsVictoryBannerShowing => _victoryVisible;
         public bool IsTrackerVisible => _isVisible && !_modalHidden && _trackerCard != null && _trackerCard.style.display != DisplayStyle.None;
@@ -130,7 +141,8 @@ namespace PlanetDiscover.Presentation.UI
             Action onUpgradeColony,
             Action onReturnToMotherShip,
             Action onLaunchConquestBattle = null,
-            Action onDefendSiege = null)
+            Action onDefendSiege = null,
+            Action onCancelColonyUpgrade = null)
         {
             _session = session;
             _mothershipProvider = mothershipProvider;
@@ -142,6 +154,7 @@ namespace PlanetDiscover.Presentation.UI
             _onReturnToMotherShip = onReturnToMotherShip;
             _onLaunchConquestBattle = onLaunchConquestBattle;
             _onDefendSiege = onDefendSiege;
+            _onCancelColonyUpgrade = onCancelColonyUpgrade;
 
             EnsureBuilt();
             RefreshNow(force: true);
@@ -551,9 +564,11 @@ namespace PlanetDiscover.Presentation.UI
                          $"{gold}|{metals}|{minerals}|{organic}|" +
                          $"{sovCycle}|{metCycle}|{minCycle}|{orgCycle}|" +
                          $"{isUnderSiege}|{effectivePenaltyPct}|{mitigationPct}|" +
-                         $"{colonyCount}|{prodPct:0}|{warpPct:0}|{bonusSup}|{canAffordUpgrade}|{canUpgrade}";
+                         $"{colonyCount}|{prodPct:0}|{warpPct:0}|{bonusSup}|{canAffordUpgrade}|{canUpgrade}|" +
+                         $"{rec.IsUpgrading}|{rec.UpgradingTargetLevel}|{Mathf.CeilToInt(rec.UpgradeRemainingSeconds)}|{Mathf.RoundToInt(rec.UpgradeProgress01 * 100f)}";
             if (!force && sig == _lastSignature) return;
             _lastSignature = sig;
+            _wasColonyUpgrading = rec.IsUpgrading;
 
             _trackerCard.style.display = DisplayStyle.Flex;
 
@@ -637,6 +652,8 @@ namespace PlanetDiscover.Presentation.UI
                 if (_colonyBonusLabel != null)
                     _colonyBonusLabel.style.display = DisplayStyle.None;
                 HideMissingUpgradeChips();
+                if (_colonyUpgradeTimeBadge != null) _colonyUpgradeTimeBadge.style.display = DisplayStyle.None;
+                if (_colonyUpgradeRow != null) _colonyUpgradeRow.style.display = DisplayStyle.None;
                 _buildModeBtn.style.display = DisplayStyle.None;
                 _buildingsProgressLabel.tooltip = "";
                 _trackerObjective.tooltip = "";
@@ -819,8 +836,50 @@ namespace PlanetDiscover.Presentation.UI
                     ConfigureButton(_primaryActionBtn, false, null, "", null, null);
                 }
 
-                if (rec.ColonyLevel < PlanetConquestManager.MaxColonyLevel)
+                if (rec.IsUpgrading)
                 {
+                    ConfigureButton(_secondaryActionBtn, false, null, "", null, null);
+                    HideMissingUpgradeChips();
+                    if (_colonyUpgradeTimeBadge != null)
+                        _colonyUpgradeTimeBadge.style.display = DisplayStyle.None;
+                    if (_colonyUpgradeRow != null)
+                        _colonyUpgradeRow.style.display = DisplayStyle.Flex;
+                    if (_colonyUpgradeProgressLabel != null)
+                    {
+                        _colonyUpgradeProgressLabel.text = LocFmt("base_build.colony_upgrading_fmt",
+                            "EVOLUINDO NV.{0} ({1})",
+                            "EVOLVING LV.{0} ({1})",
+                            rec.UpgradingTargetLevel,
+                            FormatDurationShort(rec.UpgradeRemainingSeconds));
+                    }
+                    if (_colonyUpgradeProgressFill != null)
+                    {
+                        float fillPct = Mathf.Clamp01(rec.UpgradeProgress01) * 100f;
+                        _colonyUpgradeProgressFill.style.width = Length.Percent(fillPct);
+                    }
+                    if (_colonyUpgradeCancelBtn != null)
+                    {
+                        CosmicUi.SetButtonIconAndText(_colonyUpgradeCancelBtn, IconCancel,
+                            Loc("base_build.colony_cancel_btn", "CANCELAR", "CANCEL"), 12f, 4f);
+                        var (cSov, cMet, cMin, cOrg) = PlanetConquestManager.GetColonyUpgradeCost(Math.Max(1, rec.UpgradingTargetLevel - 1));
+                        int rSov = (int)Math.Floor(cSov * PlanetConquestManager.ColonyUpgradeCancelRefundRatio);
+                        int rMet = (int)Math.Floor(cMet * PlanetConquestManager.ColonyUpgradeCancelRefundRatio);
+                        int rMin = (int)Math.Floor(cMin * PlanetConquestManager.ColonyUpgradeCancelRefundRatio);
+                        int rOrg = (int)Math.Floor(cOrg * PlanetConquestManager.ColonyUpgradeCancelRefundRatio);
+                        string refTip = LocFmt("conquest.upgrade_cancel_refund_tip",
+                            "Cancelar evolução (reembolso 75%): +{0:N0} {1} · +{2} {3} · +{4} {5}",
+                            "Cancel upgrade (75% refund): +{0:N0} {1} · +{2} {3} · +{4} {5}",
+                            rSov, sobLbl, rMet, metLbl, rMin, minLbl);
+                        if (rOrg > 0)
+                            refTip += $" · +{rOrg} {orgLbl}";
+                        _colonyUpgradeCancelBtn.tooltip = refTip;
+                        _colonyUpgradeCancelBtn.SetEnabled(true);
+                    }
+                }
+                else if (rec.ColonyLevel < PlanetConquestManager.MaxColonyLevel)
+                {
+                    if (_colonyUpgradeRow != null)
+                        _colonyUpgradeRow.style.display = DisplayStyle.None;
                     string lvNext = LocFmt("hud.level_fmt", "NV.{0}", "LV.{0}", rec.ColonyLevel + 1).ToUpperInvariant();
                     string variant = canAffordUpgrade ? "tn-btn--gold" : "tn-btn--neutral";
                     ConfigureButton(_secondaryActionBtn, true, IconUpgrade,
@@ -828,12 +887,25 @@ namespace PlanetDiscover.Presentation.UI
                         variant, canUpgrade ? _onUpgradeColony : null);
                     _secondaryActionBtn.SetEnabled(canUpgrade);
 
+                    float durSec = PlanetConquestManager.GetColonyUpgradeDurationSeconds(rec.ColonyLevel + 1);
+                    string durShort = FormatDurationShort(durSec);
+                    if (_colonyUpgradeTimeBadge != null)
+                        _colonyUpgradeTimeBadge.style.display = DisplayStyle.Flex;
+                    if (_colonyUpgradeTimeLabel != null)
+                    {
+                        _colonyUpgradeTimeLabel.text = LocFmt("base_build.colony_upgrade_time_fmt",
+                            "Tempo: {0}",
+                            "Time: {0}",
+                            durShort);
+                    }
+
                     string baseUpgradeTip = LocFmt("conquest.upgrade_tooltip",
                         "Evoluir colônia para Nv.{0}: {1:N0} SOB · {2} Metal · {3} Cristal",
                         "Upgrade colony to Lv.{0}: {1:N0} SOB · {2} Metals · {3} Minerals",
                         rec.ColonyLevel + 1, uSov, uMet, uMin);
                     if (uOrg > 0)
                         baseUpgradeTip += $" · {uOrg} {orgLbl}";
+                    baseUpgradeTip += $" · {LocFmt("base_build.colony_upgrade_time_fmt", "Tempo: {0}", "Time: {0}", durShort)}";
 
                     if (!canAffordUpgrade)
                     {
@@ -858,6 +930,10 @@ namespace PlanetDiscover.Presentation.UI
                 }
                 else
                 {
+                    if (_colonyUpgradeTimeBadge != null)
+                        _colonyUpgradeTimeBadge.style.display = DisplayStyle.None;
+                    if (_colonyUpgradeRow != null)
+                        _colonyUpgradeRow.style.display = DisplayStyle.None;
                     ConfigureButton(_secondaryActionBtn, false, null, "", null, null);
                     HideMissingUpgradeChips();
                 }
@@ -930,6 +1006,41 @@ namespace PlanetDiscover.Presentation.UI
             _missingResourcesRow.Add(chip);
         }
 
+        private static string FormatDurationShort(float seconds)
+        {
+            int total = Mathf.Max(0, Mathf.CeilToInt(seconds));
+            if (total >= 60)
+            {
+                int m = total / 60;
+                int s = total % 60;
+                return s > 0 ? $"{m}m {s:00}s" : $"{m}m";
+            }
+            return $"{total}s";
+        }
+
+        private void HandleCancelColonyUpgradeClicked()
+        {
+            if (IsBlockedByExternalModal()) return;
+            GameAudioManager.PlaySfxGlobal(GameSfxKind.UiClick, 0.72f);
+            if (_onCancelColonyUpgrade != null)
+            {
+                _onCancelColonyUpgrade.Invoke();
+                RefreshNow(force: true);
+                return;
+            }
+
+            var planet = _session?.ActivePlanet;
+            if (_session != null && planet != null && !string.IsNullOrEmpty(planet.PlanetId))
+            {
+                bool ok = _session.CancelPlanetColonyUpgrade(planet.PlanetId, out string msg);
+                if (!string.IsNullOrEmpty(msg))
+                    Debug.Log($"[PlanetConquestHud] {msg}");
+                if (ok)
+                    GameAudioManager.PlaySfxGlobal(GameSfxKind.UiCloseModal, 0.72f);
+                RefreshNow(force: true);
+            }
+        }
+
         private void Update()
         {
             if (!_isBuilt) return;
@@ -949,7 +1060,22 @@ namespace PlanetDiscover.Presentation.UI
             }
             else if (_isVisible)
             {
-                RefreshNow(force: false);
+                var activeRec = _session?.ActivePlanetConquestRecord;
+                bool isUpgradingNow = activeRec != null && activeRec.IsUpgrading;
+                if (isUpgradingNow)
+                {
+                    _upgradeRefreshTimer += Time.unscaledDeltaTime;
+                    if (_upgradeRefreshTimer >= 0.25f)
+                    {
+                        _upgradeRefreshTimer = 0f;
+                        RefreshNow(force: true);
+                    }
+                }
+                else
+                {
+                    _upgradeRefreshTimer = 0f;
+                    RefreshNow(force: _wasColonyUpgrading);
+                }
             }
 
             if (_siegePulseActive && _isVisible && !_modalHidden && _siegeBanner != null && _siegeBanner.style.display != DisplayStyle.None)
@@ -1122,10 +1248,61 @@ namespace PlanetDiscover.Presentation.UI
                 _onReturnToMotherShip?.Invoke();
             };
 
+            _colonyUpgradeTimeBadge = new VisualElement { name = "planet_conquest_upgrade_time_badge" };
+            _colonyUpgradeTimeBadge.pickingMode = PickingMode.Ignore;
+            _colonyUpgradeTimeBadge.AddToClassList("tn-build-time-badge");
+            _colonyUpgradeTimeBadge.style.display = DisplayStyle.None;
+            var timerIcon = CreateIcon(IconBuildTimer, 12f, "tn-build-time-badge-icon", "planet_conquest_upgrade_timer_icon");
+            if (timerIcon != null) _colonyUpgradeTimeBadge.Add(timerIcon);
+            _colonyUpgradeTimeLabel = new Label { name = "planet_conquest_upgrade_time_label" };
+            _colonyUpgradeTimeLabel.pickingMode = PickingMode.Ignore;
+            _colonyUpgradeTimeLabel.AddToClassList("tn-build-time-badge-label");
+            _colonyUpgradeTimeBadge.Add(_colonyUpgradeTimeLabel);
+
             primaryActionsGroup.Add(_buildModeBtn);
             primaryActionsGroup.Add(_primaryActionBtn);
             primaryActionsGroup.Add(_secondaryActionBtn);
+            primaryActionsGroup.Add(_colonyUpgradeTimeBadge);
             btnRow.Add(_shipReturnBtn);
+
+            _colonyUpgradeRow = new VisualElement { name = "planet_conquest_colony_upgrade_row" };
+            _colonyUpgradeRow.AddToClassList("tn-colony-upgrade-row");
+            _colonyUpgradeRow.style.display = DisplayStyle.None;
+
+            var upgProgWrap = new VisualElement();
+            upgProgWrap.pickingMode = PickingMode.Ignore;
+            upgProgWrap.AddToClassList("tn-build-progress-wrap");
+
+            var upgProgHead = new VisualElement();
+            upgProgHead.pickingMode = PickingMode.Ignore;
+            upgProgHead.AddToClassList("tn-build-progress-head");
+            var upgIcon = CreateIcon(IconBuildUpgrading, 13f, "tn-build-progress-icon", "planet_conquest_upgrading_icon");
+            if (upgIcon != null) upgProgHead.Add(upgIcon);
+            _colonyUpgradeProgressLabel = new Label { name = "planet_conquest_upgrade_progress_label" };
+            _colonyUpgradeProgressLabel.pickingMode = PickingMode.Ignore;
+            _colonyUpgradeProgressLabel.AddToClassList("tn-build-progress-label");
+            upgProgHead.Add(_colonyUpgradeProgressLabel);
+
+            var upgProgFrame = new VisualElement();
+            upgProgFrame.pickingMode = PickingMode.Ignore;
+            upgProgFrame.AddToClassList("tn-build-progress-frame");
+            _colonyUpgradeProgressFill = new VisualElement { name = "planet_conquest_upgrade_progress_fill" };
+            _colonyUpgradeProgressFill.pickingMode = PickingMode.Ignore;
+            _colonyUpgradeProgressFill.AddToClassList("tn-build-progress-fill");
+            upgProgFrame.Add(_colonyUpgradeProgressFill);
+
+            upgProgWrap.Add(upgProgHead);
+            upgProgWrap.Add(upgProgFrame);
+
+            _colonyUpgradeCancelBtn = new Button(HandleCancelColonyUpgradeClicked) { name = "planet_conquest_cancel_upgrade_btn" };
+            _colonyUpgradeCancelBtn.AddToClassList("tn-btn");
+            _colonyUpgradeCancelBtn.AddToClassList("tn-btn--cancel-upgrade");
+            CosmicUi.SetButtonIconAndText(_colonyUpgradeCancelBtn, IconCancel,
+                Loc("base_build.colony_cancel_btn", "CANCELAR", "CANCEL"), 12f, 4f);
+
+            _colonyUpgradeRow.Add(upgProgWrap);
+            _colonyUpgradeRow.Add(_colonyUpgradeCancelBtn);
+            trackerInner.Add(_colonyUpgradeRow);
 
             _missingResourcesRow = new VisualElement { name = "planet_conquest_upgrade_missing_row" };
             _missingResourcesRow.pickingMode = PickingMode.Ignore;
