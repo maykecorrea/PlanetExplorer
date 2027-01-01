@@ -116,14 +116,23 @@ public sealed class DeltaPatchEngine
         var needed = new List<ManifestFile>();
         var untrusted = new HashSet<string>(StringComparer.OrdinalIgnoreCase); // arquivos locais que precisam ser varridos
 
-        // ---- Passo 1: classifica cada arquivo (em dia / precisa atualizar) sem ler o conteúdo sempre que possível
+        double maxReportedPct = 0.0;
+        void ReportAnalysis(double pct, string status)
+        {
+            if (pct < maxReportedPct) pct = maxReportedPct;
+            else if (pct > 100.0) pct = 100.0;
+            maxReportedPct = pct;
+            progress?.Report((pct, status));
+        }
+
+        // ---- Passo 1 (0% -> 5%): classifica cada arquivo (em dia / precisa atualizar) sem ler o conteúdo sempre que possível
         for (int i = 0; i < remote.Files.Count; i++)
         {
             ct.ThrowIfCancellationRequested();
             var rf = remote.Files[i];
             remotePaths.Add(rf.Path);
             if (i % 12 == 0)
-                progress?.Report((i * 40.0 / Math.Max(1, remote.Files.Count), $"Verificando arquivos ({i + 1}/{remote.Files.Count})..."));
+                ReportAnalysis(i * 5.0 / Math.Max(1, remote.Files.Count), $"Verificando arquivos ({i + 1}/{remote.Files.Count})...");
 
             string localPath = ResolveSafePath(installDir, rf.Path);
             if (!File.Exists(localPath)) { needed.Add(rf); continue; }
@@ -145,7 +154,7 @@ public sealed class DeltaPatchEngine
 
             if (info.Length == rf.Size && rf.Chunks.Count <= 1)
             {
-                string localSha = await ComputeFileSha256Async(localPath, ct);
+                string localSha = await ComputeFileSha256Async(localPath, ct).ConfigureAwait(false);
                 if (string.Equals(localSha, rf.Sha256, StringComparison.OrdinalIgnoreCase))
                 {
                     plan.FilesUpToDate++;
@@ -158,7 +167,7 @@ public sealed class DeltaPatchEngine
             if (!trusted) untrusted.Add(rf.Path);
         }
 
-        // ---- Passo 2: índice "sha256 do bloco -> onde ele já está no disco"
+        // ---- Passo 2 (5% -> 95%): índice "sha256 do bloco -> onde ele já está no disco"
         var index = plan.LocalIndex;
         if (localState != null && !forceFullHashCheck)
         {
@@ -173,43 +182,120 @@ public sealed class DeltaPatchEngine
             }
         }
 
-        // Arquivos locais não confiáveis (primeira atualização após migrar de launcher antigo, arquivo mexido, reparo):
-        // varre o arquivo local com o MESMO chunker do publicador, achando blocos idênticos mesmo que tenham mudado de posição.
-        var inPlace = new Dictionary<string, HashSet<string>>(StringComparer.OrdinalIgnoreCase); // path -> "offset:sha"
-        int scanned = 0;
+        // Pré-calcula o total real de bytes a verificar nos arquivos não confiáveis para progresso ponderado por tamanho
+        var filesToScan = new List<(ManifestFile rf, string localPath, long localLen)>();
+        long totalBytesToScan = 0;
         foreach (var rf in needed)
         {
-            ct.ThrowIfCancellationRequested();
             if (!untrusted.Contains(rf.Path) || rf.Size == 0) continue;
             string localPath = ResolveSafePath(installDir, rf.Path);
-            if (!File.Exists(localPath) || new FileInfo(localPath).Length == 0) continue;
-
-            scanned++;
-            progress?.Report((40.0 + Math.Min(55.0, scanned * 5.0), $"Analisando blocos locais: {Path.GetFileName(rf.Path)}..."));
-
-            var placements = new HashSet<string>();
-            if (remote.Chunking != null && remote.Chunking.Min > 0)
-            {
-                foreach (var sc in await GearChunker.ScanFileAsync(localPath, remote.Chunking, ct))
-                {
-                    index.TryAdd(sc.Sha256, new LocalChunkSource { RelativePath = rf.Path, Offset = sc.Offset, Size = sc.Size });
-                    placements.Add($"{sc.Offset}:{sc.Sha256}");
-                }
-            }
-            else
-            {
-                // Manifesto schema 1 (blocos fixos): só vale o bloco na mesma posição
-                foreach (int idx in await FindIntactLocalChunksAsync(localPath, rf, ct))
-                {
-                    var ch = rf.Chunks.First(c => c.Index == idx);
-                    index.TryAdd(ch.Sha256, new LocalChunkSource { RelativePath = rf.Path, Offset = ch.Offset, Size = ch.Size });
-                    placements.Add($"{ch.Offset}:{ch.Sha256}");
-                }
-            }
-            inPlace[rf.Path] = placements;
+            if (!File.Exists(localPath)) continue;
+            long localLen = new FileInfo(localPath).Length;
+            if (localLen == 0) continue;
+            filesToScan.Add((rf, localPath, localLen));
+            totalBytesToScan += localLen;
         }
 
-        // ---- Passo 3: o que falta de verdade
+        const long ReportByteInterval = 8L * 1024 * 1024;
+        const long ReportMsInterval = 100;
+
+        // Arquivos locais não confiáveis (primeira atualização após migrar de launcher antigo, arquivo mexido, reparo):
+        // - Fast-path: se o tamanho bate e o arquivo tem múltiplos blocos, testa SHA-256 linear antes do GearChunker.
+        // - Fallback: varre o arquivo local com o MESMO chunker do publicador, achando blocos idênticos mesmo deslocados.
+        var inPlace = new Dictionary<string, HashSet<string>>(StringComparer.OrdinalIgnoreCase); // path -> "offset:sha"
+        long bytesScanned = 0;
+        foreach (var (rf, localPath, localLen) in filesToScan)
+        {
+            ct.ThrowIfCancellationRequested();
+            string fileName = Path.GetFileName(rf.Path);
+            long fileBase = bytesScanned;
+            long lastReportedBytes = -1;
+            long lastReportedMs = -ReportMsInterval;
+            var throttleSw = Stopwatch.StartNew();
+
+            void ReportFileProgress(long fileDone, string label, bool force)
+            {
+                long clampedDone = Math.Min(Math.Max(0, fileDone), localLen);
+                long nowMs = throttleSw.ElapsedMilliseconds;
+                if (!force && (clampedDone - lastReportedBytes) < ReportByteInterval && (nowMs - lastReportedMs) < ReportMsInterval)
+                    return;
+                lastReportedBytes = clampedDone;
+                lastReportedMs = nowMs;
+                double totalDone = fileBase + clampedDone;
+                double pct = 5.0 + 90.0 * Math.Min(1.0, totalDone / (double)Math.Max(1, totalBytesToScan));
+                ReportAnalysis(pct, $"{label} ({FormatBytes(clampedDone)} / {FormatBytes(localLen)})...");
+            }
+
+            var placements = new HashSet<string>();
+            bool fastPathMatched = false;
+
+            if (localLen == rf.Size && rf.Chunks.Count > 1 && !string.IsNullOrWhiteSpace(rf.Sha256))
+            {
+                long hashDone = 0;
+                ReportFileProgress(0, $"Verificando {fileName}", force: true);
+                string localSha = await ComputeFileSha256Async(localPath, ct, readBytes =>
+                {
+                    hashDone += readBytes;
+                    ReportFileProgress(hashDone, $"Verificando {fileName}", force: false);
+                }).ConfigureAwait(false);
+                ReportFileProgress(localLen, $"Verificando {fileName}", force: true);
+
+                if (string.Equals(localSha, rf.Sha256, StringComparison.OrdinalIgnoreCase))
+                {
+                    foreach (var ch in rf.Chunks)
+                    {
+                        if (ch.Size > 0 && !string.IsNullOrWhiteSpace(ch.Sha256))
+                        {
+                            index.TryAdd(ch.Sha256, new LocalChunkSource { RelativePath = rf.Path, Offset = ch.Offset, Size = ch.Size });
+                            placements.Add($"{ch.Offset}:{ch.Sha256}");
+                        }
+                    }
+                    fastPathMatched = true;
+                }
+            }
+
+            if (!fastPathMatched)
+            {
+                lastReportedBytes = -1;
+                lastReportedMs = -ReportMsInterval;
+                long scanDone = 0;
+                ReportFileProgress(0, $"Analisando blocos locais: {fileName}", force: true);
+
+                if (remote.Chunking != null && remote.Chunking.Min > 0)
+                {
+                    foreach (var sc in await GearChunker.ScanFileAsync(localPath, remote.Chunking, ct, readBytes =>
+                    {
+                        scanDone += readBytes;
+                        ReportFileProgress(scanDone, $"Analisando blocos locais: {fileName}", force: false);
+                    }).ConfigureAwait(false))
+                    {
+                        index.TryAdd(sc.Sha256, new LocalChunkSource { RelativePath = rf.Path, Offset = sc.Offset, Size = sc.Size });
+                        placements.Add($"{sc.Offset}:{sc.Sha256}");
+                    }
+                }
+                else
+                {
+                    // Manifesto schema 1 (blocos fixos): só vale o bloco na mesma posição
+                    foreach (int idx in await FindIntactLocalChunksAsync(localPath, rf, ct, readBytes =>
+                    {
+                        scanDone += readBytes;
+                        ReportFileProgress(scanDone, $"Analisando blocos locais: {fileName}", force: false);
+                    }).ConfigureAwait(false))
+                    {
+                        var ch = rf.Chunks.First(c => c.Index == idx);
+                        index.TryAdd(ch.Sha256, new LocalChunkSource { RelativePath = rf.Path, Offset = ch.Offset, Size = ch.Size });
+                        placements.Add($"{ch.Offset}:{ch.Sha256}");
+                    }
+                }
+                ReportFileProgress(localLen, $"Analisando blocos locais: {fileName}", force: true);
+            }
+
+            inPlace[rf.Path] = placements;
+            bytesScanned += localLen;
+        }
+
+        // ---- Passo 3 (95% -> 100%): o que falta de verdade
+        ReportAnalysis(95.0, "Calculando diferenças...");
         var countedMissing = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         foreach (var rf in needed)
         {
@@ -249,7 +335,7 @@ public sealed class DeltaPatchEngine
                     plan.ObsoleteRelativePaths.Add(oldFile.Path);
         }
 
-        progress?.Report((100, "Análise concluída."));
+        ReportAnalysis(100.0, "Análise concluída.");
         return plan;
     }
 
@@ -273,6 +359,85 @@ public sealed class DeltaPatchEngine
         catch { return false; }
     }
 
+    /// <summary>
+    /// Remove do cache de staging todos os blocos (.bin / .bin.tmp / .gz.part) associados a um arquivo
+    /// para garantir que uma nova tentativa baixe blocos limpos e nunca entre em loop por cache corrompido.
+    /// </summary>
+    public static void PurgeStagedChunksForFile(string installDir, ManifestFile? rf)
+    {
+        if (rf == null || string.IsNullOrWhiteSpace(installDir)) return;
+        string stagingDir = Path.Combine(installDir, StagingDirName);
+        if (!Directory.Exists(stagingDir)) return;
+
+        foreach (var ch in rf.Chunks)
+        {
+            if (string.IsNullOrWhiteSpace(ch.Sha256)) continue;
+            DeleteQuietly(Path.Combine(stagingDir, ch.Sha256 + ".bin"));
+            DeleteQuietly(Path.Combine(stagingDir, ch.Sha256 + ".bin.tmp"));
+            DeleteQuietly(Path.Combine(stagingDir, ch.Sha256 + ".gz.part"));
+        }
+    }
+
+    private static void DeleteQuietly(string path)
+    {
+        try { if (File.Exists(path)) File.Delete(path); } catch { }
+    }
+
+    private static async Task<bool> VerifyAndPruneStagedChunkAsync(string stagingDir, ManifestChunk c, CancellationToken ct)
+    {
+        string binPath = Path.Combine(stagingDir, c.Sha256 + ".bin");
+        try
+        {
+            var fi = new FileInfo(binPath);
+            if (!fi.Exists) return false;
+            if (fi.Length != c.Size)
+            {
+                DeleteQuietly(binPath);
+                return false;
+            }
+
+            string actualSha = await ComputeFileSha256Async(binPath, ct).ConfigureAwait(false);
+            if (!string.Equals(actualSha, c.Sha256, StringComparison.OrdinalIgnoreCase))
+            {
+                DeleteQuietly(binPath);
+                return false;
+            }
+            return true;
+        }
+        catch (OperationCanceledException) { throw; }
+        catch
+        {
+            DeleteQuietly(binPath);
+            return false;
+        }
+    }
+
+    private static async Task MoveWithRetryAsync(string tmp, string target, CancellationToken ct)
+    {
+        int[] delaysMs = { 200, 400, 800, 1200, 1600 };
+        Exception? lastEx = null;
+
+        for (int attempt = 0; attempt <= delaysMs.Length; attempt++)
+        {
+            try
+            {
+                ct.ThrowIfCancellationRequested();
+                File.Move(tmp, target, true);
+                return;
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                lastEx = ex;
+                if (attempt == delaysMs.Length) break;
+                await Task.Delay(delaysMs[attempt], ct).ConfigureAwait(false);
+            }
+        }
+
+        throw new IOException(
+            $"Não foi possível substituir '{target}' porque o arquivo está em uso. Feche o jogo (ou finalize no Gerenciador de Tarefas) e tente novamente.",
+            lastEx);
+    }
+
     // =====================================================================================
     //  APLICAÇÃO: baixa só os blocos que faltam, monta tudo em arquivos temporários e troca de uma vez
     // =====================================================================================
@@ -294,73 +459,97 @@ public sealed class DeltaPatchEngine
         long downloadedBytes = 0;
         var speedTracker = new RollingSpeedTracker();
 
-        // Retomada: blocos já verificados em disco (.bin) contam como baixados
-        var toDownload = new List<ManifestChunk>();
+        // Retomada com auto-reparo: valida SHA-256 dos blocos .bin já salvos em disco antes de confiar neles
+        var toDownloadBag = new ConcurrentBag<ManifestChunk>();
+        var stagedCandidates = new List<ManifestChunk>();
         foreach (var c in missing.Values)
         {
-            if (IsStaged(stagingDir, c)) downloadedBytes += c.CompressedSize;
-            else toDownload.Add(c);
+            string binPath = Path.Combine(stagingDir, c.Sha256 + ".bin");
+            if (File.Exists(binPath)) stagedCandidates.Add(c);
+            else toDownloadBag.Add(c);
         }
+
+        if (stagedCandidates.Count > 0)
+        {
+            int verifiedCount = 0;
+            long lastValReportMs = -100;
+            var valSw = Stopwatch.StartNew();
+            ReportDownloadProgress(0, totalDownloadBytes, speedTracker, "Validando cache salvo...", onProgress);
+
+            using var valSem = new SemaphoreSlim(4);
+            var valTasks = new List<Task>(stagedCandidates.Count);
+            foreach (var candidate in stagedCandidates)
+            {
+                var c = candidate;
+                valTasks.Add(Task.Run(async () =>
+                {
+                    await valSem.WaitAsync(ct).ConfigureAwait(false);
+                    try
+                    {
+                        bool ok = await VerifyAndPruneStagedChunkAsync(stagingDir, c, ct).ConfigureAwait(false);
+                        long curDone;
+                        if (ok)
+                            curDone = Interlocked.Add(ref downloadedBytes, c.CompressedSize);
+                        else
+                        {
+                            toDownloadBag.Add(c);
+                            curDone = Interlocked.Read(ref downloadedBytes);
+                        }
+
+                        int doneCount = Interlocked.Increment(ref verifiedCount);
+                        long nowMs = valSw.ElapsedMilliseconds;
+                        if (doneCount == stagedCandidates.Count || doneCount % 16 == 0 || (nowMs - Interlocked.Read(ref lastValReportMs)) >= 100)
+                        {
+                            Interlocked.Exchange(ref lastValReportMs, nowMs);
+                            ReportDownloadProgress(curDone, totalDownloadBytes, speedTracker,
+                                $"Validando cache salvo ({doneCount}/{stagedCandidates.Count})...", onProgress);
+                        }
+                    }
+                    finally { valSem.Release(); }
+                }, ct));
+            }
+            await Task.WhenAll(valTasks).ConfigureAwait(false);
+        }
+
+        var toDownload = toDownloadBag.ToList();
         if (downloadedBytes > 0)
             ReportDownloadProgress(downloadedBytes, totalDownloadBytes, speedTracker, "Retomando download...", onProgress);
 
         // ---- Download paralelo: schema 2 = faixas (HTTP Range) contíguas dentro dos packs; schema 1 = um arquivo .gz por bloco
-        using var sem = new SemaphoreSlim(MaxConcurrentDownloads);
-        var tasks = new List<Task>();
+        await DownloadMissingChunksAsync(
+            stagingDir,
+            remote,
+            toDownload,
+            totalDownloadBytes,
+            downloadedBytes,
+            speedTracker,
+            onProgress,
+            ct).ConfigureAwait(false);
 
-        foreach (var seg in BuildPackSegments(toDownload.Where(c => c.Pack >= 0)))
-        {
-            tasks.Add(Task.Run(async () =>
-            {
-                await sem.WaitAsync(ct);
-                try
-                {
-                    await DownloadPackSegmentAsync(remote, seg, stagingDir, bytes =>
-                    {
-                        long done = Interlocked.Add(ref downloadedBytes, bytes);
-                        speedTracker.AddNetworkBytes(bytes);
-                        ReportDownloadProgress(done, totalDownloadBytes, speedTracker, "Baixando atualização...", onProgress);
-                    }, ct);
-                }
-                finally { sem.Release(); }
-            }, ct));
-        }
-
-        foreach (var chunk in toDownload.Where(c => c.Pack < 0 && !string.IsNullOrWhiteSpace(c.Url)))
-        {
-            tasks.Add(Task.Run(async () =>
-            {
-                await sem.WaitAsync(ct);
-                try
-                {
-                    string chunkOut = Path.Combine(stagingDir, $"{chunk.Sha256}.bin");
-                    string partPath = Path.Combine(stagingDir, $"{chunk.Sha256}.gz.part");
-                    await DownloadAndVerifyChunkResumableAsync(
-                        chunk, partPath, chunkOut,
-                        cachedBytes =>
-                        {
-                            long done = Interlocked.Add(ref downloadedBytes, cachedBytes);
-                            ReportDownloadProgress(done, totalDownloadBytes, speedTracker, $"Retomando {chunk.AssetName}...", onProgress);
-                        },
-                        networkBytesDelta =>
-                        {
-                            long done = Interlocked.Add(ref downloadedBytes, networkBytesDelta);
-                            if (networkBytesDelta > 0) speedTracker.AddNetworkBytes(networkBytesDelta);
-                            ReportDownloadProgress(done, totalDownloadBytes, speedTracker, $"Baixando {chunk.AssetName}...", onProgress);
-                        },
-                        ct);
-                }
-                finally { sem.Release(); }
-            }, ct));
-        }
-
-        await Task.WhenAll(tasks);
-
-        // ---- Montagem em arquivos temporários (blocos locais + blocos novos), verificando o SHA-256 final de cada arquivo
+        // ---- Montagem em arquivos temporários (blocos locais + blocos novos), verificando SHA-256 por bloco e do arquivo final
         var staged = new List<(string tmp, string target)>();
         long assembleTotal = Math.Max(1, plan.FilesNeedingUpdate.Sum(f => f.Size));
         long assembled = 0;
         var handles = new Dictionary<string, FileStream>(StringComparer.OrdinalIgnoreCase);
+
+        void InvalidateLocalSource(string relativePath)
+        {
+            if (handles.TryGetValue(relativePath, out var oldFs))
+            {
+                try { oldFs.Dispose(); } catch { }
+                handles.Remove(relativePath);
+            }
+
+            var keysToRemove = new List<string>();
+            foreach (var kv in plan.LocalIndex)
+            {
+                if (string.Equals(kv.Value.RelativePath, relativePath, StringComparison.OrdinalIgnoreCase))
+                    keysToRemove.Add(kv.Key);
+            }
+            foreach (var key in keysToRemove)
+                plan.LocalIndex.Remove(key);
+        }
+
         try
         {
             foreach (var rf in plan.FilesNeedingUpdate)
@@ -371,60 +560,194 @@ public sealed class DeltaPatchEngine
                 string? parent = Path.GetDirectoryName(target);
                 if (!string.IsNullOrEmpty(parent)) Directory.CreateDirectory(parent);
 
-                using (var outFs = new FileStream(tmp, FileMode.Create, FileAccess.Write, FileShare.None, 1 << 20, FileOptions.SequentialScan))
-                using (var inc = IncrementalHash.CreateHash(HashAlgorithmName.SHA256))
+                var orderedChunks = rf.Chunks.OrderBy(c => c.Index).ToList();
+
+                for (int attempt = 0; attempt < 2; attempt++)
                 {
-                    var buf = new byte[1 << 20];
-                    foreach (var ch in rf.Chunks.OrderBy(c => c.Index))
+                    var chunksToRedownload = new Dictionary<string, ManifestChunk>(StringComparer.OrdinalIgnoreCase);
+                    string? finalSha = null;
+                    long rfAssembledBytes = 0;
+
+                    using (var outFs = new FileStream(tmp, FileMode.Create, FileAccess.Write, FileShare.None, 1 << 20, FileOptions.SequentialScan))
+                    using (var fileInc = IncrementalHash.CreateHash(HashAlgorithmName.SHA256))
+                    using (var chunkInc = IncrementalHash.CreateHash(HashAlgorithmName.SHA256))
                     {
-                        ct.ThrowIfCancellationRequested();
-                        if (ch.Size <= 0) continue;
-
-                        if (plan.LocalIndex.TryGetValue(ch.Sha256, out var src))
+                        var buf = new byte[1 << 20];
+                        foreach (var ch in orderedChunks)
                         {
-                            if (src.Size != ch.Size) throw new LocalDataMismatchException(rf.Path);
-                            if (!handles.TryGetValue(src.RelativePath, out var srcFs))
+                            ct.ThrowIfCancellationRequested();
+                            if (ch.Size <= 0) continue;
+
+                            bool chunkOk = false;
+                            bool cameFromLocal = false;
+                            LocalChunkSource? localSrc = null;
+
+                            if (plan.LocalIndex.TryGetValue(ch.Sha256, out localSrc))
                             {
-                                srcFs = new FileStream(ResolveSafePath(installDir, src.RelativePath), FileMode.Open, FileAccess.Read,
-                                    FileShare.ReadWrite | FileShare.Delete, 1 << 20, FileOptions.RandomAccess);
-                                handles[src.RelativePath] = srcFs;
+                                cameFromLocal = true;
+                                try
+                                {
+                                    if (localSrc.Size == ch.Size)
+                                    {
+                                        if (!handles.TryGetValue(localSrc.RelativePath, out var srcFs))
+                                        {
+                                            srcFs = new FileStream(
+                                                ResolveSafePath(installDir, localSrc.RelativePath),
+                                                FileMode.Open,
+                                                FileAccess.Read,
+                                                FileShare.ReadWrite | FileShare.Delete,
+                                                1 << 20,
+                                                FileOptions.RandomAccess);
+                                            handles[localSrc.RelativePath] = srcFs;
+                                        }
+                                        srcFs.Position = localSrc.Offset;
+                                        long chunkRead = 0;
+                                        int left = ch.Size;
+                                        while (left > 0)
+                                        {
+                                            int n = await srcFs.ReadAsync(buf.AsMemory(0, Math.Min(buf.Length, left)), ct).ConfigureAwait(false);
+                                            if (n <= 0) break;
+                                            fileInc.AppendData(buf, 0, n);
+                                            chunkInc.AppendData(buf, 0, n);
+                                            await outFs.WriteAsync(buf.AsMemory(0, n), ct).ConfigureAwait(false);
+                                            left -= n;
+                                            chunkRead += n;
+                                        }
+                                        string chunkSha = Convert.ToHexString(chunkInc.GetHashAndReset()).ToLowerInvariant();
+                                        chunkOk = chunkRead == ch.Size && string.Equals(chunkSha, ch.Sha256, StringComparison.OrdinalIgnoreCase);
+                                    }
+                                    else
+                                    {
+                                        chunkInc.GetHashAndReset();
+                                    }
+                                }
+                                catch (OperationCanceledException) { throw; }
+                                catch
+                                {
+                                    chunkInc.GetHashAndReset();
+                                    chunkOk = false;
+                                }
                             }
-                            srcFs.Position = src.Offset;
-                            int left = ch.Size;
-                            while (left > 0)
+                            else
                             {
-                                int n = await srcFs.ReadAsync(buf.AsMemory(0, Math.Min(buf.Length, left)), ct);
-                                if (n <= 0) throw new LocalDataMismatchException(rf.Path);
-                                inc.AppendData(buf, 0, n);
-                                await outFs.WriteAsync(buf.AsMemory(0, n), ct);
-                                left -= n;
+                                string binPath = Path.Combine(stagingDir, ch.Sha256 + ".bin");
+                                try
+                                {
+                                    using var binFs = new FileStream(binPath, FileMode.Open, FileAccess.Read, FileShare.Read, 1 << 20, FileOptions.SequentialScan);
+                                    long chunkRead = 0;
+                                    int n;
+                                    while ((n = await binFs.ReadAsync(buf.AsMemory(0, buf.Length), ct).ConfigureAwait(false)) > 0)
+                                    {
+                                        fileInc.AppendData(buf, 0, n);
+                                        chunkInc.AppendData(buf, 0, n);
+                                        await outFs.WriteAsync(buf.AsMemory(0, n), ct).ConfigureAwait(false);
+                                        chunkRead += n;
+                                    }
+                                    string chunkSha = Convert.ToHexString(chunkInc.GetHashAndReset()).ToLowerInvariant();
+                                    chunkOk = chunkRead == ch.Size && string.Equals(chunkSha, ch.Sha256, StringComparison.OrdinalIgnoreCase);
+                                }
+                                catch (OperationCanceledException) { throw; }
+                                catch
+                                {
+                                    chunkInc.GetHashAndReset();
+                                    chunkOk = false;
+                                }
                             }
+
+                            if (!chunkOk)
+                            {
+                                if (cameFromLocal && localSrc != null)
+                                {
+                                    InvalidateLocalSource(localSrc.RelativePath);
+                                    plan.LocalIndex.Remove(ch.Sha256);
+                                }
+                                else
+                                {
+                                    DeleteQuietly(Path.Combine(stagingDir, ch.Sha256 + ".bin"));
+                                    DeleteQuietly(Path.Combine(stagingDir, ch.Sha256 + ".bin.tmp"));
+                                    DeleteQuietly(Path.Combine(stagingDir, ch.Sha256 + ".gz.part"));
+                                }
+                                chunksToRedownload.TryAdd(ch.Sha256, ch);
+                                break;
+                            }
+
+                            rfAssembledBytes += ch.Size;
+                            onProgress(90.0 + 9.0 * Math.Min(1.0, (assembled + rfAssembledBytes) / (double)assembleTotal), totalDownloadBytes, totalDownloadBytes, 0, -1,
+                                $"Aplicando patch: {Path.GetFileName(rf.Path)}");
                         }
+
+                        if (chunksToRedownload.Count == 0)
+                            finalSha = Convert.ToHexString(fileInc.GetHashAndReset()).ToLowerInvariant();
                         else
-                        {
-                            string binPath = Path.Combine(stagingDir, ch.Sha256 + ".bin");
-                            using var binFs = new FileStream(binPath, FileMode.Open, FileAccess.Read, FileShare.Read, 1 << 20, FileOptions.SequentialScan);
-                            int n;
-                            while ((n = await binFs.ReadAsync(buf.AsMemory(0, buf.Length), ct)) > 0)
-                            {
-                                inc.AppendData(buf, 0, n);
-                                await outFs.WriteAsync(buf.AsMemory(0, n), ct);
-                            }
-                        }
-
-                        assembled += ch.Size;
-                        onProgress(90.0 + 9.0 * Math.Min(1.0, assembled / (double)assembleTotal), totalDownloadBytes, totalDownloadBytes, 0, -1,
-                            $"Aplicando patch: {Path.GetFileName(rf.Path)}");
+                            fileInc.GetHashAndReset();
                     }
 
-                    string finalSha = Convert.ToHexString(inc.GetHashAndReset()).ToLowerInvariant();
-                    if (!string.Equals(finalSha, rf.Sha256, StringComparison.OrdinalIgnoreCase))
+                    if (chunksToRedownload.Count > 0 && attempt == 0)
                     {
-                        outFs.Dispose();
-                        try { File.Delete(tmp); } catch { }
+                        DeleteQuietly(tmp);
+
+                        var missingForFile = new ConcurrentDictionary<string, ManifestChunk>(chunksToRedownload, StringComparer.OrdinalIgnoreCase);
+                        var seenCheck = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+                        var checkTasks = new List<Task>();
+                        using var verifySem = new SemaphoreSlim(4);
+
+                        foreach (var ch in orderedChunks)
+                        {
+                            if (ch.Size <= 0 || string.IsNullOrWhiteSpace(ch.Sha256)) continue;
+                            if (!seenCheck.Add(ch.Sha256)) continue;
+                            if (plan.LocalIndex.ContainsKey(ch.Sha256) || missingForFile.ContainsKey(ch.Sha256)) continue;
+                            var chunkCopy = ch;
+                            checkTasks.Add(Task.Run(async () =>
+                            {
+                                await verifySem.WaitAsync(ct).ConfigureAwait(false);
+                                try
+                                {
+                                    if (!await VerifyAndPruneStagedChunkAsync(stagingDir, chunkCopy, ct).ConfigureAwait(false))
+                                        missingForFile.TryAdd(chunkCopy.Sha256, chunkCopy);
+                                }
+                                finally { verifySem.Release(); }
+                            }, ct));
+                        }
+                        if (checkTasks.Count > 0)
+                            await Task.WhenAll(checkTasks).ConfigureAwait(false);
+
+                        var repairChunks = missingForFile.Values.ToList();
+                        long repairTotalBytes = repairChunks.Sum(c => (long)c.CompressedSize);
+                        long effectiveTotal = Math.Max(totalDownloadBytes, repairTotalBytes);
+                        long effectiveAlreadyDone = Math.Max(0, effectiveTotal - repairTotalBytes);
+                        string repairStatus = $"Reparando blocos de {Path.GetFileName(rf.Path)}...";
+
+                        await DownloadMissingChunksAsync(
+                            stagingDir,
+                            remote,
+                            repairChunks,
+                            effectiveTotal,
+                            effectiveAlreadyDone,
+                            new RollingSpeedTracker(),
+                            (pct, done, total, speed, eta, _) => onProgress(pct, done, total, speed, eta, repairStatus),
+                            ct).ConfigureAwait(false);
+
+                        continue;
+                    }
+
+                    if (chunksToRedownload.Count > 0)
+                    {
+                        DeleteQuietly(tmp);
+                        PurgeStagedChunksForFile(installDir, rf);
                         throw new LocalDataMismatchException(rf.Path);
                     }
+
+                    if (!string.Equals(finalSha, rf.Sha256, StringComparison.OrdinalIgnoreCase))
+                    {
+                        DeleteQuietly(tmp);
+                        PurgeStagedChunksForFile(installDir, rf);
+                        throw new LocalDataMismatchException(rf.Path);
+                    }
+
+                    break;
                 }
+
+                assembled += rf.Size;
                 staged.Add((tmp, target));
             }
         }
@@ -432,7 +755,7 @@ public sealed class DeltaPatchEngine
         {
             foreach (var h in handles.Values) h.Dispose();
             handles.Clear();
-            foreach (var (tmp, _) in staged) { try { File.Delete(tmp); } catch { } }
+            foreach (var (tmp, _) in staged) { DeleteQuietly(tmp); }
             throw;
         }
         foreach (var h in handles.Values) h.Dispose();
@@ -440,7 +763,7 @@ public sealed class DeltaPatchEngine
 
         // ---- Troca atômica (renomeia todos de uma vez: só aqui o jogo instalado muda)
         foreach (var (tmp, target) in staged)
-            File.Move(tmp, target, true);
+            await MoveWithRetryAsync(tmp, target, ct).ConfigureAwait(false);
 
         // ---- Remove arquivos obsoletos
         foreach (string rel in plan.ObsoleteRelativePaths)
@@ -468,15 +791,80 @@ public sealed class DeltaPatchEngine
         remote.LocalState = state;
         try
         {
-            await File.WriteAllTextAsync(installedTmp, JsonSerializer.Serialize(remote), ct);
+            await File.WriteAllTextAsync(installedTmp, JsonSerializer.Serialize(remote), ct).ConfigureAwait(false);
         }
         finally { remote.LocalState = null; }
-        File.Move(installedTmp, installedManifestPath, true);
+        await MoveWithRetryAsync(installedTmp, installedManifestPath, ct).ConfigureAwait(false);
 
         // Só limpa o cache de staging DEPOIS que tudo terminou com sucesso (pausar/cair a rede mantém os blocos baixados)
         try { if (Directory.Exists(stagingDir)) Directory.Delete(stagingDir, true); } catch { }
 
         onProgress(100.0, totalDownloadBytes, totalDownloadBytes, 0, 0, $"Versão {remote.Version} pronta para jogar!");
+    }
+
+    private async Task DownloadMissingChunksAsync(
+        string stagingDir,
+        DeltaManifest remote,
+        List<ManifestChunk> toDownload,
+        long totalDownloadBytes,
+        long alreadyDoneBytes,
+        RollingSpeedTracker speedTracker,
+        Action<double, long, long, double, double, string> onProgress,
+        CancellationToken ct)
+    {
+        if (toDownload.Count == 0) return;
+
+        long downloadedBytes = alreadyDoneBytes;
+        using var sem = new SemaphoreSlim(MaxConcurrentDownloads);
+        var tasks = new List<Task>();
+
+        foreach (var seg in BuildPackSegments(toDownload.Where(c => c.Pack >= 0)))
+        {
+            tasks.Add(Task.Run(async () =>
+            {
+                await sem.WaitAsync(ct).ConfigureAwait(false);
+                try
+                {
+                    await DownloadPackSegmentAsync(remote, seg, stagingDir, bytes =>
+                    {
+                        long done = Interlocked.Add(ref downloadedBytes, bytes);
+                        speedTracker.AddNetworkBytes(bytes);
+                        ReportDownloadProgress(done, totalDownloadBytes, speedTracker, "Baixando atualização...", onProgress);
+                    }, ct).ConfigureAwait(false);
+                }
+                finally { sem.Release(); }
+            }, ct));
+        }
+
+        foreach (var chunk in toDownload.Where(c => c.Pack < 0 && !string.IsNullOrWhiteSpace(c.Url)))
+        {
+            tasks.Add(Task.Run(async () =>
+            {
+                await sem.WaitAsync(ct).ConfigureAwait(false);
+                try
+                {
+                    string chunkOut = Path.Combine(stagingDir, $"{chunk.Sha256}.bin");
+                    string partPath = Path.Combine(stagingDir, $"{chunk.Sha256}.gz.part");
+                    await DownloadAndVerifyChunkResumableAsync(
+                        chunk, partPath, chunkOut,
+                        cachedBytes =>
+                        {
+                            long done = Interlocked.Add(ref downloadedBytes, cachedBytes);
+                            ReportDownloadProgress(done, totalDownloadBytes, speedTracker, $"Retomando {chunk.AssetName}...", onProgress);
+                        },
+                        networkBytesDelta =>
+                        {
+                            long done = Interlocked.Add(ref downloadedBytes, networkBytesDelta);
+                            if (networkBytesDelta > 0) speedTracker.AddNetworkBytes(networkBytesDelta);
+                            ReportDownloadProgress(done, totalDownloadBytes, speedTracker, $"Baixando {chunk.AssetName}...", onProgress);
+                        },
+                        ct).ConfigureAwait(false);
+                }
+                finally { sem.Release(); }
+            }, ct));
+        }
+
+        await Task.WhenAll(tasks).ConfigureAwait(false);
     }
 
     private static void EnsureFreeSpace(string installDir, DeltaPlan plan, IEnumerable<ManifestChunk> missing)
@@ -556,7 +944,7 @@ public sealed class DeltaPatchEngine
 
                     using var req = new HttpRequestMessage(HttpMethod.Get, pack.Url);
                     req.Headers.Range = new RangeHeaderValue(start, end);
-                    using var resp = await _http.SendAsync(req, HttpCompletionOption.ResponseHeadersRead, ct);
+                    using var resp = await _http.SendAsync(req, HttpCompletionOption.ResponseHeadersRead, ct).ConfigureAwait(false);
                     if (resp.StatusCode != HttpStatusCode.PartialContent)
                     {
                         if (resp.StatusCode == HttpStatusCode.OK)
@@ -564,23 +952,23 @@ public sealed class DeltaPatchEngine
                         resp.EnsureSuccessStatusCode();
                     }
 
-                    using var net = await resp.Content.ReadAsStreamAsync(ct);
+                    using var net = await resp.Content.ReadAsStreamAsync(ct).ConfigureAwait(false);
                     foreach (var c in run)
                     {
                         byte[] comp = new byte[c.CompressedSize];
-                        await net.ReadExactlyAsync(comp.AsMemory(), ct);
+                        await net.ReadExactlyAsync(comp.AsMemory(), ct).ConfigureAwait(false);
 
                         byte[] raw = new byte[c.Size];
                         using (var ms = new MemoryStream(comp))
                         using (var gz = new GZipStream(ms, CompressionMode.Decompress))
-                            await gz.ReadExactlyAsync(raw.AsMemory(), ct);
+                            await gz.ReadExactlyAsync(raw.AsMemory(), ct).ConfigureAwait(false);
 
                         string sha = Convert.ToHexString(SHA256.HashData(raw)).ToLowerInvariant();
                         if (!string.Equals(sha, c.Sha256, StringComparison.OrdinalIgnoreCase))
                             throw new InvalidDataException($"Hash SHA-256 inválido num bloco do pack {pack.Name} (offset {c.PackOffset}).");
 
                         string tmp = Path.Combine(stagingDir, c.Sha256 + ".bin.tmp");
-                        await File.WriteAllBytesAsync(tmp, raw, ct);
+                        await File.WriteAllBytesAsync(tmp, raw, ct).ConfigureAwait(false);
                         File.Move(tmp, Path.Combine(stagingDir, c.Sha256 + ".bin"), true);
                         done.Add(c.Sha256);
                         onChunkDone(c.CompressedSize);
@@ -592,17 +980,21 @@ public sealed class DeltaPatchEngine
             catch (Exception ex) when (attempt < MaxRetriesPerChunk && !ct.IsCancellationRequested)
             {
                 lastErr = ex;
-                await Task.Delay(attempt * 1200, ct);
+                await Task.Delay(attempt * 1200, ct).ConfigureAwait(false);
             }
         }
 
         throw lastErr ?? new IOException("Falha ao baixar faixa do pack.");
     }
 
-    private static async Task<HashSet<int>> FindIntactLocalChunksAsync(string localPath, ManifestFile rf, CancellationToken ct)
+    private static async Task<HashSet<int>> FindIntactLocalChunksAsync(
+        string localPath,
+        ManifestFile rf,
+        CancellationToken ct,
+        Action<long>? onBytesRead = null)
     {
         var intact = new HashSet<int>();
-        using var fs = new FileStream(localPath, FileMode.Open, FileAccess.Read, FileShare.Read, 131072, true);
+        using var fs = new FileStream(localPath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite, 131072, FileOptions.Asynchronous);
         long localLen = fs.Length;
         foreach (var ch in rf.Chunks)
         {
@@ -614,9 +1006,10 @@ public sealed class DeltaPatchEngine
             int totalRead = 0;
             while (totalRead < ch.Size)
             {
-                int n = await fs.ReadAsync(buf.AsMemory(totalRead, ch.Size - totalRead), ct);
+                int n = await fs.ReadAsync(buf.AsMemory(totalRead, ch.Size - totalRead), ct).ConfigureAwait(false);
                 if (n <= 0) break;
                 totalRead += n;
+                onBytesRead?.Invoke(n);
             }
             if (totalRead != ch.Size) continue;
             string sha = Convert.ToHexString(SHA256.HashData(buf)).ToLowerInvariant();
@@ -664,7 +1057,7 @@ public sealed class DeltaPatchEngine
                     if (existingPartLen > 0)
                         req.Headers.Range = new RangeHeaderValue(existingPartLen, null);
 
-                    using var resp = await _http.SendAsync(req, HttpCompletionOption.ResponseHeadersRead, ct);
+                    using var resp = await _http.SendAsync(req, HttpCompletionOption.ResponseHeadersRead, ct).ConfigureAwait(false);
 
                     if (resp.StatusCode == HttpStatusCode.RequestedRangeNotSatisfiable)
                     {
@@ -690,7 +1083,7 @@ public sealed class DeltaPatchEngine
                         existingPartLen = 0;
                     }
 
-                    using var netStream = await resp.Content.ReadAsStreamAsync(ct);
+                    using var netStream = await resp.Content.ReadAsStreamAsync(ct).ConfigureAwait(false);
                     using var partFs = new FileStream(
                         partGzPath,
                         isPartial ? FileMode.Append : FileMode.Create,
@@ -701,13 +1094,13 @@ public sealed class DeltaPatchEngine
 
                     byte[] buffer = new byte[65536];
                     int read;
-                    while ((read = await netStream.ReadAsync(buffer, ct)) > 0)
+                    while ((read = await netStream.ReadAsync(buffer, ct).ConfigureAwait(false)) > 0)
                     {
-                        await partFs.WriteAsync(buffer.AsMemory(0, read), ct);
+                        await partFs.WriteAsync(buffer.AsMemory(0, read), ct).ConfigureAwait(false);
                         totalReportedForThisChunk += read;
                         onNetworkBytesDelta(read);
                     }
-                    await partFs.FlushAsync(ct);
+                    await partFs.FlushAsync(ct).ConfigureAwait(false);
                 }
 
                 // Descomprime do disco (.gz.part -> .bin.tmp) e valida SHA-256
@@ -716,10 +1109,10 @@ public sealed class DeltaPatchEngine
                 using (var gz = new GZipStream(partRead, CompressionMode.Decompress))
                 using (var fs = new FileStream(tmpRaw, FileMode.Create, FileAccess.Write, FileShare.None, 131072, useAsync: true))
                 {
-                    await gz.CopyToAsync(fs, ct);
+                    await gz.CopyToAsync(fs, ct).ConfigureAwait(false);
                 }
 
-                string actualSha = await ComputeFileSha256Async(tmpRaw, ct);
+                string actualSha = await ComputeFileSha256Async(tmpRaw, ct).ConfigureAwait(false);
                 if (!string.Equals(actualSha, chunk.Sha256, StringComparison.OrdinalIgnoreCase))
                 {
                     try { File.Delete(tmpRaw); } catch { }
@@ -745,7 +1138,7 @@ public sealed class DeltaPatchEngine
             {
                 // Mantém o .gz.part intacto em quedas de rede para a próxima tentativa já usar HTTP Range!
                 lastErr = ex;
-                await Task.Delay(attempt * 1200, ct);
+                await Task.Delay(attempt * 1200, ct).ConfigureAwait(false);
             }
         }
 
@@ -753,12 +1146,27 @@ public sealed class DeltaPatchEngine
     }
 
 
-    private static async Task<string> ComputeFileSha256Async(string filePath, CancellationToken ct)
+    private static async Task<string> ComputeFileSha256Async(
+        string filePath,
+        CancellationToken ct,
+        Action<long>? onBytesRead = null)
     {
-        using var sha = SHA256.Create();
-        using var fs = new FileStream(filePath, FileMode.Open, FileAccess.Read, FileShare.Read, 131072, true);
-        byte[] hash = await sha.ComputeHashAsync(fs, ct);
-        return Convert.ToHexString(hash).ToLowerInvariant();
+        using var inc = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
+        using var fs = new FileStream(
+            filePath,
+            FileMode.Open,
+            FileAccess.Read,
+            FileShare.ReadWrite,
+            1 << 20,
+            FileOptions.SequentialScan | FileOptions.Asynchronous);
+        var buf = new byte[1 << 20];
+        int r;
+        while ((r = await fs.ReadAsync(buf.AsMemory(0, buf.Length), ct).ConfigureAwait(false)) > 0)
+        {
+            inc.AppendData(buf, 0, r);
+            onBytesRead?.Invoke(r);
+        }
+        return Convert.ToHexString(inc.GetHashAndReset()).ToLowerInvariant();
     }
 
     /// <summary>
@@ -825,6 +1233,14 @@ public sealed class DeltaPatchEngine
         long remaining = Math.Max(0, total - clampedDone);
         double etaSec = avgSpeed > 2048 ? (remaining / avgSpeed) : -1;
         onProgress(pct, clampedDone, total, avgSpeed, etaSec, status);
+    }
+
+    private static string FormatBytes(long bytes)
+    {
+        if (bytes >= 1024L * 1024L * 1024L) return $"{bytes / (1024.0 * 1024.0 * 1024.0):0.00} GB";
+        if (bytes >= 1024L * 1024L) return $"{bytes / (1024.0 * 1024.0):0.0} MB";
+        if (bytes >= 1024L) return $"{bytes / 1024.0:0.0} KB";
+        return $"{bytes} B";
     }
 
     private static string ResolveSafePath(string rootDir, string relativePath)

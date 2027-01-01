@@ -1,3 +1,4 @@
+using System.IO.Compression;
 using System.Net;
 using System.Net.Http;
 using System.Net.Http.Headers;
@@ -683,6 +684,536 @@ await RunTest("Total manifest fetch failure sets UpdateCheckFailed=true without 
     finally { Directory.Delete(tmpRoot, true); }
 });
 
+byte[] GzipCompress(byte[] raw)
+{
+    using var ms = new MemoryStream();
+    using (var gz = new GZipStream(ms, CompressionLevel.Fastest, leaveOpen: true))
+        gz.Write(raw, 0, raw.Length);
+    return ms.ToArray();
+}
+
+byte[] MakePseudoRandomBytes(uint seed, int sizeBytes)
+{
+    var data = new byte[sizeBytes];
+    uint x = seed == 0 ? 0x9E3779B9u : seed;
+    for (int i = 0; i < data.Length; i++)
+    {
+        x ^= x << 13;
+        x ^= x >> 17;
+        x ^= x << 5;
+        data[i] = (byte)(x & 0xFF);
+    }
+    return data;
+}
+
+HttpResponseMessage RangeBinaryResponse(HttpRequestMessage req, byte[] packBytes, Action<long, long>? onRangeHit = null)
+{
+    var range = req.Headers.Range?.Ranges.FirstOrDefault();
+    if (range != null && range.From.HasValue)
+    {
+        long start = range.From.Value;
+        long end = range.To.HasValue ? Math.Min(range.To.Value, packBytes.Length - 1) : packBytes.Length - 1;
+        if (start < 0 || start >= packBytes.Length || end < start)
+            return new HttpResponseMessage(HttpStatusCode.RequestedRangeNotSatisfiable);
+
+        onRangeHit?.Invoke(start, end);
+        int len = (int)(end - start + 1);
+        var slice = new byte[len];
+        Buffer.BlockCopy(packBytes, (int)start, slice, 0, len);
+        var resp = new HttpResponseMessage(HttpStatusCode.PartialContent)
+        {
+            Content = new ByteArrayContent(slice)
+        };
+        resp.Content.Headers.ContentLength = len;
+        resp.Content.Headers.ContentRange = new ContentRangeHeaderValue(start, end, packBytes.Length);
+        return resp;
+    }
+    return BinaryResponse(req.Method, packBytes);
+}
+
+// =========================================================================
+// TEST 14: Corrupt staged .bin (same size, wrong bytes) self-heals via SHA-256
+// =========================================================================
+await RunTest("Corrupt staged .bin (same size, wrong bytes) self-heals via SHA-256 verification without LocalDataMismatchException", async () =>
+{
+    string installDir = MakeTempDir("t14");
+    try
+    {
+        byte[] chunk0 = MakePseudoRandomBytes(0x1401, 300 * 1024);
+        byte[] chunk1 = MakePseudoRandomBytes(0x1402, 300 * 1024);
+        byte[] fullFile = new byte[chunk0.Length + chunk1.Length];
+        Buffer.BlockCopy(chunk0, 0, fullFile, 0, chunk0.Length);
+        Buffer.BlockCopy(chunk1, 0, fullFile, chunk0.Length, chunk1.Length);
+
+        string sha0 = Sha256Hex(chunk0);
+        string sha1 = Sha256Hex(chunk1);
+        string fullSha = Sha256Hex(fullFile);
+
+        byte[] gz0 = GzipCompress(chunk0);
+        byte[] gz1 = GzipCompress(chunk1);
+        byte[] packBytes = new byte[gz0.Length + gz1.Length];
+        Buffer.BlockCopy(gz0, 0, packBytes, 0, gz0.Length);
+        Buffer.BlockCopy(gz1, 0, packBytes, gz0.Length, gz1.Length);
+
+        var remote = new DeltaManifest
+        {
+            SchemaVersion = 2,
+            GameId = "planet-discover",
+            Version = "0.1.200",
+            BuildNumber = 200,
+            Executable = "data.bin",
+            TotalFiles = 1,
+            TotalBytes = fullFile.Length,
+            TotalCompressedBytes = packBytes.Length,
+            Chunking = new ChunkingInfo { Algo = "gear-cdc-v1", Min = 262144, Avg = 1048576, Max = 4194304 },
+            Packs = new List<PackInfo>
+            {
+                new() { Name = "pack_200_1.bin", Url = "https://mock.gh/o/r/releases/download/game-win64-v200/pack_200_1.bin", Size = packBytes.Length }
+            },
+            Files = new List<ManifestFile>
+            {
+                new()
+                {
+                    Path = "data.bin",
+                    Size = fullFile.Length,
+                    Sha256 = fullSha,
+                    Chunks = new List<ManifestChunk>
+                    {
+                        new() { Index = 0, Offset = 0, Size = chunk0.Length, CompressedSize = gz0.Length, Sha256 = sha0, Pack = 0, PackOffset = 0 },
+                        new() { Index = 1, Offset = chunk0.Length, Size = chunk1.Length, CompressedSize = gz1.Length, Sha256 = sha1, Pack = 0, PackOffset = gz0.Length }
+                    }
+                }
+            }
+        };
+
+        // Pre-seed staging with corrupt chunk0 (exact same size, 1 flipped byte) and valid chunk1
+        string stagingDir = Path.Combine(installDir, DeltaPatchEngine.StagingDirName);
+        Directory.CreateDirectory(stagingDir);
+        byte[] corruptChunk0 = (byte[])chunk0.Clone();
+        corruptChunk0[1234] ^= 0xFF;
+        await File.WriteAllBytesAsync(Path.Combine(stagingDir, $"{sha0}.bin"), corruptChunk0);
+        await File.WriteAllBytesAsync(Path.Combine(stagingDir, $"{sha1}.bin"), chunk1);
+
+        int rangeRequests = 0;
+        var handler = new StubHttpHandler(req =>
+        {
+            if (req.RequestUri!.ToString().Contains("pack_200_1.bin"))
+                return RangeBinaryResponse(req, packBytes, (_, _) => Interlocked.Increment(ref rangeRequests));
+            return new HttpResponseMessage(HttpStatusCode.NotFound);
+        });
+
+        using var http = new HttpClient(handler);
+        var engine = new DeltaPatchEngine(http);
+        var plan = await engine.AnalyzeDeltaAsync(installDir, remote, forceFullHashCheck: false, progress: null, CancellationToken.None);
+        await engine.ApplyDeltaUpdateAsync(installDir, remote, plan, (_, _, _, _, _, _) => { }, CancellationToken.None);
+
+        Assert(rangeRequests >= 1, $"Expected corrupt staged .bin to trigger re-download via HTTP Range, got {rangeRequests}");
+        string installedPath = Path.Combine(installDir, "data.bin");
+        Assert(File.Exists(installedPath), "Installed data.bin must exist");
+        string actualSha = Sha256Hex(await File.ReadAllBytesAsync(installedPath));
+        Assert(actualSha == fullSha, $"Final SHA-256 mismatch: expected {fullSha}, got {actualSha}");
+    }
+    finally { Directory.Delete(installDir, true); }
+});
+
+// =========================================================================
+// TEST 15: Corrupt local reused chunk self-heals in-place during ApplyDeltaUpdateAsync
+// =========================================================================
+await RunTest("Corrupt local reused chunk self-heals in-place during ApplyDeltaUpdateAsync without full-disk rescan", async () =>
+{
+    string installDir = MakeTempDir("t15");
+    try
+    {
+        byte[] chunk0 = MakePseudoRandomBytes(0x1501, 300 * 1024);
+        byte[] chunk1V1 = MakePseudoRandomBytes(0x1502, 300 * 1024);
+        byte[] chunk1V2 = MakePseudoRandomBytes(0x1503, 300 * 1024);
+
+        byte[] v1Bytes = new byte[chunk0.Length + chunk1V1.Length];
+        Buffer.BlockCopy(chunk0, 0, v1Bytes, 0, chunk0.Length);
+        Buffer.BlockCopy(chunk1V1, 0, v1Bytes, chunk0.Length, chunk1V1.Length);
+
+        byte[] v2Bytes = new byte[chunk0.Length + chunk1V2.Length];
+        Buffer.BlockCopy(chunk0, 0, v2Bytes, 0, chunk0.Length);
+        Buffer.BlockCopy(chunk1V2, 0, v2Bytes, chunk0.Length, chunk1V2.Length);
+
+        string sha0 = Sha256Hex(chunk0);
+        string sha1V1 = Sha256Hex(chunk1V1);
+        string sha1V2 = Sha256Hex(chunk1V2);
+        string v1Sha = Sha256Hex(v1Bytes);
+        string v2Sha = Sha256Hex(v2Bytes);
+
+        string localPath = Path.Combine(installDir, "data.bin");
+        await File.WriteAllBytesAsync(localPath, v1Bytes);
+        DateTime originalMtime = File.GetLastWriteTimeUtc(localPath);
+        File.SetLastWriteTimeUtc(localPath, originalMtime);
+        originalMtime = File.GetLastWriteTimeUtc(localPath);
+
+        var installedV1 = new DeltaManifest
+        {
+            SchemaVersion = 2,
+            GameId = "planet-discover",
+            Version = "0.1.200",
+            BuildNumber = 200,
+            Executable = "data.bin",
+            TotalFiles = 1,
+            TotalBytes = v1Bytes.Length,
+            Chunking = new ChunkingInfo { Algo = "gear-cdc-v1", Min = 262144, Avg = 1048576, Max = 4194304 },
+            Files = new List<ManifestFile>
+            {
+                new()
+                {
+                    Path = "data.bin",
+                    Size = v1Bytes.Length,
+                    Sha256 = v1Sha,
+                    Chunks = new List<ManifestChunk>
+                    {
+                        new() { Index = 0, Offset = 0, Size = chunk0.Length, CompressedSize = 1000, Sha256 = sha0, Pack = 0, PackOffset = 0 },
+                        new() { Index = 1, Offset = chunk0.Length, Size = chunk1V1.Length, CompressedSize = 1000, Sha256 = sha1V1, Pack = 0, PackOffset = 1000 }
+                    }
+                }
+            },
+            LocalState = new Dictionary<string, LocalFileState>(StringComparer.OrdinalIgnoreCase)
+            {
+                ["data.bin"] = new() { Size = v1Bytes.Length, MtimeTicks = originalMtime.Ticks }
+            }
+        };
+        await File.WriteAllTextAsync(
+            Path.Combine(installDir, DeltaPatchEngine.InstalledManifestFileName),
+            JsonSerializer.Serialize(installedV1));
+
+        // Corrupt 1 byte inside chunk0 while restoring the EXACT original LastWriteTimeUtc
+        byte[] corruptedV1 = (byte[])v1Bytes.Clone();
+        corruptedV1[2048] ^= 0xFF;
+        await File.WriteAllBytesAsync(localPath, corruptedV1);
+        File.SetLastWriteTimeUtc(localPath, originalMtime);
+        Assert(new FileInfo(localPath).LastWriteTimeUtc.Ticks == originalMtime.Ticks, "Precondition: mtime ticks must match LocalState");
+
+        byte[] gz0 = GzipCompress(chunk0);
+        byte[] gz1V2 = GzipCompress(chunk1V2);
+        byte[] packV2 = new byte[gz0.Length + gz1V2.Length];
+        Buffer.BlockCopy(gz0, 0, packV2, 0, gz0.Length);
+        Buffer.BlockCopy(gz1V2, 0, packV2, gz0.Length, gz1V2.Length);
+
+        var remoteV2 = new DeltaManifest
+        {
+            SchemaVersion = 2,
+            GameId = "planet-discover",
+            Version = "0.1.201",
+            BuildNumber = 201,
+            Executable = "data.bin",
+            TotalFiles = 1,
+            TotalBytes = v2Bytes.Length,
+            TotalCompressedBytes = packV2.Length,
+            Chunking = new ChunkingInfo { Algo = "gear-cdc-v1", Min = 262144, Avg = 1048576, Max = 4194304 },
+            Packs = new List<PackInfo>
+            {
+                new() { Name = "pack_201_1.bin", Url = "https://mock.gh/o/r/releases/download/game-win64-v201/pack_201_1.bin", Size = packV2.Length }
+            },
+            Files = new List<ManifestFile>
+            {
+                new()
+                {
+                    Path = "data.bin",
+                    Size = v2Bytes.Length,
+                    Sha256 = v2Sha,
+                    Chunks = new List<ManifestChunk>
+                    {
+                        new() { Index = 0, Offset = 0, Size = chunk0.Length, CompressedSize = gz0.Length, Sha256 = sha0, Pack = 0, PackOffset = 0 },
+                        new() { Index = 1, Offset = chunk0.Length, Size = chunk1V2.Length, CompressedSize = gz1V2.Length, Sha256 = sha1V2, Pack = 0, PackOffset = gz0.Length }
+                    }
+                }
+            }
+        };
+
+        bool chunk0Redownloaded = false;
+        int rangeRequests = 0;
+        var handler = new StubHttpHandler(req =>
+        {
+            if (req.RequestUri!.ToString().Contains("pack_201_1.bin"))
+                return RangeBinaryResponse(req, packV2, (start, end) =>
+                {
+                    Interlocked.Increment(ref rangeRequests);
+                    if (start <= 0 && end >= gz0.Length - 1)
+                        Volatile.Write(ref chunk0Redownloaded, true);
+                });
+            return new HttpResponseMessage(HttpStatusCode.NotFound);
+        });
+
+        using var http = new HttpClient(handler);
+        var engine = new DeltaPatchEngine(http);
+
+        var plan = await engine.AnalyzeDeltaAsync(installDir, remoteV2, forceFullHashCheck: false, progress: null, CancellationToken.None);
+        Assert(plan.LocalIndex.ContainsKey(sha0), "Precondition: chunk0 must be trusted in plan.LocalIndex when mtime matches");
+
+        await engine.ApplyDeltaUpdateAsync(installDir, remoteV2, plan, (_, _, _, _, _, _) => { }, CancellationToken.None);
+
+        Assert(chunk0Redownloaded, "ApplyDeltaUpdateAsync must detect corrupt reused chunk0 and re-download it from mock pack");
+        Assert(rangeRequests >= 2, $"Expected at least 2 range requests (chunk1_v2 + healed chunk0), got {rangeRequests}");
+        string actualSha = Sha256Hex(await File.ReadAllBytesAsync(localPath));
+        Assert(actualSha == v2Sha, $"Final v2 SHA-256 mismatch: expected {v2Sha}, got {actualSha}");
+    }
+    finally { Directory.Delete(installDir, true); }
+});
+
+// =========================================================================
+// TEST 16: AnalyzeDeltaAsync smooth byte-weighted 0..100% progress + fast-path
+// =========================================================================
+await RunTest("AnalyzeDeltaAsync reports smooth byte-weighted 0..100% progress and fast-paths intact multi-chunk files on forceFullHashCheck", async () =>
+{
+    string installDir = MakeTempDir("t16");
+    try
+    {
+        var chunking = new ChunkingInfo { Algo = "gear-cdc-v1", Min = 128 * 1024, Avg = 256 * 1024, Max = 512 * 1024 };
+        var files = new List<ManifestFile>();
+        long totalBytes = 0;
+
+        for (int i = 1; i <= 14; i++)
+        {
+            int size = (i == 14) ? (2 * 1024 * 1024) : (600 * 1024);
+            string relPath = $"file_{i:00}.dat";
+            string fullPath = Path.Combine(installDir, relPath);
+            byte[] data = MakePseudoRandomBytes((uint)(0x1600 + i), size);
+            await File.WriteAllBytesAsync(fullPath, data);
+
+            var scanned = await GearChunker.ScanFileAsync(fullPath, chunking, CancellationToken.None);
+            Assert(scanned.Count >= 2, $"Expected {relPath} to be multi-chunk, got {scanned.Count}");
+
+            files.Add(new ManifestFile
+            {
+                Path = relPath,
+                Size = data.Length,
+                Sha256 = Sha256Hex(data),
+                Chunks = scanned.Select((sc, idx) => new ManifestChunk
+                {
+                    Index = idx,
+                    Offset = sc.Offset,
+                    Size = sc.Size,
+                    CompressedSize = sc.Size,
+                    Sha256 = sc.Sha256,
+                    Pack = 0,
+                    PackOffset = 0
+                }).ToList()
+            });
+            totalBytes += data.Length;
+        }
+
+        var remote = new DeltaManifest
+        {
+            SchemaVersion = 2,
+            GameId = "planet-discover",
+            Version = "0.1.202",
+            BuildNumber = 202,
+            Executable = "file_01.dat",
+            TotalFiles = files.Count,
+            TotalBytes = totalBytes,
+            Chunking = chunking,
+            Files = files
+        };
+
+        var reports = new List<(double pct, string status)>();
+        var progress = new DirectTestProgress<(double percent, string status)>(p =>
+        {
+            lock (reports) reports.Add(p);
+        });
+
+        using var http = new HttpClient(new StubHttpHandler(_ => new HttpResponseMessage(HttpStatusCode.NotFound)));
+        var engine = new DeltaPatchEngine(http);
+        var plan = await engine.AnalyzeDeltaAsync(installDir, remote, forceFullHashCheck: true, progress, CancellationToken.None);
+
+        Assert(plan.FilesUpToDate == 14, $"Expected FilesUpToDate == 14, got {plan.FilesUpToDate}");
+        Assert(plan.FilesToPatch == 0, $"Expected FilesToPatch == 0, got {plan.FilesToPatch}");
+        Assert(reports.Count >= 3, $"Expected multiple progress reports, got {reports.Count}");
+
+        double prev = -1;
+        bool hasMidRange = false;
+        foreach (var (pct, _) in reports)
+        {
+            Assert(pct >= prev - 0.001, $"Progress must be monotonically non-decreasing: {pct} < {prev}");
+            prev = pct;
+            if (pct > 15.0 && pct < 95.0)
+                hasMidRange = true;
+        }
+
+        Assert(hasMidRange, $"Expected at least one progress report strictly between 15% and 95% (got [{string.Join(", ", reports.Select(r => r.pct.ToString("0.0")))}])");
+        Assert(Math.Abs(reports[^1].pct - 100.0) < 0.001, $"Expected final progress report to be 100%, got {reports[^1].pct}");
+
+        var firstFile14 = reports.FirstOrDefault(r => r.status.Contains("file_14", StringComparison.OrdinalIgnoreCase));
+        Assert(!string.IsNullOrEmpty(firstFile14.status), "Expected progress status reporting file_14.dat");
+        Assert(firstFile14.pct < 82.0, $"Expected byte-weighted progress at file_14 start to be < 82% (2 MB tail weight), got {firstFile14.pct:0.0}%");
+    }
+    finally { Directory.Delete(installDir, true); }
+});
+
+// =========================================================================
+// TEST 17: PortalCoordinator verifying progress > 10% and off SynchronizationContext
+// =========================================================================
+await RunTest("PortalCoordinator InstallOrUpdateGameAsync reports verifying progress > 10% and runs heavy work off SynchronizationContext", async () =>
+{
+    string tmpRoot = MakeTempDir("t17");
+    var prevSyncCtx = SynchronizationContext.Current;
+    var countingCtx = new CountingSyncContext();
+    try
+    {
+        string appDataDir = Path.Combine(tmpRoot, "appdata");
+        string gameDir = Path.Combine(tmpRoot, "game");
+        Directory.CreateDirectory(gameDir);
+
+        var chunking = new ChunkingInfo { Algo = "gear-cdc-v1", Min = 128 * 1024, Avg = 256 * 1024, Max = 512 * 1024 };
+        byte[] exeBytes = MakePseudoRandomBytes(0x1701, 600 * 1024);
+        byte[] dataBytes = MakePseudoRandomBytes(0x1702, 600 * 1024);
+        string exePath = Path.Combine(gameDir, "TestGameMock.exe");
+        string dataPath = Path.Combine(gameDir, "assets.dat");
+        await File.WriteAllBytesAsync(exePath, exeBytes);
+        await File.WriteAllBytesAsync(dataPath, dataBytes);
+
+        var exeChunks = await GearChunker.ScanFileAsync(exePath, chunking, CancellationToken.None);
+        var dataChunks = await GearChunker.ScanFileAsync(dataPath, chunking, CancellationToken.None);
+
+        var manifest = new DeltaManifest
+        {
+            SchemaVersion = 2,
+            GameId = "planet-discover",
+            Version = "0.1.203",
+            BuildNumber = 203,
+            Executable = "TestGameMock.exe",
+            TotalFiles = 2,
+            TotalBytes = exeBytes.Length + dataBytes.Length,
+            Chunking = chunking,
+            Files = new List<ManifestFile>
+            {
+                new()
+                {
+                    Path = "TestGameMock.exe",
+                    Size = exeBytes.Length,
+                    Sha256 = Sha256Hex(exeBytes),
+                    Chunks = exeChunks.Select((sc, idx) => new ManifestChunk { Index = idx, Offset = sc.Offset, Size = sc.Size, CompressedSize = sc.Size, Sha256 = sc.Sha256, Pack = 0, PackOffset = 0 }).ToList()
+                },
+                new()
+                {
+                    Path = "assets.dat",
+                    Size = dataBytes.Length,
+                    Sha256 = Sha256Hex(dataBytes),
+                    Chunks = dataChunks.Select((sc, idx) => new ManifestChunk { Index = idx, Offset = sc.Offset, Size = sc.Size, CompressedSize = sc.Size, Sha256 = sc.Sha256, Pack = 0, PackOffset = 0 }).ToList()
+                }
+            }
+        };
+        string manifestJson = JsonSerializer.Serialize(manifest);
+        await File.WriteAllTextAsync(Path.Combine(gameDir, DeltaPatchEngine.InstalledManifestFileName), manifestJson);
+
+        string catJson = JsonSerializer.Serialize(new PortalCatalog
+        {
+            PortalRepo = "o/r",
+            PortalReleaseTag = "portal-latest",
+            Games = new List<GameCatalogEntry>
+            {
+                new()
+                {
+                    Id = "planet-discover",
+                    Title = "Planets Discover",
+                    Status = "available",
+                    ManifestUrl = "https://mock.gh/o/r/releases/download/game-win64-latest/manifest.v2.json",
+                    ExecutableRelativePath = "TestGameMock.exe",
+                    DefaultFolderName = "PlanetDiscover"
+                }
+            }
+        });
+
+        var handler = new StubHttpHandler(req =>
+        {
+            string url = req.RequestUri!.ToString();
+            if (url.Contains("/catalog.json")) return JsonResponse(catJson);
+            if (url.Contains("/manifest.v2.json")) return JsonResponse(manifestJson);
+            return new HttpResponseMessage(HttpStatusCode.NotFound);
+        });
+
+        using var http = new HttpClient(handler);
+        var store = new PortalConfigStore(appDataDir);
+        store.SetGameInstallDir("planet-discover", gameDir);
+        using var coord = new PortalCoordinator(http, store, "https://mock.raw/catalog.json", "https://mock.api", TimeSpan.Zero, enableBackgroundPoll: false);
+        await coord.InitializeAsync();
+
+        var verifyingEvents = new List<(double pct, string status)>();
+        bool trackSyncPosts = false;
+        int syncPostsDuringVerifying = 0;
+
+        coord.OnEventToUi += (evt, payload) =>
+        {
+            if (evt == "gameState" && payload is GameStateSnapshot gs)
+            {
+                if (gs.State == "verifying")
+                {
+                    Volatile.Write(ref trackSyncPosts, true);
+                    lock (verifyingEvents) verifyingEvents.Add((gs.ProgressPercent, gs.StatusText));
+                }
+                else
+                {
+                    Volatile.Write(ref trackSyncPosts, false);
+                }
+            }
+        };
+
+        countingCtx.OnDispatch = () =>
+        {
+            if (Volatile.Read(ref trackSyncPosts))
+                Interlocked.Increment(ref syncPostsDuringVerifying);
+        };
+
+        SynchronizationContext.SetSynchronizationContext(countingCtx);
+        await coord.InstallOrUpdateGameAsync("planet-discover", forceRepair: true);
+
+        Assert(verifyingEvents.Any(e => e.pct > 15.0),
+            $"Expected at least one verifying gameState event with progressPercent > 15 (got [{string.Join(", ", verifyingEvents.Select(e => e.pct.ToString("0.0")))}])");
+        Assert(syncPostsDuringVerifying == 0,
+            $"Heavy verifying scan callbacks must NOT post to SynchronizationContext (got {syncPostsDuringVerifying})");
+    }
+    finally
+    {
+        SynchronizationContext.SetSynchronizationContext(prevSyncCtx);
+        Directory.Delete(tmpRoot, true);
+    }
+});
+
+// =========================================================================
+// TEST 18: app.js static guardrail for verifying status/cancel and CONTINUAR
+// =========================================================================
+await RunTest("app.js static guardrail: verifying shows st.statusText + cancelBtn, and never renders CONTINUAR (—)", () =>
+{
+    string? repoRoot = FindRepoRoot(Directory.GetCurrentDirectory()) ?? FindRepoRoot(AppContext.BaseDirectory);
+    Assert(repoRoot != null, "Could not locate repository root");
+
+    string appJsPath = Path.Combine(repoRoot!, "Portal", "src", "PlanetDiscoverPortal", "wwwroot", "app.js");
+    string appJs = File.ReadAllText(appJsPath);
+
+    int verifyingStart = appJs.IndexOf("else if (st.state === 'verifying')", StringComparison.Ordinal);
+    int downloadingStart = appJs.IndexOf("else if (st.state === 'downloading')", verifyingStart >= 0 ? verifyingStart : 0, StringComparison.Ordinal);
+    Assert(verifyingStart > 0 && downloadingStart > verifyingStart, "Could not locate verifying branch in app.js");
+    string verifyingBranch = appJs[verifyingStart..downloadingStart];
+    Assert(verifyingBranch.Contains("st.statusText ||", StringComparison.Ordinal),
+        "verifying branch in app.js must display live st.statusText || fallback");
+    Assert(verifyingBranch.Contains("cancelBtn.classList.remove('hidden')", StringComparison.Ordinal),
+        "verifying branch in app.js must unhide cancelBtn");
+    Assert(verifyingBranch.Contains("post('cancel'", StringComparison.Ordinal),
+        "verifying branch in app.js must wire cancelBtn to post('cancel', ...)");
+
+    int updateStart = appJs.IndexOf("else if (st.state === 'update_available')", downloadingStart, StringComparison.Ordinal);
+    int fallbackStart = appJs.IndexOf("} else {", updateStart >= 0 ? updateStart : 0, StringComparison.Ordinal);
+    int errBlockStart = appJs.IndexOf("if (st.errorMessage)", fallbackStart >= 0 ? fallbackStart : 0, StringComparison.Ordinal);
+    Assert(updateStart > 0 && fallbackStart > updateStart && errBlockStart > fallbackStart,
+        "Could not locate update_available and fallback branches in app.js");
+
+    string updateBranch = appJs[updateStart..fallbackStart];
+    string fallbackBranch = appJs[fallbackStart..errBlockStart];
+
+    Assert(updateBranch.Contains("remaining > 0", StringComparison.Ordinal) &&
+           updateBranch.IndexOf("remaining > 0", StringComparison.Ordinal) < updateBranch.IndexOf("CONTINUAR (${fmtBytes(remaining)})", StringComparison.Ordinal),
+        "update_available branch must guard remaining > 0 before rendering CONTINUAR (${fmtBytes(remaining)})");
+    Assert(fallbackBranch.Contains("remaining > 0", StringComparison.Ordinal) &&
+           fallbackBranch.IndexOf("remaining > 0", StringComparison.Ordinal) < fallbackBranch.IndexOf("CONTINUAR (${fmtBytes(remaining)})", StringComparison.Ordinal),
+        "fallback branch must guard remaining > 0 before rendering CONTINUAR (${fmtBytes(remaining)})");
+
+    return Task.CompletedTask;
+});
+
 Console.WriteLine($"\n=== PortalSelfUpdaterTests: {passed} PASS / {failed} FAIL ===");
 return failed == 0 ? 0 : 1;
 
@@ -704,4 +1235,26 @@ sealed class StubHttpHandler : HttpMessageHandler
     public StubHttpHandler(Func<HttpRequestMessage, HttpResponseMessage> handler) => _handler = handler;
     protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
         => Task.FromResult(_handler(request));
+}
+
+sealed class DirectTestProgress<T> : IProgress<T>
+{
+    private readonly Action<T> _report;
+    public DirectTestProgress(Action<T> report) => _report = report;
+    public void Report(T value) => _report(value);
+}
+
+sealed class CountingSyncContext : SynchronizationContext
+{
+    public Action? OnDispatch { get; set; }
+    public override void Post(SendOrPostCallback d, object? state)
+    {
+        OnDispatch?.Invoke();
+        d(state);
+    }
+    public override void Send(SendOrPostCallback d, object? state)
+    {
+        OnDispatch?.Invoke();
+        d(state);
+    }
 }
