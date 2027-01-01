@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 
 namespace PlanetDiscover.Core.World
 {
@@ -12,8 +13,16 @@ namespace PlanetDiscover.Core.World
         public int Seed { get; private set; }
         public PlanetBiome Biome { get; private set; }
 
-        private readonly Dictionary<string, Chunk3D> _chunks = new Dictionary<string, Chunk3D>();
-        private readonly Dictionary<string, TerrainCell3D[]> _archivedModified = new Dictionary<string, TerrainCell3D[]>();
+        private readonly Dictionary<long, Chunk3D> _chunks = new Dictionary<long, Chunk3D>();
+        private readonly Dictionary<long, TerrainCell3D[]> _archivedModified = new Dictionary<long, TerrainCell3D[]>();
+
+        private static long PackChunkKey(int cx, int cz) => ((long)cx << 32) | (uint)cz;
+
+        private static void UnpackChunkKey(long key, out int cx, out int cz)
+        {
+            cx = (int)(key >> 32);
+            cz = (int)(key & 0xFFFFFFFFL);
+        }
 
         public WorldGrid3D(int seed, PlanetBiome biome)
         {
@@ -37,7 +46,7 @@ namespace PlanetDiscover.Core.World
 
         public Chunk3D EnsureChunk(int cx, int cz)
         {
-            string key = $"{cx},{cz}";
+            long key = PackChunkKey(cx, cz);
             if (_chunks.TryGetValue(key, out var existing))
                 return existing;
 
@@ -79,7 +88,7 @@ namespace PlanetDiscover.Core.World
         public TerrainCell3D PeekTile(int tx, int tz)
         {
             WorldMath.TileToChunk(tx, tz, out int cx, out int cz, out int lx, out int lz);
-            string key = $"{cx},{cz}";
+            long key = PackChunkKey(cx, cz);
             if (_chunks.TryGetValue(key, out var loaded))
                 return loaded.GetLocal(lx, lz);
 
@@ -176,16 +185,20 @@ namespace PlanetDiscover.Core.World
             var exported = new Dictionary<string, TerrainCell3D[]>();
             foreach (var kv in _archivedModified)
             {
+                UnpackChunkKey(kv.Key, out int cx, out int cz);
+                string strKey = cx.ToString(CultureInfo.InvariantCulture) + "," + cz.ToString(CultureInfo.InvariantCulture);
                 var copy = new TerrainCell3D[kv.Value.Length];
                 for (int i = 0; i < copy.Length; i++) copy[i] = kv.Value[i].Clone();
-                exported[kv.Key] = copy;
+                exported[strKey] = copy;
             }
             foreach (var kv in _chunks)
             {
                 if (!kv.Value.Modified) continue;
+                UnpackChunkKey(kv.Key, out int cx, out int cz);
+                string strKey = cx.ToString(CultureInfo.InvariantCulture) + "," + cz.ToString(CultureInfo.InvariantCulture);
                 var copy = new TerrainCell3D[kv.Value.Cells.Length];
                 for (int i = 0; i < copy.Length; i++) copy[i] = kv.Value.Cells[i].Clone();
-                exported[kv.Key] = copy;
+                exported[strKey] = copy;
             }
             return exported;
         }
@@ -197,6 +210,13 @@ namespace PlanetDiscover.Core.World
             if (modifiedMap == null) return;
             foreach (var kv in modifiedMap)
             {
+                if (string.IsNullOrEmpty(kv.Key)) continue;
+                int comma = kv.Key.IndexOf(',');
+                if (comma <= 0 || comma >= kv.Key.Length - 1) continue;
+                if (!int.TryParse(kv.Key.Substring(0, comma), NumberStyles.Integer, CultureInfo.InvariantCulture, out int cx))
+                    continue;
+                if (!int.TryParse(kv.Key.Substring(comma + 1), NumberStyles.Integer, CultureInfo.InvariantCulture, out int cz))
+                    continue;
                 if (kv.Value == null || kv.Value.Length != WorldMath.ChunkSize * WorldMath.ChunkSize)
                     continue;
                 var copy = new TerrainCell3D[kv.Value.Length];
@@ -209,7 +229,7 @@ namespace PlanetDiscover.Core.World
                         cell.Crop = null;
                     copy[i] = cell;
                 }
-                _archivedModified[kv.Key] = copy;
+                _archivedModified[PackChunkKey(cx, cz)] = copy;
             }
         }
     }

@@ -137,11 +137,16 @@ namespace PlanetDiscover.Presentation.UI
             return PortraitEnemySniperPath;
         }
 
-        public void Initialize(GameSession session, Action<string> onToast, Action onConfirmEnd)
+        public void Initialize(GameSession session, Action<string> onToast, Action onConfirmEnd, bool deferBuild = false)
         {
             _session = session;
             _onToast = onToast;
             _onConfirmEnd = onConfirmEnd;
+            if (deferBuild)
+            {
+                _isVisible = false;
+                return;
+            }
             EnsureBuilt();
             SetVisible(false);
         }
@@ -149,7 +154,8 @@ namespace PlanetDiscover.Presentation.UI
         public void SetVisible(bool visible)
         {
             _isVisible = visible;
-            EnsureBuilt();
+            if (!visible && !_isBuilt) return;
+            if (visible) EnsureBuilt();
             if (_container != null)
                 _container.style.display = visible ? DisplayStyle.Flex : DisplayStyle.None;
             if (visible)
@@ -687,6 +693,13 @@ namespace PlanetDiscover.Presentation.UI
             else
             {
                 _document.panelSettings.sortingOrder = 256;
+            }
+
+            if (_document.panelSettings.themeStyleSheet == null)
+            {
+                var defTheme = Resources.Load<ThemeStyleSheet>("UI/UnityDefaultRuntimeTheme");
+                if (defTheme != null)
+                    _document.panelSettings.themeStyleSheet = defTheme;
             }
 
             _root = _document.rootVisualElement;

@@ -47,6 +47,38 @@ namespace PlanetDiscover.Presentation.UI
                 OccGauss5x5[i] = Gauss5x5[i] * invSum;
         }
 
+        private readonly struct TerrainSliceCache
+        {
+            public readonly bool[] Walk;
+            public readonly int[] Elev;
+            public readonly int Width;
+            public readonly int YMin;
+            public readonly int YMax;
+
+            public TerrainSliceCache(bool[] walk, int[] elev, int width, int yMin, int yMax)
+            {
+                Walk = walk;
+                Elev = elev;
+                Width = width;
+                YMin = yMin;
+                YMax = yMax;
+            }
+
+            public bool IsWalkable(int x, int y)
+            {
+                if (Walk == null || x < 0 || x >= Width || y < YMin || y > YMax)
+                    return false;
+                return Walk[(y - YMin) * Width + x];
+            }
+
+            public int Elevation(int x, int y)
+            {
+                if (Elev == null || x < 0 || x >= Width || y < YMin || y > YMax)
+                    return 0;
+                return Elev[(y - YMin) * Width + x];
+            }
+        }
+
         /// <summary>
         /// Preenche as linhas [y0, y1) usando a paleta padrao de Cratera ou Caverna de Khar-Dun.
         /// </summary>
@@ -85,6 +117,30 @@ namespace PlanetDiscover.Presentation.UI
             int rawMin = Mathf.Min(gyA, gyB);
             int rawMax = Mathf.Max(gyA, gyB);
 
+            // Cache de terreno para [rawMin - 4 .. rawMax + 4]: cobre ComputeSmoothWalkableElevation
+            // e ComputeSmoothOccupancy (faixa raw +/- 2 com janela +/- 2 -> raw +/- 4), alem de
+            // SampleCellGradient (raw +/- 2) e cantos/vizinhos imediatos (raw +/- 1).
+            int cacheYMin = Mathf.Max(0, rawMin - 4);
+            int cacheYMax = Mathf.Min(nav.Height - 1, rawMax + 4);
+            int cacheRows = cacheYMax >= cacheYMin ? (cacheYMax - cacheYMin + 1) : 0;
+            bool[] cacheWalk = cacheRows > 0 ? new bool[nav.Width * cacheRows] : null;
+            int[] cacheElev = cacheRows > 0 ? new int[nav.Width * cacheRows] : null;
+            if (cacheWalk != null)
+            {
+                for (int sy = cacheYMin; sy <= cacheYMax; sy++)
+                {
+                    int rowOff = (sy - cacheYMin) * nav.Width;
+                    for (int sx = 0; sx < nav.Width; sx++)
+                    {
+                        bool isWalk = nav.IsTerrainWalkable(sx, sy);
+                        cacheWalk[rowOff + sx] = isWalk;
+                        if (isWalk)
+                            cacheElev[rowOff + sx] = nav.Elevation(sx, sy);
+                    }
+                }
+            }
+            TerrainSliceCache cache = new TerrainSliceCache(cacheWalk, cacheElev, nav.Width, cacheYMin, cacheYMax);
+
             int elevYMin = Mathf.Max(0, rawMin - 2);
             int elevYMax = Mathf.Min(nav.Height - 1, rawMax + 2);
             int elevRows = elevYMax >= elevYMin ? (elevYMax - elevYMin + 1) : 0;
@@ -95,7 +151,7 @@ namespace PlanetDiscover.Presentation.UI
                 {
                     int rowOff = (sy - elevYMin) * nav.Width;
                     for (int sx = 0; sx < nav.Width; sx++)
-                        smoothElev[rowOff + sx] = ComputeSmoothWalkableElevation(nav, sx, sy, maxStepDelta);
+                        smoothElev[rowOff + sx] = ComputeSmoothWalkableElevation(in cache, sx, sy, maxStepDelta);
                 }
             }
 
@@ -113,7 +169,7 @@ namespace PlanetDiscover.Presentation.UI
                 {
                     int rowOff = (sy - occYMin) * occW;
                     for (int sx = occX0; sx <= occX1; sx++)
-                        occSmooth[rowOff + (sx - occX0)] = ComputeSmoothOccupancy(nav, sx, sy);
+                        occSmooth[rowOff + (sx - occX0)] = ComputeSmoothOccupancy(in cache, sx, sy);
                 }
             }
 
@@ -150,7 +206,7 @@ namespace PlanetDiscover.Presentation.UI
                     bool isGridX = pxMod == 0 && (cxTex % 8 == 0);
                     int distGridX = MinDistToMultiple(pxi, ppc * 8);
 
-                    bool walk = nav.IsTerrainWalkable(gx, gy);
+                    bool walk = cache.IsWalkable(gx, gy);
                     Color finalColor;
                     float rimAmt = 0f;
 
@@ -163,10 +219,10 @@ namespace PlanetDiscover.Presentation.UI
                         // Suaviza o canto concavo dentro da celula de parede apenas onde 3 de 4 celulas no vertice sao andaveis
                         if (occ > 0.25f)
                         {
-                            float wNW = CornerWalkableOcc(nav, gx, gy);
-                            float wNE = CornerWalkableOcc(nav, gx + 1, gy);
-                            float wSW = CornerWalkableOcc(nav, gx, gy + 1);
-                            float wSE = CornerWalkableOcc(nav, gx + 1, gy + 1);
+                            float wNW = CornerWalkableOcc(in cache, gx, gy);
+                            float wNE = CornerWalkableOcc(in cache, gx + 1, gy);
+                            float wSW = CornerWalkableOcc(in cache, gx, gy + 1);
+                            float wSE = CornerWalkableOcc(in cache, gx + 1, gy + 1);
                             if (wNW > 0.5f || wNE > 0.5f || wSW > 0.5f || wSE > 0.5f)
                             {
                                 float mOcc = (wNW * (1f - u) + wNE * u) * (1f - v) + (wSW * (1f - u) + wSE * u) * v;
@@ -178,7 +234,7 @@ namespace PlanetDiscover.Presentation.UI
                                     float dSigned = (mOcc - 0.50f) / grad;
                                     if (dSigned > -aaHalf)
                                     {
-                                        float adjElev = SampleNeighborFloorElev(nav, gx, gy);
+                                        float adjElev = SampleNeighborFloorElev(in cache, gx, gy);
                                         float tAdj = Mathf.Clamp01(adjElev * invElevSpan);
                                         Color adjFloor = tAdj < 0.5f
                                             ? LerpColor(palette.FloorLow, palette.FloorMid, tAdj * 2f)
@@ -197,15 +253,15 @@ namespace PlanetDiscover.Presentation.UI
                     }
                     else
                     {
-                        int myElev = nav.Elevation(gx, gy);
-                        bool bW = IsImpassableBoundary(nav, myElev, maxStepDelta, gx - 1, gy);
-                        bool bE = IsImpassableBoundary(nav, myElev, maxStepDelta, gx + 1, gy);
-                        bool bN = IsImpassableBoundary(nav, myElev, maxStepDelta, gx, gy - 1);
-                        bool bS = IsImpassableBoundary(nav, myElev, maxStepDelta, gx, gy + 1);
+                        int myElev = cache.Elevation(gx, gy);
+                        bool bW = IsImpassableBoundary(in cache, myElev, maxStepDelta, gx - 1, gy);
+                        bool bE = IsImpassableBoundary(in cache, myElev, maxStepDelta, gx + 1, gy);
+                        bool bN = IsImpassableBoundary(in cache, myElev, maxStepDelta, gx, gy - 1);
+                        bool bS = IsImpassableBoundary(in cache, myElev, maxStepDelta, gx, gy + 1);
 
                         // SDF bilinear Marching-Squares: bordas retas exatas + curvas diagonais 100% sem escada
                         float dEdge = ComputeMarchingSquaresEdgeDistance(
-                            nav, myElev, maxStepDelta, gx, gy, u, v, bW, bE, bN, bS, out float wallNx, out float wallNy);
+                            in cache, myElev, maxStepDelta, gx, gy, u, v, bW, bE, bN, bS, out float wallNx, out float wallNy);
 
                         // Elevacao interpolada bilinearmente e gradiente continuo (sem costuras de celula)
                         float offX = u - 0.5f;
@@ -215,30 +271,30 @@ namespace PlanetDiscover.Presentation.UI
                         float ax = Mathf.Abs(offX);
                         float ay = Mathf.Abs(offY);
 
-                        float e00 = ReadSmooth(nav, smoothElev, elevYMin, elevYMax, gx, gy, myElev);
-                        float e10 = IsImpassableBoundary(nav, myElev, maxStepDelta, nxCell, gy)
+                        float e00 = ReadSmooth(in cache, smoothElev, elevYMin, elevYMax, gx, gy, myElev);
+                        float e10 = IsImpassableBoundary(in cache, myElev, maxStepDelta, nxCell, gy)
                             ? e00
-                            : ReadSmooth(nav, smoothElev, elevYMin, elevYMax, nxCell, gy, e00);
-                        float e01 = IsImpassableBoundary(nav, myElev, maxStepDelta, gx, nyCell)
+                            : ReadSmooth(in cache, smoothElev, elevYMin, elevYMax, nxCell, gy, e00);
+                        float e01 = IsImpassableBoundary(in cache, myElev, maxStepDelta, gx, nyCell)
                             ? e00
-                            : ReadSmooth(nav, smoothElev, elevYMin, elevYMax, gx, nyCell, e00);
-                        float e11 = IsImpassableBoundary(nav, myElev, maxStepDelta, nxCell, nyCell)
+                            : ReadSmooth(in cache, smoothElev, elevYMin, elevYMax, gx, nyCell, e00);
+                        float e11 = IsImpassableBoundary(in cache, myElev, maxStepDelta, nxCell, nyCell)
                             ? 0.5f * (e10 + e01)
-                            : ReadSmooth(nav, smoothElev, elevYMin, elevYMax, nxCell, nyCell, 0.5f * (e10 + e01));
+                            : ReadSmooth(in cache, smoothElev, elevYMin, elevYMax, nxCell, nyCell, 0.5f * (e10 + e01));
 
                         float se = (e00 * (1f - ax) + e10 * ax) * (1f - ay) + (e01 * (1f - ax) + e11 * ax) * ay;
 
                         // Gradiente C0-continuo interpolado entre centros vizinhos validos
-                        SampleCellGradient(nav, smoothElev, elevYMin, elevYMax, maxStepDelta, gx, gy, myElev, e00, out float gx00, out float gy00);
+                        SampleCellGradient(in cache, smoothElev, elevYMin, elevYMax, maxStepDelta, gx, gy, myElev, e00, out float gx00, out float gy00);
                         float gx10 = gx00, gy10 = gy00;
-                        if (!IsImpassableBoundary(nav, myElev, maxStepDelta, nxCell, gy))
-                            SampleCellGradient(nav, smoothElev, elevYMin, elevYMax, maxStepDelta, nxCell, gy, nav.Elevation(nxCell, gy), e10, out gx10, out gy10);
+                        if (!IsImpassableBoundary(in cache, myElev, maxStepDelta, nxCell, gy))
+                            SampleCellGradient(in cache, smoothElev, elevYMin, elevYMax, maxStepDelta, nxCell, gy, cache.Elevation(nxCell, gy), e10, out gx10, out gy10);
                         float gx01 = gx00, gy01 = gy00;
-                        if (!IsImpassableBoundary(nav, myElev, maxStepDelta, gx, nyCell))
-                            SampleCellGradient(nav, smoothElev, elevYMin, elevYMax, maxStepDelta, gx, nyCell, nav.Elevation(gx, nyCell), e01, out gx01, out gy01);
+                        if (!IsImpassableBoundary(in cache, myElev, maxStepDelta, gx, nyCell))
+                            SampleCellGradient(in cache, smoothElev, elevYMin, elevYMax, maxStepDelta, gx, nyCell, cache.Elevation(gx, nyCell), e01, out gx01, out gy01);
                         float gx11 = 0.5f * (gx10 + gx01), gy11 = 0.5f * (gy10 + gy01);
-                        if (!IsImpassableBoundary(nav, myElev, maxStepDelta, nxCell, nyCell))
-                            SampleCellGradient(nav, smoothElev, elevYMin, elevYMax, maxStepDelta, nxCell, nyCell, nav.Elevation(nxCell, nyCell), e11, out gx11, out gy11);
+                        if (!IsImpassableBoundary(in cache, myElev, maxStepDelta, nxCell, nyCell))
+                            SampleCellGradient(in cache, smoothElev, elevYMin, elevYMax, maxStepDelta, nxCell, nyCell, cache.Elevation(nxCell, nyCell), e11, out gx11, out gy11);
 
                         float dedx = (gx00 * (1f - ax) + gx10 * ax) * (1f - ay) + (gx01 * (1f - ax) + gx11 * ax) * ay;
                         float dedn = (gy00 * (1f - ax) + gy10 * ax) * (1f - ay) + (gy01 * (1f - ax) + gy11 * ax) * ay;
@@ -360,7 +416,7 @@ namespace PlanetDiscover.Presentation.UI
 
                         if (dEdge < 0f)
                         {
-                            Color rockCol = ComputeBevelOutsideColor(nav, occSmooth, occX0, occW, occYMin, occYMax, palette, gx, gy, fx, fy, wx, wy, invPpc, voidRingFreq, invElevSpan);
+                            Color rockCol = ComputeBevelOutsideColor(in cache, occSmooth, occX0, occW, occYMin, occYMax, palette, gx, gy, fx, fy, wx, wy, invPpc, voidRingFreq, invElevSpan);
                             if (dEdge < -aaHalf)
                             {
                                 finalColor = rockCol;
@@ -427,29 +483,43 @@ namespace PlanetDiscover.Presentation.UI
             float[] cellFoot = new float[cw * ch];
             float[] cellElev = new float[cw * ch];
 
+            int navW = nav.Width;
+            int navH = nav.Height;
+            bool[] walk = new bool[navW * navH];
+            for (int sy = 0; sy < navH; sy++)
+            {
+                int rowOff = sy * navW;
+                for (int sx = 0; sx < navW; sx++)
+                    walk[rowOff + sx] = nav.IsTerrainWalkable(sx, sy);
+            }
+
             int gxMin = Mathf.Max(-pad, -2);
-            int gxMax = Mathf.Min(nav.Width + pad - 1, nav.Width + 1);
+            int gxMax = Mathf.Min(navW + pad - 1, navW + 1);
             int gyMin = Mathf.Max(-pad, -2);
-            int gyMax = Mathf.Min(nav.Height + pad - 1, nav.Height + 1);
+            int gyMax = Mathf.Min(navH + pad - 1, navH + 1);
 
             for (int gy = gyMin; gy <= gyMax; gy++)
             {
-                int ty = (nav.Height - 1 - gy) + pad;
+                int ty = (navH - 1 - gy) + pad;
                 if (ty < 0 || ty >= ch) continue;
                 int rowOff = ty * cw;
 
                 for (int gx = gxMin; gx <= gxMax; gx++)
                 {
-                    if (nav.IsTerrainWalkable(gx, gy)) continue;
+                    if (gx >= 0 && gx < navW && gy >= 0 && gy < navH && walk[gy * navW + gx]) continue;
                     int tx = gx + pad;
                     if (tx < 0 || tx >= cw) continue;
 
                     float minDistSq = 999f;
                     for (int dy = -2; dy <= 2; dy++)
                     {
+                        int ny = gy + dy;
+                        if (ny < 0 || ny >= navH) continue;
+                        int nRowOff = ny * navW;
                         for (int dx = -2; dx <= 2; dx++)
                         {
-                            if (!nav.IsTerrainWalkable(gx + dx, gy + dy)) continue;
+                            int nx = gx + dx;
+                            if (nx < 0 || nx >= navW || !walk[nRowOff + nx]) continue;
                             float d2 = dx * dx + dy * dy;
                             if (d2 < minDistSq) minDistSq = d2;
                         }
@@ -709,7 +779,7 @@ namespace PlanetDiscover.Presentation.UI
         }
 
         private static float ComputeMarchingSquaresEdgeDistance(
-            WalkGridNavGraph nav,
+            in TerrainSliceCache cache,
             int myElev,
             int maxStepDelta,
             int gx,
@@ -723,10 +793,10 @@ namespace PlanetDiscover.Presentation.UI
             out float wallNx,
             out float wallNy)
         {
-            float vNW = CornerBoundaryOcc(nav, myElev, maxStepDelta, gx, gy);
-            float vNE = CornerBoundaryOcc(nav, myElev, maxStepDelta, gx + 1, gy);
-            float vSW = CornerBoundaryOcc(nav, myElev, maxStepDelta, gx, gy + 1);
-            float vSE = CornerBoundaryOcc(nav, myElev, maxStepDelta, gx + 1, gy + 1);
+            float vNW = CornerBoundaryOcc(in cache, myElev, maxStepDelta, gx, gy);
+            float vNE = CornerBoundaryOcc(in cache, myElev, maxStepDelta, gx + 1, gy);
+            float vSW = CornerBoundaryOcc(in cache, myElev, maxStepDelta, gx, gy + 1);
+            float vSE = CornerBoundaryOcc(in cache, myElev, maxStepDelta, gx + 1, gy + 1);
 
             float mOcc = (vNW * (1f - u) + vNE * u) * (1f - v) + (vSW * (1f - u) + vSE * u) * v;
             float dmdu = (vNE - vNW) * (1f - v) + (vSE - vSW) * v;
@@ -765,7 +835,7 @@ namespace PlanetDiscover.Presentation.UI
         }
 
         private static Color ComputeBevelOutsideColor(
-            WalkGridNavGraph nav,
+            in TerrainSliceCache cache,
             float[] occSmooth,
             int occX0,
             int occW,
@@ -783,10 +853,10 @@ namespace PlanetDiscover.Presentation.UI
             float invElevSpan)
         {
             // Se todos os 4 vizinhos cardinais sao andaveis, trata-se de canto de plato/penhasco interno, nao abismo
-            if (nav.IsTerrainWalkable(gx - 1, gy) && nav.IsTerrainWalkable(gx + 1, gy)
-                && nav.IsTerrainWalkable(gx, gy - 1) && nav.IsTerrainWalkable(gx, gy + 1))
+            if (cache.IsWalkable(gx - 1, gy) && cache.IsWalkable(gx + 1, gy)
+                && cache.IsWalkable(gx, gy - 1) && cache.IsWalkable(gx, gy + 1))
             {
-                int myElev = nav.Elevation(gx, gy);
+                int myElev = cache.Elevation(gx, gy);
                 float otherSum = 0f;
                 int otherCount = 0;
                 for (int dy = -1; dy <= 1; dy++)
@@ -796,8 +866,8 @@ namespace PlanetDiscover.Presentation.UI
                         if (dx == 0 && dy == 0) continue;
                         int nx = gx + dx;
                         int ny = gy + dy;
-                        if (!nav.IsTerrainWalkable(nx, ny)) continue;
-                        int ne = nav.Elevation(nx, ny);
+                        if (!cache.IsWalkable(nx, ny)) continue;
+                        int ne = cache.Elevation(nx, ny);
                         if (ne != myElev) { otherSum += ne; otherCount++; }
                     }
                 }
@@ -814,27 +884,27 @@ namespace PlanetDiscover.Presentation.UI
             return ShadeVoidAndBathymetry(palette, wx, wy, occ, doccX, doccN, invPpc, voidRingFreq);
         }
 
-        private static float CornerBoundaryOcc(WalkGridNavGraph nav, int myElev, int maxStepDelta, int vx, int vy)
+        private static float CornerBoundaryOcc(in TerrainSliceCache cache, int myElev, int maxStepDelta, int vx, int vy)
         {
             float sum = 0f;
-            if (!IsImpassableBoundary(nav, myElev, maxStepDelta, vx - 1, vy - 1)) sum += 0.25f;
-            if (!IsImpassableBoundary(nav, myElev, maxStepDelta, vx, vy - 1)) sum += 0.25f;
-            if (!IsImpassableBoundary(nav, myElev, maxStepDelta, vx - 1, vy)) sum += 0.25f;
-            if (!IsImpassableBoundary(nav, myElev, maxStepDelta, vx, vy)) sum += 0.25f;
+            if (!IsImpassableBoundary(in cache, myElev, maxStepDelta, vx - 1, vy - 1)) sum += 0.25f;
+            if (!IsImpassableBoundary(in cache, myElev, maxStepDelta, vx, vy - 1)) sum += 0.25f;
+            if (!IsImpassableBoundary(in cache, myElev, maxStepDelta, vx - 1, vy)) sum += 0.25f;
+            if (!IsImpassableBoundary(in cache, myElev, maxStepDelta, vx, vy)) sum += 0.25f;
             return sum;
         }
 
-        private static float CornerWalkableOcc(WalkGridNavGraph nav, int vx, int vy)
+        private static float CornerWalkableOcc(in TerrainSliceCache cache, int vx, int vy)
         {
             float sum = 0f;
-            if (nav.IsTerrainWalkable(vx - 1, vy - 1)) sum += 0.25f;
-            if (nav.IsTerrainWalkable(vx, vy - 1)) sum += 0.25f;
-            if (nav.IsTerrainWalkable(vx - 1, vy)) sum += 0.25f;
-            if (nav.IsTerrainWalkable(vx, vy)) sum += 0.25f;
+            if (cache.IsWalkable(vx - 1, vy - 1)) sum += 0.25f;
+            if (cache.IsWalkable(vx, vy - 1)) sum += 0.25f;
+            if (cache.IsWalkable(vx - 1, vy)) sum += 0.25f;
+            if (cache.IsWalkable(vx, vy)) sum += 0.25f;
             return sum;
         }
 
-        private static float SampleNeighborFloorElev(WalkGridNavGraph nav, int gx, int gy)
+        private static float SampleNeighborFloorElev(in TerrainSliceCache cache, int gx, int gy)
         {
             float sum = 0f;
             int count = 0;
@@ -845,18 +915,18 @@ namespace PlanetDiscover.Presentation.UI
                     if (dx == 0 && dy == 0) continue;
                     int nx = gx + dx;
                     int ny = gy + dy;
-                    if (!nav.IsTerrainWalkable(nx, ny)) continue;
-                    sum += nav.Elevation(nx, ny);
+                    if (!cache.IsWalkable(nx, ny)) continue;
+                    sum += cache.Elevation(nx, ny);
                     count++;
                 }
             }
             return count > 0 ? sum / count : 0f;
         }
 
-        private static float ComputeSmoothWalkableElevation(WalkGridNavGraph nav, int gx, int gy, int maxStepDelta)
+        private static float ComputeSmoothWalkableElevation(in TerrainSliceCache cache, int gx, int gy, int maxStepDelta)
         {
-            if (!nav.IsTerrainWalkable(gx, gy)) return 0f;
-            int centerElev = nav.Elevation(gx, gy);
+            if (!cache.IsWalkable(gx, gy)) return 0f;
+            int centerElev = cache.Elevation(gx, gy);
             int maxDiff = maxStepDelta * 2;
             float num = 0f;
             float den = 0f;
@@ -869,8 +939,8 @@ namespace PlanetDiscover.Presentation.UI
                 {
                     float w = Gauss5x5[idx++];
                     int nx = gx + dx;
-                    if (!nav.IsTerrainWalkable(nx, ny)) continue;
-                    int ne = nav.Elevation(nx, ny);
+                    if (!cache.IsWalkable(nx, ny)) continue;
+                    int ne = cache.Elevation(nx, ny);
                     if (Mathf.Abs(ne - centerElev) > maxDiff) continue;
                     num += ne * w;
                     den += w;
@@ -880,7 +950,7 @@ namespace PlanetDiscover.Presentation.UI
             return den > 1e-4f ? num / den : centerElev;
         }
 
-        private static float ComputeSmoothOccupancy(WalkGridNavGraph nav, int gx, int gy)
+        private static float ComputeSmoothOccupancy(in TerrainSliceCache cache, int gx, int gy)
         {
             float sum = 0f;
             int idx = 0;
@@ -890,7 +960,7 @@ namespace PlanetDiscover.Presentation.UI
                 for (int dx = -2; dx <= 2; dx++)
                 {
                     float w = OccGauss5x5[idx++];
-                    if (nav.IsTerrainWalkable(gx + dx, ny))
+                    if (cache.IsWalkable(gx + dx, ny))
                         sum += w;
                 }
             }
@@ -898,7 +968,7 @@ namespace PlanetDiscover.Presentation.UI
         }
 
         private static float ReadSmooth(
-            WalkGridNavGraph nav,
+            in TerrainSliceCache cache,
             float[] smoothElev,
             int elevYMin,
             int elevYMax,
@@ -906,11 +976,11 @@ namespace PlanetDiscover.Presentation.UI
             int cy,
             float fallback)
         {
-            if (smoothElev == null || cx < 0 || cx >= nav.Width || cy < elevYMin || cy > elevYMax)
+            if (smoothElev == null || cx < 0 || cx >= cache.Width || cy < elevYMin || cy > elevYMax)
                 return fallback;
-            if (!nav.IsTerrainWalkable(cx, cy))
+            if (!cache.IsWalkable(cx, cy))
                 return fallback;
-            return smoothElev[(cy - elevYMin) * nav.Width + cx];
+            return smoothElev[(cy - elevYMin) * cache.Width + cx];
         }
 
         private static float ReadOccupancy(
@@ -963,7 +1033,7 @@ namespace PlanetDiscover.Presentation.UI
         }
 
         private static void SampleCellGradient(
-            WalkGridNavGraph nav,
+            in TerrainSliceCache cache,
             float[] smoothElev,
             int elevYMin,
             int elevYMax,
@@ -975,36 +1045,36 @@ namespace PlanetDiscover.Presentation.UI
             out float dedx,
             out float dedn)
         {
-            bool wallW = IsImpassableBoundary(nav, cellElev, maxStepDelta, cx - 1, cy);
-            bool wallE = IsImpassableBoundary(nav, cellElev, maxStepDelta, cx + 1, cy);
-            bool wallN = IsImpassableBoundary(nav, cellElev, maxStepDelta, cx, cy - 1);
-            bool wallS = IsImpassableBoundary(nav, cellElev, maxStepDelta, cx, cy + 1);
+            bool wallW = IsImpassableBoundary(in cache, cellElev, maxStepDelta, cx - 1, cy);
+            bool wallE = IsImpassableBoundary(in cache, cellElev, maxStepDelta, cx + 1, cy);
+            bool wallN = IsImpassableBoundary(in cache, cellElev, maxStepDelta, cx, cy - 1);
+            bool wallS = IsImpassableBoundary(in cache, cellElev, maxStepDelta, cx, cy + 1);
 
             if (!wallW && !wallE)
-                dedx = (ReadSmooth(nav, smoothElev, elevYMin, elevYMax, cx + 1, cy, eCenter)
-                    - ReadSmooth(nav, smoothElev, elevYMin, elevYMax, cx - 1, cy, eCenter)) * 0.5f;
+                dedx = (ReadSmooth(in cache, smoothElev, elevYMin, elevYMax, cx + 1, cy, eCenter)
+                    - ReadSmooth(in cache, smoothElev, elevYMin, elevYMax, cx - 1, cy, eCenter)) * 0.5f;
             else if (!wallE)
-                dedx = ReadSmooth(nav, smoothElev, elevYMin, elevYMax, cx + 1, cy, eCenter) - eCenter;
+                dedx = ReadSmooth(in cache, smoothElev, elevYMin, elevYMax, cx + 1, cy, eCenter) - eCenter;
             else if (!wallW)
-                dedx = eCenter - ReadSmooth(nav, smoothElev, elevYMin, elevYMax, cx - 1, cy, eCenter);
+                dedx = eCenter - ReadSmooth(in cache, smoothElev, elevYMin, elevYMax, cx - 1, cy, eCenter);
             else
                 dedx = 0f;
 
             if (!wallN && !wallS)
-                dedn = (ReadSmooth(nav, smoothElev, elevYMin, elevYMax, cx, cy - 1, eCenter)
-                    - ReadSmooth(nav, smoothElev, elevYMin, elevYMax, cx, cy + 1, eCenter)) * 0.5f;
+                dedn = (ReadSmooth(in cache, smoothElev, elevYMin, elevYMax, cx, cy - 1, eCenter)
+                    - ReadSmooth(in cache, smoothElev, elevYMin, elevYMax, cx, cy + 1, eCenter)) * 0.5f;
             else if (!wallN)
-                dedn = ReadSmooth(nav, smoothElev, elevYMin, elevYMax, cx, cy - 1, eCenter) - eCenter;
+                dedn = ReadSmooth(in cache, smoothElev, elevYMin, elevYMax, cx, cy - 1, eCenter) - eCenter;
             else if (!wallS)
-                dedn = eCenter - ReadSmooth(nav, smoothElev, elevYMin, elevYMax, cx, cy + 1, eCenter);
+                dedn = eCenter - ReadSmooth(in cache, smoothElev, elevYMin, elevYMax, cx, cy + 1, eCenter);
             else
                 dedn = 0f;
         }
 
-        private static bool IsImpassableBoundary(WalkGridNavGraph nav, int myElev, int maxStepDelta, int nx, int ny)
+        private static bool IsImpassableBoundary(in TerrainSliceCache cache, int myElev, int maxStepDelta, int nx, int ny)
         {
-            if (!nav.IsTerrainWalkable(nx, ny)) return true;
-            return Mathf.Abs(nav.Elevation(nx, ny) - myElev) > maxStepDelta;
+            if (!cache.IsWalkable(nx, ny)) return true;
+            return Mathf.Abs(cache.Elevation(nx, ny) - myElev) > maxStepDelta;
         }
 
         private static void GaussianBlurPass(float[] src, float[] tmp, int w, int h)

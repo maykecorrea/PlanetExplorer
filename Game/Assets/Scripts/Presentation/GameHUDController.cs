@@ -51,6 +51,7 @@ namespace PlanetDiscover.Presentation
         private readonly Transform _fallbackHeroAnchor;
         private WalkGridNavGraph _nav;
         private string _bakedPlanetId = "";
+        private int _bakedModifiedChunks = -1;
         private readonly List<KharDunHudMinimap.Marker> _cachedStructMarkers = new List<KharDunHudMinimap.Marker>(64);
         private bool _cachedHasBaseMarker;
         private string _structCachePlanetId = "";
@@ -70,7 +71,10 @@ namespace PlanetDiscover.Presentation
         private void EnsureNavGraphForActivePlanet()
         {
             string pid = _ctrl?.Session?.ActivePlanet?.PlanetId ?? "planet_terra_verde";
-            if (_nav != null && string.Equals(pid, _bakedPlanetId, StringComparison.Ordinal))
+            var grid = _ctrl?.Session?.ActiveGrid;
+            if (_nav != null
+                && string.Equals(pid, _bakedPlanetId, StringComparison.Ordinal)
+                && (grid == null || grid.ModifiedChunkCount == _bakedModifiedChunks))
                 return;
             RebuildNavGraph();
         }
@@ -85,26 +89,43 @@ namespace PlanetDiscover.Presentation
             float tileMeters = PlanetSurfaceRenderer.TileScale;
             float origin = (-HalfTiles - 0.5f) * tileMeters;
 
+            int cellCount = GridSpan * GridSpan;
+            var walkArr = new bool[cellCount];
+            var elevArr = new byte[cellCount];
+            if (grid == null)
+            {
+                for (int i = 0; i < cellCount; i++)
+                {
+                    walkArr[i] = true;
+                    elevArr[i] = 0;
+                }
+                _bakedModifiedChunks = -1;
+            }
+            else
+            {
+                for (int gy = 0; gy < GridSpan; gy++)
+                {
+                    int tz = HalfTiles - gy;
+                    int rowOffset = gy * GridSpan;
+                    for (int gx = 0; gx < GridSpan; gx++)
+                    {
+                        int tx = gx - HalfTiles;
+                        var cell = grid.PeekTile(tx, tz);
+                        int idx = rowOffset + gx;
+                        walkArr[idx] = cell.IsWalkable();
+                        elevArr[idx] = (byte)Mathf.Clamp(Mathf.RoundToInt(cell.Height), 0, 8);
+                    }
+                }
+                _bakedModifiedChunks = grid.ModifiedChunkCount;
+            }
+
             _nav = new WalkGridNavGraph(
                 GridSpan,
                 GridSpan,
                 tileMeters,
                 PlanetSurfaceRenderer.HeightStep,
-                walkable: (gx, gy) =>
-                {
-                    if (grid == null) return true;
-                    int tx = gx - HalfTiles;
-                    int tz = HalfTiles - gy;
-                    return grid.IsWalkable(tx, tz);
-                },
-                elevationSteps: (gx, gy) =>
-                {
-                    if (grid == null) return 0;
-                    int tx = gx - HalfTiles;
-                    int tz = HalfTiles - gy;
-                    var cell = grid.PeekTile(tx, tz);
-                    return Mathf.Clamp(Mathf.RoundToInt(cell.Height), 0, 8);
-                },
+                walkable: (gx, gy) => walkArr[gy * GridSpan + gx],
+                elevationSteps: (gx, gy) => elevArr[gy * GridSpan + gx],
                 originX: origin,
                 originZ: origin);
         }
@@ -371,6 +392,7 @@ namespace PlanetDiscover.Presentation
 
         private HudTab _openTab = HudTab.None;
         private int _missionSubTab; // 0 = História Principal, 1 = Secundárias & Classes, 2 = Diárias
+        private bool _hudBuilt;
         public CompactSceneVitalsAndClassBarHud CompactHud { get; private set; }
         public KharDunHudMinimap UnifiedMinimap { get; private set; }
         public HudQuestTrackerCard QuestTrackerCard { get; private set; }
@@ -381,14 +403,25 @@ namespace PlanetDiscover.Presentation
         public Transform HudCanvasRoot => _hudCanvasObj != null ? _hudCanvasObj.transform : null;
         public WalkGridNavGraph ActiveMinimapNav => _minimapSource?.Nav;
 
-        public void Initialize(GameBootstrapController controller)
+        public void Initialize(GameBootstrapController controller, bool deferBuild = false)
         {
             _ctrl = controller;
             _font = PlanetDiscover.Presentation.Party.PartyUiKit.BodyFont;
             if (_font == null) _font = Font.CreateDynamicFontFromOSFont("Arial", 16);
 
             EnsureEventSystem();
+            if (!deferBuild)
+                EnsureHudBuilt();
+        }
+
+        private void EnsureHudBuilt()
+        {
+            if (_hudBuilt) return;
+            _hudBuilt = true;
+            var sw = System.Diagnostics.Stopwatch.StartNew();
             BuildCanvasHierarchy();
+            if (Application.isPlaying)
+                Debug.Log($"[Boot] HUD.LazyBuild: {sw.ElapsedMilliseconds} ms");
             RefreshAll();
         }
 
@@ -409,6 +442,10 @@ namespace PlanetDiscover.Presentation
 
         public void SetGameplayHudVisible(bool visible)
         {
+            if (visible && !_hudBuilt)
+                EnsureHudBuilt();
+            if (!visible && !_hudBuilt)
+                return;
             if (_hudCanvasObj != null && _hudCanvasObj.activeSelf != visible)
                 _hudCanvasObj.SetActive(visible);
             bool isOrbital = _ctrl?.Session != null && _ctrl.Session.CurrentMode == GameModeState.OrbitalCombat;
@@ -581,6 +618,7 @@ namespace PlanetDiscover.Presentation
 
         public void TogglePartnerAiPanel()
         {
+            if (!_hudBuilt) EnsureHudBuilt();
             if (PartnerAiPanel == null || _ctrl?.Session == null) return;
             if (PartnerAiPanel.IsOpen)
             {
@@ -877,6 +915,7 @@ namespace PlanetDiscover.Presentation
 
         public void RefreshInteractPrompt()
         {
+            if (!_hudBuilt) return;
             UpdateWorldInteractPrompt(0f);
         }
 
@@ -904,6 +943,7 @@ namespace PlanetDiscover.Presentation
                 NotifyPlanetaryBaseLocked();
                 return;
             }
+            if (!_hudBuilt) EnsureHudBuilt();
             if (_openTab != tab)
             {
                 _openTab = tab;
@@ -914,11 +954,13 @@ namespace PlanetDiscover.Presentation
 
         public void ToggleTab(HudTab tab)
         {
+            if (tab == HudTab.None && !_hudBuilt) return;
             if (tab != HudTab.None && _openTab != tab && IsPlanetaryBaseTabBlocked(tab))
             {
                 NotifyPlanetaryBaseLocked();
                 return;
             }
+            if (tab != HudTab.None && !_hudBuilt) EnsureHudBuilt();
             _openTab = (_openTab == tab || tab == HudTab.None) ? HudTab.None : tab;
             SetSystemsModalOpen(_openTab != HudTab.None);
             RefreshDrawerContent();
@@ -945,6 +987,7 @@ namespace PlanetDiscover.Presentation
 
         public void RefreshAll()
         {
+            if (!_hudBuilt) return;
             if (_ctrl == null || _ctrl.Session == null) return;
             var s = _ctrl.Session;
 

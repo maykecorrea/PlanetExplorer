@@ -4,6 +4,8 @@ using System.IO;
 using NUnit.Framework;
 using PlanetDiscover.Core.Cosmos;
 using PlanetDiscover.Core.Monsters;
+using PlanetDiscover.Core.Navigation;
+using PlanetDiscover.Core.World;
 using PlanetDiscover.Presentation;
 using PlanetDiscover.Presentation.UI;
 using UnityEngine;
@@ -488,6 +490,299 @@ namespace PlanetDiscover.Tests.EditMode
             modal.EnsurePanelBuilt();
             Assert.IsTrue(theme.HasPanel(ExclusivePanelId.TreasureChestLootModal));
             Assert.DoesNotThrow(() => modal.EnsurePanelBuilt());
+        }
+
+        // ------------------------------------------------------------------
+        // Minimap cartography caching, WorldGrid3D chunk keys, and HUD deferral
+        // ------------------------------------------------------------------
+
+        private static bool SampleMixedWalkable(int x, int y)
+        {
+            if (x < 2 || x > 29 || y < 2 || y > 29)
+                return false;
+            // Interior wall with a gap to exercise bevels and concave corners.
+            if (x == 14 && y >= 4 && y <= 24 && (y < 12 || y > 15))
+                return false;
+            // Small blocked pillar near the northeast quadrant.
+            if (x >= 22 && x <= 24 && y >= 6 && y <= 8)
+                return false;
+            // Diagonal rock notch in the southwest quadrant.
+            if (x >= 5 && x <= 8 && y >= 21 && y <= 24 && (x + y >= 28))
+                return false;
+            return true;
+        }
+
+        private static int SampleMixedElevation(int x, int y)
+        {
+            if (x >= 18 && x <= 21 && y >= 14 && y <= 18) return 6;
+            if (x >= 17 && x <= 22 && y >= 13 && y <= 19) return 5;
+            if (x >= 7 && x <= 11 && y >= 6 && y <= 10) return 4;
+            if (x >= 6 && x <= 12 && y >= 5 && y <= 11) return 3;
+            if (x >= 16 && x <= 27 && y >= 20 && y <= 26) return 2;
+            if (x >= 3 && x <= 5 && y >= 3 && y <= 5) return 0;
+            return 1;
+        }
+
+        [Test]
+        public void KharDunMapCartography_BakeRows_CachesNavQueriesAndMatchesSlicedBitForBit()
+        {
+            const int size = 32;
+            const int pad = 4;
+            const int ppc = 6;
+            int w = (size + 2 * pad) * ppc;
+            int h = (size + 2 * pad) * ppc;
+
+            int fullWalkCalls = 0;
+            int fullElevCalls = 0;
+            var navFull = new WalkGridNavGraph(
+                size,
+                size,
+                3.2f,
+                0.45f,
+                (x, y) =>
+                {
+                    fullWalkCalls++;
+                    return SampleMixedWalkable(x, y);
+                },
+                (x, y) =>
+                {
+                    fullElevCalls++;
+                    return SampleMixedElevation(x, y);
+                });
+
+            int slicedWalkCalls = 0;
+            int slicedElevCalls = 0;
+            var navSliced = new WalkGridNavGraph(
+                size,
+                size,
+                3.2f,
+                0.45f,
+                (x, y) =>
+                {
+                    slicedWalkCalls++;
+                    return SampleMixedWalkable(x, y);
+                },
+                (x, y) =>
+                {
+                    slicedElevCalls++;
+                    return SampleMixedElevation(x, y);
+                });
+
+            var full = new Color32[w * h];
+            var sliced = new Color32[w * h];
+
+            KharDunMapCartography.BakeRows(full, navFull, false, pad: pad, ppc: ppc, 0, h);
+            for (int y = 0; y < h; y += 4)
+                KharDunMapCartography.BakeRows(sliced, navSliced, false, pad: pad, ppc: ppc, y, y + 4);
+
+            Assert.AreEqual(full.Length, sliced.Length, "Full and sliced buffers must have identical length.");
+            for (int i = 0; i < full.Length; i++)
+            {
+                Color32 a = full[i];
+                Color32 b = sliced[i];
+                if (a.r != b.r || a.g != b.g || a.b != b.b || a.a != b.a)
+                {
+                    int px = i % w;
+                    int py = i / w;
+                    Assert.Fail(
+                        $"First pixel mismatch at index {i} ({px},{py}): " +
+                        $"full=({a.r},{a.g},{a.b},{a.a}) sliced=({b.r},{b.g},{b.b},{b.a}).");
+                }
+            }
+
+            Assert.Greater(fullWalkCalls, 0, "Expected full BakeRows to query walkable delegate.");
+            Assert.Greater(fullElevCalls, 0, "Expected full BakeRows to query elevation delegate.");
+            Assert.LessOrEqual(fullWalkCalls, size * size,
+                "Full BakeRows must cache walkable queries (at most one call per cell).");
+            Assert.LessOrEqual(fullElevCalls, size * size,
+                "Full BakeRows must cache elevation queries (at most one call per cell).");
+        }
+
+        [Test]
+        public void KharDunMapCartography_BuildOrganicRelief_CachesWalkQueries()
+        {
+            const int size = 32;
+            const int pad = 4;
+            int walkCalls = 0;
+            var nav = new WalkGridNavGraph(
+                size,
+                size,
+                3.2f,
+                0.45f,
+                (x, y) =>
+                {
+                    walkCalls++;
+                    return SampleMixedWalkable(x, y);
+                },
+                SampleMixedElevation);
+
+            Texture2D reliefTex = null;
+            Texture2D shadowTex = null;
+            try
+            {
+                KharDunMapCartography.BuildOrganicRelief(
+                    nav,
+                    pad: pad,
+                    KharDunMapThemeCatalog.Get(KharDunMapBiomeId.KharDunCratera),
+                    out reliefTex,
+                    out shadowTex);
+
+                Assert.IsNotNull(reliefTex, "BuildOrganicRelief must produce reliefTex.");
+                Assert.IsNotNull(shadowTex, "BuildOrganicRelief must produce shadowTex.");
+                Assert.Greater(walkCalls, 0, "Expected BuildOrganicRelief to query walkable delegate.");
+                Assert.LessOrEqual(walkCalls, size * size,
+                    "BuildOrganicRelief must cache walkable queries (at most one call per cell).");
+            }
+            finally
+            {
+                if (reliefTex != null) Object.DestroyImmediate(reliefTex);
+                if (shadowTex != null) Object.DestroyImmediate(shadowTex);
+            }
+        }
+
+        [Test]
+        public void WorldGrid3D_PackedChunkKey_ExportImportRoundTrip()
+        {
+            const int seed = 12345;
+            const int negTx = -17;
+            const int negTz = -33;
+            const int posTx = 17;
+            const int posTz = 33;
+
+            var grid = new WorldGrid3D(seed: seed, biome: PlanetBiome.Temperate);
+
+            var negPrep = grid.GetTile(negTx, negTz);
+            negPrep.Ground = GroundType.Grass;
+            negPrep.Structure = null;
+            negPrep.Height = 3;
+            grid.MarkDirty(negTx, negTz, true);
+
+            var posPrep = grid.GetTile(posTx, posTz);
+            posPrep.Ground = GroundType.Stone;
+            posPrep.Structure = null;
+            posPrep.Height = 4;
+            grid.MarkDirty(posTx, posTz, true);
+
+            Assert.IsTrue(grid.PlaceStructure("neg_test_beacon", negTx, negTz, 1, 1, solid: true));
+            Assert.IsTrue(grid.PlaceStructure("pos_test_beacon", posTx, posTz, 1, 1, solid: true));
+
+            TerrainCell3D negPeek = grid.PeekTile(negTx, negTz);
+            TerrainCell3D negGet = grid.GetTile(negTx, negTz);
+            Assert.AreEqual(negGet.Ground, negPeek.Ground);
+            Assert.AreEqual(negGet.Height, negPeek.Height);
+            Assert.AreEqual(negGet.Structure.BuildingId, negPeek.Structure.BuildingId);
+            Assert.AreEqual(negGet.Structure.Solid, negPeek.Structure.Solid);
+
+            TerrainCell3D posPeek = grid.PeekTile(posTx, posTz);
+            TerrainCell3D posGet = grid.GetTile(posTx, posTz);
+            Assert.AreEqual(posGet.Ground, posPeek.Ground);
+            Assert.AreEqual(posGet.Height, posPeek.Height);
+            Assert.AreEqual(posGet.Structure.BuildingId, posPeek.Structure.BuildingId);
+            Assert.AreEqual(posGet.Structure.Solid, posPeek.Structure.Solid);
+
+            WorldMath.TileToChunk(negTx, negTz, out int negCx, out int negCz, out _, out _);
+            WorldMath.TileToChunk(posTx, posTz, out int posCx, out int posCz, out _, out _);
+            string negKey = negCx + "," + negCz;
+            string posKey = posCx + "," + posCz;
+
+            Dictionary<string, TerrainCell3D[]> exported = grid.ExportModifiedChunks();
+            Assert.IsTrue(exported.ContainsKey(negKey), "Expected negative chunk key " + negKey);
+            Assert.IsTrue(exported.ContainsKey(posKey), "Expected positive chunk key " + posKey);
+            Assert.Less(negCx, 0);
+            Assert.Less(negCz, 0);
+            Assert.Greater(posCx, 0);
+            Assert.Greater(posCz, 0);
+
+            int validChunkCount = exported.Count;
+            var malformedChunk = new TerrainCell3D[WorldMath.ChunkSize * WorldMath.ChunkSize];
+            for (int i = 0; i < malformedChunk.Length; i++)
+                malformedChunk[i] = new TerrainCell3D();
+            exported["bad"] = malformedChunk;
+
+            var restored = new WorldGrid3D(seed: seed, biome: PlanetBiome.Temperate);
+            Assert.DoesNotThrow(() => restored.ImportModifiedChunks(exported));
+            Assert.AreEqual(validChunkCount, restored.ModifiedChunkCount,
+                "Malformed chunk keys such as 'bad' must be ignored during ImportModifiedChunks.");
+
+            TerrainCell3D restoredNegPeek = restored.PeekTile(negTx, negTz);
+            Assert.AreEqual(GroundType.Grass, restoredNegPeek.Ground);
+            Assert.AreEqual(3, restoredNegPeek.Height);
+            Assert.IsNotNull(restoredNegPeek.Structure);
+            Assert.AreEqual("neg_test_beacon", restoredNegPeek.Structure.BuildingId);
+            Assert.AreEqual(StructureKind.Anchor, restoredNegPeek.Structure.Kind);
+            Assert.IsTrue(restoredNegPeek.Structure.Solid);
+
+            TerrainCell3D restoredPosPeek = restored.PeekTile(posTx, posTz);
+            Assert.AreEqual(GroundType.Stone, restoredPosPeek.Ground);
+            Assert.AreEqual(4, restoredPosPeek.Height);
+            Assert.IsNotNull(restoredPosPeek.Structure);
+            Assert.AreEqual("pos_test_beacon", restoredPosPeek.Structure.BuildingId);
+            Assert.AreEqual(StructureKind.Anchor, restoredPosPeek.Structure.Kind);
+            Assert.IsTrue(restoredPosPeek.Structure.Solid);
+
+            TerrainCell3D restoredNegGet = restored.GetTile(negTx, negTz);
+            TerrainCell3D restoredPosGet = restored.GetTile(posTx, posTz);
+            Assert.AreEqual("neg_test_beacon", restoredNegGet.Structure?.BuildingId);
+            Assert.AreEqual("pos_test_beacon", restoredPosGet.Structure?.BuildingId);
+        }
+
+        [Test]
+        public void GameHUDController_DeferredInitialize_SkipsCanvasUntilVisible()
+        {
+            var go = new GameObject("GameHudDeferredTest");
+            GameHUDController hud = null;
+            try
+            {
+                hud = go.AddComponent<GameHUDController>();
+                hud.Initialize(null, deferBuild: true);
+
+                Assert.IsNull(hud.HudCanvasRoot, "Deferred GameHUDController must not build HudCanvasRoot.");
+                Assert.IsFalse(hud.IsGameplayHudVisible, "Deferred GameHUDController must report hidden.");
+                Assert.IsNull(hud.UnifiedMinimap, "Deferred GameHUDController must not build UnifiedMinimap.");
+
+                Assert.DoesNotThrow(() => hud.SetGameplayHudVisible(false));
+                Assert.DoesNotThrow(() => hud.RefreshAll());
+                Assert.IsNull(hud.HudCanvasRoot, "SetGameplayHudVisible(false) and RefreshAll() must stay no-ops.");
+
+                Assert.DoesNotThrow(() => hud.SetGameplayHudVisible(true));
+                Assert.IsNotNull(hud.HudCanvasRoot, "SetGameplayHudVisible(true) must build HudCanvasRoot.");
+                Assert.IsTrue(hud.IsGameplayHudVisible, "SetGameplayHudVisible(true) must show gameplay HUD.");
+                Assert.IsNotNull(hud.UnifiedMinimap, "SetGameplayHudVisible(true) must build UnifiedMinimap.");
+            }
+            finally
+            {
+                if (hud != null && hud.HudCanvasRoot != null)
+                    Object.DestroyImmediate(hud.HudCanvasRoot.gameObject);
+                if (go != null)
+                    Object.DestroyImmediate(go);
+            }
+        }
+
+        [Test]
+        public void CosmicCombatHudOverlay_DeferredInitialize_SkipsUIDocumentUntilVisible()
+        {
+            var go = new GameObject("CosmicCombatHudDeferredTest");
+            try
+            {
+                var overlay = go.AddComponent<CosmicCombatHudOverlay>();
+                overlay.Initialize(null, null, null, deferBuild: true);
+
+                Assert.IsNull(go.GetComponent<UIDocument>(),
+                    "Deferred CosmicCombatHudOverlay must not attach UIDocument during Initialize.");
+
+                Assert.DoesNotThrow(() => overlay.SetVisible(false));
+                Assert.IsNull(go.GetComponent<UIDocument>(),
+                    "SetVisible(false) must not attach UIDocument while deferred.");
+
+                Assert.DoesNotThrow(() => overlay.SetVisible(true));
+                Assert.IsNotNull(go.GetComponent<UIDocument>(),
+                    "SetVisible(true) must attach UIDocument and build CosmicCombatHudOverlay.");
+            }
+            finally
+            {
+                if (go != null)
+                    Object.DestroyImmediate(go);
+            }
         }
     }
 }
