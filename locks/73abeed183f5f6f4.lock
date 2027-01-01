@@ -1,0 +1,6 @@
+path=GUIA_DA_BIBLIOTECA.md
+agent=mira
+task=fix-kael-idle-and-holster
+branch=agent/mira/fix-kael-idle-and-holster
+since=2027-01-01T23:19:40Z
+expires=1798874380
