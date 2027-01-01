@@ -1,0 +1,6 @@
+path=BlenderSource/Scripts/mount_recipes/mount_anu_draco_seraph.py
+agent=altair
+task=upgrade-draco-seraph-anatomy-4seg
+branch=agent/altair/upgrade-draco-seraph-anatomy-4seg
+since=2027-01-01T23:14:46Z
+expires=1798874086
