@@ -119,6 +119,7 @@ namespace PlanetDiscover.Presentation.SquadBattle
         private const string WarningHornPath = "Audio/SFX/mystic_general/gen_rts_warning_horn";
         private const string ResearchCompletePath = "Audio/SFX/conquest/cq_research_complete";
         private const string StructureUpgradedPath = "Audio/SFX/conquest/cq_structure_upgraded";
+        private const string StructureUpgradeStartPath = "Audio/SFX/Construction/sfx_build_upgrade_start";
         private const string HeroRevivedPath = "Audio/SFX/conquest/cq_hero_revived";
         private const string LevelUpPath = "Audio/SFX/conquest/cq_hero_level_up";
         private const string ResourceDepositPath = "Audio/SFX/conquest/cq_resource_deposit";
@@ -438,6 +439,7 @@ namespace PlanetDiscover.Presentation.SquadBattle
         private float _lastUnitReadyTime = float.NegativeInfinity;
         private float _lastLevelUpTime = float.NegativeInfinity;
         private float _lastResearchCompleteTime = float.NegativeInfinity;
+        private float _lastStructureUpgradeStartedTime = float.NegativeInfinity;
         private float _lastStructureUpgradedTime = float.NegativeInfinity;
         private float _lastHeroRevivedTime = float.NegativeInfinity;
         private float _lastResourceDepositTime = float.NegativeInfinity;
@@ -1191,6 +1193,16 @@ namespace PlanetDiscover.Presentation.SquadBattle
         public void PlayResearchComplete()
         {
             PlayThrottled(SquadSfxCategory.Progression, ResearchCompletePath, BuildCompletePath, ref _lastResearchCompleteTime, CooldownProgression, 0.88f, 0f);
+        }
+
+        public void PlayStructureUpgradeStarted()
+        {
+            PlayThrottled(SquadSfxCategory.Progression, StructureUpgradeStartPath, BuildPlacedPath, ref _lastStructureUpgradeStartedTime, CooldownProgression, 0.80f, 0f);
+        }
+
+        public void PlayStructureUpgradeCanceled()
+        {
+            PlayThrottled(SquadSfxCategory.Ui, UiBuildCancelPath, UiClickPrimaryPath, ref _lastBuildCancelTime, CooldownBuildCancel, 0.72f, 0f);
         }
 
         public void PlayStructureUpgraded()

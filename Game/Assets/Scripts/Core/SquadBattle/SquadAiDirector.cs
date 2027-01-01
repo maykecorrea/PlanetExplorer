@@ -428,8 +428,14 @@ namespace PlanetDiscover.Core.SquadBattle
             }
             if (bestBranch != SquadStructureBranch.None)
             {
-                if (SquadStructureUpgradeRules.TryUpgrade(_sim, Faction, bestBranch) == SquadCommandResult.Ok)
-                    Log("evolui " + bestBranch + " Nv." + Me.GetStructureLevel(bestBranch));
+                if (_sim.TryUpgradeStructure(Faction, bestBranch) == SquadCommandResult.Ok)
+                {
+                    var order = _sim.GetStructureUpgradeOrder(Faction, bestBranch);
+                    if (order != null)
+                        Log($"inicia evolução {bestBranch} Nv.{order.TargetLevel} ({Math.Max(1, (int)Math.Ceiling(Math.Max(0f, order.TotalSeconds)))}s)");
+                    else
+                        Log($"inicia evolução {bestBranch} Nv.{Math.Min(SquadStructureUpgradeRules.MaxLevel, Me.GetStructureLevel(bestBranch) + 1)}");
+                }
             }
         }
 

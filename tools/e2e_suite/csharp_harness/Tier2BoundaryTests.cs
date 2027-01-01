@@ -3621,7 +3621,24 @@ namespace PlanetDiscover.E2EHarness
             {
                 SquadCommandResult r = session.Sim.TryUpgradeStructure(SquadFaction.Expedition, SquadStructureBranch.Citadel);
                 if (r != SquadCommandResult.Ok)
+                {
                     issues.Add("Citadel_upgrade_to_" + expectedNext + "_returned_" + r);
+                    continue;
+                }
+                if (human.GetStructureLevel(SquadStructureBranch.Citadel) != expectedNext - 1)
+                    issues.Add("Citadel_upgrade_to_" + expectedNext + "_completed_instantly");
+                SquadCommandResult dup = session.Sim.TryUpgradeStructure(SquadFaction.Expedition, SquadStructureBranch.Citadel);
+                if (dup != SquadCommandResult.NotReady)
+                    issues.Add("Citadel_dup_upgrade_to_" + expectedNext + "_returned_" + dup);
+                float dur = session.Sim.GetStructureUpgradeDurationSeconds(SquadStructureBranch.Citadel, expectedNext);
+                float elapsed = 0f;
+                while (elapsed < dur + 1f && human.GetStructureLevel(SquadStructureBranch.Citadel) < expectedNext)
+                {
+                    session.Sim.Tick(0.25f);
+                    elapsed += 0.25f;
+                }
+                if (human.GetStructureLevel(SquadStructureBranch.Citadel) != expectedNext)
+                    issues.Add("Citadel_upgrade_to_" + expectedNext + "_did_not_complete_after_" + elapsed + "s");
             }
             int lvAfter5 = human.GetStructureLevel(SquadStructureBranch.Citadel);
             if (lvAfter5 != 5) issues.Add("Citadel_level_after_upgrades=" + lvAfter5);

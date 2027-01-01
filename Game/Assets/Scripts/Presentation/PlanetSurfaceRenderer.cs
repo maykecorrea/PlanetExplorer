@@ -6,7 +6,9 @@ using PlanetDiscover.Core.Combat.FFXI;
 using PlanetDiscover.Core.Farming;
 using PlanetDiscover.Core.Monsters;
 using PlanetDiscover.Core.Base;
+using PlanetDiscover.Core.Cosmos;
 using PlanetDiscover.Core.World;
+using PlanetDiscover.Presentation.ConstructionVfx;
 using PlanetDiscover.Presentation.Vfx;
 using UnityEngine;
 using UnityEngine.Rendering;
@@ -142,14 +144,59 @@ namespace PlanetDiscover.Presentation
         private readonly HashSet<string> _arenaDeathFluidTriggered = new HashSet<string>(StringComparer.Ordinal);
         private readonly HashSet<string> _arenaDeathAnimTriggered = new HashSet<string>(StringComparer.Ordinal);
 
+        private sealed class TrackedBaseBuildingVfx
+        {
+            public string BuildingId;
+            public Transform Transform;
+            public Vector3 BaseLocalScale;
+            public GameObject RigHost;
+            public float FootprintRadius;
+            public float Height;
+            public bool IsBaseHub;
+            public bool HasLinkedModule;
+            public BaseModuleType LinkedModule;
+            public bool WasUpgrading;
+            public int LastObservedLevel;
+            public float PopAnimTimer = -1f;
+            public ConstructionUpgradeVfxRig Rig;
+        }
+
+        private const float BuildingVfxSyncIntervalSeconds = 0.25f;
+        private const float BuildingPopAnimDurationSeconds = 0.45f;
+        private readonly List<TrackedBaseBuildingVfx> _trackedBaseBuildingVfx = new List<TrackedBaseBuildingVfx>();
+        private GameSession _lastSurfaceSession;
+        private float _buildingVfxSyncTimer = BuildingVfxSyncIntervalSeconds;
+
         private void OnEnable()
         {
             LevelUpCelestialVfxController.RegisterTargetResolver(ResolveLevelUpTarget);
+            if (_lastSurfaceSession != null)
+            {
+                _lastSurfaceSession.OnStateChanged -= HandleSurfaceSessionStateChanged;
+                _lastSurfaceSession.OnStateChanged += HandleSurfaceSessionStateChanged;
+            }
         }
 
         private void OnDisable()
         {
             LevelUpCelestialVfxController.UnregisterTargetResolver(ResolveLevelUpTarget);
+            if (_lastSurfaceSession != null)
+                _lastSurfaceSession.OnStateChanged -= HandleSurfaceSessionStateChanged;
+        }
+
+        private void BindSurfaceSession(GameSession session)
+        {
+            if (ReferenceEquals(_lastSurfaceSession, session)) return;
+            if (_lastSurfaceSession != null)
+                _lastSurfaceSession.OnStateChanged -= HandleSurfaceSessionStateChanged;
+            _lastSurfaceSession = session;
+            if (_lastSurfaceSession != null && isActiveAndEnabled)
+                _lastSurfaceSession.OnStateChanged += HandleSurfaceSessionStateChanged;
+        }
+
+        private void HandleSurfaceSessionStateChanged()
+        {
+            _buildingVfxSyncTimer = BuildingVfxSyncIntervalSeconds;
         }
 
         private bool ResolveLevelUpTarget(CombatUnitState unit, out Transform target, out float footOffsetY)
@@ -580,6 +627,8 @@ namespace PlanetDiscover.Presentation
             List<TileCoord> aoeTiles)
         {
             if (_art == null) return;
+            BindSurfaceSession(session);
+            _buildingVfxSyncTimer = BuildingVfxSyncIntervalSeconds;
             _lastRebuiltCenterTile = centerTile;
             _hasRebuiltCenterTile = true;
             var grid = session.ActiveCombatOrSurfaceGrid;
@@ -2251,6 +2300,10 @@ namespace PlanetDiscover.Presentation
                 }
                 _mothershipController.BindMinePosition(TileToWorldPos(cx, cz, originY), mineMotion);
             }
+            if (spawned != null && isBaseBuilding)
+            {
+                RegisterTrackedBaseBuildingVfx(session, structure, spawned);
+            }
         }
 
         private void UpdateOrCreateBaseZonePickCollider(WorldGrid3D grid, TileCoord coord)
@@ -3414,10 +3467,13 @@ namespace PlanetDiscover.Presentation
             _arenaImpactReleaseAt.Clear();
             _arenaDeathFluidTriggered.Clear();
             _arenaDeathAnimTriggered.Clear();
+            ClearTrackedBaseBuildingVfx();
+            BindSurfaceSession(null);
         }
 
         private void ClearDynamicObjects()
         {
+            ClearTrackedBaseBuildingVfx();
             foreach (var go in _dynamicObjects) SafeDestroy(go);
             _dynamicObjects.Clear();
             _mothershipController?.ClearDynamicBuildingBindings();
@@ -3694,6 +3750,218 @@ namespace PlanetDiscover.Presentation
                 aimPoint,
                 null,
                 null);
+        }
+
+        private void RegisterTrackedBaseBuildingVfx(GameSession session, StructureOccupancy structure, GameObject spawned)
+        {
+            if (structure == null || spawned == null) return;
+            bool isBaseHub = string.Equals(structure.BuildingId, BaseBuildingCatalog.HeadquartersId, StringComparison.OrdinalIgnoreCase);
+            bool hasLinkedModule = BaseBuildingCatalog.TryGetUpgradeModuleForBuilding(structure.BuildingId, out var linkedModule);
+            if (!isBaseHub && !hasLinkedModule) return;
+
+            Bounds combined = new Bounds(spawned.transform.position, Vector3.zero);
+            bool hasBounds = false;
+            var renderers = spawned.GetComponentsInChildren<Renderer>(true);
+            for (int i = 0; i < renderers.Length; i++)
+            {
+                var r = renderers[i];
+                if (r == null) continue;
+                if (!hasBounds) { combined = r.bounds; hasBounds = true; }
+                else combined.Encapsulate(r.bounds);
+            }
+
+            float fallbackRadius = Mathf.Max(1.4f, Mathf.Max(structure.Width, structure.Height) * TileScale * 0.56f);
+            float footprintRadius = hasBounds
+                ? Mathf.Max(fallbackRadius, Mathf.Max(combined.extents.x, combined.extents.z) * 1.05f)
+                : fallbackRadius;
+            float height = hasBounds
+                ? Mathf.Clamp(combined.size.y, 2.4f, 8.0f)
+                : Mathf.Clamp(footprintRadius * 1.35f, 2.8f, 6.5f);
+            Vector3 anchorPos = hasBounds
+                ? new Vector3(combined.center.x, combined.min.y, combined.center.z)
+                : spawned.transform.position;
+
+            var rigHost = new GameObject($"BaseUpgradeVfxAnchor_{structure.BuildingId}");
+            if (_entitiesRoot != null)
+                rigHost.transform.SetParent(_entitiesRoot, true);
+            rigHost.transform.position = anchorPos;
+            rigHost.transform.rotation = Quaternion.identity;
+            rigHost.transform.localScale = Vector3.one;
+            rigHost.layer = spawned.layer;
+
+            int initialLevel = 0;
+            if (isBaseHub)
+                initialLevel = session?.ActivePlanetConquestRecord?.ColonyLevel ?? 1;
+            else if (hasLinkedModule)
+                initialLevel = session?.Upgrades?.GetLevel(linkedModule) ?? 0;
+
+            _trackedBaseBuildingVfx.Add(new TrackedBaseBuildingVfx
+            {
+                BuildingId = structure.BuildingId,
+                Transform = spawned.transform,
+                BaseLocalScale = spawned.transform.localScale,
+                RigHost = rigHost,
+                FootprintRadius = footprintRadius,
+                Height = height,
+                IsBaseHub = isBaseHub,
+                HasLinkedModule = hasLinkedModule,
+                LinkedModule = linkedModule,
+                WasUpgrading = false,
+                LastObservedLevel = initialLevel,
+                PopAnimTimer = -1f,
+                Rig = null
+            });
+        }
+
+        private void ClearTrackedBaseBuildingVfx()
+        {
+            for (int i = 0; i < _trackedBaseBuildingVfx.Count; i++)
+            {
+                var entry = _trackedBaseBuildingVfx[i];
+                if (entry == null) continue;
+                if (entry.RigHost != null) SafeDestroy(entry.RigHost);
+            }
+            _trackedBaseBuildingVfx.Clear();
+        }
+
+        public void ForceRefreshBuildingUpgradeVfx()
+        {
+            _buildingVfxSyncTimer = BuildingVfxSyncIntervalSeconds;
+            if (Application.isPlaying)
+                SyncBaseBuildingUpgradeVfx();
+        }
+
+        private void Update()
+        {
+            if (_trackedBaseBuildingVfx.Count == 0 || _lastSurfaceSession == null) return;
+            TickBaseBuildingPopAnimations(Time.unscaledDeltaTime);
+
+            _buildingVfxSyncTimer += Time.unscaledDeltaTime;
+            if (_buildingVfxSyncTimer < BuildingVfxSyncIntervalSeconds) return;
+            _buildingVfxSyncTimer = 0f;
+            SyncBaseBuildingUpgradeVfx();
+        }
+
+        private void TickBaseBuildingPopAnimations(float dt)
+        {
+            if (dt <= 0f) return;
+            for (int i = _trackedBaseBuildingVfx.Count - 1; i >= 0; i--)
+            {
+                var entry = _trackedBaseBuildingVfx[i];
+                if (entry == null || entry.Transform == null)
+                {
+                    if (entry?.RigHost != null) SafeDestroy(entry.RigHost);
+                    _trackedBaseBuildingVfx.RemoveAt(i);
+                    continue;
+                }
+                if (entry.PopAnimTimer < 0f) continue;
+
+                entry.PopAnimTimer += dt;
+                float u = entry.PopAnimTimer / BuildingPopAnimDurationSeconds;
+                if (u >= 1f)
+                {
+                    entry.PopAnimTimer = -1f;
+                    entry.Transform.localScale = entry.BaseLocalScale;
+                }
+                else
+                {
+                    float overshoot = 1f + 0.09f * Mathf.Sin(Mathf.PI * u);
+                    entry.Transform.localScale = entry.BaseLocalScale * overshoot;
+                }
+            }
+        }
+
+        private void SyncBaseBuildingUpgradeVfx()
+        {
+            if (_lastSurfaceSession == null) return;
+            bool isPaused = Time.timeScale <= 0.0001f;
+            var activeRec = _lastSurfaceSession.ActivePlanetConquestRecord;
+            var upgrades = _lastSurfaceSession.Upgrades;
+
+            for (int i = _trackedBaseBuildingVfx.Count - 1; i >= 0; i--)
+            {
+                var entry = _trackedBaseBuildingVfx[i];
+                if (entry == null || entry.Transform == null)
+                {
+                    if (entry?.RigHost != null) SafeDestroy(entry.RigHost);
+                    _trackedBaseBuildingVfx.RemoveAt(i);
+                    continue;
+                }
+
+                bool isUpgrading = false;
+                float progress01 = 0f;
+                int currentLevel = entry.LastObservedLevel;
+                ConstructionVfxTheme theme = ConstructionVfxTheme.TerraNovaIndustrial;
+
+                if (entry.IsBaseHub)
+                {
+                    theme = ConstructionVfxTheme.AnuGoldenCyan;
+                    if (activeRec != null)
+                    {
+                        isUpgrading = activeRec.IsUpgrading;
+                        progress01 = activeRec.UpgradeProgress01;
+                        currentLevel = activeRec.ColonyLevel;
+                    }
+                }
+                else if (entry.HasLinkedModule && upgrades != null)
+                {
+                    theme = ConstructionVfxTheme.TerraNovaIndustrial;
+                    var order = upgrades.GetActiveUpgrade(entry.LinkedModule);
+                    isUpgrading = order != null;
+                    progress01 = order != null ? order.Progress01 : 0f;
+                    currentLevel = upgrades.GetLevel(entry.LinkedModule);
+                }
+
+                if (isUpgrading)
+                {
+                    if (entry.RigHost == null)
+                    {
+                        entry.RigHost = new GameObject($"BaseUpgradeVfxAnchor_{entry.BuildingId}");
+                        if (_entitiesRoot != null)
+                            entry.RigHost.transform.SetParent(_entitiesRoot, true);
+                        entry.RigHost.transform.position = entry.Transform.position;
+                        entry.RigHost.transform.rotation = Quaternion.identity;
+                        entry.RigHost.transform.localScale = Vector3.one;
+                        entry.RigHost.layer = entry.Transform.gameObject.layer;
+                    }
+                    if (entry.Rig == null)
+                    {
+                        entry.Rig = ConstructionUpgradeVfxRig.AttachOrGet(
+                            entry.RigHost.transform,
+                            entry.FootprintRadius,
+                            entry.Height,
+                            theme,
+                            entry.Transform.gameObject.layer,
+                            isUpgrade: true);
+                    }
+                    entry.Rig?.SetState(true, progress01, isUpgrade: true, isPaused: isPaused);
+                }
+                else if (entry.WasUpgrading)
+                {
+                    if (currentLevel > entry.LastObservedLevel)
+                    {
+                        if (entry.Rig == null && entry.RigHost != null)
+                        {
+                            entry.Rig = ConstructionUpgradeVfxRig.AttachOrGet(
+                                entry.RigHost.transform,
+                                entry.FootprintRadius,
+                                entry.Height,
+                                theme,
+                                entry.Transform.gameObject.layer,
+                                isUpgrade: true);
+                        }
+                        entry.Rig?.PlayCompletionBurst();
+                        entry.PopAnimTimer = 0f;
+                    }
+                    else
+                    {
+                        entry.Rig?.SetState(false, 0f, isUpgrade: false, isPaused: false);
+                    }
+                }
+
+                entry.WasUpgrading = isUpgrading;
+                entry.LastObservedLevel = currentLevel;
+            }
         }
 
         private void LateUpdate()

@@ -10,6 +10,13 @@ const MAX_BODY_BYTES = 32 * 1024;
 export const PRODUCTION_CYCLE_SECONDS = 60;
 export const MAX_ACCUMULATED_CYCLES = 12;
 export const MAX_COLONY_LEVEL = 5;
+export const COLONY_UPGRADE_CANCEL_REFUND_RATIO = 0.75;
+export const COLONY_UPGRADE_DURATION_SECONDS = Object.freeze({
+  2: 30,
+  3: 60,
+  4: 120,
+  5: 180,
+});
 export const MIN_COLONY_LEVEL_FOR_SIEGE = 2;
 export const SIEGE_TRIBUTE_MULTIPLIER = 0.5;
 export const MIN_BATTLE_DURATION_SECONDS = 5;
@@ -465,6 +472,21 @@ export function computeColonyUpgradeCost(currentLevel) {
   };
 }
 
+export function getColonyUpgradeDurationSeconds(nextLevel) {
+  const lv = Math.max(2, Math.min(MAX_COLONY_LEVEL, Math.floor(Number(nextLevel) || 2)));
+  return COLONY_UPGRADE_DURATION_SECONDS[lv];
+}
+
+export function computeColonyUpgradeRefund(cost) {
+  const ratio = COLONY_UPGRADE_CANCEL_REFUND_RATIO;
+  return {
+    sovereigns: Math.floor((Number(cost?.sovereigns) || 0) * ratio),
+    metals: Math.floor((Number(cost?.metals) || 0) * ratio),
+    minerals: Math.floor((Number(cost?.minerals) || 0) * ratio),
+    organic: Math.floor((Number(cost?.organic) || 0) * ratio),
+  };
+}
+
 export function computeFoundingReward(planet, isFirstBase) {
   const rarityBonus = getRarityMultiplier(planet?.rarity);
   const danger = Math.max(1, Number(planet?.dangerLevel) || 1);
@@ -753,6 +775,9 @@ export function ensurePlanetConquestSchema(db) {
       total_battles_fought INTEGER NOT NULL DEFAULT 0,
       total_creeps_killed INTEGER NOT NULL DEFAULT 0,
       total_generals_defeated INTEGER NOT NULL DEFAULT 0,
+      upgrading_target_level INTEGER CHECK (upgrading_target_level IS NULL OR upgrading_target_level BETWEEN 2 AND 5),
+      upgrade_started_at_ms INTEGER,
+      upgrade_completes_at_ms INTEGER,
       updated_at TEXT NOT NULL,
       PRIMARY KEY (account_id, planet_id),
       FOREIGN KEY (account_id) REFERENCES accounts(id) ON DELETE CASCADE
@@ -791,6 +816,19 @@ export function ensurePlanetConquestSchema(db) {
       FOREIGN KEY (account_id) REFERENCES accounts(id) ON DELETE CASCADE
     );
   `);
+
+  const existingCols = new Set(
+    db.prepare("PRAGMA table_info('player_planet_conquests')").all().map((r) => r.name),
+  );
+  if (!existingCols.has('upgrading_target_level')) {
+    db.exec('ALTER TABLE player_planet_conquests ADD COLUMN upgrading_target_level INTEGER CHECK (upgrading_target_level IS NULL OR upgrading_target_level BETWEEN 2 AND 5);');
+  }
+  if (!existingCols.has('upgrade_started_at_ms')) {
+    db.exec('ALTER TABLE player_planet_conquests ADD COLUMN upgrade_started_at_ms INTEGER;');
+  }
+  if (!existingCols.has('upgrade_completes_at_ms')) {
+    db.exec('ALTER TABLE player_planet_conquests ADD COLUMN upgrade_completes_at_ms INTEGER;');
+  }
 }
 
 function computeCycleCaps(perCycle, galacticMult = 1) {
@@ -926,6 +964,35 @@ function serializeRecord(row, nowMs, galacticMult = 1) {
     : { totalSovereigns: 0, totalMetals: 0, totalMinerals: 0, totalOrganic: 0, cycles: 0 };
   const lastCollectedAt = row.production_last_collected_ms ? new Date(row.production_last_collected_ms).toISOString() : '';
   const siegeLastResolved = row.siege_last_resolved_at_iso || '';
+  const rawTargetLv = row.upgrading_target_level;
+  const rawStartMs = row.upgrade_started_at_ms;
+  const rawCompletesMs = row.upgrade_completes_at_ms;
+  const hasUpgradeRow = rawTargetLv !== null && rawTargetLv !== undefined
+    && Number.isFinite(Number(rawTargetLv))
+    && Number(rawTargetLv) > row.colony_level
+    && rawCompletesMs !== null && rawCompletesMs !== undefined
+    && Number.isFinite(Number(rawCompletesMs));
+  const upgradeStartMs = hasUpgradeRow && rawStartMs !== null && rawStartMs !== undefined && Number.isFinite(Number(rawStartMs))
+    ? Number(rawStartMs)
+    : 0;
+  const upgradeCompletesMs = hasUpgradeRow ? Number(rawCompletesMs) : 0;
+  const upgrading = hasUpgradeRow && nowMs < upgradeCompletesMs;
+  const upgradingTargetLevel = hasUpgradeRow ? Number(rawTargetLv) : 0;
+  const upgradeTotalSeconds = hasUpgradeRow
+    ? (upgradeCompletesMs > upgradeStartMs && upgradeStartMs > 0
+      ? Math.max(1, (upgradeCompletesMs - upgradeStartMs) / 1000)
+      : getColonyUpgradeDurationSeconds(upgradingTargetLevel))
+    : 0;
+  const upgradeRemainingSeconds = hasUpgradeRow
+    ? Math.max(0, (upgradeCompletesMs - nowMs) / 1000)
+    : 0;
+  const upgradeProgress01 = hasUpgradeRow
+    ? (upgradeTotalSeconds > 0
+      ? Math.max(0, Math.min(1, 1 - (upgradeRemainingSeconds / upgradeTotalSeconds)))
+      : 1)
+    : 0;
+  const upgradeStartedAtIso = hasUpgradeRow && upgradeStartMs > 0 ? new Date(upgradeStartMs).toISOString() : '';
+  const upgradeCompletesAtIso = hasUpgradeRow ? new Date(upgradeCompletesMs).toISOString() : '';
 
   return {
     planetId: row.planet_id,
@@ -947,6 +1014,13 @@ function serializeRecord(row, nowMs, galacticMult = 1) {
     conqueredOrder: row.conquered_order,
     conqueredTimestampIso: row.conquered_timestamp_iso,
     colonyLevel: row.colony_level,
+    upgrading,
+    upgradingTargetLevel,
+    upgradeStartedAtIso,
+    upgradeCompletesAtIso,
+    upgradeTotalSeconds,
+    upgradeRemainingSeconds,
+    upgradeProgress01,
     productionLastCollectedMs: row.production_last_collected_ms,
     lastCollectedAtMs: row.production_last_collected_ms,
     lastCollectedAt,
@@ -1130,6 +1204,86 @@ export function createPlanetConquestStore(db, options = {}) {
     return expiredPlanetIds;
   }
 
+  function settleCompletedColonyUpgradesForAccount(accountId, nowMs = now()) {
+    backfillZeroProductionTimestamps(accountId, nowMs);
+    const readyRows = db.prepare(`
+      SELECT * FROM player_planet_conquests
+      WHERE account_id = ?
+        AND upgrading_target_level IS NOT NULL
+        AND upgrade_completes_at_ms IS NOT NULL
+        AND upgrade_completes_at_ms <= ?
+    `).all(accountId, nowMs);
+    const completedPlanetIds = [];
+    if (readyRows.length === 0) return completedPlanetIds;
+
+    const iso = new Date(nowMs).toISOString();
+    const galacticMult = getAccountGalacticMult(accountId);
+    for (const initialRow of readyRows) {
+      let row = initialRow;
+      const completesMs = Number(row.upgrade_completes_at_ms);
+      if (!Number.isFinite(completesMs) || completesMs > nowMs) continue;
+
+      // Se um cerco expirou ANTES de o upgrade concluir, liquida o cerco primeiro no nível antigo.
+      if (row.siege_active === 1 && row.siege_expires_at_iso) {
+        const expMs = Date.parse(row.siege_expires_at_iso);
+        if (Number.isFinite(expMs) && expMs < completesMs) {
+          settleAndClearSiegeRow(row, galacticMult, Math.min(nowMs, expMs), nowMs);
+          row = db.prepare('SELECT * FROM player_planet_conquests WHERE account_id = ? AND planet_id = ?').get(accountId, row.planet_id);
+          if (!row || row.upgrading_target_level === null || row.upgrading_target_level === undefined) continue;
+        }
+      }
+
+      const rawTarget = Math.floor(Number(row.upgrading_target_level) || 0);
+      const nextLevel = Math.max(row.colony_level, Math.min(MAX_COLONY_LEVEL, rawTarget));
+      const def = getConquestPlanetDef(row.planet_id);
+      const settleEndMs = Math.min(nowMs, completesMs);
+      const settled = (def && row.stage === CONQUEST_STAGE.Conquered)
+        ? computeSiegeWindowSettlement(row, def, settleEndMs, galacticMult)
+        : {
+            totalSovereigns: row.accumulated_sovereigns,
+            totalMetals: row.accumulated_metals,
+            totalMinerals: row.accumulated_minerals,
+            totalOrganic: row.accumulated_organic,
+            nextLastCollectedMs: row.production_last_collected_ms,
+            cycles: 0,
+          };
+      const nextCollectedMs = settled.cycles > 0 ? settled.nextLastCollectedMs : row.production_last_collected_ms;
+
+      const info = db.prepare(`
+        UPDATE player_planet_conquests
+        SET colony_level = ?,
+            upgrading_target_level = NULL,
+            upgrade_started_at_ms = NULL,
+            upgrade_completes_at_ms = NULL,
+            accumulated_sovereigns = ?,
+            accumulated_metals = ?,
+            accumulated_minerals = ?,
+            accumulated_organic = ?,
+            production_last_collected_ms = ?,
+            updated_at = ?
+        WHERE account_id = ?
+          AND planet_id = ?
+          AND upgrading_target_level IS NOT NULL
+          AND upgrade_completes_at_ms <= ?
+      `).run(
+        nextLevel,
+        settled.totalSovereigns,
+        settled.totalMetals,
+        settled.totalMinerals,
+        settled.totalOrganic,
+        nextCollectedMs,
+        iso,
+        accountId,
+        row.planet_id,
+        nowMs,
+      );
+      if (info.changes === 1) {
+        completedPlanetIds.push(row.planet_id);
+      }
+    }
+    return completedPlanetIds;
+  }
+
   function sweepExpiredSieges(nowMs = now()) {
     const tx = db.transaction(() => {
       const activeRows = db.prepare(
@@ -1218,6 +1372,7 @@ export function createPlanetConquestStore(db, options = {}) {
   function getState(accountId) {
     const tx = db.transaction(() => {
       const nowMs = now();
+      settleCompletedColonyUpgradesForAccount(accountId, nowMs);
       const expiredPlanetIds = clearExpiredSieges(accountId, nowMs);
       return {
         ok: true,
@@ -1410,6 +1565,7 @@ export function createPlanetConquestStore(db, options = {}) {
       const startedAtMs = now();
       let row;
       if (sessionKind === 'siege') {
+        settleCompletedColonyUpgradesForAccount(accountId, startedAtMs);
         clearExpiredSieges(accountId, startedAtMs);
         row = db.prepare('SELECT * FROM player_planet_conquests WHERE account_id = ? AND planet_id = ?').get(accountId, def.planetId);
         if (!row || row.stage !== CONQUEST_STAGE.Conquered) {
@@ -1799,19 +1955,47 @@ export function createPlanetConquestStore(db, options = {}) {
     return tx();
   }
 
-  function upgradeColony(accountId, body = {}) {
+  function upgradeColony(accountId, body = {}, opts = {}) {
+    const allowInstant = opts?.allowInstant === true;
     const tx = db.transaction(() => {
       const def = getConquestPlanetDef(body.planetId);
       if (!def) return { status: 404, body: { ok: false, code: 'planet_not_found', error: 'Planeta não encontrado no catálogo.' } };
-      const initialRow = db.prepare('SELECT * FROM player_planet_conquests WHERE account_id = ? AND planet_id = ?').get(accountId, def.planetId);
-      if (!initialRow || initialRow.stage !== CONQUEST_STAGE.Conquered) {
+
+      const nowMs = now();
+      const iso = new Date(nowMs).toISOString();
+      // Primeiro conclui qualquer upgrade vencido (liquidando ciclos no nível antigo) e depois cercos expirados.
+      settleCompletedColonyUpgradesForAccount(accountId, nowMs);
+      clearExpiredSieges(accountId, nowMs);
+
+      const row = db.prepare('SELECT * FROM player_planet_conquests WHERE account_id = ? AND planet_id = ?').get(accountId, def.planetId);
+      if (!row || row.stage !== CONQUEST_STAGE.Conquered) {
         return { status: 409, body: { ok: false, code: 'colony_not_founded', error: 'Conquiste este planeta primeiro para evoluir a colônia.' } };
       }
-      if (initialRow.colony_level >= MAX_COLONY_LEVEL) {
+
+      const galacticMult = getAccountGalacticMult(accountId);
+      if (
+        row.upgrading_target_level !== null
+        && row.upgrading_target_level !== undefined
+        && Number.isFinite(Number(row.upgrade_completes_at_ms))
+        && nowMs < Number(row.upgrade_completes_at_ms)
+      ) {
+        return {
+          status: 409,
+          body: {
+            ok: false,
+            code: 'upgrade_in_progress',
+            error: 'upgrade_in_progress',
+            record: serializeRecord(row, nowMs, galacticMult),
+            state: hydrateState(accountId, nowMs),
+          },
+        };
+      }
+
+      if (row.colony_level >= MAX_COLONY_LEVEL) {
         return { status: 422, body: { ok: false, code: 'max_level_reached', error: `Colônia já está no nível máximo (Nv. ${MAX_COLONY_LEVEL}).` } };
       }
 
-      const cost = computeColonyUpgradeCost(initialRow.colony_level);
+      const cost = computeColonyUpgradeCost(row.colony_level);
       const ledgerRow = db.prepare('SELECT * FROM conquest_wallet_ledger WHERE account_id = ?').get(accountId);
       const hasClientWallet = body.wallet !== undefined && body.wallet !== null;
       let parsedClientWallet = null;
@@ -1842,7 +2026,7 @@ export function createPlanetConquestStore(db, options = {}) {
             body: {
               ok: false,
               code: 'cannot_afford',
-              error: `Recursos insuficientes para evoluir colônia para Nv. ${initialRow.colony_level + 1}.`,
+              error: `Recursos insuficientes para evoluir colônia para Nv. ${row.colony_level + 1}.`,
               cost,
             },
           };
@@ -1871,18 +2055,85 @@ export function createPlanetConquestStore(db, options = {}) {
             body: {
               ok: false,
               code: 'cannot_afford',
-              error: `Recursos insuficientes para evoluir colônia para Nv. ${initialRow.colony_level + 1}.`,
+              error: `Recursos insuficientes para evoluir colônia para Nv. ${row.colony_level + 1}.`,
               cost,
             },
           };
         }
       }
 
-      const nowMs = now();
-      const iso = new Date(nowMs).toISOString();
-      // Liquida ciclos sob cerco em 0.5x (preservando ciclos pré-cerco em 1.0x) ANTES de limpar cercos expirados
-      clearExpiredSieges(accountId, nowMs);
-      const row = db.prepare('SELECT * FROM player_planet_conquests WHERE account_id = ? AND planet_id = ?').get(accountId, def.planetId);
+      const nextLevel = row.colony_level + 1;
+      const instant = allowInstant && body.instant === true;
+      const durationSeconds = getColonyUpgradeDurationSeconds(nextLevel);
+      const completesAtMs = nowMs + durationSeconds * 1000;
+      const settled = computeSiegeWindowSettlement(row, def, nowMs, galacticMult);
+      const nextCollectedMs = settled.cycles > 0 ? settled.nextLastCollectedMs : row.production_last_collected_ms;
+
+      const upgradeInfo = instant
+        ? db.prepare(`
+          UPDATE player_planet_conquests
+          SET colony_level = ?,
+              upgrading_target_level = NULL,
+              upgrade_started_at_ms = NULL,
+              upgrade_completes_at_ms = NULL,
+              accumulated_sovereigns = ?,
+              accumulated_metals = ?,
+              accumulated_minerals = ?,
+              accumulated_organic = ?,
+              production_last_collected_ms = ?,
+              updated_at = ?
+          WHERE account_id = ? AND planet_id = ? AND upgrading_target_level IS NULL
+        `).run(
+          nextLevel,
+          settled.totalSovereigns,
+          settled.totalMetals,
+          settled.totalMinerals,
+          settled.totalOrganic,
+          nextCollectedMs,
+          iso,
+          accountId,
+          def.planetId,
+        )
+        : db.prepare(`
+          UPDATE player_planet_conquests
+          SET upgrading_target_level = ?,
+              upgrade_started_at_ms = ?,
+              upgrade_completes_at_ms = ?,
+              accumulated_sovereigns = ?,
+              accumulated_metals = ?,
+              accumulated_minerals = ?,
+              accumulated_organic = ?,
+              production_last_collected_ms = ?,
+              updated_at = ?
+          WHERE account_id = ? AND planet_id = ? AND upgrading_target_level IS NULL
+        `).run(
+          nextLevel,
+          nowMs,
+          completesAtMs,
+          settled.totalSovereigns,
+          settled.totalMetals,
+          settled.totalMinerals,
+          settled.totalOrganic,
+          nextCollectedMs,
+          iso,
+          accountId,
+          def.planetId,
+        );
+
+      if (upgradeInfo.changes !== 1) {
+        const latestRow = db.prepare('SELECT * FROM player_planet_conquests WHERE account_id = ? AND planet_id = ?').get(accountId, def.planetId);
+        return {
+          status: 409,
+          body: {
+            ok: false,
+            code: 'upgrade_in_progress',
+            error: 'upgrade_in_progress',
+            record: serializeRecord(latestRow, nowMs, galacticMult),
+            state: hydrateState(accountId, nowMs),
+          },
+        };
+      }
+
       let newWallet = null;
       if (ledgerRow) {
         const deductInfo = db.prepare(`
@@ -1910,15 +2161,17 @@ export function createPlanetConquestStore(db, options = {}) {
           cost.organic,
         );
         if (deductInfo.changes !== 1) {
-          return {
+          const rollbackErr = new Error('cannot_afford');
+          rollbackErr.txResult = {
             status: 422,
             body: {
               ok: false,
               code: 'cannot_afford',
-              error: `Recursos insuficientes para evoluir colônia para Nv. ${row.colony_level + 1}.`,
+              error: `Recursos insuficientes para evoluir colônia para Nv. ${nextLevel}.`,
               cost,
             },
           };
+          throw rollbackErr;
         }
         const updatedLedger = db.prepare('SELECT sovereigns, metals, minerals, organic FROM conquest_wallet_ledger WHERE account_id = ?').get(accountId);
         newWallet = {
@@ -1929,45 +2182,127 @@ export function createPlanetConquestStore(db, options = {}) {
         };
       }
 
-      const nextLevel = row.colony_level + 1;
-      const galacticMult = getAccountGalacticMult(accountId);
-      const settled = computeSiegeWindowSettlement(row, def, nowMs, galacticMult);
-      const nextCollectedMs = settled.cycles > 0 ? settled.nextLastCollectedMs : row.production_last_collected_ms;
-
-      db.prepare(`
-        UPDATE player_planet_conquests
-        SET colony_level = ?,
-            accumulated_sovereigns = ?,
-            accumulated_metals = ?,
-            accumulated_minerals = ?,
-            accumulated_organic = ?,
-            production_last_collected_ms = ?,
-            updated_at = ?
-        WHERE account_id = ? AND planet_id = ?
-      `).run(
-        nextLevel,
-        settled.totalSovereigns,
-        settled.totalMetals,
-        settled.totalMinerals,
-        settled.totalOrganic,
-        nextCollectedMs,
-        iso,
-        accountId,
-        def.planetId,
-      );
-
       const updatedRow = db.prepare('SELECT * FROM player_planet_conquests WHERE account_id = ? AND planet_id = ?').get(accountId, def.planetId);
       const hasNextUpgradeCost = nextLevel < MAX_COLONY_LEVEL;
+      const startedAtIso = instant ? '' : new Date(nowMs).toISOString();
+      const completesAtIso = instant ? '' : new Date(completesAtMs).toISOString();
       return {
         status: 200,
         body: {
           ok: true,
           planetId: def.planetId,
-          colonyLevel: nextLevel,
+          colonyLevel: updatedRow.colony_level,
+          upgrading: !instant,
+          upgradingTargetLevel: instant ? 0 : nextLevel,
+          upgradeDurationSeconds: instant ? 0 : durationSeconds,
+          upgradeStartedAtIso: startedAtIso,
+          upgradeCompletesAtIso: completesAtIso,
           cost,
           ...(newWallet ? { newWallet } : {}),
           hasNextUpgradeCost,
           nextUpgradeCost: hasNextUpgradeCost ? computeColonyUpgradeCost(nextLevel) : null,
+          record: serializeRecord(updatedRow, nowMs, galacticMult),
+          state: hydrateState(accountId, nowMs),
+        },
+      };
+    });
+    try {
+      return tx();
+    } catch (err) {
+      if (err?.txResult) return err.txResult;
+      throw err;
+    }
+  }
+
+  function cancelColonyUpgrade(accountId, body = {}) {
+    const tx = db.transaction(() => {
+      const def = getConquestPlanetDef(body.planetId);
+      if (!def) return { status: 404, body: { ok: false, code: 'planet_not_found', error: 'Planeta não encontrado no catálogo.' } };
+
+      const nowMs = now();
+      const iso = new Date(nowMs).toISOString();
+      settleCompletedColonyUpgradesForAccount(accountId, nowMs);
+      clearExpiredSieges(accountId, nowMs);
+
+      const row = db.prepare('SELECT * FROM player_planet_conquests WHERE account_id = ? AND planet_id = ?').get(accountId, def.planetId);
+      if (!row || row.stage !== CONQUEST_STAGE.Conquered) {
+        return { status: 409, body: { ok: false, code: 'colony_not_founded', error: 'Conquiste este planeta primeiro para cancelar o upgrade.' } };
+      }
+
+      const galacticMult = getAccountGalacticMult(accountId);
+      if (
+        row.upgrading_target_level === null
+        || row.upgrading_target_level === undefined
+        || !Number.isFinite(Number(row.upgrade_completes_at_ms))
+        || nowMs >= Number(row.upgrade_completes_at_ms)
+      ) {
+        return {
+          status: 409,
+          body: {
+            ok: false,
+            code: 'no_upgrade_in_progress',
+            error: 'no_upgrade_in_progress',
+            record: serializeRecord(row, nowMs, galacticMult),
+            state: hydrateState(accountId, nowMs),
+          },
+        };
+      }
+
+      const canceledTargetLevel = Number(row.upgrading_target_level);
+      const clearInfo = db.prepare(`
+        UPDATE player_planet_conquests
+        SET upgrading_target_level = NULL,
+            upgrade_started_at_ms = NULL,
+            upgrade_completes_at_ms = NULL,
+            updated_at = ?
+        WHERE account_id = ? AND planet_id = ? AND upgrading_target_level IS NOT NULL
+      `).run(iso, accountId, def.planetId);
+      if (clearInfo.changes !== 1) {
+        const latestRow = db.prepare('SELECT * FROM player_planet_conquests WHERE account_id = ? AND planet_id = ?').get(accountId, def.planetId);
+        return {
+          status: 409,
+          body: {
+            ok: false,
+            code: 'no_upgrade_in_progress',
+            error: 'no_upgrade_in_progress',
+            record: serializeRecord(latestRow, nowMs, galacticMult),
+            state: hydrateState(accountId, nowMs),
+          },
+        };
+      }
+
+      const cost = computeColonyUpgradeCost(Math.max(1, canceledTargetLevel - 1));
+      const refund = computeColonyUpgradeRefund(cost);
+      let newWallet = null;
+      const ledgerRow = db.prepare('SELECT * FROM conquest_wallet_ledger WHERE account_id = ?').get(accountId);
+      if (ledgerRow) {
+        db.prepare(`
+          UPDATE conquest_wallet_ledger
+          SET sovereigns = sovereigns + ?,
+              metals = metals + ?,
+              minerals = minerals + ?,
+              organic = organic + ?,
+              updated_at_iso = ?
+          WHERE account_id = ?
+        `).run(refund.sovereigns, refund.metals, refund.minerals, refund.organic, iso, accountId);
+        const updatedLedger = db.prepare('SELECT sovereigns, metals, minerals, organic FROM conquest_wallet_ledger WHERE account_id = ?').get(accountId);
+        newWallet = {
+          sovereigns: updatedLedger.sovereigns,
+          metals: updatedLedger.metals,
+          minerals: updatedLedger.minerals,
+          organic: updatedLedger.organic,
+        };
+      }
+
+      const updatedRow = db.prepare('SELECT * FROM player_planet_conquests WHERE account_id = ? AND planet_id = ?').get(accountId, def.planetId);
+      return {
+        status: 200,
+        body: {
+          ok: true,
+          planetId: def.planetId,
+          canceledTargetLevel,
+          refund,
+          ...(newWallet ? { newWallet } : {}),
           record: serializeRecord(updatedRow, nowMs, galacticMult),
           state: hydrateState(accountId, nowMs),
         },
@@ -1994,6 +2329,7 @@ export function createPlanetConquestStore(db, options = {}) {
       }
 
       const nowMs = now();
+      settleCompletedColonyUpgradesForAccount(accountId, nowMs);
       clearExpiredSieges(accountId, nowMs);
       const galacticMult = getAccountGalacticMult(accountId);
       const rows = targetPlanetId
@@ -2076,6 +2412,7 @@ export function createPlanetConquestStore(db, options = {}) {
       }
 
       const nowMs = now();
+      settleCompletedColonyUpgradesForAccount(accountId, nowMs);
       clearExpiredSieges(accountId, nowMs);
       const row = db.prepare('SELECT * FROM player_planet_conquests WHERE account_id = ? AND planet_id = ?').get(accountId, def.planetId);
       if (!row || row.stage !== CONQUEST_STAGE.Conquered) {
@@ -2155,6 +2492,44 @@ export function createPlanetConquestStore(db, options = {}) {
       if (!def) return { status: 404, body: { ok: false, code: 'planet_not_found', error: 'Planeta não encontrado no catálogo.' } };
       const nowMs = now();
       backfillZeroProductionTimestamps(accountId, nowMs);
+      const initialRow = db.prepare('SELECT * FROM player_planet_conquests WHERE account_id = ? AND planet_id = ?').get(accountId, def.planetId);
+      if (
+        initialRow
+        && initialRow.stage === CONQUEST_STAGE.Conquered
+        && initialRow.siege_active === 1
+        && initialRow.siege_expires_at_iso
+        && initialRow.upgrading_target_level !== null
+        && initialRow.upgrading_target_level !== undefined
+        && Number.isFinite(Number(initialRow.upgrade_completes_at_ms))
+      ) {
+        const initExpMs = Date.parse(initialRow.siege_expires_at_iso);
+        const initCompletesMs = Number(initialRow.upgrade_completes_at_ms);
+        if (Number.isFinite(initExpMs) && nowMs >= initExpMs && initExpMs < initCompletesMs && initCompletesMs <= nowMs) {
+          const initGalacticMult = getAccountGalacticMult(accountId);
+          settleAndClearSiegeRow(initialRow, initGalacticMult, Math.min(nowMs, initExpMs), nowMs);
+          settleCompletedColonyUpgradesForAccount(accountId, nowMs);
+          clearExpiredSieges(accountId, nowMs);
+          const updatedRow = db.prepare('SELECT * FROM player_planet_conquests WHERE account_id = ? AND planet_id = ?').get(accountId, def.planetId);
+          return {
+            status: 200,
+            body: {
+              ok: true,
+              planetId: def.planetId,
+              won: false,
+              siegeCleared: false,
+              siegeExpired: true,
+              alreadyResolved: false,
+              colonyRetained: true,
+              hasReward: false,
+              minDurationSeconds: MIN_BATTLE_DURATION_SECONDS,
+              rewards: zeroBattleRewards(),
+              record: serializeRecord(updatedRow, nowMs, initGalacticMult),
+              state: hydrateState(accountId, nowMs),
+            },
+          };
+        }
+      }
+      settleCompletedColonyUpgradesForAccount(accountId, nowMs);
       const row = db.prepare('SELECT * FROM player_planet_conquests WHERE account_id = ? AND planet_id = ?').get(accountId, def.planetId);
       if (!row || row.stage !== CONQUEST_STAGE.Conquered) {
         return { status: 409, body: { ok: false, code: 'colony_not_founded', error: 'Colônia não encontrada para resolver cerco.' } };
@@ -2320,6 +2695,8 @@ export function createPlanetConquestStore(db, options = {}) {
     reportBattle,
     foundColony,
     upgradeColony,
+    cancelColonyUpgrade,
+    settleCompletedColonyUpgradesForAccount,
     collectTributes,
     triggerSiege,
     resolveSiege,
@@ -2338,6 +2715,7 @@ const CONQUEST_ROUTE_METHODS = Object.freeze({
   '/api/conquest/report-battle': Object.freeze(['POST']),
   '/api/conquest/found-colony': Object.freeze(['POST']),
   '/api/conquest/upgrade-colony': Object.freeze(['POST']),
+  '/api/conquest/cancel-colony-upgrade': Object.freeze(['POST']),
   '/api/conquest/collect-tributes': Object.freeze(['POST']),
   '/api/conquest/trigger-siege': Object.freeze(['POST']),
   '/api/conquest/resolve-siege': Object.freeze(['POST']),
@@ -2445,7 +2823,11 @@ export function createPlanetConquestHttpHandler(accountStore, conquestStore, opt
       } else if (pathname === '/api/conquest/found-colony') {
         out = conquestStore.foundColony(accountId, body);
       } else if (pathname === '/api/conquest/upgrade-colony') {
-        out = conquestStore.upgradeColony(accountId, body);
+        const sanitizedBody = { ...body };
+        delete sanitizedBody.instant;
+        out = conquestStore.upgradeColony(accountId, sanitizedBody);
+      } else if (pathname === '/api/conquest/cancel-colony-upgrade') {
+        out = conquestStore.cancelColonyUpgrade(accountId, body);
       } else if (pathname === '/api/conquest/collect-tributes') {
         out = conquestStore.collectTributes(accountId, body);
       } else if (pathname === '/api/conquest/trigger-siege') {

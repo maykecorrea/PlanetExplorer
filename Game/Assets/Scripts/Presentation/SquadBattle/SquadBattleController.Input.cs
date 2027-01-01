@@ -604,20 +604,38 @@ namespace PlanetDiscover.Presentation.SquadBattle
             // Despacha _currentCommands ANTES de fechar _buildMenu com [B], evitando conflito com ExpMain (Hotkey="B")!
             if (!altHeld)
             {
-                foreach (var c in _currentCommands)
+                if (buildingSelected && KeyDown(Key.U))
                 {
-                    if (c == null || string.IsNullOrEmpty(c.Hotkey) || c.Hotkey.Length != 1) continue;
-                    if (!TryLetterKey(c.Hotkey[0], out Key k) || !KeyDown(k)) continue;
-                    bool isMoveKey = k == Key.W || k == Key.A || k == Key.S || k == Key.D;
-                    if (_heroFreeMoveEnabled && !suppressWasdFreeMove && isMoveKey) continue;
-                    if (c.Enabled) c.OnClick?.Invoke();
-                    else
+                    foreach (var c in _currentCommands)
                     {
-                        _audio?.PlayError();
-                        if (!string.IsNullOrEmpty(c.Tooltip)) _hud?.SetCenterHint(FirstLine(c.Tooltip));
+                        if (c == null || c.Hotkey != "U" || c.IconKey != PcIconPrefix + "icon_pc_upgrade") continue;
+                        if (c.Enabled) c.OnClick?.Invoke();
+                        else
+                        {
+                            _audio?.PlayError();
+                            if (!string.IsNullOrEmpty(c.Tooltip)) _hud?.SetCenterHint(FirstLine(c.Tooltip));
+                        }
+                        handledCommand = true;
+                        break;
                     }
-                    handledCommand = true;
-                    break;
+                }
+                if (!handledCommand)
+                {
+                    foreach (var c in _currentCommands)
+                    {
+                        if (c == null || string.IsNullOrEmpty(c.Hotkey) || c.Hotkey.Length != 1) continue;
+                        if (!TryLetterKey(c.Hotkey[0], out Key k) || !KeyDown(k)) continue;
+                        bool isMoveKey = k == Key.W || k == Key.A || k == Key.S || k == Key.D;
+                        if (_heroFreeMoveEnabled && !suppressWasdFreeMove && isMoveKey) continue;
+                        if (c.Enabled) c.OnClick?.Invoke();
+                        else
+                        {
+                            _audio?.PlayError();
+                            if (!string.IsNullOrEmpty(c.Tooltip)) _hud?.SetCenterHint(FirstLine(c.Tooltip));
+                        }
+                        handledCommand = true;
+                        break;
+                    }
                 }
             }
             if (!handledCommand && _buildMenu && !altHeld && KeyDown(Key.B))
@@ -1703,6 +1721,72 @@ namespace PlanetDiscover.Presentation.SquadBattle
             return s;
         }
 
+        private static string FormatUpgradeDuration(float seconds)
+        {
+            int total = Mathf.Max(0, Mathf.CeilToInt(seconds));
+            if (total < 60) return total + "s";
+            int mins = total / 60;
+            int secs = total % 60;
+            return secs > 0 ? $"{mins}m {secs}s" : $"{mins}m";
+        }
+
+        private void ExecuteStructureUpgrade(SquadStructureBranch branch, string branchLabel, int targetLv, float durationSec)
+        {
+            var res = Sim.TryUpgradeStructure(Human, branch);
+            if (res == SquadCommandResult.Ok)
+            {
+                _audio?.PlayStructureUpgradeStarted();
+                var active = Sim.GetStructureUpgradeOrder(Human, branch);
+                int lv = active != null ? active.TargetLevel : targetLv;
+                string durText = FormatUpgradeDuration(active != null ? active.RemainingSeconds : durationSec);
+                _hud?.PushAlert(
+                    ConquestLocalization.Format(
+                        "pc.upgrade_started_fmt",
+                        "Evoluindo {0} para Nv.{1} ({2})...",
+                        "Upgrading {0} to Lv.{1} ({2})...",
+                        branchLabel, lv, durText),
+                    new Color(1f, 0.88f, 0.42f));
+            }
+            else
+            {
+                _audio?.PlayError();
+                _hud?.SetCenterHint(res == SquadCommandResult.NotReady
+                    ? ConquestLocalization.T(
+                        "pc.err.upgrade_in_progress",
+                        "Esta estrutura já está em evolução.",
+                        "Already upgrading this structure.")
+                    : LocalizedCommandResult(res));
+            }
+            _panelTimer = 0f;
+        }
+
+        private void ExecuteCancelStructureUpgrade(SquadStructureBranch branch, string branchLabel)
+        {
+            var res = Sim.TryCancelStructureUpgrade(Human, branch, out int crRef, out int mtRef);
+            if (res == SquadCommandResult.Ok)
+            {
+                _audio?.PlayStructureUpgradeCanceled();
+                string refundDetail = crRef > 0 || mtRef > 0
+                    ? $" (+{crRef} {ConquestLocalization.T("res.minerals", "Minerais", "Minerals")}"
+                        + (mtRef > 0 ? $", +{mtRef} {ConquestLocalization.T("res.metals", "Metais", "Metals")}" : "")
+                        + ")"
+                    : "";
+                _hud?.PushAlert(
+                    ConquestLocalization.Format(
+                        "pc.upgrade_canceled_fmt",
+                        "Evolução cancelada: {0} (reembolso +75%)",
+                        "Upgrade canceled: {0} (+75% refund)",
+                        branchLabel) + refundDetail,
+                    new Color(1f, 0.72f, 0.42f));
+            }
+            else
+            {
+                _audio?.PlayError();
+                _hud?.SetCenterHint(LocalizedCommandResult(res));
+            }
+            _panelTimer = 0f;
+        }
+
         private List<SquadCommandButton> BuildCommands()
         {
             var cmds = new List<SquadCommandButton>();
@@ -1788,43 +1872,118 @@ namespace PlanetDiscover.Presentation.SquadBattle
                         },
                         maxed ? null : Cost(up.CostMineralsAt(next), up.CostMetalsAt(next))));
                 }
-                if (prim.Building.IsMain)
+                var branch = prim.Building.StructureBranch;
+                if (branch != SquadStructureBranch.None && prim.Building.MaxUpgradeLevel > 1)
                 {
-                    int curLv = p.GetStructureLevel(SquadStructureBranch.Citadel);
-                    if (curLv < prim.Building.MaxUpgradeLevel)
+                    var activeOrder = Sim.GetStructureUpgradeOrder(Human, branch);
+                    bool isUpgrading = prim.Upgrading || activeOrder != null;
+                    int curLv = p.GetStructureLevel(branch);
+                    var upgSpec = SquadStructureUpgradeRules.GetUpgradeSpec(p, branch, Human);
+                    string branchLabel = upgSpec != null && !string.IsNullOrEmpty(upgSpec.TitlePt)
+                        ? upgSpec.TitlePt
+                        : SquadStructureUpgradeRules.BranchNamePt(branch, Human);
+
+                    if (isUpgrading)
                     {
-                        int nextLv = curLv + 1;
-                        var upgSpec = SquadStructureUpgradeRules.GetUpgradeSpec(p, SquadStructureBranch.Citadel);
-                        int costMin = upgSpec != null ? upgSpec.CostMinerals : 0;
-                        int costMet = upgSpec != null ? upgSpec.CostMetals : 0;
-                        var ur = Sim.CanUpgradeStructure(Human, SquadStructureBranch.Citadel);
-                        string errLine = ur != SquadCommandResult.Ok ? "\n<color=#ff8080>" + LocalizedCommandResult(ur) + "</color>" : "";
-                        string tierTip = ConquestLocalization.Format("ctrl.upgrade_citadel_tip",
-                            "Evoluir Centro de Comando (Tier {0} -> {1})\nAumenta HP, blindagem, suprimento (+10) e desbloqueia tecnologia avançada.",
-                            "Upgrade Command Center (Tier {0} -> {1})\nIncreases HP, armor, supply (+10) and unlocks advanced tech.",
-                            curLv, nextLv) + errLine;
+                        int targetLv = activeOrder != null ? activeOrder.TargetLevel : prim.UpgradeTargetLevel;
+                        float totalSec = activeOrder != null ? activeOrder.TotalSeconds : prim.UpgradeTotalSeconds;
+                        float remSec = activeOrder != null ? activeOrder.RemainingSeconds : prim.UpgradeRemainingSeconds;
+                        float progress01 = activeOrder != null ? activeOrder.Progress01 : Mathf.Clamp01(prim.UpgradeProgress);
+                        int pct = Mathf.RoundToInt(progress01 * 100f);
+                        string remText = FormatUpgradeDuration(remSec);
+                        int refCr = activeOrder != null
+                            ? (int)Math.Floor(Math.Max(0, activeOrder.PaidCrystals) * (double)SquadStructureUpgradeTimerRules.CancelRefundRatio)
+                            : 0;
+                        int refMt = activeOrder != null
+                            ? (int)Math.Floor(Math.Max(0, activeOrder.PaidMetals) * (double)SquadStructureUpgradeTimerRules.CancelRefundRatio)
+                            : 0;
+                        string statusLine = ConquestLocalization.Format(
+                            "pc.upgrading_status_fmt",
+                            "Evoluindo Nv.{0} · {1}% · {2}",
+                            "Upgrading Lv.{0} · {1}% · {2}",
+                            targetLv, pct, remText);
+                        string cancelTipLine = ConquestLocalization.Format(
+                            "pc.upgrade_cancel_tip_fmt",
+                            "Cancelar evolução de {0} (reembolsa {1} cristais, {2} metais)",
+                            "Cancel upgrade of {0} (refunds {1} crystals, {2} metals)",
+                            branchLabel, refCr, refMt);
+                        string cancelTip = statusLine + "\n" + cancelTipLine;
+                        var capturedBranch = branch;
+                        string capturedLabel = branchLabel;
+                        var cancelBtn = Btn(
+                            ConquestLocalization.T("cmd.cancel_upgrade", "Cancelar Evolução (75%)", "Cancel Upgrade (75%)"),
+                            "X",
+                            PcIconPrefix + "icon_pc_cancel",
+                            cancelTip,
+                            true,
+                            () => ExecuteCancelStructureUpgrade(capturedBranch, capturedLabel),
+                            null,
+                            Mathf.Clamp01(1f - progress01),
+                            true);
+                        cancelBtn.CooldownRemaining = Mathf.Max(0f, remSec);
+                        cancelBtn.CooldownDuration = Mathf.Max(0.01f, totalSec);
+                        cancelBtn.CooldownRemainingGetter = () =>
+                        {
+                            if (Sim == null) return 0f;
+                            var ord = Sim.GetStructureUpgradeOrder(Human, capturedBranch);
+                            return ord != null ? Mathf.Max(0f, ord.RemainingSeconds) : 0f;
+                        };
+                        cmds.Add(cancelBtn);
+                    }
+                    else if (upgSpec != null && !upgSpec.IsMaxed && curLv < prim.Building.MaxUpgradeLevel)
+                    {
+                        int nextLv = upgSpec.NextLevel;
+                        int costMin = upgSpec.CostMinerals;
+                        int costMet = upgSpec.CostMetals;
+                        float durationSec = Sim.GetStructureUpgradeDurationSeconds(branch, nextLv);
+                        string durText = FormatUpgradeDuration(durationSec);
+                        var ur = Sim.CanUpgradeStructure(Human, branch);
+                        string cmdTitle = ConquestLocalization.Format(
+                            "cmd.upgrade_structure_fmt",
+                            "Evoluir {0} -> Nv.{1} ({2})",
+                            "Upgrade {0} -> Lv.{1} ({2})",
+                            branchLabel, nextLv, durText);
+                        string bodyLine = branch == SquadStructureBranch.Citadel
+                            ? ConquestLocalization.Format("ctrl.upgrade_citadel_tip",
+                                "Evoluir Centro de Comando (Tier {0} -> {1})\nAumenta HP, blindagem, suprimento (+10) e desbloqueia tecnologia avançada.",
+                                "Upgrade Command Center (Tier {0} -> {1})\nIncreases HP, armor, supply (+10) and unlocks advanced tech.",
+                                curLv, nextLv)
+                            : upgSpec.BenefitSummaryPt;
+                        if (branch != SquadStructureBranch.Citadel && !string.IsNullOrEmpty(upgSpec.UnlockSummaryPt))
+                            bodyLine += "\n" + upgSpec.UnlockSummaryPt;
+                        string reqLine = "";
+                        if (branch != SquadStructureBranch.Citadel && p.GetStructureLevel(SquadStructureBranch.Citadel) < upgSpec.RequiredCitadelLevel)
+                        {
+                            string citadelLabel = SquadStructureUpgradeRules.BranchNamePt(SquadStructureBranch.Citadel, Human);
+                            reqLine = "\n<color=#ff8080>" + ConquestLocalization.Format(
+                                "ctrl.requires_fmt",
+                                "Requer: {0}",
+                                "Requires: {0}",
+                                $"{citadelLabel} Nv.{upgSpec.RequiredCitadelLevel}") + "</color>";
+                        }
+                        string errLine = "";
+                        if (ur == SquadCommandResult.NotReady)
+                        {
+                            errLine = "\n<color=#ff8080>" + ConquestLocalization.T(
+                                "pc.err.upgrade_in_progress",
+                                "Esta estrutura já está em evolução.",
+                                "Already upgrading this structure.") + "</color>";
+                        }
+                        else if (ur != SquadCommandResult.Ok && string.IsNullOrEmpty(reqLine))
+                        {
+                            errLine = "\n<color=#ff8080>" + LocalizedCommandResult(ur) + "</color>";
+                        }
+                        string tip = cmdTitle + "\n" + bodyLine + reqLine + errLine;
+                        var capturedBranch = branch;
+                        string capturedLabel = branchLabel;
                         cmds.Add(Btn(
-                            ConquestLocalization.Format("hud.tier_fmt", "Tier {0}", "Tier {0}", nextLv),
+                            cmdTitle,
                             "U",
                             PcIconPrefix + "icon_pc_upgrade",
-                            tierTip,
+                            tip,
                             ur == SquadCommandResult.Ok,
-                            () =>
-                            {
-                                var res = Sim.TryUpgradeStructure(Human, SquadStructureBranch.Citadel);
-                                if (res == SquadCommandResult.Ok)
-                                {
-                                    _audio?.PlayStructureUpgraded();
-                                    Sim.TerraNovaTutorial?.NotifyBaseEstablished();
-                                    SpawnPillar(ToWorld(prim.Pos), new Color(1f, 0.86f, 0.35f));
-                                }
-                                else
-                                {
-                                    _audio?.PlayError();
-                                    _hud.SetCenterHint(LocalizedCommandResult(res));
-                                }
-                                _panelTimer = 0f;
-                            }, Cost(costMin, costMet)));
+                            () => ExecuteStructureUpgrade(capturedBranch, capturedLabel, nextLv, durationSec),
+                            Cost(costMin, costMet)));
                     }
                 }
                 if (prim.Building.Trains.Length > 0)

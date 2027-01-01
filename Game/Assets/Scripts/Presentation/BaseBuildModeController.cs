@@ -7,6 +7,7 @@ using PlanetDiscover.Core.Cosmos;
 using PlanetDiscover.Core.SquadBattle;
 using PlanetDiscover.Core.World;
 using PlanetDiscover.Presentation.Audio;
+using PlanetDiscover.Presentation.ConstructionVfx;
 using PlanetDiscover.Presentation.Input;
 using PlanetDiscover.Presentation.UI;
 using UnityEngine;
@@ -65,6 +66,9 @@ namespace PlanetDiscover.Presentation
         private const string IconWalletMetalPath = PcIconsRoot + "icon_pc_metal";
         private const string IconWalletMineralPath = PcIconsRoot + "icon_pc_crystal";
         private const string IconWalletOrganicPath = PcIconsRoot + "icon_pc_organic";
+        private const string ConstructionVfxIconsRoot = "Textures/UI/ConstructionVfx/";
+        private const string IconBuildTimerPath = ConstructionVfxIconsRoot + "icon_build_timer";
+        private const string IconBuildUpgradingPath = ConstructionVfxIconsRoot + "icon_build_upgrading";
         private const int CardsPerPage = 7;
         private const int MaxResourceLinks = 6;
 
@@ -230,6 +234,14 @@ namespace PlanetDiscover.Presentation
         private Label _moduleNameLbl;
         private Label _moduleCostLbl;
         private Button _moduleUpgradeBtn;
+        private VisualElement _moduleTimeBadge;
+        private Label _moduleTimeLbl;
+        private VisualElement _moduleProgressWrap;
+        private Label _moduleProgressLbl;
+        private VisualElement _moduleProgressFill;
+        private Button _moduleCancelBtn;
+        private float _moduleUpgradeRefreshTimer;
+        private bool _wasActiveModuleUpgrading;
         private Label _hint;
 
         // 5-step onboarding tutorial card
@@ -1100,6 +1112,30 @@ namespace PlanetDiscover.Presentation
                     UpdateGhostAtTile(_lastCursorX, _lastCursorZ);
             }
 
+            if (_session.Upgrades != null)
+            {
+                bool anyUpgrading = _session.Upgrades.ActiveUpgrades != null && _session.Upgrades.ActiveUpgrades.Count > 0;
+                if (anyUpgrading || _wasActiveModuleUpgrading)
+                {
+                    _moduleUpgradeRefreshTimer += Time.unscaledDeltaTime;
+                    if (_moduleUpgradeRefreshTimer >= 0.25f)
+                    {
+                        _moduleUpgradeRefreshTimer = 0f;
+                        bool prevActive = _wasActiveModuleUpgrading;
+                        RefreshModuleUpgradeRow(_activeDetailBuildingId);
+                        if (prevActive && !_wasActiveModuleUpgrading)
+                        {
+                            RefreshWalletAndProgress();
+                            RefreshCards();
+                        }
+                    }
+                }
+                else
+                {
+                    _moduleUpgradeRefreshTimer = 0f;
+                }
+            }
+
             if (IsExternalModalBlocking())
             {
                 ResetMouseClickGestures();
@@ -1458,171 +1494,25 @@ namespace PlanetDiscover.Presentation
 
         // ------------------------------------------------------------------ VFX de confirmação / demolição AAA
 
-        private static void SpawnConstructionVfx(Vector3 center, int widthTiles, int depthTiles, bool isDemolish)
+        private void SpawnConstructionVfx(Vector3 center, int widthTiles, int depthTiles, bool isDemolish)
         {
             if (!Application.isPlaying) return;
-            var fxGo = new GameObject(isDemolish ? "BaseBuildDemolishVfx" : "BaseBuildConstructionVfx");
-            fxGo.transform.position = center;
-            var fx = fxGo.AddComponent<BaseBuildConstructionFx>();
-            float radius = Mathf.Max(widthTiles, depthTiles) * PlanetSurfaceRenderer.TileScale * 0.56f;
-            fx.Launch(radius, isDemolish);
-        }
-
-        private sealed class BaseBuildConstructionFx : MonoBehaviour
-        {
-            private const float Duration = 1.35f;
-            private float _elapsed;
-            private float _baseRadius;
-            private bool _isDemolish;
-            private LineRenderer _ring;
-            private Transform _beam;
-            private Material _beamMat;
-            private Material _ringMat;
-            private Material _particleMat;
-            private const int RingSegments = 48;
-
-            public void Launch(float radius, bool isDemolish)
-            {
-                _baseRadius = Mathf.Max(1.4f, radius);
-                _isDemolish = isDemolish;
-
-                Color cStart = isDemolish ? new Color(1.0f, 0.36f, 0.32f, 0.95f) : new Color(0.20f, 0.95f, 0.86f, 0.95f);
-                Color cAccent = isDemolish ? new Color(1.0f, 0.65f, 0.28f, 0.95f) : new Color(1.0f, 0.85f, 0.38f, 0.95f);
-
-                // 1. Anel holográfico expansivo no chão
-                var ringGo = new GameObject("HoloRing");
-                ringGo.transform.SetParent(transform, false);
-                _ring = ringGo.AddComponent<LineRenderer>();
-                _ring.useWorldSpace = false;
-                _ring.loop = true;
-                _ring.positionCount = RingSegments;
-                _ring.startWidth = 0.22f;
-                _ring.endWidth = 0.22f;
-                _ring.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
-                _ring.receiveShadows = false;
-                _ringMat = MakeTransparent(cStart);
-                _ring.sharedMaterial = _ringMat;
-                UpdateRingRadius(_baseRadius * 0.55f);
-
-                // 2. Coluna de projeção holográfica ascendente AAA (Models/TerraNova/tn_build_ghost_holo, ancorada Y ∈ [0,1])
-                var beamGo = new GameObject("HoloScanBeam");
-                beamGo.transform.SetParent(transform, false);
-                beamGo.transform.localPosition = Vector3.zero;
-                beamGo.transform.localScale = new Vector3(_baseRadius * 1.45f, 1.0f, _baseRadius * 1.45f);
-                var bmf = beamGo.AddComponent<MeshFilter>();
-                bmf.sharedMesh = GetHoloColumnMesh();
-                var bmr = beamGo.AddComponent<MeshRenderer>();
-                bmr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
-                bmr.receiveShadows = false;
-                _beamMat = MakeTransparent(new Color(cAccent.r, cAccent.g, cAccent.b, 0.34f));
-                int subCount = bmf.sharedMesh != null ? Mathf.Max(1, bmf.sharedMesh.subMeshCount) : 1;
-                var bmats = new Material[subCount];
-                for (int i = 0; i < subCount; i++) bmats[i] = _beamMat;
-                bmr.sharedMaterials = bmats;
-                _beam = beamGo.transform;
-
-                // 3. Partículas leves ascendentes
-                var psGo = new GameObject("HoloSparks");
-                psGo.transform.SetParent(transform, false);
-                var ps = psGo.AddComponent<ParticleSystem>();
-                var main = ps.main;
-                main.duration = 0.65f;
-                main.loop = false;
-                main.startLifetime = new ParticleSystem.MinMaxCurve(0.55f, 1.05f);
-                main.startSpeed = new ParticleSystem.MinMaxCurve(1.4f, 3.6f);
-                main.startSize = new ParticleSystem.MinMaxCurve(0.10f, 0.24f);
-                main.startColor = new ParticleSystem.MinMaxGradient(cStart, cAccent);
-                main.gravityModifier = isDemolish ? 0.20f : -0.25f;
-                main.simulationSpace = ParticleSystemSimulationSpace.World;
-                main.maxParticles = 40;
-
-                var emission = ps.emission;
-                emission.rateOverTime = 0f;
-                emission.SetBursts(new[] { new ParticleSystem.Burst(0f, 28) });
-
-                var shape = ps.shape;
-                shape.shapeType = ParticleSystemShapeType.Circle;
-                shape.radius = _baseRadius * 0.85f;
-                shape.rotation = new Vector3(90f, 0f, 0f);
-
-                var colOverLife = ps.colorOverLifetime;
-                colOverLife.enabled = true;
-                var grad = new Gradient();
-                grad.SetKeys(
-                    new[] { new GradientColorKey(Color.white, 0f), new GradientColorKey(cStart, 1f) },
-                    new[] { new GradientAlphaKey(0.95f, 0f), new GradientAlphaKey(0.85f, 0.45f), new GradientAlphaKey(0f, 1f) });
-                colOverLife.color = new ParticleSystem.MinMaxGradient(grad);
-
-                var psr = psGo.GetComponent<ParticleSystemRenderer>();
-                var pSh = Shader.Find("Universal Render Pipeline/Particles/Unlit")
-                       ?? Shader.Find("Particles/Standard Unlit")
-                       ?? Shader.Find("Sprites/Default");
-                if (pSh != null && !InteractableVisualGuard.IsErrorShader(pSh))
-                {
-                    _particleMat = new Material(pSh);
-                    _particleMat.SetColor("_BaseColor", Color.white);
-                    _particleMat.color = Color.white;
-                    psr.sharedMaterial = _particleMat;
-                }
-                ps.Play();
-            }
-
-            private void UpdateRingRadius(float r)
-            {
-                if (_ring == null) return;
-                for (int i = 0; i < RingSegments; i++)
-                {
-                    float a = (i / (float)RingSegments) * Mathf.PI * 2f;
-                    _ring.SetPosition(i, new Vector3(Mathf.Cos(a) * r, 0.08f, Mathf.Sin(a) * r));
-                }
-            }
-
-            private void Update()
-            {
-                _elapsed += Time.deltaTime;
-                float u = Mathf.Clamp01(_elapsed / Duration);
-                float easeOut = 1f - (1f - u) * (1f - u);
-
-                if (_ring != null && _ringMat != null)
-                {
-                    UpdateRingRadius(Mathf.Lerp(_baseRadius * 0.55f, _baseRadius * 1.65f, easeOut));
-                    float width = Mathf.Lerp(0.24f, 0.03f, u);
-                    _ring.startWidth = width;
-                    _ring.endWidth = width;
-                    var rc = _isDemolish
-                        ? Color.Lerp(new Color(1.0f, 0.44f, 0.34f, 0.95f), new Color(1.0f, 0.25f, 0.22f, 0f), u)
-                        : Color.Lerp(new Color(1.0f, 0.86f, 0.40f, 0.95f), new Color(0.20f, 0.94f, 0.88f, 0f), u);
-                    _ringMat.SetColor("_BaseColor", rc);
-                    _ringMat.color = rc;
-                }
-
-                if (_beam != null && _beamMat != null)
-                {
-                    float bu = Mathf.Clamp01(_elapsed / (Duration * 0.72f));
-                    float h = Mathf.Lerp(1.0f, 4.2f, bu);
-                    float w = Mathf.Lerp(_baseRadius * 1.45f, _baseRadius * 0.95f, bu);
-                    _beam.localPosition = Vector3.zero;
-                    _beam.localScale = new Vector3(w, h, w);
-                    _beam.Rotate(0f, 55f * Time.deltaTime, 0f, Space.Self);
-                    var bc = _isDemolish
-                        ? new Color(1.0f, 0.38f, 0.32f, Mathf.Lerp(0.32f, 0f, bu * bu))
-                        : new Color(0.24f, 0.92f, 0.88f, Mathf.Lerp(0.32f, 0f, bu * bu));
-                    _beamMat.SetColor("_BaseColor", bc);
-                    _beamMat.color = bc;
-                }
-
-                if (_elapsed >= Duration) SafeDestroy(gameObject);
-            }
-
-            private void OnDestroy()
-            {
-                SafeDestroy(_ringMat);
-                _ringMat = null;
-                SafeDestroy(_beamMat);
-                _beamMat = null;
-                SafeDestroy(_particleMat);
-                _particleMat = null;
-            }
+            float radius = Mathf.Max(1.4f, Mathf.Max(widthTiles, depthTiles) * PlanetSurfaceRenderer.TileScale * 0.56f);
+            float height = Mathf.Clamp(radius * 1.45f, 2.8f, 6.5f);
+            int layer = _surface != null ? _surface.gameObject.layer : gameObject.layer;
+            Vector3 localPos = transform.InverseTransformPoint(center);
+            var theme = isDemolish
+                ? ConstructionVfxTheme.ArchonCrimsonViolet
+                : ConstructionVfxTheme.TerraNovaIndustrial;
+            float activeDuration = isDemolish ? 0.45f : 2.8f;
+            ConstructionUpgradeVfxRig.SpawnOneShotBuildBurst(
+                transform,
+                localPos,
+                radius,
+                height,
+                theme,
+                layer,
+                activeDurationSeconds: activeDuration);
         }
 
         // ------------------------------------------------------------------ fantasma
@@ -2367,14 +2257,59 @@ namespace PlanetDiscover.Presentation
             _moduleNameLbl.AddToClassList("tn-build-module-name");
             _moduleCostLbl = new Label();
             _moduleCostLbl.AddToClassList("tn-build-module-cost");
+            _moduleTimeBadge = new VisualElement { name = "base_build_module_time_badge" };
+            _moduleTimeBadge.AddToClassList("tn-build-time-badge");
+            _moduleTimeBadge.style.display = DisplayStyle.None;
+            var modTimerIcon = CosmicUi.CreateInlineImageIcon(IconBuildTimerPath, 12f, "base_build_module_timer_icon");
+            if (modTimerIcon != null)
+            {
+                modTimerIcon.AddToClassList("tn-build-time-badge-icon");
+                _moduleTimeBadge.Add(modTimerIcon);
+            }
+            _moduleTimeLbl = new Label();
+            _moduleTimeLbl.AddToClassList("tn-build-time-badge-label");
+            _moduleTimeBadge.Add(_moduleTimeLbl);
             modInfo.Add(_moduleNameLbl);
             modInfo.Add(_moduleCostLbl);
+            modInfo.Add(_moduleTimeBadge);
+
+            _moduleProgressWrap = new VisualElement { name = "base_build_module_progress_wrap" };
+            _moduleProgressWrap.AddToClassList("tn-build-progress-wrap");
+            _moduleProgressWrap.style.display = DisplayStyle.None;
+            var modProgHead = new VisualElement();
+            modProgHead.AddToClassList("tn-build-progress-head");
+            var modProgIcon = CosmicUi.CreateInlineImageIcon(IconBuildUpgradingPath, 13f, "base_build_module_upgrading_icon");
+            if (modProgIcon != null)
+            {
+                modProgIcon.AddToClassList("tn-build-progress-icon");
+                modProgHead.Add(modProgIcon);
+            }
+            _moduleProgressLbl = new Label();
+            _moduleProgressLbl.AddToClassList("tn-build-progress-label");
+            modProgHead.Add(_moduleProgressLbl);
+            var modProgFrame = new VisualElement();
+            modProgFrame.AddToClassList("tn-build-progress-frame");
+            _moduleProgressFill = new VisualElement();
+            _moduleProgressFill.AddToClassList("tn-build-progress-fill");
+            modProgFrame.Add(_moduleProgressFill);
+            _moduleProgressWrap.Add(modProgHead);
+            _moduleProgressWrap.Add(modProgFrame);
+
             _moduleUpgradeBtn = new Button(OnUpgradeActiveModuleClicked) { name = "base_build_module_upgrade_btn" };
             _moduleUpgradeBtn.AddToClassList("tn-btn");
             _moduleUpgradeBtn.AddToClassList("tn-btn--gold");
             _moduleUpgradeBtn.AddToClassList("tn-build-module-btn");
+
+            _moduleCancelBtn = new Button(OnCancelActiveModuleClicked) { name = "base_build_module_cancel_btn" };
+            _moduleCancelBtn.AddToClassList("tn-btn");
+            _moduleCancelBtn.AddToClassList("tn-btn--cancel-upgrade");
+            _moduleCancelBtn.AddToClassList("tn-build-module-btn");
+            _moduleCancelBtn.style.display = DisplayStyle.None;
+
             _moduleRow.Add(modInfo);
+            _moduleRow.Add(_moduleProgressWrap);
             _moduleRow.Add(_moduleUpgradeBtn);
+            _moduleRow.Add(_moduleCancelBtn);
             detailStrip.Add(_moduleRow);
 
             _hint = new Label();
@@ -3164,17 +3099,52 @@ namespace PlanetDiscover.Presentation
                 modName, lv);
         }
 
+        private static string FormatDurationShort(float seconds)
+        {
+            int total = Mathf.Max(0, Mathf.CeilToInt(seconds));
+            if (total >= 60)
+            {
+                int m = total / 60;
+                int s = total % 60;
+                return s > 0 ? $"{m}m {s:00}s" : $"{m}m";
+            }
+            return $"{total}s";
+        }
+
         private void OnUpgradeActiveModuleClicked()
         {
             if (_session?.Upgrades == null) return;
             var mod = BaseUpgradeManager.GetUpgradeModuleForBuilding(_activeDetailBuildingId);
             if (!mod.HasValue) return;
-            var res = _session.UpgradeBaseModule(mod.Value);
-            _toast?.Invoke(res.Message, res.Ok);
-            SetStatus(res.Message, res.Ok);
-            if (res.Ok)
+            bool ok = _session.StartBaseModuleUpgrade(mod.Value, out string msg);
+            _toast?.Invoke(msg, ok);
+            SetStatus(msg, ok);
+            if (ok)
             {
                 GameAudioManager.PlaySfxResourceGlobal(ConfirmBuildSfxResource, 0.85f);
+                RefreshWalletAndProgress();
+                RefreshCards();
+                RefreshModuleUpgradeRow(_activeDetailBuildingId);
+                _onPlaced?.Invoke();
+            }
+            else
+            {
+                GameAudioManager.PlaySfxResourceGlobal(ErrorSfxResource, 0.78f);
+                RefreshModuleUpgradeRow(_activeDetailBuildingId);
+            }
+        }
+
+        private void OnCancelActiveModuleClicked()
+        {
+            if (_session?.Upgrades == null) return;
+            var mod = BaseUpgradeManager.GetUpgradeModuleForBuilding(_activeDetailBuildingId);
+            if (!mod.HasValue) return;
+            bool ok = _session.CancelBaseModuleUpgrade(mod.Value, out string msg);
+            _toast?.Invoke(msg, ok);
+            SetStatus(msg, ok);
+            if (ok)
+            {
+                GameAudioManager.PlaySfxGlobal(GameSfxKind.UiCloseModal, 0.78f);
                 RefreshWalletAndProgress();
                 RefreshCards();
                 RefreshModuleUpgradeRow(_activeDetailBuildingId);
@@ -3207,6 +3177,8 @@ namespace PlanetDiscover.Presentation
             var mod = BaseUpgradeManager.GetUpgradeModuleForBuilding(buildingId);
             if (!mod.HasValue || _session?.Upgrades == null || !BaseUpgradeManager.Catalog.TryGetValue(mod.Value, out var def))
             {
+                _wasActiveModuleUpgrading = false;
+                _moduleRow.EnableInClassList("tn-build-module-row--upgrading", false);
                 _moduleRow.style.display = DisplayStyle.None;
                 return;
             }
@@ -3218,8 +3190,58 @@ namespace PlanetDiscover.Presentation
                 "Module: {0}  Lv.{1}/{2}",
                 modName, lv, def.MaxLevel);
 
+            var activeOrder = _session.Upgrades.GetActiveUpgrade(mod.Value);
+            _wasActiveModuleUpgrading = activeOrder != null;
+            _moduleRow.EnableInClassList("tn-build-module-row--upgrading", activeOrder != null);
+
+            if (activeOrder != null)
+            {
+                _moduleCostLbl.style.display = DisplayStyle.None;
+                if (_moduleTimeBadge != null) _moduleTimeBadge.style.display = DisplayStyle.None;
+                _moduleUpgradeBtn.style.display = DisplayStyle.None;
+
+                if (_moduleProgressWrap != null) _moduleProgressWrap.style.display = DisplayStyle.Flex;
+                if (_moduleProgressLbl != null)
+                {
+                    _moduleProgressLbl.text = LocFmt("base_build.module_upgrading_fmt",
+                        "Evoluindo Nv.{0} ({1})",
+                        "Upgrading Lv.{0} ({1})",
+                        activeOrder.TargetLevel,
+                        FormatDurationShort(activeOrder.RemainingSeconds));
+                }
+                if (_moduleProgressFill != null)
+                {
+                    _moduleProgressFill.style.width = Length.Percent(Mathf.Clamp01(activeOrder.Progress01) * 100f);
+                }
+
+                if (_moduleCancelBtn != null)
+                {
+                    _moduleCancelBtn.style.display = DisplayStyle.Flex;
+                    _moduleCancelBtn.SetEnabled(true);
+                    CosmicUi.SetButtonIconAndText(_moduleCancelBtn, IconDemolishPath,
+                        Loc("base_build.module_cancel_btn", "Cancelar (75%)", "Cancel (75%)"), 12f, 4f);
+                    int rGold = (int)Math.Floor(activeOrder.PaidGold * BaseUpgradeManager.CancelRefundRatio);
+                    int rMet = (int)Math.Floor(activeOrder.PaidMetals * BaseUpgradeManager.CancelRefundRatio);
+                    int rMin = (int)Math.Floor(activeOrder.PaidMinerals * BaseUpgradeManager.CancelRefundRatio);
+                    int rOrg = (int)Math.Floor(activeOrder.PaidOrganic * BaseUpgradeManager.CancelRefundRatio);
+                    string tip = LocFmt("base_build.module_cancel_tip_fmt",
+                        "Cancelar evolução (reembolso 75%): +{0:N0} SOB | +{1}M | +{2}Min",
+                        "Cancel upgrade (75% refund): +{0:N0} SOB | +{1}M | +{2}Min",
+                        rGold, rMet, rMin);
+                    if (rOrg > 0) tip += $" | +{rOrg}Org";
+                    _moduleCancelBtn.tooltip = tip;
+                }
+                return;
+            }
+
+            _moduleCostLbl.style.display = DisplayStyle.Flex;
+            if (_moduleProgressWrap != null) _moduleProgressWrap.style.display = DisplayStyle.None;
+            if (_moduleCancelBtn != null) _moduleCancelBtn.style.display = DisplayStyle.None;
+            _moduleUpgradeBtn.style.display = DisplayStyle.Flex;
+
             if (lv >= def.MaxLevel)
             {
+                if (_moduleTimeBadge != null) _moduleTimeBadge.style.display = DisplayStyle.None;
                 _moduleCostLbl.text = Loc("base_build.module_max", "Nível máximo atingido", "Maximum level reached");
                 _moduleUpgradeBtn.SetEnabled(false);
                 CosmicUi.SetButtonIconAndText(_moduleUpgradeBtn, IconCheckPath,
@@ -3230,6 +3252,17 @@ namespace PlanetDiscover.Presentation
             var (goldCost, metCost, orgCost, minCost) = _session.Upgrades.GetNextUpgradeCost(mod.Value);
             GetWalletCounts(out int haveGold, out int haveMet, out int haveMin, out int haveOrg);
             bool afford = haveGold >= goldCost && haveMet >= metCost && haveMin >= minCost && (orgCost <= 0 || haveOrg >= orgCost);
+            float upgradeDuration = BaseUpgradeManager.GetUpgradeDurationSeconds(lv + 1);
+            string durShort = FormatDurationShort(upgradeDuration);
+
+            if (_moduleTimeBadge != null) _moduleTimeBadge.style.display = DisplayStyle.Flex;
+            if (_moduleTimeLbl != null)
+            {
+                _moduleTimeLbl.text = LocFmt("base_build.module_upgrade_time_fmt",
+                    "Tempo de evolução: {0}",
+                    "Upgrade time: {0}",
+                    durShort);
+            }
 
             _moduleCostLbl.text = orgCost > 0
                 ? LocFmt("base_build.module_next_cost_org",
@@ -3244,7 +3277,7 @@ namespace PlanetDiscover.Presentation
             CosmicUi.SetButtonIconAndText(_moduleUpgradeBtn, IconUpgradePath,
                 Loc("base_build.btn.upgrade_module", "EVOLUIR MÓDULO", "UPGRADE MODULE"), 12f, 4f);
             _moduleUpgradeBtn.tooltip = afford
-                ? _moduleCostLbl.text
+                ? $"{_moduleCostLbl.text} | {(_moduleTimeLbl != null ? _moduleTimeLbl.text : durShort)}"
                 : Loc("base_build.module_insufficient", "Recursos insuficientes para evoluir este módulo.", "Insufficient resources to upgrade this module.");
         }
 

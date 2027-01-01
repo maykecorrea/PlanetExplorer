@@ -1787,3 +1787,169 @@
     margin-left: 0;
     margin-right: 6px;
 }
+
+/* ============================================================================
+   CONSTRUCAO E EVOLUCAO TEMPORIZADA (Obsidiana #0C0B09 + Ouro ANU #F4C84E)
+   ============================================================================ */
+
+.tn-build-time-badge {
+    flex-direction: row;
+    align-items: center;
+    align-self: flex-start;
+    flex-shrink: 0;
+    padding: 2px 7px 2px 5px;
+    margin-top: 2px;
+    margin-right: 6px;
+    margin-bottom: 2px;
+    background-color: rgba(18, 16, 12, 0.94);
+    border-width: 1px;
+    border-color: rgba(212, 174, 92, 0.46);
+    border-top-color: rgba(248, 224, 156, 0.68);
+    border-radius: 4px;
+}
+
+.tn-build-time-badge-icon {
+    width: 12px;
+    height: 12px;
+    flex-shrink: 0;
+    margin-right: 4px;
+}
+
+.tn-build-time-badge-label {
+    font-size: 10px;
+    -unity-font-style: bold;
+    letter-spacing: 0.3px;
+    color: rgb(252, 224, 134);
+    white-space: nowrap;
+    flex-shrink: 0;
+    margin: 0;
+    padding: 0;
+}
+
+.tn-colony-upgrade-row {
+    flex-direction: row;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    min-width: 0;
+    margin-top: 5px;
+    padding: 5px 10px;
+    background-color: rgba(12, 11, 9, 0.95);
+    border-width: 1px;
+    border-color: rgba(244, 200, 78, 0.50);
+    border-top-color: rgba(255, 232, 148, 0.72);
+    border-radius: 5px;
+}
+
+.tn-build-module-row--upgrading {
+    background-color: rgba(18, 15, 10, 0.88);
+    border-width: 1px;
+    border-color: rgba(244, 200, 78, 0.44);
+    border-top-color: rgba(255, 228, 142, 0.68);
+    border-radius: 5px;
+    padding: 5px 8px;
+}
+
+.tn-build-progress-wrap {
+    flex-direction: column;
+    flex-grow: 1;
+    flex-shrink: 1;
+    min-width: 140px;
+    max-width: 100%;
+    margin-right: 10px;
+    margin-top: 1px;
+    margin-bottom: 1px;
+}
+
+.tn-build-progress-head {
+    flex-direction: row;
+    align-items: center;
+    min-width: 0;
+    margin-bottom: 2px;
+}
+
+.tn-build-progress-icon {
+    width: 13px;
+    height: 13px;
+    flex-shrink: 0;
+    margin-right: 5px;
+}
+
+.tn-build-progress-label {
+    font-size: 10px;
+    -unity-font-style: bold;
+    letter-spacing: 0.4px;
+    color: rgb(255, 228, 136);
+    white-space: normal;
+    flex-shrink: 1;
+    min-width: 0;
+    margin: 0;
+    padding: 0;
+}
+
+.tn-build-progress-frame {
+    width: 100%;
+    height: 22px;
+    padding: 7px 10px 8px 10px;
+    overflow: hidden;
+    background-color: transparent;
+    background-image: resource("Textures/UI/ConstructionVfx/frame_build_progress_anu_9s");
+    -unity-slice-left: 34;
+    -unity-slice-right: 34;
+    -unity-slice-top: 13;
+    -unity-slice-bottom: 13;
+    -unity-slice-scale: 0.55;
+    justify-content: center;
+}
+
+.tn-build-progress-fill {
+    width: 0%;
+    height: 100%;
+    background-color: rgb(244, 198, 74);
+    border-radius: 2px;
+    border-top-width: 1px;
+    border-top-color: rgb(255, 240, 178);
+    border-bottom-width: 1px;
+    border-bottom-color: rgb(180, 118, 22);
+    transition-property: width;
+    transition-duration: 0.22s;
+    transition-timing-function: ease-out;
+}
+
+.tn-btn--cancel-upgrade {
+    min-height: 26px;
+    padding: 2px 12px;
+    margin-left: 0;
+    margin-right: 0;
+    margin-top: 1px;
+    margin-bottom: 1px;
+    font-size: 10px;
+    background-color: rgba(42, 14, 12, 0.96);
+    border-width: 1px;
+    border-top-width: 1.5px;
+    border-color: rgba(235, 96, 82, 0.80);
+    border-top-color: rgba(255, 168, 152, 0.92);
+    border-bottom-color: rgba(132, 34, 28, 0.90);
+    color: rgb(255, 228, 222);
+    text-shadow: 0 1px 2px rgba(0, 0, 0, 0.72);
+}
+
+.tn-btn--cancel-upgrade .pd-btn-png-label {
+    font-size: 10px;
+    color: rgb(255, 228, 222);
+}
+
+.tn-btn--cancel-upgrade:hover {
+    background-color: rgba(68, 20, 18, 0.98);
+    border-color: rgb(255, 134, 118);
+    border-top-color: rgb(255, 206, 196);
+    color: rgb(255, 255, 255);
+}
+
+.tn-btn--cancel-upgrade:hover .pd-btn-png-label {
+    color: rgb(255, 255, 255);
+}
+
+.tn-btn--cancel-upgrade:focus {
+    border-color: rgb(255, 178, 162);
+}

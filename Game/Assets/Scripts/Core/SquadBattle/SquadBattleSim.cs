@@ -180,12 +180,52 @@ namespace PlanetDiscover.Core.SquadBattle
 
         public SquadCommandResult TryUpgradeStructure(SquadFaction f, SquadStructureBranch branch)
         {
-            var r = SquadStructureUpgradeRules.TryUpgrade(this, f, branch);
+            var r = SquadStructureUpgradeTimerRules.TryStartUpgrade(this, f, branch, out _);
             if (r != SquadCommandResult.Ok) Alert(f, SquadCommandResultText.Pt(r));
             else if (f == HumanFaction && (branch == SquadStructureBranch.Citadel || branch == SquadStructureBranch.GroundBarracks))
                 TerraNovaTutorial?.NotifyBaseEstablished();
             return r;
         }
+
+        public SquadCommandResult TryCancelStructureUpgrade(SquadFaction f, SquadStructureBranch branch)
+            => TryCancelStructureUpgrade(f, branch, out _, out _);
+
+        public SquadCommandResult TryCancelStructureUpgrade(SquadFaction f, SquadStructureBranch branch, out int crystalsRefund, out int metalsRefund)
+        {
+            crystalsRefund = 0;
+            metalsRefund = 0;
+            if (f == SquadFaction.Neutral || branch == SquadStructureBranch.None)
+                return SquadCommandResult.Invalid;
+            var p = Player(f);
+            if (p == null) return SquadCommandResult.Invalid;
+            int canceledTargetLevel = p.ActiveStructureUpgrades.TryGetValue(branch, out var activeOrder) && activeOrder != null
+                ? activeOrder.TargetLevel
+                : 0;
+            if (!SquadStructureUpgradeTimerRules.TryCancelUpgrade(p, Entities, branch, out crystalsRefund, out metalsRefund, out int anchorId, out Vec2 anchorPos))
+                return SquadCommandResult.Invalid;
+
+            Emit(new SquadEvent
+            {
+                Type = SquadEventType.StructureUpgradeCanceled,
+                SourceId = anchorId,
+                Point = anchorPos,
+                Faction = f,
+                Amount = canceledTargetLevel,
+                Text = $"{SquadStructureUpgradeRules.BranchNamePt(branch, f)} Nv.{canceledTargetLevel}"
+            });
+            return SquadCommandResult.Ok;
+        }
+
+        public SquadStructureUpgradeOrder GetStructureUpgradeOrder(SquadFaction f, SquadStructureBranch branch)
+        {
+            if (f == SquadFaction.Neutral || branch == SquadStructureBranch.None) return null;
+            var p = Player(f);
+            if (p == null) return null;
+            return p.ActiveStructureUpgrades.TryGetValue(branch, out var order) ? order : null;
+        }
+
+        public float GetStructureUpgradeDurationSeconds(SquadStructureBranch branch, int nextLevel)
+            => SquadStructureUpgradeTimerRules.GetUpgradeDurationSeconds(branch, nextLevel);
 
         // ── Criação de entidades ─────────────────────────────────────────
 
@@ -254,6 +294,7 @@ namespace PlanetDiscover.Core.SquadBattle
                 IsPrimaryCitadel = isPrimary,
                 StructureLevelResolver = branch => Player(faction).GetStructureLevel(branch),
             };
+            SquadStructureUpgradeTimerRules.SyncEntityUpgradeVisualState(Player(faction), e);
             Grid.Occupy(c, def.FootprintTiles, e.Id);
             Add(e);
             _everHadBuilding[(int)faction] = true;
@@ -316,6 +357,8 @@ namespace PlanetDiscover.Core.SquadBattle
                 case SquadEventType.Defeat:
                 case SquadEventType.Draw:
                 case SquadEventType.StructureUpgraded:
+                case SquadEventType.StructureUpgradeStarted:
+                case SquadEventType.StructureUpgradeCanceled:
                 case SquadEventType.BuildingComplete:
                 case SquadEventType.HeroRevived:
                     return true;
@@ -852,6 +895,7 @@ namespace PlanetDiscover.Core.SquadBattle
             Grid.Release(building.Id);
             Entities.Remove(building);
             _byId.Remove(building.Id);
+            SquadStructureUpgradeTimerRules.OnBranchBuildingRemoved(this, building.Faction, building.Building.StructureBranch, building.Id);
             if (!_everCompletedPrimaryCitadel[(int)building.Faction])
             {
                 bool hasAnyOtherBuilding = false;

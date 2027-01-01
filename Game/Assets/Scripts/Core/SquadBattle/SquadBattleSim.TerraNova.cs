@@ -100,10 +100,11 @@ namespace PlanetDiscover.Core.SquadBattle
             if (r == SquadCommandResult.Ok)
             {
                 TerraNovaTutorial?.NotifyBaseEstablished();
-                int lv = Player(faction).GetStructureLevel(SquadStructureBranch.Citadel);
-                feedback = LocalizationCatalog.T(
-                    $"Centro de Comando evoluído para Nv.{lv}!",
-                    $"Command Center upgraded to Lv.{lv}!");
+                feedback = FormatUpgradeStartedFeedback(
+                    faction,
+                    SquadStructureBranch.Citadel,
+                    "Centro de Comando",
+                    "Command Center");
                 return true;
             }
 
@@ -111,14 +112,22 @@ namespace PlanetDiscover.Core.SquadBattle
             if (r2 == SquadCommandResult.Ok)
             {
                 TerraNovaTutorial?.NotifyBaseEstablished();
-                int lv = Player(faction).GetStructureLevel(SquadStructureBranch.GroundBarracks);
-                feedback = LocalizationCatalog.T(
-                    $"Quartel evoluído para Nv.{lv}!",
-                    $"Barracks upgraded to Lv.{lv}!");
+                feedback = FormatUpgradeStartedFeedback(
+                    faction,
+                    SquadStructureBranch.GroundBarracks,
+                    "Quartel",
+                    "Barracks");
                 return true;
             }
 
-            feedback = LocalizeCommandResult(r2);
+            var failure = r2 == SquadCommandResult.NotReady
+                || (r == SquadCommandResult.NotReady
+                    && r2 != SquadCommandResult.NotEnoughMinerals
+                    && r2 != SquadCommandResult.NotEnoughMetals
+                    && r2 != SquadCommandResult.NotEnoughOrganic)
+                ? SquadCommandResult.NotReady
+                : r2;
+            feedback = LocalizeUpgradeFailure(failure);
             return false;
         }
 
@@ -606,13 +615,14 @@ namespace PlanetDiscover.Core.SquadBattle
             var res = TryUpgradeStructure(faction, SquadStructureBranch.Tower);
             if (res == SquadCommandResult.Ok)
             {
-                int lv = Player(faction).GetStructureLevel(SquadStructureBranch.Tower);
-                feedback = LocalizationCatalog.T(
-                    $"Torres de Defesa evoluídas para Nv.{lv}!",
-                    $"Defense Towers upgraded to Lv.{lv}!");
+                feedback = FormatUpgradeStartedFeedback(
+                    faction,
+                    SquadStructureBranch.Tower,
+                    "Torres de Defesa",
+                    "Defense Towers");
                 return true;
             }
-            feedback = LocalizeCommandResult(res);
+            feedback = LocalizeUpgradeFailure(res);
             return false;
         }
 
@@ -972,6 +982,39 @@ namespace PlanetDiscover.Core.SquadBattle
                 case SquadCommandResult.NotReady: return 1;
                 default: return 0;
             }
+        }
+
+        private string FormatUpgradeStartedFeedback(SquadFaction faction, SquadStructureBranch branch, string namePt, string nameEn)
+        {
+            var order = GetStructureUpgradeOrder(faction, branch);
+            int targetLevel = order != null
+                ? order.TargetLevel
+                : Math.Min(SquadStructureUpgradeRules.MaxLevel, Player(faction).GetStructureLevel(branch) + 1);
+            float durationSeconds = order != null
+                ? order.TotalSeconds
+                : GetStructureUpgradeDurationSeconds(branch, targetLevel);
+            int totalSec = Math.Max(1, (int)Math.Ceiling(Math.Max(0f, durationSeconds)));
+            string durationLabel = totalSec >= 60 ? $"{totalSec / 60}m {totalSec % 60:00}s" : $"{totalSec}s";
+            string structureName = LocalizationCatalog.T(namePt, nameEn);
+            return ConquestLocalization.Format(
+                "pc.upgrade_started_fmt",
+                "Evoluindo {0} para Nv.{1} ({2})...",
+                "Upgrading {0} to Lv.{1} ({2})...",
+                structureName,
+                targetLevel,
+                durationLabel);
+        }
+
+        private static string LocalizeUpgradeFailure(SquadCommandResult r)
+        {
+            if (r == SquadCommandResult.NotReady)
+            {
+                return ConquestLocalization.T(
+                    "pc.err.upgrade_in_progress",
+                    "Esta estrutura já está em evolução.",
+                    "Already upgrading this structure.");
+            }
+            return LocalizeCommandResult(r);
         }
 
         private static string LocalizeCommandResult(SquadCommandResult r)

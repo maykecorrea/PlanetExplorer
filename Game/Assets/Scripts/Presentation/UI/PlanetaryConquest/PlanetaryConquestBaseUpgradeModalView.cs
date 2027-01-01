@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using PlanetDiscover.Core;
 using PlanetDiscover.Core.SquadBattle;
+using PlanetDiscover.Presentation.Audio;
 using PlanetDiscover.Presentation.Input;
 using PlanetDiscover.Presentation.SquadBattle;
 using UnityEngine;
@@ -66,6 +67,27 @@ namespace PlanetDiscover.Presentation.UI.PlanetaryConquest
         public const string IconUpkeepHigh = IconsBasePath + "icon_pc_upkeep_high";
         public const string IconAtkSpell = IconsBasePath + "icon_pc_atk_spell";
         public const string IconArmDivine = IconsBasePath + "icon_pc_arm_divine";
+        public const string ConstructionVfxUiPath = "Textures/UI/ConstructionVfx/";
+        public const string IconBuildTimer = ConstructionVfxUiPath + "icon_build_timer";
+        public const string IconBuildUpgrading = ConstructionVfxUiPath + "icon_build_upgrading";
+        public const string IconBuildScaffold = ConstructionVfxUiPath + "icon_build_scaffold";
+        public const string FrameBuildProgressAnu = ConstructionVfxUiPath + "frame_build_progress_anu_9s";
+        public const string FrameBuildProgressArchon = ConstructionVfxUiPath + "frame_build_progress_archon_9s";
+        public const string SfxUpgradeStart = "Audio/SFX/Construction/sfx_build_upgrade_start";
+
+        private static readonly SquadStructureBranch[] AllStructureBranches =
+        {
+            SquadStructureBranch.Citadel,
+            SquadStructureBranch.Tower,
+            SquadStructureBranch.GroundBarracks,
+            SquadStructureBranch.MonsterDen,
+            SquadStructureBranch.ShipHangar,
+            SquadStructureBranch.MineRefinery,
+            SquadStructureBranch.GeneralAltar,
+            SquadStructureBranch.Forge,
+            SquadStructureBranch.SupplyPylon,
+            SquadStructureBranch.Sanctum
+        };
 
         public Action<string> OnRequestBuildStructure;
         public Action OnRequestVisitArchonBase;
@@ -123,15 +145,42 @@ namespace PlanetDiscover.Presentation.UI.PlanetaryConquest
             public Button Btn;
             public Label TextLbl;
             public VisualElement FillBar;
+            public bool IsUpgrade;
             public int BuildingId;
             public int QueueIndex;
             public string ItemId;
             public string LastItemDisplayName;
             public string LastTooltip;
             public int LastPct = -1;
+            public int LastRemainingSec = -1;
+            public int LastTargetLevel = -1;
+            public int LastRefundCr = -1;
+            public int LastRefundMt = -1;
+        }
+
+        private sealed class UpgradeProgressEntry
+        {
+            public SquadStructureBranch Branch;
+            public VisualElement Card;
+            public VisualElement FillBar;
+            public Label StatusLbl;
+            public Button CancelBtn;
+            public string BranchTitle;
+            public int LastPct = -1;
+            public int LastRemainingSec = -1;
+            public int LastTargetLevel = -1;
+            public int LastRefundCr = -1;
+            public int LastRefundMt = -1;
         }
 
         private static PanelSettings s_sharedPanelSettings;
+
+        private Texture2D _texBuildTimer;
+        private Texture2D _texBuildUpgrading;
+        private Texture2D _texProgressFrameAnu;
+        private Texture2D _texProgressFrameArchon;
+        private AudioClip _cachedUpgradeStartClip;
+        private AudioSource _modalAudioSource;
 
         private UIDocument _document;
         private VisualElement _root;
@@ -169,14 +218,16 @@ namespace PlanetDiscover.Presentation.UI.PlanetaryConquest
         private Label _liveSearchCountLbl;
         private Button _liveSearchClearBtn;
 
-        private readonly Dictionary<(int BuildingId, int QueueIndex), QueueChipEntry> _queueChipMap =
-            new Dictionary<(int BuildingId, int QueueIndex), QueueChipEntry>();
-        private readonly List<(int BuildingId, int QueueIndex)> _staleQueueKeys =
-            new List<(int BuildingId, int QueueIndex)>();
-        private readonly HashSet<(int BuildingId, int QueueIndex)> _activeQueueKeys =
-            new HashSet<(int BuildingId, int QueueIndex)>();
+        private readonly Dictionary<(bool IsUpgrade, int Id, int SubIndex), QueueChipEntry> _queueChipMap =
+            new Dictionary<(bool IsUpgrade, int Id, int SubIndex), QueueChipEntry>();
+        private readonly List<(bool IsUpgrade, int Id, int SubIndex)> _staleQueueKeys =
+            new List<(bool IsUpgrade, int Id, int SubIndex)>();
+        private readonly HashSet<(bool IsUpgrade, int Id, int SubIndex)> _activeQueueKeys =
+            new HashSet<(bool IsUpgrade, int Id, int SubIndex)>();
         private readonly Dictionary<SquadStructureBranch, VisualElement> _upgradeCardsByBranch =
             new Dictionary<SquadStructureBranch, VisualElement>();
+        private readonly List<UpgradeProgressEntry> _liveUpgradeProgress =
+            new List<UpgradeProgressEntry>();
         private readonly Dictionary<string, VisualElement> _quickBuildCardsById =
             new Dictionary<string, VisualElement>(StringComparer.OrdinalIgnoreCase);
 
@@ -271,6 +322,7 @@ namespace PlanetDiscover.Presentation.UI.PlanetaryConquest
         {
             _queueChipMap.Clear();
             _upgradeCardsByBranch.Clear();
+            _liveUpgradeProgress.Clear();
             _quickBuildCardsById.Clear();
             _liveUpgradeBtns.Clear();
             _liveTrainBtns.Clear();
@@ -307,10 +359,26 @@ namespace PlanetDiscover.Presentation.UI.PlanetaryConquest
                     UpdateFeedbackToastUi();
                 }
             }
+            if (_activeTab == ConquestCommandModalTab.BaseUpgrades && _liveUpgradeProgress.Count > 0)
+            {
+                float pulse = 0.5f + 0.5f * Mathf.Sin(Time.unscaledTime * 3.8f);
+                Color borderCol = _currentUseArchonTheme
+                    ? Color.Lerp(new Color(0.88f, 0.29f, 0.48f, 0.72f), new Color(0.96f, 0.80f, 0.50f, 1f), pulse)
+                    : Color.Lerp(new Color(0.76f, 0.59f, 0.28f, 0.72f), new Color(1.00f, 0.88f, 0.56f, 1f), pulse);
+                for (int i = 0; i < _liveUpgradeProgress.Count; i++)
+                {
+                    var card = _liveUpgradeProgress[i].Card;
+                    if (card == null) continue;
+                    card.style.borderTopColor = borderCol;
+                    card.style.borderRightColor = borderCol;
+                    card.style.borderBottomColor = borderCol;
+                    card.style.borderLeftColor = borderCol;
+                }
+            }
             _refreshTimer -= Time.unscaledDeltaTime;
             if (_refreshTimer <= 0f)
             {
-                _refreshTimer = 0.5f;
+                _refreshTimer = HasAnyActiveStructureUpgrade() ? 0.25f : 0.5f;
                 string structOnlySig = ComputeStructuralOnlySignature();
                 string fullSig = ComputeStructureAndQueueSignature();
                 bool structuralChanged = !string.Equals(structOnlySig, _lastStructuralOnlySignature, StringComparison.Ordinal);
@@ -357,7 +425,13 @@ namespace PlanetDiscover.Presentation.UI.PlanetaryConquest
                 totalBuildings++;
                 if (e.IsCompleteBuilding) completeBuildings++;
             }
-            return $"{_human}|{_activeTab}|{ActiveLang}|{p.GetStructureLevel(SquadStructureBranch.Citadel)}|{p.GetStructureLevel(SquadStructureBranch.Tower)}|{p.GetStructureLevel(SquadStructureBranch.GroundBarracks)}|{p.GetStructureLevel(SquadStructureBranch.MonsterDen)}|{p.GetStructureLevel(SquadStructureBranch.ShipHangar)}|{p.GetStructureLevel(SquadStructureBranch.MineRefinery)}|{p.GetStructureLevel(SquadStructureBranch.GeneralAltar)}|{p.GetStructureLevel(SquadStructureBranch.Forge)}|{p.GetStructureLevel(SquadStructureBranch.SupplyPylon)}|{p.GetStructureLevel(SquadStructureBranch.Sanctum)}|{completeBuildings}/{totalBuildings}|{(int)p.WaveConfig.FocusLane}|{(int)p.WaveConfig.Preset}";
+            int activeUpMask = 0;
+            for (int i = 0; i < AllStructureBranches.Length; i++)
+            {
+                if (_sim.GetStructureUpgradeOrder(_human, AllStructureBranches[i]) != null)
+                    activeUpMask |= 1 << i;
+            }
+            return $"{_human}|{_activeTab}|{ActiveLang}|{p.GetStructureLevel(SquadStructureBranch.Citadel)}|{p.GetStructureLevel(SquadStructureBranch.Tower)}|{p.GetStructureLevel(SquadStructureBranch.GroundBarracks)}|{p.GetStructureLevel(SquadStructureBranch.MonsterDen)}|{p.GetStructureLevel(SquadStructureBranch.ShipHangar)}|{p.GetStructureLevel(SquadStructureBranch.MineRefinery)}|{p.GetStructureLevel(SquadStructureBranch.GeneralAltar)}|{p.GetStructureLevel(SquadStructureBranch.Forge)}|{p.GetStructureLevel(SquadStructureBranch.SupplyPylon)}|{p.GetStructureLevel(SquadStructureBranch.Sanctum)}|{completeBuildings}/{totalBuildings}|{(int)p.WaveConfig.FocusLane}|{(int)p.WaveConfig.Preset}|U{activeUpMask}";
         }
 
         private string ComputeStructureAndQueueSignature()
@@ -444,6 +518,7 @@ namespace PlanetDiscover.Presentation.UI.PlanetaryConquest
                     Mathf.CeilToInt(Mathf.Max(0f, p.WaveConfig.WaveTimer)));
             if (_liveQueueList != null)
                 PopulateGlobalQueueChips(_liveQueueList);
+            RefreshLiveUpgradeProgress();
             RefreshLiveActionButtons(p);
         }
 
@@ -518,6 +593,7 @@ namespace PlanetDiscover.Presentation.UI.PlanetaryConquest
             if (_root == null || _sim == null) return;
             _lastStructuralOnlySignature = ComputeStructuralOnlySignature();
             _lastStructQueueSignature = ComputeStructureAndQueueSignature();
+            _refreshTimer = HasAnyActiveStructureUpgrade() ? 0.25f : 0.5f;
             float savedScrollY = _mainScroll != null ? _mainScroll.scrollOffset.y : 0f;
             _liveUpgradeBtns.Clear();
             _liveTrainBtns.Clear();
@@ -525,6 +601,7 @@ namespace PlanetDiscover.Presentation.UI.PlanetaryConquest
             _queueChipMap.Clear();
             _queueEmptyLabel = null;
             _upgradeCardsByBranch.Clear();
+            _liveUpgradeProgress.Clear();
             _quickBuildCardsById.Clear();
             _liveSearchCountLbl = null;
             _liveSearchClearBtn = null;
@@ -928,6 +1005,8 @@ namespace PlanetDiscover.Presentation.UI.PlanetaryConquest
                 int lv = p.GetStructureLevel(item.br);
                 bool max = lv >= SquadStructureUpgradeRules.MaxLevel;
                 var upSpec = SquadStructureUpgradeRules.GetUpgradeSpec(p, item.br, _human);
+                var activeOrder = _sim.GetStructureUpgradeOrder(_human, item.br);
+                bool isUpgrading = activeOrder != null;
                 var canRes = _sim.CanUpgradeStructure(_human, item.br);
                 bool hasBuilding = SquadStructureUpgradeRules.HasBuildingOfBranch(_sim, _human, item.br);
                 string branchTitle = LocPt(upSpec.TitlePt);
@@ -939,7 +1018,12 @@ namespace PlanetDiscover.Presentation.UI.PlanetaryConquest
                 card.AddToClassList("pc-card");
                 card.AddToClassList(isCitadelHero ? "pc-card--hero-full" : "pc-card--upgrade");
                 if (isVoid) card.AddToClassList("pc-card--troop-archon");
-                if (_pendingFocusBranch == item.br)
+                if (isUpgrading)
+                {
+                    card.AddToClassList("pc-card--upgrading");
+                    if (isVoid) card.AddToClassList("pc-card--upgrading-archon");
+                }
+                if (!isUpgrading && _pendingFocusBranch == item.br)
                 {
                     var goldFocus = new Color(0.96f, 0.82f, 0.42f, 1f);
                     card.style.borderTopColor = goldFocus;
@@ -1018,7 +1102,131 @@ namespace PlanetDiscover.Presentation.UI.PlanetaryConquest
                     if (upSpec.CostMetals > 0) AddCostBadge(costRow, IconMetal, $"{upSpec.CostMetals}");
                     if (item.br != SquadStructureBranch.Citadel)
                         AddCostBadge(costRow, IconUpgrade, LocFmt("pc.citadel_req", "Cidadela Nv.{0}+", "Citadel Lv.{0}+", upSpec.RequiredCitadelLevel));
+
+                    float durSec = isUpgrading && activeOrder.TotalSeconds > 0f
+                        ? activeOrder.TotalSeconds
+                        : _sim.GetStructureUpgradeDurationSeconds(item.br, lv + 1);
+                    if (durSec > 0f)
+                    {
+                        var timeBadge = new VisualElement();
+                        timeBadge.AddToClassList("pc-time-badge");
+                        if (isVoid) timeBadge.AddToClassList("pc-time-badge--archon");
+                        AddCachedIcon(timeBadge, GetCachedTex(ref _texBuildTimer, IconBuildTimer), 12f, "pc-time-badge-icon");
+                        var timeLbl = new Label(LocFmt("pc.upgrade_time_fmt",
+                            "Tempo: {0}", "Time: {0}", FormatUpgradeDuration(durSec)));
+                        timeLbl.AddToClassList("pc-time-badge-text");
+                        timeBadge.Add(timeLbl);
+                        costRow.Add(timeBadge);
+                    }
                     body.Add(costRow);
+                }
+
+                var branchLocal = item.br;
+                string titleLocal = branchTitle;
+
+                Button cancelUpgradeBtn = null;
+                if (isUpgrading)
+                {
+                    float clamped01 = Mathf.Clamp01(activeOrder.Progress01);
+                    int pct = Mathf.RoundToInt(clamped01 * 100f);
+                    int remSec = Mathf.Max(0, Mathf.CeilToInt(activeOrder.RemainingSeconds));
+                    ComputeUpgradeRefunds(activeOrder, out int refundCr, out int refundMt);
+
+                    var progWrap = new VisualElement();
+                    progWrap.AddToClassList("pc-upgrade-progress-wrap");
+                    if (isVoid) progWrap.AddToClassList("pc-upgrade-progress-wrap--archon");
+
+                    var progHead = new VisualElement();
+                    progHead.AddToClassList("pc-upgrade-progress-head");
+                    AddCachedIcon(progHead, GetCachedTex(ref _texBuildUpgrading, IconBuildUpgrading), 14f, "pc-upgrade-progress-icon");
+                    var progLbl = new Label(LocFmt("pc.upgrading_status_fmt",
+                        "Evoluindo Nv.{0} \u00B7 {1}% \u00B7 {2}",
+                        "Upgrading Lv.{0} \u00B7 {1}% \u00B7 {2}",
+                        activeOrder.TargetLevel, pct, FormatUpgradeDuration(activeOrder.RemainingSeconds)));
+                    progLbl.AddToClassList("pc-upgrade-progress-label");
+                    if (isVoid) progLbl.AddToClassList("pc-upgrade-progress-label--archon");
+                    progHead.Add(progLbl);
+                    progWrap.Add(progHead);
+
+                    var progFrame = new VisualElement { pickingMode = PickingMode.Ignore };
+                    progFrame.AddToClassList("pc-upgrade-progress-frame");
+                    if (isVoid) progFrame.AddToClassList("pc-upgrade-progress-frame--archon");
+                    var frameTex = isVoid
+                        ? GetCachedTex(ref _texProgressFrameArchon, FrameBuildProgressArchon)
+                        : GetCachedTex(ref _texProgressFrameAnu, FrameBuildProgressAnu);
+                    if (frameTex != null)
+                        progFrame.style.backgroundImage = new StyleBackground(frameTex);
+                    else
+                        progFrame.AddToClassList("pc-upgrade-progress-frame--fallback");
+
+                    var progTrack = new VisualElement { pickingMode = PickingMode.Ignore };
+                    progTrack.AddToClassList("pc-upgrade-progress-track");
+                    if (isVoid) progTrack.AddToClassList("pc-upgrade-progress-track--archon");
+
+                    var progFill = new VisualElement { pickingMode = PickingMode.Ignore };
+                    progFill.AddToClassList("pc-upgrade-progress-fill");
+                    if (isVoid) progFill.AddToClassList("pc-upgrade-progress-fill--archon");
+                    progFill.style.width = Length.Percent(clamped01 * 100f);
+
+                    progTrack.Add(progFill);
+                    progFrame.Add(progTrack);
+                    progWrap.Add(progFrame);
+                    body.Add(progWrap);
+
+                    var actionsUp = new VisualElement();
+                    actionsUp.AddToClassList("pc-actions-row");
+                    actionsUp.AddToClassList("pc-actions-row--wrap");
+                    body.Add(actionsUp);
+
+                    cancelUpgradeBtn = new Button(() => CancelStructureUpgradeAction(branchLocal, titleLocal));
+                    cancelUpgradeBtn.AddToClassList("pc-btn");
+                    cancelUpgradeBtn.AddToClassList("pc-btn--cancel-upgrade");
+                    string cancelText = Loc("pc.upgrade_cancel_btn", "Cancelar (75%)", "Cancel (75%)");
+                    CosmicUi.SetButtonIconAndText(cancelUpgradeBtn, IconCancel, cancelText, 14f, 5f);
+                    cancelUpgradeBtn.tooltip = LocFmt("pc.upgrade_cancel_tip_fmt",
+                        "Cancelar evolução de {0} (reembolsa {1} cristais, {2} metais)",
+                        "Cancel upgrade of {0} (refunds {1} crystals, {2} metals)",
+                        titleLocal, refundCr, refundMt);
+                    actionsUp.Add(cancelUpgradeBtn);
+
+                    _liveUpgradeProgress.Add(new UpgradeProgressEntry
+                    {
+                        Branch = branchLocal,
+                        Card = card,
+                        FillBar = progFill,
+                        StatusLbl = progLbl,
+                        CancelBtn = cancelUpgradeBtn,
+                        BranchTitle = titleLocal,
+                        LastPct = pct,
+                        LastRemainingSec = remSec,
+                        LastTargetLevel = activeOrder.TargetLevel,
+                        LastRefundCr = refundCr,
+                        LastRefundMt = refundMt
+                    });
+
+                    bool allowBuildWhileUpgrading = !hasBuilding
+                        || item.br == SquadStructureBranch.Tower
+                        || item.br == SquadStructureBranch.GroundBarracks
+                        || item.br == SquadStructureBranch.SupplyPylon
+                        || item.br == SquadStructureBranch.MineRefinery;
+                    if (allowBuildWhileUpgrading && !string.IsNullOrEmpty(item.buildingId))
+                    {
+                        string capturedBid = item.buildingId;
+                        bool canBuild = EvaluateBuildAvailability(p, capturedBid, out _, out _, out string buildTooltip);
+                        var buildBtn = new Button(() => RequestBuildStructure(capturedBid));
+                        buildBtn.AddToClassList("pc-btn");
+                        buildBtn.AddToClassList(canBuild ? "pc-btn--cyan" : "pc-btn--disabled");
+                        string bLabel = hasBuilding
+                            ? $"{Loc("cmd.build", "CONSTRUIR", "BUILD").ToUpperInvariant()} +"
+                            : Loc("cmd.build", "CONSTRUIR", "BUILD").ToUpperInvariant();
+                        string bIcon = hasBuilding ? IconBuild : IconBuildScaffold;
+                        CosmicUi.SetButtonIconAndText(buildBtn, bIcon, bLabel, 14f, 5f);
+                        buildBtn.SetEnabled(canBuild);
+                        buildBtn.tooltip = buildTooltip;
+                        _liveBuildBtns.Add((buildBtn, capturedBid, "pc-btn--cyan"));
+                        actionsUp.Add(buildBtn);
+                    }
+                    continue;
                 }
 
                 var actions = new VisualElement();
@@ -1026,8 +1234,6 @@ namespace PlanetDiscover.Presentation.UI.PlanetaryConquest
                 actions.AddToClassList("pc-actions-row--wrap");
                 body.Add(actions);
 
-                var branchLocal = item.br;
-                string titleLocal = branchTitle;
                 string btnIcon = max ? IconStar : IconUpgrade;
                 string btnText = max
                     ? Loc("err.max_level", "NÍVEL MÁXIMO ATINGIDO", "MAX LEVEL REACHED").ToUpperInvariant()
@@ -1035,13 +1241,30 @@ namespace PlanetDiscover.Presentation.UI.PlanetaryConquest
                         .Replace(" -> ", " > ");
                 var btn = new Button(() =>
                 {
+                    int nextLvTarget = lv + 1;
+                    float expectedDur = _sim.GetStructureUpgradeDurationSeconds(branchLocal, nextLvTarget);
                     var res = _sim.TryUpgradeStructure(_human, branchLocal);
-                    SetFeedback(res == SquadCommandResult.Ok
-                        ? LocFmt("pc.upgraded_ok_fmt",
-                            "{0} evoluído para Nível {1}!",
-                            "{0} upgraded to Level {1}!",
-                            titleLocal, _sim.Player(_human).GetStructureLevel(branchLocal))
-                        : FormatCommandResult(res, _human), res != SquadCommandResult.Ok);
+                    if (res == SquadCommandResult.Ok)
+                    {
+                        var startedOrder = _sim.GetStructureUpgradeOrder(_human, branchLocal);
+                        int targetLv = startedOrder != null ? startedOrder.TargetLevel : nextLvTarget;
+                        float dur = startedOrder != null ? startedOrder.TotalSeconds : expectedDur;
+                        SetFeedback(LocFmt("pc.upgrade_started_fmt",
+                            "Evoluindo {0} para Nv.{1} ({2})...",
+                            "Upgrading {0} to Lv.{1} ({2})...",
+                            titleLocal, targetLv, FormatUpgradeDuration(dur)), false);
+                        PlayUpgradeStartSfx();
+                    }
+                    else if (res == SquadCommandResult.NotReady && _sim.GetStructureUpgradeOrder(_human, branchLocal) != null)
+                    {
+                        SetFeedback(Loc("pc.err.upgrade_in_progress",
+                            "Esta estrutura já está em evolução.",
+                            "Already upgrading this structure."), true);
+                    }
+                    else
+                    {
+                        SetFeedback(FormatCommandResult(res, _human), true);
+                    }
                     RebuildUi();
                 });
                 btn.AddToClassList("pc-btn");
@@ -1067,7 +1290,8 @@ namespace PlanetDiscover.Presentation.UI.PlanetaryConquest
                     string bLabel = hasBuilding
                         ? $"{Loc("cmd.build", "CONSTRUIR", "BUILD").ToUpperInvariant()} +"
                         : Loc("cmd.build", "CONSTRUIR", "BUILD").ToUpperInvariant();
-                    CosmicUi.SetButtonIconAndText(buildBtn, IconBuild, bLabel, 14f, 5f);
+                    string bIcon = hasBuilding ? IconBuild : IconBuildScaffold;
+                    CosmicUi.SetButtonIconAndText(buildBtn, bIcon, bLabel, 14f, 5f);
                     buildBtn.SetEnabled(canBuild);
                     buildBtn.tooltip = buildTooltip;
                     _liveBuildBtns.Add((buildBtn, capturedBid, "pc-btn--cyan"));
@@ -2525,8 +2749,18 @@ namespace PlanetDiscover.Presentation.UI.PlanetaryConquest
         private void PopulateGlobalQueueChips(VisualElement container)
         {
             if (container == null || _sim == null) return;
+            List<SquadStructureUpgradeOrder> upgradeOrders = null;
+            for (int bi = 0; bi < AllStructureBranches.Length; bi++)
+            {
+                var ord = _sim.GetStructureUpgradeOrder(_human, AllStructureBranches[bi]);
+                if (ord == null) continue;
+                if (upgradeOrders == null) upgradeOrders = new List<SquadStructureUpgradeOrder>(4);
+                upgradeOrders.Add(ord);
+            }
             var items = SquadTechTreeAndCounterRules.BuildGlobalProductionQueue(_sim, _human);
-            if (items == null || items.Count == 0)
+            int upCount = upgradeOrders != null ? upgradeOrders.Count : 0;
+            int prodCount = items != null ? items.Count : 0;
+            if (upCount == 0 && prodCount == 0)
             {
                 if (_queueChipMap.Count > 0)
                 {
@@ -2565,104 +2799,219 @@ namespace PlanetDiscover.Presentation.UI.PlanetaryConquest
             }
 
             _activeQueueKeys.Clear();
-            for (int i = 0; i < items.Count; i++)
+            int visualIdx = 0;
+
+            if (upgradeOrders != null)
             {
-                var item = items[i];
-                var key = (item.BuildingId, item.QueueIndex);
-                _activeQueueKeys.Add(key);
-
-                string itemDisplayName = LocPt(item.ItemNamePt);
-                string buildingDisplayName = LocPt(item.BuildingNamePt);
-                float clamped01 = Mathf.Clamp01(item.Progress01);
-                int pct = Mathf.RoundToInt(clamped01 * 100f);
-                string chipText = $"{itemDisplayName} ({pct}%)";
-                string chipTip = string.IsNullOrEmpty(buildingDisplayName)
-                    ? chipText
-                    : $"{buildingDisplayName} - {chipText}";
-
-                if (!_queueChipMap.TryGetValue(key, out var entry) || entry.Btn == null)
+                bool isVoid = IsVoidPlayer;
+                string upgTag = Loc("pc.queue_upgrade_tag", "EVO", "UPG");
+                string lvShort = Loc("hud.level_fmt", "Nv.{0}", "Lv.{0}");
+                for (int i = 0; i < upgradeOrders.Count; i++)
                 {
-                    int capturedBid = item.BuildingId;
-                    int capturedQIdx = item.QueueIndex;
-                    QueueChipEntry createdEntry = null;
-                    var chip = new Button(() =>
+                    var order = upgradeOrders[i];
+                    var key = (IsUpgrade: true, Id: (int)order.Branch, SubIndex: -1);
+                    _activeQueueKeys.Add(key);
+
+                    string branchShort = FormatBranchShortLabel(order.Branch, _human);
+                    string branchTitle = LocPt(SquadStructureUpgradeRules.BranchNamePt(order.Branch, _human));
+                    float clamped01 = Mathf.Clamp01(order.Progress01);
+                    int pct = Mathf.RoundToInt(clamped01 * 100f);
+                    int remSec = Mathf.Max(0, Mathf.CeilToInt(order.RemainingSeconds));
+                    string chipText = $"{upgTag} {branchShort} {SafeFormat(lvShort, order.TargetLevel)} \u00B7 {pct}% \u00B7 {FormatUpgradeDuration(order.RemainingSeconds)}";
+                    ComputeUpgradeRefunds(order, out int refundCr, out int refundMt);
+                    string chipTip = LocFmt("pc.upgrade_cancel_tip_fmt",
+                        "Cancelar evolução de {0} (reembolsa {1} cristais, {2} metais)",
+                        "Cancel upgrade of {0} (refunds {1} crystals, {2} metals)",
+                        branchTitle, refundCr, refundMt);
+
+                    if (!_queueChipMap.TryGetValue(key, out var entry) || entry.Btn == null)
                     {
-                        var b = _sim != null ? _sim.GetAlive(capturedBid) : null;
-                        if (b != null && b.IsBuilding && b.Faction == _human
-                            && b.Production != null && capturedQIdx >= 0 && capturedQIdx < b.Production.Count)
+                        var capturedBranch = order.Branch;
+                        string capturedTitle = branchTitle;
+                        var chip = new Button(() => CancelStructureUpgradeAction(capturedBranch, capturedTitle));
+                        chip.AddToClassList("pc-queue-chip");
+                        chip.AddToClassList("pc-queue-chip--upgrade");
+                        if (isVoid) chip.AddToClassList("pc-queue-chip--upgrade-archon");
+                        chip.style.flexShrink = 0f;
+                        chip.style.marginBottom = 4f;
+                        chip.tooltip = chipTip;
+
+                        var headRow = new VisualElement { pickingMode = PickingMode.Ignore };
+                        headRow.AddToClassList("pc-queue-chip-head");
+                        AddCachedIcon(headRow, GetCachedTex(ref _texBuildUpgrading, IconBuildUpgrading), 12f, "pc-queue-chip-icon");
+
+                        var lbl = new Label(chipText);
+                        lbl.AddToClassList("pc-queue-chip-text");
+                        lbl.pickingMode = PickingMode.Ignore;
+                        headRow.Add(lbl);
+                        chip.Add(headRow);
+
+                        var bar = new VisualElement { pickingMode = PickingMode.Ignore };
+                        bar.AddToClassList("pc-queue-chip-bar");
+                        var fill = new VisualElement { pickingMode = PickingMode.Ignore };
+                        fill.AddToClassList("pc-queue-chip-fill");
+                        fill.AddToClassList(isVoid ? "pc-queue-chip-fill--upgrade-archon" : "pc-queue-chip-fill--upgrade");
+                        fill.style.width = Length.Percent(clamped01 * 100f);
+                        bar.Add(fill);
+                        chip.Add(bar);
+
+                        entry = new QueueChipEntry
                         {
-                            string cancelledName = createdEntry != null && !string.IsNullOrEmpty(createdEntry.LastItemDisplayName)
-                                ? createdEntry.LastItemDisplayName
-                                : itemDisplayName;
-                            _sim.CancelProduction(b, capturedQIdx);
-                            SetFeedback(LocFmt("pc.queue_cancelled",
-                                "Cancelado: {0} (reembolso 100%).",
-                                "Cancelled: {0} (100% refund).",
-                                cancelledName), false);
-                            RefreshLiveChromeOnly();
+                            Btn = chip,
+                            TextLbl = lbl,
+                            FillBar = fill,
+                            IsUpgrade = true,
+                            BuildingId = (int)capturedBranch,
+                            QueueIndex = -1,
+                            ItemId = capturedBranch.ToString(),
+                            LastItemDisplayName = branchTitle,
+                            LastTooltip = chipTip,
+                            LastPct = pct,
+                            LastRemainingSec = remSec,
+                            LastTargetLevel = order.TargetLevel,
+                            LastRefundCr = refundCr,
+                            LastRefundMt = refundMt
+                        };
+                        _queueChipMap[key] = entry;
+                    }
+                    else
+                    {
+                        bool nameChanged = !string.Equals(entry.LastItemDisplayName, branchTitle, StringComparison.Ordinal);
+                        if (entry.LastPct != pct || entry.LastRemainingSec != remSec || entry.LastTargetLevel != order.TargetLevel || nameChanged)
+                        {
+                            entry.LastItemDisplayName = branchTitle;
+                            entry.LastPct = pct;
+                            entry.LastRemainingSec = remSec;
+                            entry.LastTargetLevel = order.TargetLevel;
+                            entry.TextLbl.text = chipText;
+                            entry.FillBar.style.width = Length.Percent(clamped01 * 100f);
                         }
-                    });
-                    chip.AddToClassList("pc-queue-chip");
-                    chip.style.flexShrink = 0f;
-                    chip.style.marginBottom = 4f;
-                    chip.tooltip = chipTip;
-
-                    var lbl = new Label(chipText);
-                    lbl.AddToClassList("pc-queue-chip-text");
-                    lbl.pickingMode = PickingMode.Ignore;
-                    chip.Add(lbl);
-
-                    var bar = new VisualElement { pickingMode = PickingMode.Ignore };
-                    bar.AddToClassList("pc-queue-chip-bar");
-                    var fill = new VisualElement { pickingMode = PickingMode.Ignore };
-                    fill.AddToClassList("pc-queue-chip-fill");
-                    fill.style.width = Length.Percent(clamped01 * 100f);
-                    bar.Add(fill);
-                    chip.Add(bar);
-
-                    createdEntry = new QueueChipEntry
-                    {
-                        Btn = chip,
-                        TextLbl = lbl,
-                        FillBar = fill,
-                        BuildingId = capturedBid,
-                        QueueIndex = capturedQIdx,
-                        ItemId = item.ItemId,
-                        LastItemDisplayName = itemDisplayName,
-                        LastTooltip = chipTip,
-                        LastPct = pct
-                    };
-                    entry = createdEntry;
-                    _queueChipMap[key] = entry;
-                }
-                else
-                {
-                    bool nameChanged = !string.Equals(entry.LastItemDisplayName, itemDisplayName, StringComparison.Ordinal);
-                    bool itemChanged = !string.Equals(entry.ItemId, item.ItemId, StringComparison.Ordinal);
-                    if (entry.LastPct != pct || nameChanged || itemChanged)
-                    {
-                        entry.ItemId = item.ItemId;
-                        entry.LastItemDisplayName = itemDisplayName;
-                        entry.LastPct = pct;
-                        entry.TextLbl.text = chipText;
-                        entry.FillBar.style.width = Length.Percent(clamped01 * 100f);
+                        if (entry.LastRefundCr != refundCr || entry.LastRefundMt != refundMt || !string.Equals(entry.LastTooltip, chipTip, StringComparison.Ordinal))
+                        {
+                            entry.LastRefundCr = refundCr;
+                            entry.LastRefundMt = refundMt;
+                            entry.LastTooltip = chipTip;
+                            entry.Btn.tooltip = chipTip;
+                        }
                     }
-                    if (!string.Equals(entry.LastTooltip, chipTip, StringComparison.Ordinal))
-                    {
-                        entry.LastTooltip = chipTip;
-                        entry.Btn.tooltip = chipTip;
-                    }
-                }
 
-                if (entry.Btn.parent != container)
-                {
-                    int insertAt = Mathf.Min(i, container.childCount);
-                    container.Insert(insertAt, entry.Btn);
+                    if (entry.Btn.parent != container)
+                    {
+                        int insertAt = Mathf.Min(visualIdx, container.childCount);
+                        container.Insert(insertAt, entry.Btn);
+                    }
+                    else if (container.IndexOf(entry.Btn) != visualIdx)
+                    {
+                        int insertAt = Mathf.Min(visualIdx, container.childCount - 1);
+                        container.Insert(insertAt, entry.Btn);
+                    }
+                    visualIdx++;
                 }
-                else if (container.IndexOf(entry.Btn) != i)
+            }
+
+            if (items != null)
+            {
+                for (int i = 0; i < items.Count; i++)
                 {
-                    int insertAt = Mathf.Min(i, container.childCount - 1);
-                    container.Insert(insertAt, entry.Btn);
+                    var item = items[i];
+                    var key = (IsUpgrade: false, Id: item.BuildingId, SubIndex: item.QueueIndex);
+                    _activeQueueKeys.Add(key);
+
+                    string itemDisplayName = LocPt(item.ItemNamePt);
+                    string buildingDisplayName = LocPt(item.BuildingNamePt);
+                    float clamped01 = Mathf.Clamp01(item.Progress01);
+                    int pct = Mathf.RoundToInt(clamped01 * 100f);
+                    string chipText = $"{itemDisplayName} ({pct}%)";
+                    string chipTip = string.IsNullOrEmpty(buildingDisplayName)
+                        ? chipText
+                        : $"{buildingDisplayName} - {chipText}";
+
+                    if (!_queueChipMap.TryGetValue(key, out var entry) || entry.Btn == null)
+                    {
+                        int capturedBid = item.BuildingId;
+                        int capturedQIdx = item.QueueIndex;
+                        QueueChipEntry createdEntry = null;
+                        var chip = new Button(() =>
+                        {
+                            var b = _sim != null ? _sim.GetAlive(capturedBid) : null;
+                            if (b != null && b.IsBuilding && b.Faction == _human
+                                && b.Production != null && capturedQIdx >= 0 && capturedQIdx < b.Production.Count)
+                            {
+                                string cancelledName = createdEntry != null && !string.IsNullOrEmpty(createdEntry.LastItemDisplayName)
+                                    ? createdEntry.LastItemDisplayName
+                                    : itemDisplayName;
+                                _sim.CancelProduction(b, capturedQIdx);
+                                SetFeedback(LocFmt("pc.queue_cancelled",
+                                    "Cancelado: {0} (reembolso 100%).",
+                                    "Cancelled: {0} (100% refund).",
+                                    cancelledName), false);
+                                RefreshLiveChromeOnly();
+                            }
+                        });
+                        chip.AddToClassList("pc-queue-chip");
+                        chip.style.flexShrink = 0f;
+                        chip.style.marginBottom = 4f;
+                        chip.tooltip = chipTip;
+
+                        var lbl = new Label(chipText);
+                        lbl.AddToClassList("pc-queue-chip-text");
+                        lbl.pickingMode = PickingMode.Ignore;
+                        chip.Add(lbl);
+
+                        var bar = new VisualElement { pickingMode = PickingMode.Ignore };
+                        bar.AddToClassList("pc-queue-chip-bar");
+                        var fill = new VisualElement { pickingMode = PickingMode.Ignore };
+                        fill.AddToClassList("pc-queue-chip-fill");
+                        fill.style.width = Length.Percent(clamped01 * 100f);
+                        bar.Add(fill);
+                        chip.Add(bar);
+
+                        createdEntry = new QueueChipEntry
+                        {
+                            Btn = chip,
+                            TextLbl = lbl,
+                            FillBar = fill,
+                            IsUpgrade = false,
+                            BuildingId = capturedBid,
+                            QueueIndex = capturedQIdx,
+                            ItemId = item.ItemId,
+                            LastItemDisplayName = itemDisplayName,
+                            LastTooltip = chipTip,
+                            LastPct = pct
+                        };
+                        entry = createdEntry;
+                        _queueChipMap[key] = entry;
+                    }
+                    else
+                    {
+                        bool nameChanged = !string.Equals(entry.LastItemDisplayName, itemDisplayName, StringComparison.Ordinal);
+                        bool itemChanged = !string.Equals(entry.ItemId, item.ItemId, StringComparison.Ordinal);
+                        if (entry.LastPct != pct || nameChanged || itemChanged)
+                        {
+                            entry.ItemId = item.ItemId;
+                            entry.LastItemDisplayName = itemDisplayName;
+                            entry.LastPct = pct;
+                            entry.TextLbl.text = chipText;
+                            entry.FillBar.style.width = Length.Percent(clamped01 * 100f);
+                        }
+                        if (!string.Equals(entry.LastTooltip, chipTip, StringComparison.Ordinal))
+                        {
+                            entry.LastTooltip = chipTip;
+                            entry.Btn.tooltip = chipTip;
+                        }
+                    }
+
+                    if (entry.Btn.parent != container)
+                    {
+                        int insertAt = Mathf.Min(visualIdx, container.childCount);
+                        container.Insert(insertAt, entry.Btn);
+                    }
+                    else if (container.IndexOf(entry.Btn) != visualIdx)
+                    {
+                        int insertAt = Mathf.Min(visualIdx, container.childCount - 1);
+                        container.Insert(insertAt, entry.Btn);
+                    }
+                    visualIdx++;
                 }
             }
 
@@ -3022,6 +3371,10 @@ namespace PlanetDiscover.Presentation.UI.PlanetaryConquest
         {
             if (isMax)
                 return Loc("err.max_level", "Já está no nível máximo.", "Already at max level.");
+            if (canRes == SquadCommandResult.NotReady && _sim != null && _sim.GetStructureUpgradeOrder(_human, branch) != null)
+                return Loc("pc.err.upgrade_in_progress",
+                    "Esta estrutura já está em evolução.",
+                    "Already upgrading this structure.");
             if (upSpec == null)
                 return FormatCommandResult(canRes, _human);
             if (canRes == SquadCommandResult.Ok)
@@ -3093,6 +3446,165 @@ namespace PlanetDiscover.Presentation.UI.PlanetaryConquest
                     return LocFmt("pc.tip_need_organic", "Orgânico insuficiente: {0}/{1}.", "Not enough Organic: {0}/{1}.", p.Organic, u.CostOrganic);
             }
             return FormatCommandResult(canTrain, _human);
+        }
+
+        private static Texture2D GetCachedTex(ref Texture2D cache, string resourcePath)
+        {
+            if (cache == null && !string.IsNullOrEmpty(resourcePath))
+                cache = Resources.Load<Texture2D>(resourcePath);
+            return cache;
+        }
+
+        private static void AddCachedIcon(VisualElement parent, Texture2D tex, float sizePx, string className)
+        {
+            if (parent == null || tex == null) return;
+            var icon = new VisualElement { pickingMode = PickingMode.Ignore };
+            if (!string.IsNullOrEmpty(className))
+                icon.AddToClassList(className);
+            icon.style.width = sizePx;
+            icon.style.height = sizePx;
+            icon.style.minWidth = sizePx;
+            icon.style.minHeight = sizePx;
+            icon.style.flexShrink = 0f;
+            icon.style.backgroundImage = new StyleBackground(tex);
+            icon.style.unityBackgroundScaleMode = ScaleMode.ScaleToFit;
+            parent.Add(icon);
+        }
+
+        private static string FormatUpgradeDuration(float seconds)
+        {
+            int total = Mathf.Max(0, Mathf.CeilToInt(seconds));
+            if (total >= 60)
+            {
+                int mins = total / 60;
+                int secs = total % 60;
+                return secs > 0 ? $"{mins}m {secs}s" : $"{mins}m";
+            }
+            return $"{total}s";
+        }
+
+        private static void ComputeUpgradeRefunds(SquadStructureUpgradeOrder order, out int crystalsRefund, out int metalsRefund)
+        {
+            if (order == null)
+            {
+                crystalsRefund = 0;
+                metalsRefund = 0;
+                return;
+            }
+            crystalsRefund = (int)Math.Floor(Math.Max(0, order.PaidCrystals) * (double)SquadStructureUpgradeTimerRules.CancelRefundRatio);
+            metalsRefund = (int)Math.Floor(Math.Max(0, order.PaidMetals) * (double)SquadStructureUpgradeTimerRules.CancelRefundRatio);
+        }
+
+        private bool HasAnyActiveStructureUpgrade()
+        {
+            if (_sim == null) return false;
+            for (int i = 0; i < AllStructureBranches.Length; i++)
+            {
+                if (_sim.GetStructureUpgradeOrder(_human, AllStructureBranches[i]) != null)
+                    return true;
+            }
+            return false;
+        }
+
+        private void CancelStructureUpgradeAction(SquadStructureBranch branch, string branchTitle)
+        {
+            if (_sim == null) return;
+            var res = _sim.TryCancelStructureUpgrade(_human, branch, out _, out _);
+            if (res == SquadCommandResult.Ok)
+            {
+                SetFeedback(LocFmt("pc.upgrade_canceled_fmt",
+                    "Evolução cancelada: {0} (reembolso +75%)",
+                    "Upgrade canceled: {0} (+75% refund)",
+                    branchTitle), false);
+                PlayUpgradeCancelSfx();
+            }
+            else
+            {
+                SetFeedback(FormatCommandResult(res, _human), true);
+            }
+            RebuildUi();
+        }
+
+        private void RefreshLiveUpgradeProgress()
+        {
+            if (_sim == null || _liveUpgradeProgress.Count == 0) return;
+            for (int i = 0; i < _liveUpgradeProgress.Count; i++)
+            {
+                var entry = _liveUpgradeProgress[i];
+                if (entry == null) continue;
+                var order = _sim.GetStructureUpgradeOrder(_human, entry.Branch);
+                if (order == null) continue;
+
+                float clamped01 = Mathf.Clamp01(order.Progress01);
+                int pct = Mathf.RoundToInt(clamped01 * 100f);
+                int remSec = Mathf.Max(0, Mathf.CeilToInt(order.RemainingSeconds));
+                ComputeUpgradeRefunds(order, out int refundCr, out int refundMt);
+
+                if (entry.FillBar != null && entry.LastPct != pct)
+                    entry.FillBar.style.width = Length.Percent(clamped01 * 100f);
+
+                if (entry.StatusLbl != null && (entry.LastPct != pct || entry.LastRemainingSec != remSec || entry.LastTargetLevel != order.TargetLevel))
+                {
+                    entry.StatusLbl.text = LocFmt("pc.upgrading_status_fmt",
+                        "Evoluindo Nv.{0} \u00B7 {1}% \u00B7 {2}",
+                        "Upgrading Lv.{0} \u00B7 {1}% \u00B7 {2}",
+                        order.TargetLevel, pct, FormatUpgradeDuration(order.RemainingSeconds));
+                }
+
+                if (entry.CancelBtn != null && (entry.LastRefundCr != refundCr || entry.LastRefundMt != refundMt))
+                {
+                    entry.CancelBtn.tooltip = LocFmt("pc.upgrade_cancel_tip_fmt",
+                        "Cancelar evolução de {0} (reembolsa {1} cristais, {2} metais)",
+                        "Cancel upgrade of {0} (refunds {1} crystals, {2} metals)",
+                        entry.BranchTitle, refundCr, refundMt);
+                }
+
+                entry.LastPct = pct;
+                entry.LastRemainingSec = remSec;
+                entry.LastTargetLevel = order.TargetLevel;
+                entry.LastRefundCr = refundCr;
+                entry.LastRefundMt = refundMt;
+            }
+        }
+
+        private void PlayUpgradeStartSfx()
+        {
+            if (!Application.isPlaying) return;
+            if (GameAudioManager.Instance != null)
+            {
+                GameAudioManager.PlaySfxResourceGlobal(SfxUpgradeStart, 0.90f);
+                return;
+            }
+            if (_cachedUpgradeStartClip == null)
+                _cachedUpgradeStartClip = Resources.Load<AudioClip>(SfxUpgradeStart);
+            if (_cachedUpgradeStartClip != null)
+            {
+                var src = GetOrCreateModalAudioSource();
+                if (src != null)
+                    src.PlayOneShot(_cachedUpgradeStartClip, 0.85f);
+            }
+        }
+
+        private static void PlayUpgradeCancelSfx()
+        {
+            if (!Application.isPlaying) return;
+            if (GameAudioManager.Instance != null)
+                GameAudioManager.PlaySfxGlobal(GameSfxKind.UiClick, 0.85f);
+        }
+
+        private AudioSource GetOrCreateModalAudioSource()
+        {
+            if (_modalAudioSource == null)
+            {
+                _modalAudioSource = gameObject.GetComponent<AudioSource>();
+                if (_modalAudioSource == null)
+                {
+                    _modalAudioSource = gameObject.AddComponent<AudioSource>();
+                    _modalAudioSource.playOnAwake = false;
+                    _modalAudioSource.spatialBlend = 0f;
+                }
+            }
+            return _modalAudioSource;
         }
 
         private static void AddPngIcon(VisualElement parent, string resourcePath, float sizePx)

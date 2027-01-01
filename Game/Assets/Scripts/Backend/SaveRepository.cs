@@ -125,6 +125,8 @@ namespace PlanetDiscover.Backend
         public InventorySystem Inventory;
         public LivestockSystem Livestock;
         public BaseUpgradeManager Upgrades;
+        public bool HasBaseUpgradeState;
+        public BaseUpgradeSnapshot BaseUpgradeState;
         public ResourceMineSystem ResourceMine;
         public BarracksAndFleetSystem BarracksAndFleet;
         public HangarFleetManager Hangar;
@@ -813,6 +815,8 @@ namespace PlanetDiscover.Backend
                 Inventory = session.Inventory,
                 Livestock = session.Livestock,
                 Upgrades = session.Upgrades,
+                HasBaseUpgradeState = session.Upgrades != null,
+                BaseUpgradeState = session.Upgrades != null ? session.Upgrades.ExportSnapshot() : null,
                 ResourceMine = session.ResourceMine,
                 BarracksAndFleet = session.BarracksAndFleet,
                 Hangar = session.Hangar,
@@ -970,6 +974,20 @@ namespace PlanetDiscover.Backend
                 snap.Inventory.HistoricalStacks ??= new List<ItemStack>();
             }
 
+            if (snap.Upgrades != null)
+                snap.Upgrades.ActiveUpgrades ??= new List<BaseModuleUpgradeOrder>();
+
+            if (snap.PlanetConquest != null && snap.PlanetConquest.Records != null)
+            {
+                for (int i = 0; i < snap.PlanetConquest.Records.Count; i++)
+                {
+                    var rec = snap.PlanetConquest.Records[i];
+                    if (rec == null) continue;
+                    rec.UpgradeStartedAtIso ??= "";
+                    rec.UpgradeCompletesAtIso ??= "";
+                }
+            }
+
             return JsonUtility.ToJson(snap, true);
         }
 
@@ -1015,6 +1033,27 @@ namespace PlanetDiscover.Backend
                 snap.Inventory.MigratePetsFromBag();
                 snap.Inventory.MigrateFarmItemsFromBag();
                 snap.Inventory.MigrateHistoricalItemsFromBag();
+            }
+
+            if (snap.HasBaseUpgradeState && snap.BaseUpgradeState != null)
+            {
+                snap.Upgrades ??= new BaseUpgradeManager();
+                snap.Upgrades.ApplySnapshot(snap.BaseUpgradeState);
+            }
+            else if (snap.Upgrades != null)
+            {
+                snap.Upgrades.ActiveUpgrades ??= new List<BaseModuleUpgradeOrder>();
+            }
+
+            if (snap.PlanetConquest != null && snap.PlanetConquest.Records != null)
+            {
+                for (int i = 0; i < snap.PlanetConquest.Records.Count; i++)
+                {
+                    var rec = snap.PlanetConquest.Records[i];
+                    if (rec == null) continue;
+                    rec.UpgradeStartedAtIso ??= "";
+                    rec.UpgradeCompletesAtIso ??= "";
+                }
             }
 
             session.RestoreCoreState(

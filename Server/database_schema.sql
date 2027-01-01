@@ -479,6 +479,9 @@ CREATE TABLE IF NOT EXISTS player_planet_conquests (
     total_battles_fought        INTEGER NOT NULL DEFAULT 0,
     total_creeps_killed         INTEGER NOT NULL DEFAULT 0,
     total_generals_defeated     INTEGER NOT NULL DEFAULT 0,
+    upgrading_target_level      INTEGER CHECK (upgrading_target_level IS NULL OR upgrading_target_level BETWEEN 2 AND 5),
+    upgrade_started_at_ms       INTEGER,
+    upgrade_completes_at_ms     INTEGER,
     updated_at                  TEXT NOT NULL,
     PRIMARY KEY (account_id, planet_id)
 );
