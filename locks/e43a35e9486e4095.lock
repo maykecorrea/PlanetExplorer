@@ -1,0 +1,6 @@
+path=tools/e2e_suite/csharp_harness/Tier2BoundaryTests.cs
+agent=mira
+task=conquest-build-upgrade-timer-vfx
+branch=agent/mira/conquest-build-upgrade-timer-vfx
+since=2027-01-01T01:51:41Z
+expires=1798797101
