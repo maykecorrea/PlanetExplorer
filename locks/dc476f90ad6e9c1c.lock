@@ -1,0 +1,6 @@
+path=Portal/src/PlanetDiscoverPortal/Services/PortalCoordinator.cs
+agent=pulsar
+task=corrigir-travamento-em-10-e-loop-de
+branch=agent/pulsar/corrigir-travamento-em-10-e-loop-de
+since=2027-01-01T21:23:10Z
+expires=1798867390
