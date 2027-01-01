@@ -287,6 +287,10 @@ namespace PlanetDiscover.Presentation.SquadBattle
         {
             "DEFEAT", "DERROTA", "DÉFAITE", "DEFAITE", "NIEDERLAGE", "失败", "هزيمة"
         };
+        private static readonly string[] DrawKeywords =
+        {
+            "DRAW", "EMPATE", "平局", "ÉGALITÉ", "EGALITE", "UNENTSCHIEDEN", "تعادل"
+        };
         private static readonly GameLanguage[] AllLanguages =
         {
             GameLanguage.EN, GameLanguage.BR, GameLanguage.PT, GameLanguage.CH, GameLanguage.FR, GameLanguage.AL, GameLanguage.AR
@@ -317,7 +321,9 @@ namespace PlanetDiscover.Presentation.SquadBattle
         public float CurrentGameSpeed => _currentGameSpeed;
         public bool IsGamePaused => _isGamePaused;
         public Slider MusicVolumeSlider => _musicVolumeSlider;
-        public bool ModalOpen => _modal != null && _modal.gameObject.activeSelf;
+        private bool ClassicModalOpen => _modal != null && _modal.gameObject.activeSelf;
+        public bool ModalOpen => ClassicModalOpen || IsEndScreenOpen;
+        public bool IsEndScreenOpen => _endScreen != null && _endScreen.IsOpen;
 
         // ── Novos hooks publicos aditivos (safe no-op se nao vinculados) ──
         public float TacticalBottom => _lastTacBottom;
@@ -589,6 +595,8 @@ namespace PlanetDiscover.Presentation.SquadBattle
         private RectTransform _modalButtons;
         private bool _modalAllowBackdropClose = true;
         private bool _lastModalHasSettings;
+        private Vector4 _currentModalFrameBorder = ModalAnuBorder;
+        private SquadEndScreenView _endScreen;
 
         // Cache de Transforms para IsPointerOverHud
         private readonly List<RectTransform> _hudHitRects = new List<RectTransform>(24);
@@ -642,6 +650,7 @@ namespace PlanetDiscover.Presentation.SquadBattle
             BuildSelectionBox();
             BuildTooltip();
             BuildModal();
+            _endScreen = SquadEndScreenView.Create(Root.transform, _titleFont, _font);
 
             // Cache de RectTransforms fixos das 3 ilhas e barras (SEM _bottomBar — cliques nos vaos passam direto para o mundo!)
             _hudHitRects.Clear();
@@ -654,6 +663,8 @@ namespace PlanetDiscover.Presentation.SquadBattle
             _hudHitRects.Add(_globalQueueBar);
             _hudHitRects.Add(_modalScrim);
             _hudHitRects.Add(_modal);
+            if (_endScreen != null && _endScreen.transform is RectTransform endScreenRt)
+                _hudHitRects.Add(endScreenRt);
             for (int i = 0; i < _heroCards.Count; i++)
                 _hudHitRects.Add((RectTransform)_heroCards[i].btn.transform);
             _hudHitRects.Add(_tooltip);
@@ -2858,6 +2869,8 @@ namespace PlanetDiscover.Presentation.SquadBattle
             if (_modal != null)
             {
                 _modal.sizeDelta = new Vector2(Mathf.Min(880f, rootW - 40f), Mathf.Min(560f, rootH - 40f));
+                if (_modalFrameOverlay != null && _modalFrameOverlay.enabled)
+                    _modalFrameOverlay.pixelsPerUnitMultiplier = ComputePpum(_currentModalFrameBorder, 68f, _modal.sizeDelta.x, _modal.sizeDelta.y);
                 SyncModalSettingsLayout();
             }
 
@@ -4251,6 +4264,43 @@ namespace PlanetDiscover.Presentation.SquadBattle
             return false;
         }
 
+        private static bool IsWordChar(char c) => char.IsLetterOrDigit(c) || c == '_';
+
+        private static bool ContainsWholeWordIgnoreCase(string source, string word)
+        {
+            if (string.IsNullOrEmpty(source) || string.IsNullOrEmpty(word)) return false;
+            int idx = 0;
+            while ((idx = source.IndexOf(word, idx, StringComparison.OrdinalIgnoreCase)) >= 0)
+            {
+                bool startOk = idx == 0 || !IsWordChar(source[idx - 1]);
+                int end = idx + word.Length;
+                bool endOk = end >= source.Length || !IsWordChar(source[end]);
+                if (startOk && endOk) return true;
+                idx = end;
+            }
+            return false;
+        }
+
+        private static bool ContainsDrawKeyword(string source)
+        {
+            if (string.IsNullOrEmpty(source)) return false;
+            for (int i = 0; i < DrawKeywords.Length; i++)
+            {
+                string term = DrawKeywords[i];
+                if (string.IsNullOrEmpty(term)) continue;
+                if (string.Equals(term, "DRAW", StringComparison.OrdinalIgnoreCase))
+                {
+                    if (ContainsWholeWordIgnoreCase(source, term))
+                        return true;
+                }
+                else if (source.IndexOf(term, StringComparison.OrdinalIgnoreCase) >= 0)
+                {
+                    return true;
+                }
+            }
+            return false;
+        }
+
         private static void DetectModalTheme(string title, string themeOverride, out bool isVictory, out bool isDefeat)
         {
             isVictory = false;
@@ -4258,11 +4308,13 @@ namespace PlanetDiscover.Presentation.SquadBattle
             if (!string.IsNullOrEmpty(themeOverride))
             {
                 string ov = themeOverride.Trim();
+                if (ContainsWholeWordIgnoreCase(ov, "draw") || ov.IndexOf("empate", StringComparison.OrdinalIgnoreCase) >= 0) return;
                 if (ov.IndexOf("defeat", StringComparison.OrdinalIgnoreCase) >= 0 || ov.IndexOf("loss", StringComparison.OrdinalIgnoreCase) >= 0) { isDefeat = true; return; }
                 if (ov.IndexOf("victory", StringComparison.OrdinalIgnoreCase) >= 0 || ov.IndexOf("win", StringComparison.OrdinalIgnoreCase) >= 0) { isVictory = true; return; }
                 return;
             }
             if (string.IsNullOrEmpty(title)) return;
+            if (ContainsDrawKeyword(title)) return;
             if (ContainsAnyIgnoreCase(title, DefeatKeywords)) { isDefeat = true; return; }
             if (ContainsAnyIgnoreCase(title, VictoryKeywords)) { isVictory = true; return; }
             for (int i = 0; i < AllLanguages.Length; i++)
@@ -4282,14 +4334,14 @@ namespace PlanetDiscover.Presentation.SquadBattle
 
         private void HandleBackdropClick()
         {
-            if (!_modalAllowBackdropClose || !ModalOpen) return;
+            if (!_modalAllowBackdropClose || !ClassicModalOpen) return;
             HideModal();
             OnModalClosedByUser?.Invoke();
         }
 
         private void HandleCloseButtonClick()
         {
-            if (!ModalOpen) return;
+            if (!ClassicModalOpen) return;
             HideModal();
             OnModalClosedByUser?.Invoke();
         }
@@ -4338,10 +4390,17 @@ namespace PlanetDiscover.Presentation.SquadBattle
         {
             if (_musicPopup != null && _musicPopup.gameObject.activeSelf)
                 _musicPopup.gameObject.SetActive(false);
+            HideTooltip();
 
-            bool isVictory = !string.IsNullOrEmpty(bgResourcePath) && bgResourcePath.IndexOf("victory", StringComparison.OrdinalIgnoreCase) >= 0;
-            bool isDefeat = (!string.IsNullOrEmpty(bgResourcePath) && bgResourcePath.IndexOf("defeat", StringComparison.OrdinalIgnoreCase) >= 0)
-                         || (!string.IsNullOrEmpty(frameResourcePath) && frameResourcePath.IndexOf("archon", StringComparison.OrdinalIgnoreCase) >= 0);
+            bool isDraw = !string.IsNullOrEmpty(title) && ContainsDrawKeyword(title);
+            bool isVictory = !isDraw && !string.IsNullOrEmpty(bgResourcePath) && bgResourcePath.IndexOf("victory", StringComparison.OrdinalIgnoreCase) >= 0;
+            bool isDefeat = !isDraw && ((!string.IsNullOrEmpty(bgResourcePath) && bgResourcePath.IndexOf("defeat", StringComparison.OrdinalIgnoreCase) >= 0)
+                         || (!string.IsNullOrEmpty(frameResourcePath) && frameResourcePath.IndexOf("archon", StringComparison.OrdinalIgnoreCase) >= 0));
+            if (isDraw)
+            {
+                bgResourcePath = BgWarRoomPath;
+                frameResourcePath = FrameAnuPath;
+            }
 
             if (_modalScrim != null)
             {
@@ -4354,15 +4413,15 @@ namespace PlanetDiscover.Presentation.SquadBattle
             _modalTitle.color = isDefeat ? CrimsonDanger : GoldText;
             if (_modalTitleDivider != null) _modalTitleDivider.color = isDefeat ? CrimsonDanger : GoldBorder;
 
-            // Safe modals (Pause/Settings) permitem clique no scrim/X para fechar; Vitoria/Derrota exigem CTA explicito
-            bool allowDismiss = !isVictory && !isDefeat;
+            // Safe modals (Pause/Settings) permitem clique no scrim/X para fechar; Vitoria/Derrota/Empate exigem CTA explicito
+            bool allowDismiss = !isVictory && !isDefeat && !isDraw;
             SetModalBackdropDismissEnabled(allowDismiss);
 
             if (Root != null && Root.rect.width > 100f && Root.rect.height > 100f)
                 _modal.sizeDelta = new Vector2(Mathf.Min(880f, Root.rect.width - 40f), Mathf.Min(560f, Root.rect.height - 40f));
 
             string displayBody = body ?? "";
-            if (isVictory || isDefeat)
+            if (isVictory || isDefeat || isDraw)
                 displayBody = PopulateOutcomeKpisAndReward(displayBody, isDefeat);
             else
             {
@@ -4383,12 +4442,18 @@ namespace PlanetDiscover.Presentation.SquadBattle
                 var bgTex = LoadTextureCached(bgResourcePath) ?? LoadTextureCached(BgWarRoomPath);
                 _modalBgArt.texture = bgTex;
                 _modalBgArt.enabled = bgTex != null;
-                _modalBgArt.color = bgTex != null ? new Color(1f, 1f, 1f, isVictory || isDefeat ? 0.34f : 0.22f) : Color.clear;
+                _modalBgArt.color = bgTex != null ? new Color(1f, 1f, 1f, isVictory || isDefeat || isDraw ? 0.34f : 0.22f) : Color.clear;
             }
             if (_modalFrameOverlay != null)
             {
                 Vector4 border = isDefeat ? ModalArchonBorder : ModalAnuBorder;
-                var sprite = LoadSlicedFrameSprite(frameResourcePath, border) ?? LoadSlicedFrameSprite(FrameAnuPath, ModalAnuBorder);
+                var sprite = LoadSlicedFrameSprite(frameResourcePath, border);
+                if (sprite == null)
+                {
+                    border = ModalAnuBorder;
+                    sprite = LoadSlicedFrameSprite(FrameAnuPath, border);
+                }
+                _currentModalFrameBorder = border;
                 _modalFrameOverlay.sprite = sprite;
                 _modalFrameOverlay.pixelsPerUnitMultiplier = ComputePpum(border, 68f, _modal.sizeDelta.x, _modal.sizeDelta.y);
                 _modalFrameOverlay.enabled = sprite != null;
@@ -4409,7 +4474,7 @@ namespace PlanetDiscover.Presentation.SquadBattle
                 var act = buttons[i].onClick;
                 string btnLabel = buttons[i].label ?? "";
                 var b = MakeButton(_modalButtons, "Btn" + i, new Vector2(centerX - total * 0.5f + i * (w + gap), -8f), new Vector2(w, 52f), () => act?.Invoke());
-                bool isDangerBtn = IsDangerButtonLabel(btnLabel) || (isDefeat && i == 0);
+                bool isDangerBtn = IsDangerButtonLabel(btnLabel);
                 ApplyGoldButtonFrame(b, w, 52f, crimson: isDangerBtn);
                 string btnIcon = PickModalButtonIcon(btnLabel);
                 var iconRi = AddHudIcon((RectTransform)b.transform, "Icon", btnIcon, new Vector2(12f, -16f), 20f, preserveAspect: true);
@@ -4514,6 +4579,23 @@ namespace PlanetDiscover.Presentation.SquadBattle
             if (_modalScrim != null) _modalScrim.gameObject.SetActive(false);
         }
 
+        public void ShowConquestOutcomeScreen(SquadOutcomeScreenViewModel vm)
+        {
+            HideModal();
+            HideTooltip();
+            if (_musicPopup != null && _musicPopup.gameObject.activeSelf)
+                _musicPopup.gameObject.SetActive(false);
+            if (_endScreen != null)
+            {
+                _endScreen.transform.SetAsLastSibling();
+                _endScreen.Show(vm);
+            }
+        }
+
+        public void HideEndScreen() => _endScreen?.Hide();
+
+        public bool HandleEndScreenEscape() => _endScreen != null && _endScreen.HandleEscape();
+
         // ── Integracao TerraNova Overlay & Telemetria ────────────────────
 
         private void EnsureTerraNovaOverlayCache(float dt)
@@ -4560,6 +4642,7 @@ namespace PlanetDiscover.Presentation.SquadBattle
 
         public bool IsPointerOverHud(Vector2 screen)
         {
+            if (IsEndScreenOpen) return true;
             for (int i = 0; i < _hudHitRects.Count; i++)
             {
                 var rt = _hudHitRects[i];
@@ -4592,7 +4675,7 @@ namespace PlanetDiscover.Presentation.SquadBattle
                     ApplyResponsiveLayout(Root.rect.width, Root.rect.height);
             }
 
-            if (ModalOpen && HasActiveSettingsChild() != _lastModalHasSettings)
+            if (ClassicModalOpen && HasActiveSettingsChild() != _lastModalHasSettings)
                 SyncModalSettingsLayout();
 
             EnsureTerraNovaOverlayCache(dt);
@@ -4664,14 +4747,24 @@ namespace PlanetDiscover.Presentation.SquadBattle
 
         // ── Tooltip rico ancorado perto do cursor/elemento ───────────────
 
+        private void HideTooltip()
+        {
+            if (_tooltip != null && _tooltip.gameObject.activeSelf)
+                _tooltip.gameObject.SetActive(false);
+            _lastTooltipKey = null;
+        }
+
         private void UpdateTooltip()
         {
+            if (ModalOpen || IsEndScreenOpen)
+            {
+                HideTooltip();
+                return;
+            }
             var mouse = UnityEngine.InputSystem.Mouse.current;
             if (mouse == null)
             {
-                if (_tooltip != null && _tooltip.gameObject.activeSelf)
-                    _tooltip.gameObject.SetActive(false);
-                _lastTooltipKey = null;
+                HideTooltip();
                 return;
             }
 
