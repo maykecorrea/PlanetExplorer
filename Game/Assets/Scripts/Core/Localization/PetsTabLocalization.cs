@@ -9,7 +9,7 @@ namespace PlanetDiscover.Core.Localization
     /// Catálogo de localização nos 7 idiomas oficiais (<see cref="GameLanguage.BR"/>, <see cref="GameLanguage.PT"/>,
     /// <see cref="GameLanguage.EN"/>, <see cref="GameLanguage.FR"/>, <see cref="GameLanguage.AL"/>,
     /// <see cref="GameLanguage.CH"/>, <see cref="GameLanguage.AR"/>) para a aba exclusiva de Pets (zero peso / zero espaço),
-    /// incluindo todas as 64 passivas de <see cref="PetPassiveEffectsSystem"/>, nomes localizados e ações de transferência.
+    /// incluindo todas as 65 passivas de <see cref="PetPassiveEffectsSystem"/>, nomes localizados e ações de transferência.
     /// 100% C# 9.0 puro em <c>PlanetDiscover.Core.Localization</c>; zero emojis, zero glifos proibidos e
     /// zero Arabic Presentation Forms (compatível com NoBrokenUnicodeIconsInUiTests).
     /// </summary>
@@ -130,12 +130,13 @@ namespace PlanetDiscover.Core.Localization
             ["pet_t5_mantis_eclipse"] = "Eclipse Mantis (Pet)",
             ["pet_t5_serafim_plasma"] = "Plasma Seraph (Pet)",
 
-            // T6 Unique (10)
+            // T6 Unique (11)
             ["pet_t6_borboleta_anu"] = "Sovereign Butterfly of ANU (Pet)",
             ["pet_t6_egide_arquiteto"] = "Architect's Aegis (Pet)",
             ["pet_t6_fenix_relogio"] = "Astral Clockwork Phoenix (Pet)",
             ["pet_t6_gemeos_polaridade"] = "Twins of Polarity (Pet)",
             ["pet_t6_herdeiro_draconis"] = "Heir of Draconis (Pet)",
+            ["pet_t6_kirin_aureo"] = "Celestial Golden Kirin (Pet)",
             ["pet_t6_lotus_eterno"] = "Eternal Lotus (Pet)",
             ["pet_t6_olho_astrolabio"] = "Eye of the Astrolabe (Pet)",
             ["pet_t6_pantera_singular"] = "Singularity Panther (Pet)",
@@ -159,7 +160,7 @@ namespace PlanetDiscover.Core.Localization
             "cálice", "alvorada", "cometa", "caçador", "cria", "leviatã", "ômega",
             "escolopendra", "esfinge", "sílica", "hidra", "lótus", "serafim", "borboleta",
             "soberana", "égide", "arquiteto", "relógio", "gêmeos", "polaridade", "herdeiro",
-            "eterno", "olho", "pantera", "armada"
+            "áureo", "eterno", "olho", "pantera", "armada"
         };
 
         static PetsTabLocalization()
@@ -994,7 +995,7 @@ namespace PlanetDiscover.Core.Localization
         }
 
         // =====================================================================
-        // Passivas Únicas (64 Pets x 7 Idiomas) & Nomes de Exibição
+        // Passivas Únicas (65 Pets x 7 Idiomas) & Nomes de Exibição
         // =====================================================================
 
         /// <summary>Retorna o nome localizado da passiva única do pet nos 7 idiomas oficiais.</summary>
@@ -1691,7 +1692,7 @@ namespace PlanetDiscover.Core.Localization
                 "+18% 魔法伤害、+14% 火焰伤害与 +12% 暴击伤害。",
                 "+18% الضرر السحري، +14% ضرر النار و+12% ضرر الضربة الحاسمة.");
 
-            // ===== TIER 6 · ÚNICO (10) =====
+            // ===== TIER 6 · ÚNICO (11) =====
             RegPassive("pet_t6_borboleta_anu",
                 "Soberania da Borboleta", "Soberania da Borboleta", "Butterfly Sovereignty", "Souveraineté du Papillon", "Souveränität des Schmetterlings", "圣蝶主权", "سيادة الفراشة",
                 "Haste, +18% Dano Fís/Mág, +14% Recarga (CDR) e imune a Slow/Stop.",
@@ -1741,6 +1742,16 @@ namespace PlanetDiscover.Core.Localization
                 "+22% Magieschaden, +20% VER/M.VER-Durchdringung und +16% Feuerschaden.",
                 "+22% 魔法伤害、+20% 防御/魔防穿透与 +16% 火焰伤害。",
                 "+22% الضرر السحري، +20% اختراق الدفاع/الدفاع السحري و+16% ضرر النار.");
+
+            RegPassive("pet_t6_kirin_aureo",
+                "Graça do Kirin Áureo", "Graça do Kirin Áureo", "Golden Kirin's Grace", "Grâce du Kirin Doré", "Anmut des Goldenen Kirin", "金麟天恩", "نعمة الكيرين الذهبي",
+                "+14% Vel. Movimento, +16% Dano Crítico, +18% Cura e -12% todo Dano recebido.",
+                "+14% Vel. Movimento, +16% Dano Crítico, +18% Cura e -12% todo Dano recebido.",
+                "+14% Move Speed, +16% Critical Damage, +18% Healing, and -12% all Damage taken.",
+                "+14 % Vit. de Dépl., +16 % Dégâts Critiques, +18 % Soins et -12 % tous Dégâts subis.",
+                "+14% Lauftempo, +16% Kritischer Schaden, +18% Heilung und -12% aller erlittene Schaden.",
+                "+14% 移动速度、+16% 暴击伤害、+18% 治疗效果，受到的所有伤害 -12%。",
+                "+14% سرعة الحركة، +16% ضرر الضربة الحاسمة، +18% الشفاء و-12% كل الضرر المتلقى.");
 
             RegPassive("pet_t6_lotus_eterno",
                 "Lótus Imortal", "Lótus Imortal", "Immortal Lotus", "Lotus Immortel", "Unsterblicher Lotus", "不朽莲华", "اللوتس الخالد",

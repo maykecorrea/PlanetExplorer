@@ -5,9 +5,9 @@ using UnityEngine;
 namespace PlanetDiscover.Editor
 {
     /// <summary>
-    /// Importação automática dos 4 pets (Assets/Resources/Models/Pets/pet_*.fbx):
-    /// - Rig Legacy (componente Animation) para os cães, com clipes Idle/Walk/Run/Sniff em loop.
-    /// - Atlas de cores em Resources/Textures/Pets sem mipmaps (evita sangrar cores da paleta).
+    /// Importação automática de todos os pets (Assets/Resources/Models/Pets/pet_*.fbx):
+    /// - Rig Legacy (componente Animation) com clipes Idle/Walk/Run/Sniff/Idle2 em loop e Action em Once.
+    /// - Atlas de cores em Resources/Textures/Pets sem mipmaps (evita sangrar cores da paleta) e PBR linear/sRGB.
     /// </summary>
     public class PetModelImportPostprocessor : AssetPostprocessor
     {
@@ -23,21 +23,9 @@ namespace PlanetDiscover.Editor
             if (!norm.StartsWith(PetModelsFolder, StringComparison.OrdinalIgnoreCase)) return;
 
             var importer = (ModelImporter)assetImporter;
-            string fileName = System.IO.Path.GetFileNameWithoutExtension(norm);
-            bool isStaticPbrPet = fileName.StartsWith("pet_t", StringComparison.OrdinalIgnoreCase);
-
-            if (isStaticPbrPet)
-            {
-                importer.animationType = ModelImporterAnimationType.None;
-                importer.importAnimation = false;
-                importer.generateAnimations = ModelImporterGenerateAnimations.None;
-            }
-            else
-            {
-                importer.animationType = ModelImporterAnimationType.Legacy;
-                importer.importAnimation = true;
-                importer.generateAnimations = ModelImporterGenerateAnimations.GenerateAnimations;
-            }
+            importer.animationType = ModelImporterAnimationType.Legacy;
+            importer.importAnimation = true;
+            importer.generateAnimations = ModelImporterGenerateAnimations.GenerateAnimations;
             importer.materialImportMode = ModelImporterMaterialImportMode.ImportViaMaterialDescription;
             importer.importCameras = false;
             importer.importLights = false;
@@ -48,8 +36,6 @@ namespace PlanetDiscover.Editor
         {
             string norm = assetPath.Replace("\\", "/");
             if (!norm.StartsWith(PetModelsFolder, StringComparison.OrdinalIgnoreCase)) return;
-            string fileName = System.IO.Path.GetFileNameWithoutExtension(norm);
-            if (fileName.StartsWith("pet_t", StringComparison.OrdinalIgnoreCase)) return;
 
             var importer = (ModelImporter)assetImporter;
             var clips = importer.defaultClipAnimations;

@@ -25,7 +25,7 @@ namespace PlanetDiscover.Tests.EditMode
 
         private static List<string> GetAll64PetIds()
         {
-            var all = new List<string>(64);
+            var all = new List<string>(65);
             all.AddRange(StarterPetIds);
             all.AddRange(ExpandedPetCatalog.AllSixtyNewPetIds);
             return all;
@@ -92,7 +92,7 @@ namespace PlanetDiscover.Tests.EditMode
         public void All64Pets_HaveZeroWeight_AndRouteIntoOwnedPetIds_WithoutUsingBagSpaceOrWeight()
         {
             var allPets = GetAll64PetIds();
-            Assert.AreEqual(64, allPets.Count, "Expected 4 starter + 60 expanded pets.");
+            Assert.AreEqual(65, allPets.Count, "Expected 4 starter + 61 expanded pets.");
 
             var inv = new InventorySystem { MaxSlots = 1, MaxWeight = 0.1f };
             for (int i = 0; i < allPets.Count; i++)
@@ -113,8 +113,8 @@ namespace PlanetDiscover.Tests.EditMode
             Assert.AreEqual(0, inv.OverflowMailbox.Count, "Pets must not enter Inventory.OverflowMailbox.");
             Assert.AreEqual(0, inv.UsedGridCells, "Pets must occupy 0 grid cells.");
             Assert.AreEqual(0f, inv.CurrentWeight, 0.0001f, "Pets must contribute 0 weight.");
-            Assert.AreEqual(64, inv.OwnedPetIds.Count, "All 64 pets must be stored in OwnedPetIds.");
-            Assert.AreEqual(64, inv.GetDistinctOwnedPetIds().Count, "All 64 pets must be distinct.");
+            Assert.AreEqual(65, inv.OwnedPetIds.Count, "All 65 pets must be stored in OwnedPetIds.");
+            Assert.AreEqual(65, inv.GetDistinctOwnedPetIds().Count, "All 65 pets must be distinct.");
 
             for (int i = 0; i < allPets.Count; i++)
             {

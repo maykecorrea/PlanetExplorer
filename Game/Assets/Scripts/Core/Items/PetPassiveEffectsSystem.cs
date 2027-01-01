@@ -5,7 +5,7 @@ using PlanetDiscover.Core.Combat;
 namespace PlanetDiscover.Core.Items
 {
     /// <summary>
-    /// Identificador e descrição numérica de cada passiva única de Pet (4 iniciais + 60 T1..T6 = 64 pets).
+    /// Identificador e descrição numérica de cada passiva única de Pet (4 iniciais + 61 T1..T6 = 65 pets).
     /// Aplicadas automaticamente via <see cref="GearPassiveEffectsEngine.Evaluate(CombatUnitState)"/>
     /// e <see cref="RealTimeTacticalCombatEngine.EvaluateCombatantGear"/> com tetos globais seguros.
     /// </summary>
@@ -221,12 +221,13 @@ namespace PlanetDiscover.Core.Items
             Reg(new PetPassiveDefinition { PetId = "pet_t5_mantis_eclipse", PassiveId = "pp_t5_mantis_eclipse", NamePt = "Ceifa do Eclipse", DescriptionPt = "+20% Dano Crítico, +18% Executar (<50% HP) e +12% Dano Flanco.", CritDamageBonusPercent = 0.20f, ExecuteBelow50HpBonusPercent = 0.18f, BackFlankDamageBonusPercent = 0.12f });
             Reg(new PetPassiveDefinition { PetId = "pet_t5_serafim_plasma", PassiveId = "pp_t5_serafim_plasma", NamePt = "Asas de Plasma", DescriptionPt = "+18% Dano Mágico, +14% Dano de Fogo e +12% Dano Crítico.", MagicalDamageBonusPercent = 0.18f, FireDamageBonusPercent = 0.14f, CritDamageBonusPercent = 0.12f });
 
-            // ===== TIER 6 · ÚNICO (10 novos) =====
+            // ===== TIER 6 · ÚNICO (11 novos) =====
             Reg(new PetPassiveDefinition { PetId = "pet_t6_borboleta_anu", PassiveId = "pp_t6_borboleta_anu", NamePt = "Soberania da Borboleta", DescriptionPt = "Haste, +18% Dano Fís/Mág, +14% Recarga (CDR) e imune a Slow/Stop.", StartsWithHaste = true, PhysicalDamageBonusPercent = 0.18f, MagicalDamageBonusPercent = 0.18f, CooldownReductionPercent = 0.14f, ImmuneSlowOrStop = true });
             Reg(new PetPassiveDefinition { PetId = "pet_t6_egide_arquiteto", PassiveId = "pp_t6_egide_arquiteto", NamePt = "Égide do Arquiteto", DescriptionPt = "Shield/Protect/Shell, -16% todo Dano e imune a Knockback/Petrify.", StartsWithShield = true, StartsWithProtect = true, StartsWithShell = true, AllDamageTakenReduction = 0.16f, ImmuneKnockback = true, ImmunePetrifyOrDoom = true });
             Reg(new PetPassiveDefinition { PetId = "pet_t6_fenix_relogio", PassiveId = "pp_t6_fenix_relogio", NamePt = "Renascimento Cronal", DescriptionPt = "Inicia com Reraise, +18% Dano de Fogo e +12% Recarga (CDR).", StartsWithReraise = true, FireDamageBonusPercent = 0.18f, CooldownReductionPercent = 0.12f });
             Reg(new PetPassiveDefinition { PetId = "pet_t6_gemeos_polaridade", PassiveId = "pp_t6_gemeos_polaridade", NamePt = "Dupla Polaridade", DescriptionPt = "+14% Eco Duplo, +16% Dano Físico e +16% Dano Mágico.", DoubleActionEchoChance = 0.14f, PhysicalDamageBonusPercent = 0.16f, MagicalDamageBonusPercent = 0.16f });
             Reg(new PetPassiveDefinition { PetId = "pet_t6_herdeiro_draconis", PassiveId = "pp_t6_herdeiro_draconis", NamePt = "Sopro Draconis", DescriptionPt = "+22% Dano Mágico, +20% Perfuração DEF/MDEF e +16% Dano de Fogo.", MagicalDamageBonusPercent = 0.22f, DefPenetrationPercent = 0.20f, MDefPenetrationPercent = 0.20f, FireDamageBonusPercent = 0.16f });
+            Reg(new PetPassiveDefinition { PetId = "pet_t6_kirin_aureo", PassiveId = "pp_t6_kirin_aureo", NamePt = "Graça do Kirin Áureo", DescriptionPt = "+14% Vel. Movimento, +16% Dano Crítico, +18% Cura e -12% todo Dano recebido.", BonusMoveSpeedPercent = 0.14f, CritDamageBonusPercent = 0.16f, HealingBonusPercent = 0.18f, AllDamageTakenReduction = 0.12f });
             Reg(new PetPassiveDefinition { PetId = "pet_t6_lotus_eterno", PassiveId = "pp_t6_lotus_eterno", NamePt = "Lótus Imortal", DescriptionPt = "Inicia com Reraise, +28% Cura, -18% custo de MP e +18% Res. Debuff.", StartsWithReraise = true, HealingBonusPercent = 0.28f, MpCostDiscountPercent = 0.18f, DebuffResistPercent = 0.18f });
             Reg(new PetPassiveDefinition { PetId = "pet_t6_olho_astrolabio", PassiveId = "pp_t6_olho_astrolabio", NamePt = "Visão do Astrolábio", DescriptionPt = "+22% Ouro, +22% XP, +20% Drop e +12% Recarga (CDR).", BonusGoldPercent = 0.22f, BonusXpPercent = 0.22f, BonusDropRatePercent = 0.20f, CooldownReductionPercent = 0.12f });
             Reg(new PetPassiveDefinition { PetId = "pet_t6_pantera_singular", PassiveId = "pp_t6_pantera_singular", NamePt = "Salto Singular", DescriptionPt = "+26% Dano Crítico, +22% Executar (<50% HP) e +16% Vel. Ataque.", CritDamageBonusPercent = 0.26f, ExecuteBelow50HpBonusPercent = 0.22f, BonusAttackSpeedPercent = 0.16f });

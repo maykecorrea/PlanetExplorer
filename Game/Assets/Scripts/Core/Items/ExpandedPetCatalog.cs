@@ -5,13 +5,14 @@ using PlanetDiscover.Core.World;
 namespace PlanetDiscover.Core.Items
 {
     /// <summary>
-    /// Catálogo expandido dos 60 novos Pets Companheiros (T1 Normal .. T6 Único, 10 por tier).
+    /// Catálogo expandido dos 61 novos Pets Companheiros (T1..T5: 10 por tier, T6 Único: 11).
     /// Os 4 pets iniciais (pet_partoralemao, pet_pug, pet_roundrover, pet_spacesgip) permanecem
     /// registrados diretamente em <see cref="ItemCatalog"/> com seus status originais preservados.
-    /// Todos os 64 pets seguem <see cref="HistoricalItemRules.IsPet"/> (não vendem, não descartam, não entram em loja).
+    /// Todos os 65 pets seguem <see cref="HistoricalItemRules.IsPet"/> (não vendem, não descartam, não entram em loja).
     /// </summary>
     public static class ExpandedPetCatalog
     {
+        /// <summary>Todos os 61 IDs expandidos (nome legado preservado para compatibilidade).</summary>
         public static readonly string[] AllSixtyNewPetIds =
         {
             // T1 Normal (10)
@@ -29,9 +30,10 @@ namespace PlanetDiscover.Core.Items
             // T5 Ultra Lendário (10)
             "pet_t5_baleote_onix", "pet_t5_calice_alvorada", "pet_t5_cometa_cacador", "pet_t5_cria_leviata", "pet_t5_dread_omega",
             "pet_t5_escolopendra_crono", "pet_t5_esfinge_silica", "pet_t5_hidra_lotus", "pet_t5_mantis_eclipse", "pet_t5_serafim_plasma",
-            // T6 Único (10)
+            // T6 Único (11)
             "pet_t6_borboleta_anu", "pet_t6_egide_arquiteto", "pet_t6_fenix_relogio", "pet_t6_gemeos_polaridade", "pet_t6_herdeiro_draconis",
-            "pet_t6_lotus_eterno", "pet_t6_olho_astrolabio", "pet_t6_pantera_singular", "pet_t6_quelonio_cidadela", "pet_t6_valquiria_armada"
+            "pet_t6_kirin_aureo", "pet_t6_lotus_eterno", "pet_t6_olho_astrolabio", "pet_t6_pantera_singular", "pet_t6_quelonio_cidadela",
+            "pet_t6_valquiria_armada"
         };
 
         public static void RegisterAll(Action<ItemDefinition> add)
@@ -159,6 +161,8 @@ namespace PlanetDiscover.Core.Items
                 atk: 58, mag: 58, def: 42, mdef: 44, spd: 15, hp: 440, mp: 205, crit: 0.16f, hit: 0.16f, range: 1);
             Reg(add, "pet_t6_herdeiro_draconis", "Herdeiro de Draconis", EquipmentRarityTier.Unique, PlanetBiome.Volcanic, 80, 5, 56500,
                 atk: 56, mag: 62, def: 46, mdef: 48, spd: 13, hp: 480, mp: 215, crit: 0.18f, hit: 0.15f, range: 2);
+            Reg(add, "pet_t6_kirin_aureo", "Kirin Áureo Celestial", EquipmentRarityTier.Unique, PlanetBiome.Crystalline, 80, 5, 56000,
+                atk: 54, mag: 58, def: 52, mdef: 56, spd: 16, hp: 510, mp: 230, crit: 0.17f, hit: 0.17f, range: 2);
             Reg(add, "pet_t6_lotus_eterno", "Lótus Eterno", EquipmentRarityTier.Unique, PlanetBiome.Temperate, 80, 5, 53500,
                 atk: 38, mag: 60, def: 48, mdef: 64, spd: 11, hp: 500, mp: 260, crit: 0.12f, hit: 0.14f, range: 1);
             Reg(add, "pet_t6_olho_astrolabio", "Olho do Astrolábio", EquipmentRarityTier.Unique, PlanetBiome.Crystalline, 80, 5, 55000,
