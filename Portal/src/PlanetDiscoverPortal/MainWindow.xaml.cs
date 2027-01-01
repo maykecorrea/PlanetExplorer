@@ -73,6 +73,7 @@ public partial class MainWindow : Window
 
     private readonly PortalCoordinator _coordinator = new();
     private readonly PortalAccountService _accountService;
+    private volatile bool _isClosed;
 
     public MainWindow()
     {
@@ -82,7 +83,12 @@ public partial class MainWindow : Window
         StateChanged += OnWindowStateChanged;
         Loaded += OnWindowLoaded;
         Activated += (_, _) => _ = _coordinator.OnWindowActivatedAsync();
-        Closed += (_, _) => _coordinator.Dispose();
+        Closed += (_, _) =>
+        {
+            _isClosed = true;
+            _coordinator.OnEventToUi -= SendEventToWebView;
+            _coordinator.Dispose();
+        };
     }
 
     private void OnSourceInitialized(object? sender, EventArgs e)
@@ -460,11 +466,37 @@ public partial class MainWindow : Window
 
     private void SendEventToWebView(string eventName, object payload)
     {
-        Dispatcher.BeginInvoke(() =>
+        if (_isClosed) return;
+
+        var dispatcher = Dispatcher;
+        if (dispatcher == null || dispatcher.HasShutdownStarted || dispatcher.HasShutdownFinished)
+            return;
+
+        string json;
+        try
         {
-            if (PortalWebView.CoreWebView2 == null) return;
-            string json = JsonSerializer.Serialize(new { type = eventName, payload });
-            PortalWebView.CoreWebView2.PostWebMessageAsJson(json);
-        });
+            // Serializa fora da UI thread para não travar o WPF e capturar um snapshot consistente do payload.
+            json = JsonSerializer.Serialize(new { type = eventName, payload });
+        }
+        catch
+        {
+            return;
+        }
+
+        try
+        {
+            dispatcher.BeginInvoke(() =>
+            {
+                if (_isClosed) return;
+                try
+                {
+                    var core = PortalWebView?.CoreWebView2;
+                    if (core == null) return;
+                    core.PostWebMessageAsJson(json);
+                }
+                catch { }
+            });
+        }
+        catch { }
     }
 }

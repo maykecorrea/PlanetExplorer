@@ -791,10 +791,12 @@
       btn.classList.add('state-verifying');
       lbl.textContent = 'VERIFICANDO...';
       btn.disabled = true;
+      cancelBtn.classList.remove('hidden');
+      cancelBtn.onclick = () => post('cancel', { gameId: game.id });
       progBox.classList.remove('hidden');
       shieldRow.classList.add('hidden');
-      const pct = Math.round(st.progressPercent || 0);
-      $('statusText').textContent = `Validando integridade dos arquivos (${pct}%)`;
+      const pct = Math.max(0, Math.min(100, Math.round(st.progressPercent || 0)));
+      $('statusText').textContent = st.statusText || `Validando integridade dos arquivos (${pct}%)`;
       $('speedText').textContent = `${pct}%`;
       $('progressFill').style.width = `${Math.max(2, Math.min(100, pct))}%`;
     } else if (st.state === 'downloading') {
@@ -816,7 +818,7 @@
       const remaining = Math.max(0, (st.deltaDownloadBytes || 0) - (st.resumedBytes || 0));
       btn.classList.add('state-update');
       lbl.textContent = st.hasResumeData
-        ? `CONTINUAR (${fmtBytes(remaining)})`
+        ? (remaining > 0 ? `CONTINUAR (${fmtBytes(remaining)})` : 'APLICAR ATUALIZAÇÃO')
         : `ATUALIZAR (${fmtBytes(st.deltaDownloadBytes)})`;
       btn.onclick = () => {
         playUiSfx('play');
@@ -829,7 +831,7 @@
       const remaining = Math.max(0, (st.deltaDownloadBytes || 0) - (st.resumedBytes || 0));
       btn.classList.add('state-ready');
       lbl.textContent = st.hasResumeData
-        ? `CONTINUAR (${fmtBytes(remaining)})`
+        ? (remaining > 0 ? `CONTINUAR (${fmtBytes(remaining)})` : 'CONTINUAR')
         : (st.remoteVersion ? `INSTALAR (${fmtBytes(st.deltaDownloadBytes)})` : 'INSTALAR');
       btn.onclick = () => {
         playUiSfx('play');

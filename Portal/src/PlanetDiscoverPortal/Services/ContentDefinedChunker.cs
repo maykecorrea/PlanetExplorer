@@ -80,7 +80,7 @@ public sealed class GearChunker
     }
 
     /// <summary>Varre um arquivo local inteiro e devolve (offset, tamanho, sha256) de cada bloco CDC.</summary>
-    public static async Task<List<ScannedChunk>> ScanFileAsync(string path, ChunkingInfo p, CancellationToken ct)
+    public static async Task<List<ScannedChunk>> ScanFileAsync(string path, ChunkingInfo p, CancellationToken ct, Action<long>? onBytesRead = null)
     {
         var result = new List<ScannedChunk>();
         var chunker = new GearChunker(p.Min, p.Avg, p.Max);
@@ -89,8 +89,11 @@ public sealed class GearChunker
         using var fs = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite, 1 << 20, FileOptions.SequentialScan | FileOptions.Asynchronous);
         var buf = new byte[1 << 20];
         int r;
-        while ((r = await fs.ReadAsync(buf.AsMemory(0, buf.Length), ct)) > 0)
+        while ((r = await fs.ReadAsync(buf.AsMemory(0, buf.Length), ct).ConfigureAwait(false)) > 0)
+        {
             chunker.Push(buf.AsSpan(0, r), Add);
+            if (r > 0) onBytesRead?.Invoke(r);
+        }
         chunker.End(Add);
         return result;
     }

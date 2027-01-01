@@ -1,3 +1,5 @@
+using System.Collections.Concurrent;
+using System.ComponentModel;
 using System.Diagnostics;
 using System.IO;
 using System.Net;
@@ -30,7 +32,8 @@ public sealed class PortalCoordinator : IDisposable
     private readonly SemaphoreSlim _refreshGate = new(1, 1);
     private readonly Dictionary<string, DeltaManifest> _remoteManifests = new(StringComparer.OrdinalIgnoreCase);
     private readonly Dictionary<string, GameStateSnapshot> _states = new(StringComparer.OrdinalIgnoreCase);
-    private readonly Dictionary<string, CancellationTokenSource> _activeOps = new(StringComparer.OrdinalIgnoreCase);
+    private readonly ConcurrentDictionary<string, CancellationTokenSource> _activeOps = new(StringComparer.OrdinalIgnoreCase);
+    private readonly object _progressLock = new();
     private readonly CancellationTokenSource _disposeCts = new();
     private DateTime _lastProgressPushUtc = DateTime.MinValue;
     private DateTime _lastRemoteCheckUtc = DateTime.MinValue;
@@ -39,6 +42,13 @@ public sealed class PortalCoordinator : IDisposable
     private PortalReleaseInfo? _remotePortalRelease;
     private CancellationTokenSource? _portalUpdateCts;
     private bool _portalUpdateInProgress;
+
+    private sealed class DirectProgress<T> : IProgress<T>
+    {
+        private readonly Action<T> _handler;
+        public DirectProgress(Action<T> handler) => _handler = handler;
+        public void Report(T value) => _handler(value);
+    }
 
     public PortalCatalog Catalog { get; private set; } = new();
     public PortalConfigStore ConfigStore => _config;
@@ -247,10 +257,14 @@ public sealed class PortalCoordinator : IDisposable
     {
         var game = Catalog.Games.FirstOrDefault(g => string.Equals(g.Id, gameId, StringComparison.OrdinalIgnoreCase));
         if (game == null || !string.Equals(game.Status, "available", StringComparison.OrdinalIgnoreCase)) return;
-        if (_activeOps.ContainsKey(gameId)) return;
 
         var cts = new CancellationTokenSource();
-        _activeOps[gameId] = cts;
+        if (!_activeOps.TryAdd(gameId, cts))
+        {
+            cts.Dispose();
+            return;
+        }
+
         var st = _states[gameId];
         st.ErrorMessage = "";
         st.IsCheckingUpdate = false;
@@ -263,7 +277,7 @@ public sealed class PortalCoordinator : IDisposable
             st.StatusText = "Buscando manifesto de atualização no GitHub Releases...";
             PushGameState(st);
 
-            var remote = await FetchRemoteManifestAsync(game.ManifestUrl, cts.Token);
+            var remote = await FetchRemoteManifestAsync(game.ManifestUrl, cts.Token).ConfigureAwait(false);
             if (remote == null)
                 throw new InvalidOperationException("Manifesto de versão ainda não publicado no GitHub Releases (aguarde o próximo build finalizar).");
 
@@ -275,62 +289,96 @@ public sealed class PortalCoordinator : IDisposable
 
             string installDir = _config.GetGameInstallDir(game);
             st.InstallDir = installDir;
+            string exeRel = !string.IsNullOrWhiteSpace(remote.Executable) ? remote.Executable : game.ExecutableRelativePath;
 
-            var analyzeProgress = new Progress<(double pct, string msg)>(p =>
+            var analyzeProgress = new DirectProgress<(double pct, string msg)>(p =>
             {
-                st.ProgressPercent = p.pct * 0.10;
+                double clamped = Math.Clamp(p.pct, 0, 100);
+                st.ProgressPercent = clamped;
                 st.StatusText = p.msg;
-                PushGameStateThrottled(st);
+                if (clamped >= 100)
+                    PushGameState(st);
+                else
+                    PushGameStateThrottled(st);
             });
-
-            var plan = await _patcher.AnalyzeDeltaAsync(installDir, remote, forceRepair, analyzeProgress, cts.Token);
-            st.DeltaDownloadBytes = plan.DownloadCompressedBytes;
-
-            if (plan.FilesNeedingUpdate.Count == 0 && plan.ObsoleteRelativePaths.Count == 0)
-            {
-                st.State = "ready";
-                st.InstalledVersion = remote.Version;
-                st.ProgressPercent = 100;
-                st.IsCheckingUpdate = false;
-                st.UpdateCheckFailed = false;
-                st.StatusText = $"Todos os {plan.FilesUpToDate} arquivos verificados — pronto para jogar!";
-                PushGameState(st);
-                return;
-            }
-
-            st.State = "downloading";
-            st.StatusText = plan.ChunksReusedLocally > 0
-                ? $"Atualização Delta: reaproveitando {plan.ChunksReusedLocally} blocos locais, baixando {FormatBytes(plan.DownloadCompressedBytes)}..."
-                : $"Baixando instalação inicial ({FormatBytes(plan.DownloadCompressedBytes)})...";
-            PushGameState(st);
 
             void OnApplyProgress(double pct, long done, long total, double speed, double etaSec, string msg)
             {
-                st.ProgressPercent = pct;
+                double clamped = Math.Clamp(pct, 0, 100);
+                st.ProgressPercent = clamped;
                 st.DownloadedBytes = done;
                 st.DeltaDownloadBytes = total;
                 st.SpeedBytesPerSec = speed;
                 st.EtaSeconds = etaSec;
                 st.StatusText = msg;
-                PushGameStateThrottled(st);
+                if (clamped >= 100)
+                    PushGameState(st);
+                else
+                    PushGameStateThrottled(st);
             }
 
-            try
+            bool alreadyUpToDate = false;
+            await Task.Run(async () =>
             {
-                await _patcher.ApplyDeltaUpdateAsync(installDir, remote, plan, OnApplyProgress, cts.Token);
-            }
-            catch (LocalDataMismatchException)
-            {
-                // Algum arquivo local mudou fora do Portal: refaz a análise com verificação completa (só rebaixa o que for preciso)
-                st.State = "verifying";
-                st.StatusText = "Arquivo local alterado — verificando tudo e reparando...";
-                PushGameState(st);
-                var repairPlan = await _patcher.AnalyzeDeltaAsync(installDir, remote, true, analyzeProgress, cts.Token);
+                var plan = await _patcher.AnalyzeDeltaAsync(installDir, remote, forceRepair, analyzeProgress, cts.Token).ConfigureAwait(false);
+                st.DeltaDownloadBytes = plan.DownloadCompressedBytes;
+
+                if (plan.FilesNeedingUpdate.Count == 0 && plan.ObsoleteRelativePaths.Count == 0)
+                {
+                    st.State = "ready";
+                    st.InstalledVersion = remote.Version;
+                    st.ProgressPercent = 100;
+                    st.IsCheckingUpdate = false;
+                    st.UpdateCheckFailed = false;
+                    st.StatusText = $"Todos os {plan.FilesUpToDate} arquivos verificados — pronto para jogar!";
+                    PushGameState(st);
+                    alreadyUpToDate = true;
+                    return;
+                }
+
+                if (IsGameExecutableRunning(installDir, exeRel))
+                    throw new InvalidOperationException("O jogo ainda está aberto em segundo plano. Feche o jogo (ou encerre PlanetDiscover.exe no Gerenciador de Tarefas) e clique em Continuar.");
+
                 st.State = "downloading";
-                st.DeltaDownloadBytes = repairPlan.DownloadCompressedBytes;
+                st.ProgressPercent = 0;
+                st.StatusText = plan.ChunksReusedLocally > 0
+                    ? $"Atualização Delta: reaproveitando {plan.ChunksReusedLocally} blocos locais, baixando {FormatBytes(plan.DownloadCompressedBytes)}..."
+                    : $"Baixando instalação inicial ({FormatBytes(plan.DownloadCompressedBytes)})...";
                 PushGameState(st);
-                await _patcher.ApplyDeltaUpdateAsync(installDir, remote, repairPlan, OnApplyProgress, cts.Token);
-            }
+
+                try
+                {
+                    await _patcher.ApplyDeltaUpdateAsync(installDir, remote, plan, OnApplyProgress, cts.Token).ConfigureAwait(false);
+                }
+                catch (LocalDataMismatchException ex)
+                {
+                    // Algum bloco local/staged divergiu: descarta apenas os chunks staged do arquivo afetado e refaz análise/reparo.
+                    var badFile = remote.Files.FirstOrDefault(f => string.Equals(f.Path, ex.RelativePath, StringComparison.OrdinalIgnoreCase));
+                    DeltaPatchEngine.PurgeStagedChunksForFile(installDir, badFile);
+
+                    st.State = "verifying";
+                    st.ProgressPercent = 0;
+                    st.StatusText = $"Arquivo inconsistente ({Path.GetFileName(ex.RelativePath)}) — validando e reparando...";
+                    PushGameState(st);
+
+                    var repairPlan = await _patcher.AnalyzeDeltaAsync(installDir, remote, true, analyzeProgress, cts.Token).ConfigureAwait(false);
+
+                    if ((repairPlan.FilesNeedingUpdate.Count > 0 || repairPlan.ObsoleteRelativePaths.Count > 0) &&
+                        IsGameExecutableRunning(installDir, exeRel))
+                    {
+                        throw new InvalidOperationException("O jogo ainda está aberto em segundo plano. Feche o jogo (ou encerre PlanetDiscover.exe no Gerenciador de Tarefas) e clique em Continuar.");
+                    }
+
+                    st.State = "downloading";
+                    st.ProgressPercent = 0;
+                    st.DeltaDownloadBytes = repairPlan.DownloadCompressedBytes;
+                    PushGameState(st);
+                    await _patcher.ApplyDeltaUpdateAsync(installDir, remote, repairPlan, OnApplyProgress, cts.Token).ConfigureAwait(false);
+                }
+            }, cts.Token).ConfigureAwait(false);
+
+            if (alreadyUpToDate)
+                return;
 
             st.State = "ready";
             st.InstalledVersion = remote.Version;
@@ -388,7 +436,7 @@ public sealed class PortalCoordinator : IDisposable
         }
         finally
         {
-            _activeOps.Remove(gameId);
+            _activeOps.TryRemove(gameId, out _);
             cts.Dispose();
         }
     }
@@ -396,7 +444,9 @@ public sealed class PortalCoordinator : IDisposable
     public void CancelOperation(string gameId)
     {
         if (_activeOps.TryGetValue(gameId, out var cts))
-            cts.Cancel();
+        {
+            try { cts.Cancel(); } catch (ObjectDisposedException) { }
+        }
     }
 
     public void LaunchGame(string gameId)
@@ -656,18 +706,18 @@ public sealed class PortalCoordinator : IDisposable
             ? url.Substring(0, url.Length - "manifest.json".Length) + "manifest.v2.json"
             : url;
 
-        var v2 = await FetchManifestJsonWithRetryAsync(primaryV2Url, ct);
+        var v2 = await FetchManifestJsonWithRetryAsync(primaryV2Url, ct).ConfigureAwait(false);
         if (v2 != null && v2.Files.Count > 0) return v2;
 
         // 2) Auto-cura via GitHub Releases API: se game-win64-latest estiver degradado ou com erro CDN,
         //    descobre a release imutável game-win64-v* mais recente com manifest.v2.json válido.
-        var healed = await TryFetchLatestManifestViaReleasesApiAsync(ct);
+        var healed = await TryFetchLatestManifestViaReleasesApiAsync(ct).ConfigureAwait(false);
         if (healed != null && healed.Files.Count > 0) return healed;
 
         // 3) Fallback legado: manifesto schema 1 (somente se a URL original era /manifest.json)
         if (!string.Equals(primaryV2Url, url, StringComparison.OrdinalIgnoreCase))
         {
-            var v1 = await FetchManifestJsonWithRetryAsync(url, ct);
+            var v1 = await FetchManifestJsonWithRetryAsync(url, ct).ConfigureAwait(false);
             if (v1 != null && v1.Files.Count > 0) return v1;
         }
 
@@ -683,7 +733,7 @@ public sealed class PortalCoordinator : IDisposable
             try
             {
                 string busted = AppendCacheBuster(url, attempt);
-                using var resp = await _http.GetAsync(busted, ct);
+                using var resp = await _http.GetAsync(busted, ct).ConfigureAwait(false);
 
                 if (resp.StatusCode is HttpStatusCode.NotFound or HttpStatusCode.Gone)
                     return null;
@@ -692,13 +742,13 @@ public sealed class PortalCoordinator : IDisposable
                 {
                     if (IsTransientStatus(resp.StatusCode) && attempt < maxAttempts)
                     {
-                        await DelayRetryAsync(attempt, ct);
+                        await DelayRetryAsync(attempt, ct).ConfigureAwait(false);
                         continue;
                     }
                     return null;
                 }
 
-                string json = await resp.Content.ReadAsStringAsync(ct);
+                string json = await resp.Content.ReadAsStringAsync(ct).ConfigureAwait(false);
                 var parsed = JsonSerializer.Deserialize<DeltaManifest>(json);
                 if (parsed != null && parsed.Files.Count > 0) return parsed;
                 return null;
@@ -709,7 +759,7 @@ public sealed class PortalCoordinator : IDisposable
             }
             catch when (attempt < maxAttempts)
             {
-                await DelayRetryAsync(attempt, ct);
+                await DelayRetryAsync(attempt, ct).ConfigureAwait(false);
             }
             catch
             {
@@ -725,10 +775,10 @@ public sealed class PortalCoordinator : IDisposable
         {
             string repo = string.IsNullOrWhiteSpace(Catalog.PortalRepo) ? DefaultReleasesRepo : Catalog.PortalRepo.Trim();
             string apiUrl = $"{_gitHubApiBase}/repos/{repo}/releases?per_page=15";
-            using var resp = await _http.GetAsync(apiUrl, ct);
+            using var resp = await _http.GetAsync(apiUrl, ct).ConfigureAwait(false);
             if (!resp.IsSuccessStatusCode) return null;
 
-            using var doc = JsonDocument.Parse(await resp.Content.ReadAsStringAsync(ct));
+            using var doc = JsonDocument.Parse(await resp.Content.ReadAsStringAsync(ct).ConfigureAwait(false));
             if (doc.RootElement.ValueKind != JsonValueKind.Array) return null;
 
             var candidates = new List<(int Build, string ManifestUrl)>();
@@ -771,14 +821,14 @@ public sealed class PortalCoordinator : IDisposable
 
             foreach (var cand in candidates.OrderByDescending(c => c.Build).Take(3))
             {
-                var manifest = await FetchManifestJsonWithRetryAsync(cand.ManifestUrl, ct);
+                var manifest = await FetchManifestJsonWithRetryAsync(cand.ManifestUrl, ct).ConfigureAwait(false);
                 if (manifest != null && manifest.Files.Count > 0)
                     return manifest;
             }
 
             if (!string.IsNullOrWhiteSpace(latestTagManifestUrl))
             {
-                var manifest = await FetchManifestJsonWithRetryAsync(latestTagManifestUrl, ct);
+                var manifest = await FetchManifestJsonWithRetryAsync(latestTagManifestUrl, ct).ConfigureAwait(false);
                 if (manifest != null && manifest.Files.Count > 0)
                     return manifest;
             }
@@ -795,7 +845,7 @@ public sealed class PortalCoordinator : IDisposable
     private async Task DelayRetryAsync(int attempt, CancellationToken ct)
     {
         if (_retryBaseDelay <= TimeSpan.Zero) return;
-        await Task.Delay(TimeSpan.FromMilliseconds(_retryBaseDelay.TotalMilliseconds * attempt), ct);
+        await Task.Delay(TimeSpan.FromMilliseconds(_retryBaseDelay.TotalMilliseconds * attempt), ct).ConfigureAwait(false);
     }
 
     private static string AppendCacheBuster(string url, int attempt = 1)
@@ -815,13 +865,100 @@ public sealed class PortalCoordinator : IDisposable
 
     private bool IsAnyGameBusy()
     {
-        if (_activeOps.Count > 0) return true;
+        if (!_activeOps.IsEmpty) return true;
         foreach (var st in _states.Values)
         {
             if (st.State is "downloading" or "verifying" or "playing")
                 return true;
         }
         return false;
+    }
+
+    private static bool IsGameExecutableRunning(string installDir, string exeRel)
+    {
+        if (string.IsNullOrWhiteSpace(installDir) || string.IsNullOrWhiteSpace(exeRel))
+            return false;
+        if (!Directory.Exists(installDir))
+            return false;
+
+        string normalizedExeRel = exeRel.Replace('\\', Path.DirectorySeparatorChar).Replace('/', Path.DirectorySeparatorChar);
+        string procName = Path.GetFileNameWithoutExtension(normalizedExeRel);
+        if (string.IsNullOrWhiteSpace(procName))
+            return false;
+
+        string fullInstallDir;
+        string fullExePath;
+        try
+        {
+            fullInstallDir = Path.GetFullPath(installDir)
+                .TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar)
+                + Path.DirectorySeparatorChar;
+            fullExePath = Path.GetFullPath(Path.Combine(installDir, normalizedExeRel));
+        }
+        catch
+        {
+            return false;
+        }
+
+        var comparison = OperatingSystem.IsWindows()
+            ? StringComparison.OrdinalIgnoreCase
+            : StringComparison.Ordinal;
+
+        Process[] procs;
+        try
+        {
+            procs = Process.GetProcessesByName(procName);
+        }
+        catch
+        {
+            return false;
+        }
+
+        bool running = false;
+        foreach (var proc in procs)
+        {
+            try
+            {
+                if (!running && !proc.HasExited)
+                {
+                    string? mainPath = null;
+                    try
+                    {
+                        mainPath = proc.MainModule?.FileName;
+                    }
+                    catch (Win32Exception)
+                    {
+                        // Sem permissão para inspecionar o módulo (ex.: outro usuário/elevado): evita falso positivo.
+                        continue;
+                    }
+                    catch (InvalidOperationException)
+                    {
+                        // Processo encerrou entre a listagem e a leitura do módulo.
+                        continue;
+                    }
+
+                    if (!string.IsNullOrWhiteSpace(mainPath))
+                    {
+                        string fullMainPath = Path.GetFullPath(mainPath);
+                        if (string.Equals(fullMainPath, fullExePath, comparison) ||
+                            fullMainPath.StartsWith(fullInstallDir, comparison))
+                        {
+                            running = true;
+                        }
+                    }
+                }
+            }
+            catch
+            {
+                // Cross-platform/permissões: ignora sem falhar.
+            }
+            finally
+            {
+                proc.Dispose();
+            }
+        }
+
+        return running;
     }
 
     private void PushPortalUpdate(PortalUpdateSnapshot snap)
@@ -1015,13 +1152,23 @@ public sealed class PortalCoordinator : IDisposable
 
     private void PushFullSnapshot() => OnEventToUi?.Invoke("snapshot", GetFullSnapshotPayload());
 
-    private void PushGameState(GameStateSnapshot st) => OnEventToUi?.Invoke("gameState", st);
+    private void PushGameState(GameStateSnapshot st)
+    {
+        lock (_progressLock)
+        {
+            _lastProgressPushUtc = DateTime.UtcNow;
+        }
+        OnEventToUi?.Invoke("gameState", st);
+    }
 
     private void PushGameStateThrottled(GameStateSnapshot st)
     {
-        var now = DateTime.UtcNow;
-        if ((now - _lastProgressPushUtc).TotalMilliseconds < 100) return;
-        _lastProgressPushUtc = now;
+        lock (_progressLock)
+        {
+            var now = DateTime.UtcNow;
+            if ((now - _lastProgressPushUtc).TotalMilliseconds < 100) return;
+            _lastProgressPushUtc = now;
+        }
         OnEventToUi?.Invoke("gameState", st);
     }
 
