@@ -176,7 +176,7 @@ namespace PlanetDiscover.Presentation
             {
                 Style = WeaponMotionStyle.SwordAndShield,
                 DisplayName = "Espada & Escudo",
-                RelaxedIdleClip = "Sword_and_Shield_Pack_sword and shield idle",
+                RelaxedIdleClip = CharacterIdlePersonalityCatalog.UnarmedIdle,
                 CombatIdleClip = "Sword_and_Shield_Pack_sword and shield idle",
                 // Andar/corrida retos (fix/hero-run-collision): "sword and shield walk/run" tinham o tronco girado 24°/25° (pico 60°).
                 // O sprint deste estilo já era "Running" (maior passada), então continua igual.
@@ -218,7 +218,7 @@ namespace PlanetDiscover.Presentation
             {
                 Style = WeaponMotionStyle.OneHandBlade,
                 DisplayName = "Lâmina Ágil 1 Mão",
-                RelaxedIdleClip = "Sword_and_Shield_Pack_sword and shield idle (4)",
+                RelaxedIdleClip = CharacterIdlePersonalityCatalog.UnarmedIdle,
                 CombatIdleClip = "Sword_and_Shield_Pack_sword and shield idle (4)",
                 WalkForwardClip = "ANDARDOHEROI1",
                 WalkBackClip = "Sword_and_Shield_Pack_sword and shield walk (2)",

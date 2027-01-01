@@ -1145,6 +1145,8 @@ namespace PlanetDiscover.Presentation
             _loadedClips[HeroMotionState.AfkDanceFemale] = clip;
             CurrentState = HeroMotionState.IdleOrStop;
             _activeDynamicClipName = GetResourceNameOfClip(clip);
+            if (!string.IsNullOrEmpty(_activeDynamicClipName) && !IsCombatOrGunStanceClipName(_activeDynamicClipName))
+                _preferredIdleClipOverride = _activeDynamicClipName;
 
             PlaySpecificClip(clip, Mathf.Clamp(speed, 0.2f, 2f), instant: true, loop: true, blendSeconds: 0f, startNormalizedTime: Mathf.Repeat(startNormalized, 1f));
             if (_graph.IsValid())
@@ -1179,34 +1181,27 @@ namespace PlanetDiscover.Presentation
 
         private string ResolveRelaxedIdleClipName()
         {
-            if (UseCustomAvatarRelaxedIdle(out string customRelaxedIdle))
-                return customRelaxedIdle;
-            // Com arma equipada em campo: usa sempre o idle parado único da arma (cada tipo de arma tem o seu).
-            if (HasEquippedWeapon)
+            UseCustomAvatarRelaxedIdle(out string customRelaxedIdle);
+            bool hasGunFamily = _gunFamily != GunFamily.None;
+            bool arcanaActive = _arcanaPersonalityActive && _activeArcanaGenderSet != null;
+            var candidates = HeroRelaxedIdleRules.BuildRelaxedIdleCandidateOrder(
+                customAvatarIdleClip: customRelaxedIdle,
+                hasGunFamily: hasGunFamily,
+                gunRelaxedIdleClip: hasGunFamily ? GunAnimationRules.RelaxedIdleClip(_gunFamily) : null,
+                arcanaPersonalityActive: arcanaActive,
+                arcanaExplorationIdleClip: arcanaActive ? ResolveArcanaExplorationIdleClipName() : null,
+                preferredIdleOverride: _preferredIdleClipOverride,
+                profileIdleClip: ActiveProfile != null ? ActiveProfile.IdleClip : null,
+                profileIdleFallbackClip: ActiveProfile != null ? ActiveProfile.IdleClipFallback : null,
+                weaponRelaxedIdleClip: HasEquippedWeapon && ActiveWeaponPreset != null ? ActiveWeaponPreset.RelaxedIdleClip : null);
+
+            for (int i = 0; i < candidates.Count; i++)
             {
-                string gunRelaxed = GunAnimationRules.RelaxedIdleClip(_gunFamily);
-                if (!string.IsNullOrEmpty(gunRelaxed) && LoadClipByResourceName(gunRelaxed) != null)
-                    return gunRelaxed;
-                if (ActiveWeaponPreset != null && !string.IsNullOrEmpty(ActiveWeaponPreset.RelaxedIdleClip)
-                    && LoadClipByResourceName(ActiveWeaponPreset.RelaxedIdleClip) != null)
-                    return ActiveWeaponPreset.RelaxedIdleClip;
+                if (LoadClipByResourceName(candidates[i]) != null)
+                    return candidates[i];
             }
-            if (_arcanaPersonalityActive && _activeArcanaGenderSet != null)
-            {
-                string arcanaIdle = ResolveArcanaExplorationIdleClipName();
-                if (!string.IsNullOrEmpty(arcanaIdle) && LoadClipByResourceName(arcanaIdle) != null)
-                    return arcanaIdle;
-            }
-            if (!string.IsNullOrEmpty(_preferredIdleClipOverride) && LoadClipByResourceName(_preferredIdleClipOverride) != null)
-                return _preferredIdleClipOverride;
-            if (ActiveProfile != null && !string.IsNullOrEmpty(ActiveProfile.IdleClip))
-            {
-                if (LoadClipByResourceName(ActiveProfile.IdleClip) != null)
-                    return ActiveProfile.IdleClip;
-                if (!string.IsNullOrEmpty(ActiveProfile.IdleClipFallback))
-                    return ActiveProfile.IdleClipFallback;
-            }
-            return CharacterIdlePersonalityCatalog.IdleParadoMasculino;
+
+            return HeroRelaxedIdleRules.CalmFallbackIdleClip;
         }
 
         public static bool IsOfficialGenderIdleClipName(string clipResourceName) =>
@@ -1218,8 +1213,7 @@ namespace PlanetDiscover.Presentation
         /// diretamente no Blender/Mixamo e devem permanecer intactos quando o personagem está desarmado.
         /// </summary>
         public static bool IsAuthoredPureIdleClipName(string clipResourceName) =>
-            !string.IsNullOrEmpty(clipResourceName)
-            && clipResourceName.StartsWith("Idle_Authored_", StringComparison.OrdinalIgnoreCase);
+            HeroRelaxedIdleRules.IsAuthoredIdleClip(clipResourceName);
 
         /// <summary>
         /// Regra pura que decide se mãos/pulsos desarmados devem ser preservados sem intervenção procedural de

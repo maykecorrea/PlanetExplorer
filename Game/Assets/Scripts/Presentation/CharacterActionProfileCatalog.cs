@@ -718,7 +718,7 @@ namespace PlanetDiscover.Presentation
                 ProfileId = "hero_prince_anu", DisplayName = "Príncipe de ANU",
                 ModelResourcePath = "Models/Characters/Hero_Male_Base", HasZeroGDreads = true,
                 // Idle épico posado à mão no Blender (dedos Humanoid); sem o FBX no projeto, cai no idle de antes.
-                IdleClip = CharacterIdlePersonalityCatalog.IdleAuthoredHeroPrinceAnu, IdleClipFallback = "Sword_and_Shield_Pack_sword and shield idle (3)", CombatIdleClip = "Sword_and_Shield_Pack_sword and shield idle",
+                IdleClip = CharacterIdlePersonalityCatalog.IdleAuthoredHeroPrinceAnu, IdleClipFallback = CharacterIdlePersonalityCatalog.UnarmedIdle, CombatIdleClip = "Sword_and_Shield_Pack_sword and shield idle",
                 // Corrida média e andar ERETOS (fix/hero-run-collision): "sword and shield run" tinha o tronco girado 25° (pico 60°)
                 // contra o quadril e curvado 29° (escudo à frente); "sword and shield walk", 24°. "Running" é a mesma corrida do
                 // sprint (aprovado pelo Mayke: 4° de giro, 0,8° de inclinação) e ANDARDOHEROI1 anda reto (4°).
