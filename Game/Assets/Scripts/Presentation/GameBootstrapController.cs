@@ -473,7 +473,8 @@ namespace PlanetDiscover.Presentation
             _cosmicCombatHud.Initialize(
                 Session,
                 msg => ExclusiveUI?.Feedback?.ShowToast(msg, CombatFeedbackStyle.AchievementToast),
-                ConfirmOrbitalLandingOrRetreat);
+                ConfirmOrbitalLandingOrRetreat,
+                deferBuild: deferHeavyBoot);
             LogBootPhase("CosmicCombatHud", bootSw, ref bootLastMs);
 
             _spaceFlightWorld = gameObject.AddComponent<SpaceFlightWorld3DController>();
@@ -492,7 +493,7 @@ namespace PlanetDiscover.Presentation
             LogBootPhase("SpaceFlightWorld", bootSw, ref bootLastMs);
 
             _hud = gameObject.AddComponent<GameHUDController>();
-            _hud.Initialize(this);
+            _hud.Initialize(this, deferBuild: deferHeavyBoot);
             if (Application.isPlaying && !resumingFromOtherScene)
                 _hud.SetGameplayHudVisible(false);
             LogBootPhase("HUD", bootSw, ref bootLastMs);
