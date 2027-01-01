@@ -4,6 +4,7 @@ using System.Collections.Generic;
 using System.Text;
 using System.Text.RegularExpressions;
 using PlanetDiscover.Core;
+using PlanetDiscover.Core.Audio;
 using UnityEngine;
 using UnityEngine.Networking;
 
@@ -26,6 +27,7 @@ namespace PlanetDiscover.Backend
     {
         public const string VoiceVolumePrefKey = "PD_Set_VoiceVol";
         public const float DefaultVoiceVolume = 1.00f;
+        public const int RequestTimeoutSeconds = VoicePlaybackRules.DefaultRequestTimeoutSeconds;
 
         public static VoiceLineService Instance { get; private set; }
 
@@ -37,6 +39,9 @@ namespace PlanetDiscover.Backend
         private bool _hasVoiceVolumeOverride;
         private int _playbackGeneration;
         private bool _currentClipUsesSfxVolume;
+        private float? _currentClipVolumeOverride;
+
+        public bool LastClipUsesSfxVolume => _currentClipUsesSfxVolume;
 
         public float SfxVolume
         {
@@ -184,12 +189,16 @@ namespace PlanetDiscover.Backend
 
         private void EnsureAudioSource()
         {
-            if (_voiceSource != null) return;
-            _voiceSource = GetComponent<AudioSource>();
             if (_voiceSource == null)
-                _voiceSource = gameObject.AddComponent<AudioSource>();
+            {
+                _voiceSource = GetComponent<AudioSource>();
+                if (_voiceSource == null)
+                    _voiceSource = gameObject.AddComponent<AudioSource>();
+            }
             _voiceSource.playOnAwake = false;
             _voiceSource.spatialBlend = 0f;
+            _voiceSource.ignoreListenerPause = true;
+            _voiceSource.mute = false;
         }
 
         public void SetSfxVolume(float volume)
@@ -215,10 +224,24 @@ namespace PlanetDiscover.Backend
                 _voiceSource.volume = VoiceVolume;
         }
 
+        public void RefreshActiveVolume()
+        {
+            EnsureAudioSource();
+            if (_voiceSource == null) return;
+            float effectiveVolume = VoicePlaybackRules.ResolveEffectiveVolume(
+                _currentClipUsesSfxVolume,
+                VoiceVolume,
+                SfxVolume,
+                _currentClipVolumeOverride);
+            _voiceSource.volume = effectiveVolume;
+            LastAppliedVolume = effectiveVolume;
+        }
+
         public void Stop()
         {
             _playbackGeneration++;
             _currentClipUsesSfxVolume = false;
+            _currentClipVolumeOverride = null;
             if (_voiceSource != null && _voiceSource.isPlaying)
                 _voiceSource.Stop();
         }
@@ -246,12 +269,17 @@ namespace PlanetDiscover.Backend
             LastPlayedResourceKey = clipKey;
             LastPlayedText = text;
             OnVoiceLineTriggered?.Invoke(language, clipKey, text);
-            PlayLineInternal("hero_captain", text, clipKey, SfxVolume, onComplete, usesSfxVolume: true);
+            PlayLineInternal("hero_captain", text, clipKey, SfxVolume, onComplete, usesSfxVolume: true, heroIsFemale: false);
         }
 
         public void PlayLine(string characterId, string text, string resourceClipKey = null, Action<bool, string> onComplete = null)
         {
-            PlayLineInternal(characterId, text, resourceClipKey, VoiceVolume, onComplete);
+            PlayLineInternal(characterId, text, resourceClipKey, VoiceVolume, onComplete, usesSfxVolume: false, heroIsFemale: false);
+        }
+
+        public void PlayLineWithGender(string characterId, string text, string audioResourceKey, bool heroIsFemale, Action<bool, string> onComplete = null)
+        {
+            PlayLineInternal(characterId, text, audioResourceKey, VoiceVolume, onComplete, usesSfxVolume: false, heroIsFemale: heroIsFemale);
         }
 
         /// <summary>
@@ -263,10 +291,18 @@ namespace PlanetDiscover.Backend
             EnsureAudioSource();
             var localClip = LoadDropInVoiceClip(resourceClipKey);
             if (localClip == null) return false;
+            if (localClip.length < VoicePlaybackRules.MinValidClipLengthSeconds)
+            {
+                Debug.LogWarning($"[VoiceLineService] Drop-in clip '{resourceClipKey}' has invalid length ({localClip.length:0.####}s).");
+                return false;
+            }
+            _playbackGeneration++;
             LastPlayedResourceKey = resourceClipKey;
             LastResolvedCharacterId = "enemy_boss";
             _currentClipUsesSfxVolume = false;
-            PlayClip(localClip, volumeOverride ?? VoiceVolume);
+            _currentClipVolumeOverride = volumeOverride.HasValue ? Mathf.Clamp01(volumeOverride.Value) : (float?)null;
+            float effectiveVolume = VoicePlaybackRules.ResolveEffectiveVolume(false, VoiceVolume, SfxVolume, _currentClipVolumeOverride);
+            PlayClip(localClip, effectiveVolume);
             return true;
         }
 
@@ -316,19 +352,41 @@ namespace PlanetDiscover.Backend
                 ?? Resources.Load<AudioClip>("Audio/KharDun/" + key);
         }
 
-        private void PlayLineInternal(string characterId, string text, string resourceClipKey, float volume, Action<bool, string> onComplete, bool usesSfxVolume = false)
+        private static AudioType MapToUnityAudioType(VoiceAudioFormat format)
+        {
+            switch (format)
+            {
+                case VoiceAudioFormat.Wav: return AudioType.WAV;
+                case VoiceAudioFormat.Ogg: return AudioType.OGGVORBIS;
+                default: return AudioType.MPEG;
+            }
+        }
+
+        private void HandleMutedPlayback(string resolvedId, float volume, Action<bool, string> onComplete)
+        {
+            if (_voiceSource != null && _voiceSource.isPlaying) _voiceSource.Stop();
+            _currentClipUsesSfxVolume = false;
+            _currentClipVolumeOverride = null;
+            LastAppliedVolume = 0f;
+            Debug.LogWarning($"[VoiceLineService] Voice playback muted for '{resolvedId}' (volume={volume:0.###}).");
+            onComplete?.Invoke(false, "Muted");
+        }
+
+        private void PlayLineInternal(string characterId, string text, string resourceClipKey, float volume, Action<bool, string> onComplete, bool usesSfxVolume = false, bool heroIsFemale = false)
         {
             EnsureAudioSource();
             int generation = ++_playbackGeneration;
             if (string.IsNullOrWhiteSpace(text) && string.IsNullOrWhiteSpace(resourceClipKey))
             {
+                Debug.LogWarning($"[VoiceLineService] Empty text and resourceClipKey for '{characterId}'.");
                 onComplete?.Invoke(false, "Texto vazio.");
                 return;
             }
 
-            string resolvedId = ResolveCharacterId(null, characterId, false);
+            string resolvedId = ResolveCharacterId(null, characterId, heroIsFemale);
             LastResolvedCharacterId = resolvedId;
             LastPlayedText = text;
+            float resolvedVolume = VoicePlaybackRules.ResolveEffectiveVolume(usesSfxVolume, VoiceVolume, SfxVolume, null);
 
             if (!string.IsNullOrWhiteSpace(resourceClipKey))
             {
@@ -336,51 +394,59 @@ namespace PlanetDiscover.Backend
                 var localClip = LoadDropInVoiceClip(resourceClipKey);
                 if (localClip != null)
                 {
-                    if (volume <= 0.001f)
+                    if (localClip.length < VoicePlaybackRules.MinValidClipLengthSeconds)
                     {
-                        if (_voiceSource != null && _voiceSource.isPlaying) _voiceSource.Stop();
-                        _currentClipUsesSfxVolume = false;
-                        LastAppliedVolume = 0f;
-                        onComplete?.Invoke(false, "Muted");
+                        Debug.LogWarning($"[VoiceLineService] Drop-in clip '{resourceClipKey}' for '{resolvedId}' has invalid length ({localClip.length:0.####}s).");
+                    }
+                    else
+                    {
+                        if (resolvedVolume <= 0.001f)
+                        {
+                            HandleMutedPlayback(resolvedId, resolvedVolume, onComplete);
+                            return;
+                        }
+                        _currentClipUsesSfxVolume = usesSfxVolume;
+                        _currentClipVolumeOverride = null;
+                        PlayClip(localClip, resolvedVolume);
+                        onComplete?.Invoke(true, "Resources");
                         return;
                     }
-                    _currentClipUsesSfxVolume = usesSfxVolume;
-                    PlayClip(localClip, volume);
-                    onComplete?.Invoke(true, "Resources");
-                    return;
                 }
             }
 
             string spokenText = SanitizeTextForSpeech(text);
             if (string.IsNullOrWhiteSpace(spokenText))
             {
+                Debug.LogWarning($"[VoiceLineService] Text became empty after sanitize for '{resolvedId}' (resourceClipKey='{resourceClipKey}').");
                 onComplete?.Invoke(false, "Texto vazio.");
                 return;
             }
 
-            string cacheKey = $"{resolvedId}::{spokenText}";
-            if (_clipCache.TryGetValue(cacheKey, out var cached) && cached != null)
+            string cacheKey = VoicePlaybackRules.BuildCacheKey(resolvedId, spokenText);
+            if (_clipCache.TryGetValue(cacheKey, out var cached))
             {
-                if (volume <= 0.001f)
+                if (cached == null || cached.length < VoicePlaybackRules.MinValidClipLengthSeconds)
                 {
-                    if (_voiceSource != null && _voiceSource.isPlaying) _voiceSource.Stop();
-                    _currentClipUsesSfxVolume = false;
-                    LastAppliedVolume = 0f;
-                    onComplete?.Invoke(false, "Muted");
+                    _clipCache.Remove(cacheKey);
+                }
+                else
+                {
+                    if (resolvedVolume <= 0.001f)
+                    {
+                        HandleMutedPlayback(resolvedId, resolvedVolume, onComplete);
+                        return;
+                    }
+                    _currentClipUsesSfxVolume = usesSfxVolume;
+                    _currentClipVolumeOverride = null;
+                    PlayClip(cached, resolvedVolume);
+                    onComplete?.Invoke(true, "MemoryCache");
                     return;
                 }
-                _currentClipUsesSfxVolume = usesSfxVolume;
-                PlayClip(cached, volume);
-                onComplete?.Invoke(true, "MemoryCache");
-                return;
             }
 
-            if (volume <= 0.001f)
+            if (resolvedVolume <= 0.001f)
             {
-                if (_voiceSource != null && _voiceSource.isPlaying) _voiceSource.Stop();
-                _currentClipUsesSfxVolume = false;
-                LastAppliedVolume = 0f;
-                onComplete?.Invoke(false, "Muted");
+                HandleMutedPlayback(resolvedId, resolvedVolume, onComplete);
                 return;
             }
 
@@ -390,13 +456,17 @@ namespace PlanetDiscover.Backend
                 return;
             }
 
-            StartCoroutine(RequestAndPlayCoroutine(resolvedId, spokenText, cacheKey, volume, generation, usesSfxVolume, onComplete));
+            _currentClipUsesSfxVolume = usesSfxVolume;
+            _currentClipVolumeOverride = null;
+            StartCoroutine(RequestAndPlayCoroutine(resolvedId, spokenText, cacheKey, resolvedVolume, generation, usesSfxVolume, onComplete));
         }
 
         private void PlayClip(AudioClip clip, float volume)
         {
             EnsureAudioSource();
             if (_voiceSource == null || clip == null) return;
+            _voiceSource.ignoreListenerPause = true;
+            _voiceSource.mute = false;
             _voiceSource.Stop();
             float clamped = Mathf.Clamp01(volume);
             _voiceSource.volume = clamped;
@@ -408,6 +478,13 @@ namespace PlanetDiscover.Backend
 
         private IEnumerator RequestAndPlayCoroutine(string characterId, string text, string cacheKey, float volume, int generation, bool usesSfxVolume, Action<bool, string> onComplete)
         {
+            if (string.IsNullOrWhiteSpace(ServerBaseUrl))
+            {
+                Debug.LogWarning($"[VoiceLineService] ServerBaseUrl is empty for '{characterId}'.");
+                onComplete?.Invoke(false, "ServerBaseUrl vazio.");
+                yield break;
+            }
+
             var payload = new VoiceSpeakRequest
             {
                 characterId = string.IsNullOrWhiteSpace(characterId) ? "hero_captain" : characterId,
@@ -420,21 +497,61 @@ namespace PlanetDiscover.Backend
 
             using (var req = new UnityWebRequest($"{ServerBaseUrl.TrimEnd('/')}/api/voice/speak", UnityWebRequest.kHttpVerbPOST))
             {
+                req.timeout = RequestTimeoutSeconds;
                 req.uploadHandler = new UploadHandlerRaw(bodyRaw);
                 req.downloadHandler = new DownloadHandlerAudioClip(req.url, AudioType.MPEG);
                 req.SetRequestHeader("Content-Type", "application/json");
 
                 yield return req.SendWebRequest();
 
-                if (req.result != UnityWebRequest.Result.Success)
+                if (generation != _playbackGeneration)
                 {
-                    onComplete?.Invoke(false, req.error);
+                    onComplete?.Invoke(false, "Superseded");
                     yield break;
                 }
 
-                var clip = DownloadHandlerAudioClip.GetContent(req);
-                if (clip == null)
+                if (req.result != UnityWebRequest.Result.Success || req.responseCode >= 400)
                 {
+                    string rawBody = null;
+                    try
+                    {
+                        rawBody = req.downloadHandler != null ? req.downloadHandler.text : null;
+                    }
+                    catch (Exception)
+                    {
+                        rawBody = null;
+                    }
+                    string errorDetail = VoicePlaybackRules.ExtractServerErrorMessage(rawBody, (int)req.responseCode, req.error);
+                    Debug.LogWarning($"[VoiceLineService] Voice HTTP request failed for '{characterId}' ({ServerBaseUrl}) status={req.responseCode} error={errorDetail}");
+                    onComplete?.Invoke(false, errorDetail);
+                    yield break;
+                }
+
+                string contentType = req.GetResponseHeader("Content-Type");
+                VoiceAudioFormat detectedFormat = VoicePlaybackRules.ResolveAudioFormatFromContentType(contentType);
+                AudioType detectedAudioType = MapToUnityAudioType(detectedFormat);
+                if (detectedAudioType != AudioType.MPEG)
+                {
+                    Debug.LogWarning($"[VoiceLineService] AudioFormat mismatch for '{characterId}': Content-Type='{contentType}' resolved to {detectedFormat} ({detectedAudioType}), expected {AudioType.MPEG}.");
+                }
+
+                AudioClip clip;
+                try
+                {
+                    clip = DownloadHandlerAudioClip.GetContent(req);
+                }
+                catch (Exception ex)
+                {
+                    Debug.LogWarning($"[VoiceLineService] Exception decoding AudioClip for '{characterId}' ({ServerBaseUrl}) Content-Type='{contentType}': {ex.Message}");
+                    onComplete?.Invoke(false, $"AudioClip decode error: {ex.Message}");
+                    yield break;
+                }
+
+                if (clip == null || clip.length < VoicePlaybackRules.MinValidClipLengthSeconds)
+                {
+                    float clipLength = clip != null ? clip.length : 0f;
+                    if (clip != null) Destroy(clip);
+                    Debug.LogWarning($"[VoiceLineService] Invalid AudioClip for '{characterId}' ({ServerBaseUrl}) Content-Type='{contentType}' length={clipLength:0.####}s.");
                     onComplete?.Invoke(false, "AudioClip inválido.");
                     yield break;
                 }
@@ -446,7 +563,15 @@ namespace PlanetDiscover.Backend
                     yield break;
                 }
 
+                volume = VoicePlaybackRules.ResolveEffectiveVolume(usesSfxVolume, VoiceVolume, SfxVolume, _currentClipVolumeOverride);
+                if (volume <= 0.001f)
+                {
+                    HandleMutedPlayback(characterId, volume, onComplete);
+                    yield break;
+                }
+
                 _currentClipUsesSfxVolume = usesSfxVolume;
+                _currentClipVolumeOverride = null;
                 PlayClip(clip, volume);
                 onComplete?.Invoke(true, "ElevenLabsServer");
             }

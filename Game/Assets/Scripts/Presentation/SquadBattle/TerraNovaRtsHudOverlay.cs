@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using PlanetDiscover.Backend;
 using PlanetDiscover.Core;
+using PlanetDiscover.Core.Audio;
 using PlanetDiscover.Core.Combat;
 using PlanetDiscover.Core.SquadBattle;
 using PlanetDiscover.Core.Story;
@@ -191,6 +192,11 @@ namespace PlanetDiscover.Presentation.SquadBattle
         private GameLanguage _lastSpokenRtsLang = GameLanguage.BR;
         private bool _hasSpokenRtsLang;
         private bool _startedRtsVoice;
+        private int _rtsVoiceRequestGen;
+        private string _lastRtsVoiceKey = string.Empty;
+        private string _failedRtsVoiceKey = string.Empty;
+        private int _failedRtsStep = -1;
+        private GameLanguage _failedRtsLang = GameLanguage.BR;
         private float _lastTutorialHeight = 224f;
         private bool _lastTutorialContinueVisible;
         private bool _lastTutorialSkipVisible = true;
@@ -377,8 +383,12 @@ namespace PlanetDiscover.Presentation.SquadBattle
         {
             _completionBannerTimer = 0f;
             _wasTutorialActive = true;
+            _rtsVoiceRequestGen++;
             _lastSpokenRtsStep = -1;
             _hasSpokenRtsLang = false;
+            _lastRtsVoiceKey = string.Empty;
+            _failedRtsVoiceKey = string.Empty;
+            _failedRtsStep = -1;
             if (OnReplayTutorial != null)
                 OnReplayTutorial.Invoke();
             else
@@ -1650,7 +1660,7 @@ namespace PlanetDiscover.Presentation.SquadBattle
                     ApplyTutorialPillVisuals(stepNum, allDone: false, pulse: pulse);
 
                     int stepIdx = Mathf.Clamp(stepNum - 1, 0, 3);
-                    if (_lastSpokenRtsStep != stepIdx || !_hasSpokenRtsLang || _lastSpokenRtsLang != lang)
+                    if (ShouldSpeakRtsStep(stepIdx, lang))
                         SpeakRtsStep(stepIdx, lang);
                 }
                 else
@@ -1715,7 +1725,7 @@ namespace PlanetDiscover.Presentation.SquadBattle
                             LayoutTutorialCardHeight(force: false, skipVisible: false, continueVisible: true);
                             ApplyTutorialPillVisuals(4, allDone: true, pulse: pulse);
 
-                            if (!_hasSpokenRtsLang || _lastSpokenRtsStep != 4 || _lastSpokenRtsLang != lang)
+                            if (ShouldSpeakRtsStep(4, lang))
                                 SpeakRtsStep(4, lang);
                         }
                     }
@@ -2067,25 +2077,65 @@ namespace PlanetDiscover.Presentation.SquadBattle
             return img;
         }
 
+        private bool ShouldSpeakRtsStep(int stepIdx, GameLanguage lang)
+        {
+            if (_hasSpokenRtsLang && _lastSpokenRtsStep == stepIdx && _lastSpokenRtsLang == lang)
+                return false;
+            if (_failedRtsStep == stepIdx && _failedRtsLang == lang && !string.IsNullOrEmpty(_failedRtsVoiceKey))
+                return false;
+            return true;
+        }
+
         private void SpeakRtsStep(int stepIdx, GameLanguage lang)
         {
             var line = AnuAiGuideTutorialCatalog.GetCompanionLine(AnuAiCompanionTutorialId.TerraNovaRts, stepIdx, lang);
             string spokenLine = GetAlignedRtsVoiceLine(stepIdx, lang, line.SpokenLine);
-            _lastSpokenRtsStep = stepIdx;
-            _lastSpokenRtsLang = lang;
-            _hasSpokenRtsLang = true;
+            string expectedKey = $"{lang}:{stepIdx}:{line.AudioId}";
             var voiceSvc = VoiceLineService.EnsureGlobal();
             if (voiceSvc != null)
             {
+                _lastSpokenRtsStep = stepIdx;
+                _lastSpokenRtsLang = lang;
+                _hasSpokenRtsLang = true;
+                _lastRtsVoiceKey = expectedKey;
+                _failedRtsVoiceKey = string.Empty;
+                _failedRtsStep = -1;
                 _startedRtsVoice = true;
-                voiceSvc.PlayLine(AnuAiGuideTutorialCatalog.GuideId, spokenLine, line.AudioId);
+                int reqGen = ++_rtsVoiceRequestGen;
+                voiceSvc.PlayLine(
+                    AnuAiGuideTutorialCatalog.GuideId,
+                    spokenLine,
+                    line.AudioId,
+                    onComplete: (ok, err) =>
+                    {
+                        if (reqGen != _rtsVoiceRequestGen) return;
+                        if (!ok && VoicePlaybackRules.ShouldResetLatchOnFailure(
+                                _lastRtsVoiceKey,
+                                expectedKey,
+                                _rtsVoiceRequestGen,
+                                reqGen,
+                                VoicePlaybackRules.IsIntentionalCancelReason(err)))
+                        {
+                            _lastRtsVoiceKey = string.Empty;
+                            _lastSpokenRtsStep = -1;
+                            _hasSpokenRtsLang = false;
+                            _startedRtsVoice = false;
+                            _failedRtsVoiceKey = expectedKey;
+                            _failedRtsStep = stepIdx;
+                            _failedRtsLang = lang;
+                        }
+                    });
             }
         }
 
         private void StopAndResetRtsVoice()
         {
+            _rtsVoiceRequestGen++;
             _lastSpokenRtsStep = -1;
             _hasSpokenRtsLang = false;
+            _lastRtsVoiceKey = string.Empty;
+            _failedRtsVoiceKey = string.Empty;
+            _failedRtsStep = -1;
             if (_startedRtsVoice)
             {
                 _startedRtsVoice = false;

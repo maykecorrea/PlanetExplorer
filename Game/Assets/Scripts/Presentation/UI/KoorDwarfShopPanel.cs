@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using PlanetDiscover.Backend;
 using PlanetDiscover.Core;
+using PlanetDiscover.Core.Audio;
 using PlanetDiscover.Core.Combat;
 using PlanetDiscover.Core.Items;
 using PlanetDiscover.Core.Story;
@@ -59,6 +60,7 @@ namespace PlanetDiscover.Presentation.UI
         private bool _tutorialResyncScheduled;
         private string _lastTutorialVoiceKey;
         private bool _hasSpokenTutorialVoice;
+        private int _tutVoiceRequestGen;
         private float _voiceAnimPhase;
         private const float StatusToastDurationSeconds = 2.8f;
         private static readonly Dictionary<string, Texture2D> CachedTextures =
@@ -478,7 +480,8 @@ namespace PlanetDiscover.Presentation.UI
 
         private void StopShopTutorialVoice()
         {
-            _lastTutorialVoiceKey = null;
+            _tutVoiceRequestGen++;
+            _lastTutorialVoiceKey = string.Empty;
             _voiceAnimPhase = 0f;
             if (_hasSpokenTutorialVoice)
             {
@@ -1233,13 +1236,32 @@ namespace PlanetDiscover.Presentation.UI
                 string voiceKey = $"{lang}:{step.AudioId}";
                 if (!string.Equals(_lastTutorialVoiceKey, voiceKey, StringComparison.Ordinal))
                 {
-                    _lastTutorialVoiceKey = voiceKey;
                     var voiceSvc = VoiceLineService.EnsureGlobal();
                     if (voiceSvc != null)
                     {
+                        _lastTutorialVoiceKey = voiceKey;
                         _hasSpokenTutorialVoice = true;
                         LastPlayedTutorialAudioId = step.AudioId;
-                        voiceSvc.PlayLine(KoorDwarfShopTutorialCatalog.VoiceCharacterId, step.SpokenLine, step.AudioId);
+                        int reqGen = ++_tutVoiceRequestGen;
+                        string expectedKey = voiceKey;
+                        voiceSvc.PlayLine(
+                            KoorDwarfShopTutorialCatalog.VoiceCharacterId,
+                            step.SpokenLine,
+                            step.AudioId,
+                            onComplete: (ok, err) =>
+                            {
+                                if (reqGen != _tutVoiceRequestGen) return;
+                                if (!ok && VoicePlaybackRules.ShouldResetLatchOnFailure(
+                                        _lastTutorialVoiceKey,
+                                        expectedKey,
+                                        _tutVoiceRequestGen,
+                                        reqGen,
+                                        VoicePlaybackRules.IsIntentionalCancelReason(err)))
+                                {
+                                    _lastTutorialVoiceKey = string.Empty;
+                                    _hasSpokenTutorialVoice = false;
+                                }
+                            });
                     }
                 }
             }
