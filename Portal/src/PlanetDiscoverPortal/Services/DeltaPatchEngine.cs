@@ -383,6 +383,44 @@ public sealed class DeltaPatchEngine
         try { if (File.Exists(path)) File.Delete(path); } catch { }
     }
 
+    private static void CleanupOrphanTempFiles(string installDir)
+    {
+        if (string.IsNullOrWhiteSpace(installDir) || !Directory.Exists(installDir)) return;
+
+        string stagingDir = Path.GetFullPath(Path.Combine(installDir, StagingDirName));
+        var pendingDirs = new Stack<string>();
+        pendingDirs.Push(installDir);
+
+        while (pendingDirs.Count > 0)
+        {
+            string currentDir = pendingDirs.Pop();
+
+            try
+            {
+                foreach (string tmpFile in Directory.EnumerateFiles(currentDir, "*.portal_tmp"))
+                    DeleteQuietly(tmpFile);
+            }
+            catch { }
+
+            try
+            {
+                foreach (string subDir in Directory.EnumerateDirectories(currentDir))
+                {
+                    try
+                    {
+                        if (string.Equals(Path.GetFullPath(subDir), stagingDir, StringComparison.OrdinalIgnoreCase))
+                            continue;
+                        if ((File.GetAttributes(subDir) & FileAttributes.ReparsePoint) != 0)
+                            continue;
+                        pendingDirs.Push(subDir);
+                    }
+                    catch { }
+                }
+            }
+            catch { }
+        }
+    }
+
     private static async Task<bool> VerifyAndPruneStagedChunkAsync(string stagingDir, ManifestChunk c, CancellationToken ct)
     {
         string binPath = Path.Combine(stagingDir, c.Sha256 + ".bin");
@@ -451,6 +489,8 @@ public sealed class DeltaPatchEngine
         Directory.CreateDirectory(installDir);
         string stagingDir = Path.Combine(installDir, StagingDirName);
         Directory.CreateDirectory(stagingDir);
+
+        CleanupOrphanTempFiles(installDir);
 
         var missing = ComputeMissingChunks(plan);
         EnsureFreeSpace(installDir, plan, missing.Values);
@@ -577,9 +617,13 @@ public sealed class DeltaPatchEngine
                         {
                             ct.ThrowIfCancellationRequested();
                             if (ch.Size <= 0) continue;
+                            if (chunksToRedownload.ContainsKey(ch.Sha256)) continue;
 
                             bool chunkOk = false;
                             bool cameFromLocal = false;
+                            bool localReadIoError = false;
+                            bool writeToOutput = chunksToRedownload.Count == 0;
+                            bool writingOutput = false;
                             LocalChunkSource? localSrc = null;
 
                             if (plan.LocalIndex.TryGetValue(ch.Sha256, out localSrc))
@@ -607,9 +651,14 @@ public sealed class DeltaPatchEngine
                                         {
                                             int n = await srcFs.ReadAsync(buf.AsMemory(0, Math.Min(buf.Length, left)), ct).ConfigureAwait(false);
                                             if (n <= 0) break;
-                                            fileInc.AppendData(buf, 0, n);
                                             chunkInc.AppendData(buf, 0, n);
-                                            await outFs.WriteAsync(buf.AsMemory(0, n), ct).ConfigureAwait(false);
+                                            if (writeToOutput)
+                                            {
+                                                fileInc.AppendData(buf, 0, n);
+                                                writingOutput = true;
+                                                await outFs.WriteAsync(buf.AsMemory(0, n), ct).ConfigureAwait(false);
+                                                writingOutput = false;
+                                            }
                                             left -= n;
                                             chunkRead += n;
                                         }
@@ -622,7 +671,13 @@ public sealed class DeltaPatchEngine
                                     }
                                 }
                                 catch (OperationCanceledException) { throw; }
-                                catch
+                                catch (Exception ex) when (!writingOutput && ex is IOException or UnauthorizedAccessException)
+                                {
+                                    chunkInc.GetHashAndReset();
+                                    localReadIoError = true;
+                                    chunkOk = false;
+                                }
+                                catch when (!writingOutput)
                                 {
                                     chunkInc.GetHashAndReset();
                                     chunkOk = false;
@@ -633,21 +688,29 @@ public sealed class DeltaPatchEngine
                                 string binPath = Path.Combine(stagingDir, ch.Sha256 + ".bin");
                                 try
                                 {
-                                    using var binFs = new FileStream(binPath, FileMode.Open, FileAccess.Read, FileShare.Read, 1 << 20, FileOptions.SequentialScan);
-                                    long chunkRead = 0;
-                                    int n;
-                                    while ((n = await binFs.ReadAsync(buf.AsMemory(0, buf.Length), ct).ConfigureAwait(false)) > 0)
+                                    if (File.Exists(binPath))
                                     {
-                                        fileInc.AppendData(buf, 0, n);
-                                        chunkInc.AppendData(buf, 0, n);
-                                        await outFs.WriteAsync(buf.AsMemory(0, n), ct).ConfigureAwait(false);
-                                        chunkRead += n;
+                                        using var binFs = new FileStream(binPath, FileMode.Open, FileAccess.Read, FileShare.Read, 1 << 20, FileOptions.SequentialScan);
+                                        long chunkRead = 0;
+                                        int n;
+                                        while ((n = await binFs.ReadAsync(buf.AsMemory(0, buf.Length), ct).ConfigureAwait(false)) > 0)
+                                        {
+                                            chunkInc.AppendData(buf, 0, n);
+                                            if (writeToOutput)
+                                            {
+                                                fileInc.AppendData(buf, 0, n);
+                                                writingOutput = true;
+                                                await outFs.WriteAsync(buf.AsMemory(0, n), ct).ConfigureAwait(false);
+                                                writingOutput = false;
+                                            }
+                                            chunkRead += n;
+                                        }
+                                        string chunkSha = Convert.ToHexString(chunkInc.GetHashAndReset()).ToLowerInvariant();
+                                        chunkOk = chunkRead == ch.Size && string.Equals(chunkSha, ch.Sha256, StringComparison.OrdinalIgnoreCase);
                                     }
-                                    string chunkSha = Convert.ToHexString(chunkInc.GetHashAndReset()).ToLowerInvariant();
-                                    chunkOk = chunkRead == ch.Size && string.Equals(chunkSha, ch.Sha256, StringComparison.OrdinalIgnoreCase);
                                 }
                                 catch (OperationCanceledException) { throw; }
-                                catch
+                                catch when (!writingOutput)
                                 {
                                     chunkInc.GetHashAndReset();
                                     chunkOk = false;
@@ -658,8 +721,9 @@ public sealed class DeltaPatchEngine
                             {
                                 if (cameFromLocal && localSrc != null)
                                 {
-                                    InvalidateLocalSource(localSrc.RelativePath);
                                     plan.LocalIndex.Remove(ch.Sha256);
+                                    if (localReadIoError)
+                                        InvalidateLocalSource(localSrc.RelativePath);
                                 }
                                 else
                                 {
@@ -668,12 +732,18 @@ public sealed class DeltaPatchEngine
                                     DeleteQuietly(Path.Combine(stagingDir, ch.Sha256 + ".gz.part"));
                                 }
                                 chunksToRedownload.TryAdd(ch.Sha256, ch);
-                                break;
+                                continue;
                             }
 
-                            rfAssembledBytes += ch.Size;
-                            onProgress(90.0 + 9.0 * Math.Min(1.0, (assembled + rfAssembledBytes) / (double)assembleTotal), totalDownloadBytes, totalDownloadBytes, 0, -1,
-                                $"Aplicando patch: {Path.GetFileName(rf.Path)}");
+                            if (writeToOutput)
+                            {
+                                rfAssembledBytes += ch.Size;
+                                string assemblyStatus = rf.Size >= 10L * 1024 * 1024
+                                    ? $"Aplicando patch: {Path.GetFileName(rf.Path)} ({FormatBytes(rfAssembledBytes)} / {FormatBytes(rf.Size)})"
+                                    : $"Aplicando patch: {Path.GetFileName(rf.Path)}";
+                                onProgress(90.0 + 9.0 * Math.Min(1.0, (assembled + rfAssembledBytes) / (double)assembleTotal), totalDownloadBytes, totalDownloadBytes, 0, -1,
+                                    assemblyStatus);
+                            }
                         }
 
                         if (chunksToRedownload.Count == 0)

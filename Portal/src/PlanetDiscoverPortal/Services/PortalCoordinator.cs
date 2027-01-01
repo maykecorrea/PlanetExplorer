@@ -192,6 +192,15 @@ public sealed class PortalCoordinator : IDisposable
 
     public object GetFullSnapshotPayload()
     {
+        Dictionary<string, GameStateSnapshot> statesSnapshot;
+        lock (_progressLock)
+        {
+            statesSnapshot = _states.ToDictionary(
+                kv => kv.Key,
+                kv => CloneGameState(kv.Value),
+                StringComparer.OrdinalIgnoreCase);
+        }
+
         return new
         {
             portalVersion = LocalPortalVersion,
@@ -199,7 +208,7 @@ public sealed class PortalCoordinator : IDisposable
             remotePortalUpdateUrl = RemotePortalUpdateUrl,
             portalUpdate = PortalUpdate,
             catalog = Catalog,
-            states = _states
+            states = statesSnapshot
         };
     }
 
@@ -294,27 +303,33 @@ public sealed class PortalCoordinator : IDisposable
             var analyzeProgress = new DirectProgress<(double pct, string msg)>(p =>
             {
                 double clamped = Math.Clamp(p.pct, 0, 100);
-                st.ProgressPercent = clamped;
-                st.StatusText = p.msg;
-                if (clamped >= 100)
-                    PushGameState(st);
-                else
-                    PushGameStateThrottled(st);
+                GameStateSnapshot? snapshot;
+                lock (_progressLock)
+                {
+                    st.ProgressPercent = clamped;
+                    st.StatusText = p.msg;
+                    snapshot = CaptureSnapshotLocked(st, force: clamped >= 100);
+                }
+                if (snapshot != null)
+                    OnEventToUi?.Invoke("gameState", snapshot);
             });
 
             void OnApplyProgress(double pct, long done, long total, double speed, double etaSec, string msg)
             {
                 double clamped = Math.Clamp(pct, 0, 100);
-                st.ProgressPercent = clamped;
-                st.DownloadedBytes = done;
-                st.DeltaDownloadBytes = total;
-                st.SpeedBytesPerSec = speed;
-                st.EtaSeconds = etaSec;
-                st.StatusText = msg;
-                if (clamped >= 100)
-                    PushGameState(st);
-                else
-                    PushGameStateThrottled(st);
+                GameStateSnapshot? snapshot;
+                lock (_progressLock)
+                {
+                    st.ProgressPercent = clamped;
+                    st.DownloadedBytes = done;
+                    st.DeltaDownloadBytes = total;
+                    st.SpeedBytesPerSec = speed;
+                    st.EtaSeconds = etaSec;
+                    st.StatusText = msg;
+                    snapshot = CaptureSnapshotLocked(st, force: clamped >= 100);
+                }
+                if (snapshot != null)
+                    OnEventToUi?.Invoke("gameState", snapshot);
             }
 
             bool alreadyUpToDate = false;
@@ -1154,23 +1169,56 @@ public sealed class PortalCoordinator : IDisposable
 
     private void PushGameState(GameStateSnapshot st)
     {
+        GameStateSnapshot snapshot;
         lock (_progressLock)
         {
-            _lastProgressPushUtc = DateTime.UtcNow;
+            snapshot = CaptureSnapshotLocked(st, force: true)!;
         }
-        OnEventToUi?.Invoke("gameState", st);
+        OnEventToUi?.Invoke("gameState", snapshot);
     }
 
     private void PushGameStateThrottled(GameStateSnapshot st)
     {
+        GameStateSnapshot? snapshot;
         lock (_progressLock)
         {
-            var now = DateTime.UtcNow;
-            if ((now - _lastProgressPushUtc).TotalMilliseconds < 100) return;
-            _lastProgressPushUtc = now;
+            snapshot = CaptureSnapshotLocked(st, force: false);
         }
-        OnEventToUi?.Invoke("gameState", st);
+        if (snapshot != null)
+            OnEventToUi?.Invoke("gameState", snapshot);
     }
+
+    private GameStateSnapshot? CaptureSnapshotLocked(GameStateSnapshot st, bool force)
+    {
+        var now = DateTime.UtcNow;
+        if (!force && (now - _lastProgressPushUtc).TotalMilliseconds < 100)
+            return null;
+        _lastProgressPushUtc = now;
+        return CloneGameState(st);
+    }
+
+    private static GameStateSnapshot CloneGameState(GameStateSnapshot s) => new()
+    {
+        GameId = s.GameId,
+        State = s.State,
+        InstalledVersion = s.InstalledVersion,
+        RemoteVersion = s.RemoteVersion,
+        Changelog = s.Changelog,
+        ReleasedAt = s.ReleasedAt,
+        InstallDir = s.InstallDir,
+        TotalGameBytes = s.TotalGameBytes,
+        DeltaDownloadBytes = s.DeltaDownloadBytes,
+        ProgressPercent = s.ProgressPercent,
+        DownloadedBytes = s.DownloadedBytes,
+        SpeedBytesPerSec = s.SpeedBytesPerSec,
+        EtaSeconds = s.EtaSeconds,
+        HasResumeData = s.HasResumeData,
+        ResumedBytes = s.ResumedBytes,
+        StatusText = s.StatusText,
+        ErrorMessage = s.ErrorMessage,
+        IsCheckingUpdate = s.IsCheckingUpdate,
+        UpdateCheckFailed = s.UpdateCheckFailed
+    };
 
     private static string FormatBytes(long bytes)
     {

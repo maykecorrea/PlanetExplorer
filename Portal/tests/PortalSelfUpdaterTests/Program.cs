@@ -1214,6 +1214,297 @@ await RunTest("app.js static guardrail: verifying shows st.statusText + cancelBt
     return Task.CompletedTask;
 });
 
+// =========================================================================
+// TEST 19: Surgical local chunk invalidation re-downloads ONLY corrupt chunk(s)
+// =========================================================================
+await RunTest("Surgical local chunk invalidation re-downloads ONLY corrupt chunk(s) and preserves healthy local chunks", async () =>
+{
+    string installDir = MakeTempDir("t19");
+    try
+    {
+        byte[] ch0 = MakePseudoRandomBytes(0x1901, 300 * 1024);
+        byte[] ch1 = MakePseudoRandomBytes(0x1902, 300 * 1024);
+        byte[] ch2 = MakePseudoRandomBytes(0x1903, 300 * 1024);
+        byte[] ch3 = MakePseudoRandomBytes(0x1904, 16 * 1024);
+
+        byte[] v1Bytes = new byte[ch0.Length + ch1.Length + ch2.Length];
+        Buffer.BlockCopy(ch0, 0, v1Bytes, 0, ch0.Length);
+        Buffer.BlockCopy(ch1, 0, v1Bytes, ch0.Length, ch1.Length);
+        Buffer.BlockCopy(ch2, 0, v1Bytes, ch0.Length + ch1.Length, ch2.Length);
+
+        byte[] v2Bytes = new byte[v1Bytes.Length + ch3.Length];
+        Buffer.BlockCopy(v1Bytes, 0, v2Bytes, 0, v1Bytes.Length);
+        Buffer.BlockCopy(ch3, 0, v2Bytes, v1Bytes.Length, ch3.Length);
+
+        string sha0 = Sha256Hex(ch0);
+        string sha1 = Sha256Hex(ch1);
+        string sha2 = Sha256Hex(ch2);
+        string sha3 = Sha256Hex(ch3);
+        string v1Sha = Sha256Hex(v1Bytes);
+        string v2Sha = Sha256Hex(v2Bytes);
+
+        string localPath = Path.Combine(installDir, "data.bin");
+        await File.WriteAllBytesAsync(localPath, v1Bytes);
+        DateTime originalMtime = File.GetLastWriteTimeUtc(localPath);
+        File.SetLastWriteTimeUtc(localPath, originalMtime);
+        originalMtime = File.GetLastWriteTimeUtc(localPath);
+
+        var installedV1 = new DeltaManifest
+        {
+            SchemaVersion = 2,
+            GameId = "planet-discover",
+            Version = "0.1.203",
+            BuildNumber = 203,
+            Executable = "data.bin",
+            TotalFiles = 1,
+            TotalBytes = v1Bytes.Length,
+            Chunking = new ChunkingInfo { Algo = "gear-cdc-v1", Min = 262144, Avg = 1048576, Max = 4194304 },
+            Files = new List<ManifestFile>
+            {
+                new()
+                {
+                    Path = "data.bin",
+                    Size = v1Bytes.Length,
+                    Sha256 = v1Sha,
+                    Chunks = new List<ManifestChunk>
+                    {
+                        new() { Index = 0, Offset = 0, Size = ch0.Length, CompressedSize = 1000, Sha256 = sha0, Pack = 0, PackOffset = 0 },
+                        new() { Index = 1, Offset = ch0.Length, Size = ch1.Length, CompressedSize = 1000, Sha256 = sha1, Pack = 0, PackOffset = 1000 },
+                        new() { Index = 2, Offset = ch0.Length + ch1.Length, Size = ch2.Length, CompressedSize = 1000, Sha256 = sha2, Pack = 0, PackOffset = 2000 }
+                    }
+                }
+            },
+            LocalState = new Dictionary<string, LocalFileState>(StringComparer.OrdinalIgnoreCase)
+            {
+                ["data.bin"] = new() { Size = v1Bytes.Length, MtimeTicks = originalMtime.Ticks }
+            }
+        };
+        await File.WriteAllTextAsync(
+            Path.Combine(installDir, DeltaPatchEngine.InstalledManifestFileName),
+            JsonSerializer.Serialize(installedV1));
+
+        // Corrupt 1 byte inside ch1 ONLY while preserving exact LastWriteTimeUtc
+        byte[] corruptedV1 = (byte[])v1Bytes.Clone();
+        corruptedV1[ch0.Length + 2048] ^= 0xFF;
+        await File.WriteAllBytesAsync(localPath, corruptedV1);
+        File.SetLastWriteTimeUtc(localPath, originalMtime);
+        Assert(new FileInfo(localPath).LastWriteTimeUtc.Ticks == originalMtime.Ticks, "Precondition: mtime ticks must match LocalState");
+
+        byte[] gz0 = GzipCompress(ch0);
+        byte[] gz1 = GzipCompress(ch1);
+        byte[] gz2 = GzipCompress(ch2);
+        byte[] gz3 = GzipCompress(ch3);
+
+        long off0 = 0;
+        long off1 = off0 + gz0.Length;
+        long off2 = off1 + gz1.Length;
+        long off3 = off2 + gz2.Length;
+
+        byte[] packV2 = new byte[off3 + gz3.Length];
+        Buffer.BlockCopy(gz0, 0, packV2, (int)off0, gz0.Length);
+        Buffer.BlockCopy(gz1, 0, packV2, (int)off1, gz1.Length);
+        Buffer.BlockCopy(gz2, 0, packV2, (int)off2, gz2.Length);
+        Buffer.BlockCopy(gz3, 0, packV2, (int)off3, gz3.Length);
+
+        var remoteV2 = new DeltaManifest
+        {
+            SchemaVersion = 2,
+            GameId = "planet-discover",
+            Version = "0.1.204",
+            BuildNumber = 204,
+            Executable = "data.bin",
+            TotalFiles = 1,
+            TotalBytes = v2Bytes.Length,
+            TotalCompressedBytes = packV2.Length,
+            Chunking = new ChunkingInfo { Algo = "gear-cdc-v1", Min = 262144, Avg = 1048576, Max = 4194304 },
+            Packs = new List<PackInfo>
+            {
+                new() { Name = "pack_204_1.bin", Url = "https://mock.gh/o/r/releases/download/game-win64-v204/pack_204_1.bin", Size = packV2.Length }
+            },
+            Files = new List<ManifestFile>
+            {
+                new()
+                {
+                    Path = "data.bin",
+                    Size = v2Bytes.Length,
+                    Sha256 = v2Sha,
+                    Chunks = new List<ManifestChunk>
+                    {
+                        new() { Index = 0, Offset = 0, Size = ch0.Length, CompressedSize = gz0.Length, Sha256 = sha0, Pack = 0, PackOffset = off0 },
+                        new() { Index = 1, Offset = ch0.Length, Size = ch1.Length, CompressedSize = gz1.Length, Sha256 = sha1, Pack = 0, PackOffset = off1 },
+                        new() { Index = 2, Offset = ch0.Length + ch1.Length, Size = ch2.Length, CompressedSize = gz2.Length, Sha256 = sha2, Pack = 0, PackOffset = off2 },
+                        new() { Index = 3, Offset = v1Bytes.Length, Size = ch3.Length, CompressedSize = gz3.Length, Sha256 = sha3, Pack = 0, PackOffset = off3 }
+                    }
+                }
+            }
+        };
+
+        var requestedRanges = new List<(long start, long end)>();
+        var handler = new StubHttpHandler(req =>
+        {
+            if (req.RequestUri!.ToString().Contains("pack_204_1.bin"))
+                return RangeBinaryResponse(req, packV2, (start, end) =>
+                {
+                    lock (requestedRanges) requestedRanges.Add((start, end));
+                });
+            return new HttpResponseMessage(HttpStatusCode.NotFound);
+        });
+
+        using var http = new HttpClient(handler);
+        var engine = new DeltaPatchEngine(http);
+
+        var plan = await engine.AnalyzeDeltaAsync(installDir, remoteV2, forceFullHashCheck: false, progress: null, CancellationToken.None);
+        Assert(plan.LocalIndex.ContainsKey(sha0) && plan.LocalIndex.ContainsKey(sha1) && plan.LocalIndex.ContainsKey(sha2),
+            "Precondition: ch0, ch1, ch2 must all be trusted in plan.LocalIndex when mtime matches");
+        Assert(!plan.LocalIndex.ContainsKey(sha3),
+            "Precondition: new chunk ch3 must NOT be in plan.LocalIndex");
+
+        await engine.ApplyDeltaUpdateAsync(installDir, remoteV2, plan, (_, _, _, _, _, _) => { }, CancellationToken.None);
+
+        string actualSha = Sha256Hex(await File.ReadAllBytesAsync(localPath));
+        Assert(actualSha == v2Sha, $"Final v2 SHA-256 mismatch: expected {v2Sha}, got {actualSha}");
+
+        static bool Overlaps(long aStart, long aEnd, long bStart, long bEnd) => aStart <= bEnd && aEnd >= bStart;
+        bool ch0Hit, ch1Hit, ch2Hit, ch3Hit;
+        string rangesDump;
+        lock (requestedRanges)
+        {
+            ch0Hit = requestedRanges.Any(r => Overlaps(r.start, r.end, off0, off0 + gz0.Length - 1));
+            ch1Hit = requestedRanges.Any(r => Overlaps(r.start, r.end, off1, off1 + gz1.Length - 1));
+            ch2Hit = requestedRanges.Any(r => Overlaps(r.start, r.end, off2, off2 + gz2.Length - 1));
+            ch3Hit = requestedRanges.Any(r => Overlaps(r.start, r.end, off3, off3 + gz3.Length - 1));
+            rangesDump = string.Join(", ", requestedRanges.Select(r => $"[{r.start}..{r.end}]"));
+        }
+
+        Assert(ch1Hit, $"Corrupt chunk ch1 must be re-downloaded (ranges: {rangesDump})");
+        Assert(ch3Hit, $"New chunk ch3 must be downloaded (ranges: {rangesDump})");
+        Assert(!ch0Hit, $"Healthy local chunk ch0 must NOT be re-downloaded (ranges: {rangesDump})");
+        Assert(!ch2Hit, $"Healthy local chunk ch2 must NOT be re-downloaded (ranges: {rangesDump})");
+    }
+    finally { Directory.Delete(installDir, true); }
+});
+
+// =========================================================================
+// TEST 20: Orphaned *.portal_tmp files are deleted automatically before EnsureFreeSpace and assembly
+// =========================================================================
+await RunTest("Orphaned *.portal_tmp files are deleted automatically before EnsureFreeSpace and assembly", async () =>
+{
+    string installDir = MakeTempDir("t20");
+    try
+    {
+        string rootOrphan = Path.Combine(installDir, "old_big.portal_tmp");
+        string dataDir = Path.Combine(installDir, "Data");
+        string subOrphan = Path.Combine(dataDir, "stale.portal_tmp");
+        string stagingDir = Path.Combine(installDir, DeltaPatchEngine.StagingDirName);
+        string keepStagingFile = Path.Combine(stagingDir, "keep.tmp");
+
+        Directory.CreateDirectory(dataDir);
+        Directory.CreateDirectory(stagingDir);
+        await File.WriteAllTextAsync(rootOrphan, "stale-root-orphan");
+        await File.WriteAllTextAsync(subOrphan, "stale-sub-orphan");
+        await File.WriteAllTextAsync(keepStagingFile, "valid-staging-entry");
+
+        byte[] chunk0 = MakePseudoRandomBytes(0x2001, 64 * 1024);
+        string sha0 = Sha256Hex(chunk0);
+        byte[] gz0 = GzipCompress(chunk0);
+
+        var remote = new DeltaManifest
+        {
+            SchemaVersion = 2,
+            GameId = "planet-discover",
+            Version = "0.1.205",
+            BuildNumber = 205,
+            Executable = "game.bin",
+            TotalFiles = 1,
+            TotalBytes = chunk0.Length,
+            TotalCompressedBytes = gz0.Length,
+            Chunking = new ChunkingInfo { Algo = "gear-cdc-v1", Min = 65536, Avg = 262144, Max = 1048576 },
+            Packs = new List<PackInfo>
+            {
+                new() { Name = "pack_205_1.bin", Url = "https://mock.gh/o/r/releases/download/game-win64-v205/pack_205_1.bin", Size = gz0.Length }
+            },
+            Files = new List<ManifestFile>
+            {
+                new()
+                {
+                    Path = "game.bin",
+                    Size = chunk0.Length,
+                    Sha256 = sha0,
+                    Chunks = new List<ManifestChunk>
+                    {
+                        new() { Index = 0, Offset = 0, Size = chunk0.Length, CompressedSize = gz0.Length, Sha256 = sha0, Pack = 0, PackOffset = 0 }
+                    }
+                }
+            }
+        };
+
+        var handler = new StubHttpHandler(req =>
+        {
+            if (req.RequestUri!.ToString().Contains("pack_205_1.bin"))
+                return RangeBinaryResponse(req, gz0);
+            return new HttpResponseMessage(HttpStatusCode.NotFound);
+        });
+
+        using var http = new HttpClient(handler);
+        var engine = new DeltaPatchEngine(http);
+        var plan = await engine.AnalyzeDeltaAsync(installDir, remote, forceFullHashCheck: false, progress: null, CancellationToken.None);
+
+        bool sawOrphanDuringProgress = false;
+        bool sawKeepStagingDuringProgress = false;
+        await engine.ApplyDeltaUpdateAsync(installDir, remote, plan, (_, _, _, _, _, _) =>
+        {
+            if (File.Exists(rootOrphan) || File.Exists(subOrphan))
+                Volatile.Write(ref sawOrphanDuringProgress, true);
+            if (File.Exists(keepStagingFile))
+                Volatile.Write(ref sawKeepStagingDuringProgress, true);
+        }, CancellationToken.None);
+
+        Assert(!sawOrphanDuringProgress, "Orphaned *.portal_tmp files must already be deleted before download/assembly progress runs");
+        Assert(!File.Exists(rootOrphan), "Root orphaned old_big.portal_tmp must be deleted");
+        Assert(!File.Exists(subOrphan), "Subfolder orphaned Data/stale.portal_tmp must be deleted");
+        Assert(sawKeepStagingDuringProgress, "Orphan cleanup must skip .portal_staging_chunks and preserve keep.tmp during run");
+
+        string installedPath = Path.Combine(installDir, "game.bin");
+        Assert(File.Exists(installedPath), "Target file game.bin must be installed");
+        string actualSha = Sha256Hex(await File.ReadAllBytesAsync(installedPath));
+        Assert(actualSha == sha0, $"Installed game.bin SHA-256 mismatch: expected {sha0}, got {actualSha}");
+    }
+    finally { Directory.Delete(installDir, true); }
+});
+
+// =========================================================================
+// TEST 21: app.js static guardrail for downloading statusText, Aplicando arquivos, and TENTAR NOVAMENTE
+// =========================================================================
+await RunTest("app.js static guardrail: downloading shows live st.statusText, Aplicando arquivos, and TENTAR NOVAMENTE on error", () =>
+{
+    string? repoRoot = FindRepoRoot(Directory.GetCurrentDirectory()) ?? FindRepoRoot(AppContext.BaseDirectory);
+    Assert(repoRoot != null, "Could not locate repository root");
+
+    string appJsPath = Path.Combine(repoRoot!, "Portal", "src", "PlanetDiscoverPortal", "wwwroot", "app.js");
+    string appJs = File.ReadAllText(appJsPath);
+
+    int downloadingStart = appJs.IndexOf("else if (st.state === 'downloading')", StringComparison.Ordinal);
+    int updateStart = appJs.IndexOf("else if (st.state === 'update_available')", downloadingStart >= 0 ? downloadingStart : 0, StringComparison.Ordinal);
+    int fallbackStart = appJs.IndexOf("} else {", updateStart >= 0 ? updateStart : 0, StringComparison.Ordinal);
+    int errBlockStart = appJs.IndexOf("if (st.errorMessage)", fallbackStart >= 0 ? fallbackStart : 0, StringComparison.Ordinal);
+    Assert(downloadingStart > 0 && updateStart > downloadingStart && fallbackStart > updateStart && errBlockStart > fallbackStart,
+        "Could not locate downloading, update_available, and fallback branches in app.js");
+
+    string downloadingBranch = appJs[downloadingStart..updateStart];
+    string fallbackBranch = appJs[fallbackStart..errBlockStart];
+
+    Assert(downloadingBranch.Contains("st.statusText", StringComparison.Ordinal),
+        "downloading branch in app.js must render live st.statusText");
+    Assert(!downloadingBranch.Contains("`Baixando atualização · ${pct}%`", StringComparison.Ordinal),
+        "downloading branch in app.js must not use hardcoded-only 'Baixando atualização · ${pct}%'");
+    Assert(downloadingBranch.Contains("'Aplicando arquivos...'", StringComparison.Ordinal),
+        "downloading branch in app.js must display 'Aplicando arquivos...'");
+    Assert(fallbackBranch.Contains("'TENTAR NOVAMENTE'", StringComparison.Ordinal),
+        "fallback branch in app.js must render 'TENTAR NOVAMENTE' for installed error retry");
+
+    return Task.CompletedTask;
+});
+
 Console.WriteLine($"\n=== PortalSelfUpdaterTests: {passed} PASS / {failed} FAIL ===");
 return failed == 0 ? 0 : 1;
 
