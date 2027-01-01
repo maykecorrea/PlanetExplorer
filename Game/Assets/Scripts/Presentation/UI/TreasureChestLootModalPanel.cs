@@ -109,17 +109,27 @@ namespace PlanetDiscover.Presentation.UI
 
         public event Action<TreasureChestOpenResult> OnChestAcknowledged;
 
-        public void Initialize(UIThemeAndPanelManager theme)
+        public void Initialize(UIThemeAndPanelManager theme, bool deferBuild = false)
         {
             _theme = theme;
             if (_theme == null) return;
             _theme.EnsureInitialized();
             EnsureSettingsSubscription();
-            if (_panelRoot == null)
-                BuildModal();
-            else
-                _theme.RegisterPanel(ExclusivePanelId.TreasureChestLootModal, _panelRoot);
+            if (!deferBuild)
+            {
+                if (_panelRoot == null)
+                    EnsurePanelBuilt();
+                else
+                    _theme.RegisterPanel(ExclusivePanelId.TreasureChestLootModal, _panelRoot);
+            }
             _initialized = true;
+        }
+
+        public void EnsurePanelBuilt()
+        {
+            if (_panelRoot != null || _theme == null) return;
+            _theme.EnsureInitialized();
+            BuildModal();
         }
 
         public void SetActiveHeroUnitProvider(Func<CombatUnitState> provider)
@@ -135,8 +145,7 @@ namespace PlanetDiscover.Presentation.UI
         public void ShowLoot(TreasureChestOpenResult result, CombatUnitState activeHeroUnit)
         {
             if (result == null) return;
-            if (_panelRoot == null && _theme != null)
-                BuildModal();
+            EnsurePanelBuilt();
             if (_panelRoot == null) return;
 
             SyncExternalCloseState();

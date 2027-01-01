@@ -50,7 +50,7 @@ namespace PlanetDiscover.Presentation.UI
         public int RegisteredClassSwitcherButtonCount { get; private set; }
         public int RegisteredDevOnlyDockElementCount => _devOnlyDockElements.Count;
 
-        public void Initialize(GameBootstrapController bootstrap = null)
+        public void Initialize(GameBootstrapController bootstrap = null, bool deferHeavyBoot = false)
         {
             _bootstrap = bootstrap;
 
@@ -61,19 +61,25 @@ namespace PlanetDiscover.Presentation.UI
             Feedback.Initialize(ThemeManager);
 
             HeroStage3D = gameObject.AddComponent<Hero3DInspectionStage>();
-            HeroStage3D.EnsureBuilt();
+            if (!deferHeavyBoot)
+                HeroStage3D.EnsureBuilt();
 
             MountStage3D = gameObject.AddComponent<MountShowcase3DStage>();
-            MountStage3D.Initialize();
+            if (!deferHeavyBoot)
+                MountStage3D.Initialize();
 
             MountShowcase = gameObject.AddComponent<MountShowcasePanel>();
-            MountShowcase.Initialize(ThemeManager, MountStage3D, _bootstrap?.Session);
+            MountShowcase.Initialize(ThemeManager, MountStage3D, _bootstrap?.Session, deferBuild: deferHeavyBoot);
+            if (deferHeavyBoot)
+                ThemeManager.RegisterLazyPanel(ExclusivePanelId.MountShowcase, () => MountShowcase.EnsurePanelBuilt());
 
             GlobalMarket = gameObject.AddComponent<GlobalMarketPanel>();
-            GlobalMarket.Initialize(ThemeManager, _bootstrap?.Session);
+            GlobalMarket.Initialize(ThemeManager, _bootstrap?.Session, deferBuild: deferHeavyBoot);
+            if (deferHeavyBoot)
+                ThemeManager.RegisterLazyPanel(ExclusivePanelId.GlobalMarket, () => GlobalMarket.EnsurePanelBuilt());
 
             CosmicPlatform3D = gameObject.AddComponent<CosmicWorld3DPlatformController>();
-            CosmicPlatform3D.Initialize(null, Feedback);
+            CosmicPlatform3D.Initialize(null, Feedback, deferBuild3D: deferHeavyBoot);
 
             VoiceService = gameObject.AddComponent<VoiceLineService>();
             FFXIEngine = BuildStarterFFXICombatEngine();
@@ -100,7 +106,9 @@ namespace PlanetDiscover.Presentation.UI
             GalacticPanels.Initialize(ThemeManager, VoiceService);
 
             BestiaryCodex = gameObject.AddComponent<BestiaryCodexPanel>();
-            BestiaryCodex.Initialize(ThemeManager, _bootstrap?.Session?.Bestiary);
+            BestiaryCodex.Initialize(ThemeManager, _bootstrap?.Session?.Bestiary, deferBuild: deferHeavyBoot);
+            if (deferHeavyBoot)
+                ThemeManager.RegisterLazyPanel(ExclusivePanelId.BestiaryCodex, () => BestiaryCodex.EnsurePanelBuilt());
             if (_bootstrap?.Session != null)
             {
                 GalacticPanels.BindBestiaryState(_bootstrap.Session.Bestiary);
@@ -114,10 +122,14 @@ namespace PlanetDiscover.Presentation.UI
             SplitCharacterModal.Initialize(ThemeManager, HeroStage3D, Feedback, VoiceService, starterHero, starterInv);
 
             DwarfModal = gameObject.AddComponent<DwarfMerchantAndBlacksmithModal>();
-            DwarfModal.Initialize(ThemeManager, _bootstrap?.Session, Feedback);
+            DwarfModal.Initialize(ThemeManager, _bootstrap?.Session, Feedback, deferBuild: deferHeavyBoot);
+            if (deferHeavyBoot)
+                ThemeManager.RegisterLazyPanel(ExclusivePanelId.DwarfMerchantAndBlacksmith, () => DwarfModal.EnsurePanelBuilt());
 
             ChestLootModal = gameObject.AddComponent<TreasureChestLootModalPanel>();
-            ChestLootModal.Initialize(ThemeManager);
+            ChestLootModal.Initialize(ThemeManager, deferBuild: deferHeavyBoot);
+            if (deferHeavyBoot)
+                ThemeManager.RegisterLazyPanel(ExclusivePanelId.TreasureChestLootModal, () => ChestLootModal.EnsurePanelBuilt());
 
             SettingsModal = gameObject.AddComponent<SettingsModalPanel>();
             SettingsModal.Initialize(ThemeManager);
@@ -146,7 +158,7 @@ namespace PlanetDiscover.Presentation.UI
             PartyPreloader = gameObject.AddComponent<PartyAssetPreloader>();
             MapLoading = gameObject.AddComponent<MapTransitionLoadingController>();
             MapLoading.Initialize(ThemeManager, PartyPreloader);
-            if (_bootstrap?.Session != null)
+            if (!deferHeavyBoot && _bootstrap?.Session != null)
             {
                 string initialMap = _bootstrap.Session.ActivePlanet != null
                     ? _bootstrap.Session.ActivePlanet.PlanetId

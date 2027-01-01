@@ -125,6 +125,7 @@ namespace PlanetDiscover.Presentation.UI
         private VideoPlayer _loginBgVideoPlayer;
         private RenderTexture _loginBgVideoRt;
         private bool _loginBgVideoReady;
+        private bool _loginBgVideoInitAttempted;
 
         public ActivationKeyAuthority AuthAuthority { get; } = new ActivationKeyAuthority();
         public LocalAccountDatabaseService AccountDb { get; private set; }
@@ -186,7 +187,10 @@ namespace PlanetDiscover.Presentation.UI
             BuildMainMenuPanel();
             BuildHeroCreationPanel();
             BuildProloguePanel();
-            EnsureLoginBackgroundVideoPlayer();
+            bool shouldInitBgVideo = !Application.isPlaying
+                                     || (_ui != null && (_ui.ActivePanel == ExclusivePanelId.Login || _ui.ActivePanel == ExclusivePanelId.MainMenu));
+            if (shouldInitBgVideo)
+                EnsureLoginBackgroundVideoPlayer();
 
             DevModeController.OnDevModeChanged -= HandleDevModeChanged;
             DevModeController.OnDevModeChanged += HandleDevModeChanged;
@@ -242,9 +246,12 @@ namespace PlanetDiscover.Presentation.UI
                         _avatarCreationController.OnPanelClosed();
                 }
             }
-            if (_loginBgVideoPlayer == null || _ui == null) return;
+            if (_ui == null) return;
             // Pausa o video no MountShowcase para dedicar a GPU ao palco 3D e ao fundo obsidian puro.
             bool showVideo = _ui.ActivePanel == ExclusivePanelId.Login || _ui.ActivePanel == ExclusivePanelId.MainMenu;
+            if (showVideo && _loginBgVideoPlayer == null)
+                EnsureLoginBackgroundVideoPlayer();
+            if (_loginBgVideoPlayer == null) return;
             if (showVideo)
             {
                 if (_loginBgVideoReady && !_loginBgVideoPlayer.isPlaying)
@@ -277,6 +284,8 @@ namespace PlanetDiscover.Presentation.UI
         private void EnsureLoginBackgroundVideoPlayer()
         {
             if (!Application.isPlaying) return;
+            if (_loginBgVideoInitAttempted) return;
+            _loginBgVideoInitAttempted = true;
             // Modo leve (render por software): o vídeo 1080p decodificado + blit fullscreen custa caro; fica o key art estático.
             if (PerformanceProfile.IsLowSpec) return;
             string videoPath = Path.Combine(Application.streamingAssetsPath, "Videos", "login_background_loop.mp4");

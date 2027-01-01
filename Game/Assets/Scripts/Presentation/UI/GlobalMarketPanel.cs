@@ -539,10 +539,28 @@ namespace PlanetDiscover.Presentation.UI
         partial void HandleExtendedStateChanged();
         partial void FilterBuyListingsByWishlist(List<MarketListing> working);
 
-        public void Initialize(UIThemeAndPanelManager themeManager, GameSession session = null)
+        public void Initialize(UIThemeAndPanelManager themeManager, GameSession session = null, bool deferBuild = false)
         {
             _themeManager = themeManager;
             AttachSession(session);
+
+            if (deferBuild)
+            {
+                _lastBalance = int.MinValue;
+                _sellBagDirty = true;
+                return;
+            }
+
+            EnsurePanelBuiltCore(refreshState: true);
+        }
+
+        public void EnsurePanelBuilt()
+        {
+            EnsurePanelBuiltCore(refreshState: true);
+        }
+
+        private void EnsurePanelBuiltCore(bool refreshState)
+        {
             EnsureService();
 
             if (!_isInitialized)
@@ -556,21 +574,31 @@ namespace PlanetDiscover.Presentation.UI
                 _themeManager.RegisterPanel(ExclusivePanelId.GlobalMarket, _root);
             }
 
-            RefreshLocalizedStaticText();
-            UpdateHeaderState();
-            UpdateTabVisuals();
-            UpdateBuyCategoryVisuals();
-            UpdateBuySlotFilterVisuals();
-            UpdateSellCategoryChipVisuals();
-            UpdateBuySortButtonVisual();
-            RefreshSellBag();
-            RenderActiveTab();
-            SyncOpenRegistry();
+            if (refreshState)
+            {
+                RefreshLocalizedStaticText();
+                UpdateHeaderState();
+                UpdateTabVisuals();
+                UpdateBuyCategoryVisuals();
+                UpdateBuySlotFilterVisuals();
+                UpdateSellCategoryChipVisuals();
+                UpdateBuySortButtonVisual();
+                RefreshSellBag();
+                RenderActiveTab();
+                SyncOpenRegistry();
+            }
         }
 
         public void SetSession(GameSession session)
         {
             AttachSession(session);
+            if (!_isInitialized)
+            {
+                _lastBalance = int.MinValue;
+                _sellBagDirty = true;
+                return;
+            }
+
             EnsureService();
             Service?.Configure(_session);
             _lastBalance = int.MinValue;
@@ -590,15 +618,7 @@ namespace PlanetDiscover.Presentation.UI
 
         public void OpenMarket(MarketCategory initialCategory = MarketCategory.All, int initialTab = 0)
         {
-            if (!_isInitialized)
-            {
-                BuildUi();
-                _isInitialized = true;
-                if (_themeManager != null && _root != null)
-                    _themeManager.RegisterPanel(ExclusivePanelId.GlobalMarket, _root);
-            }
-
-            EnsureService();
+            EnsurePanelBuiltCore(refreshState: false);
             Service?.Configure(_session);
 
             _buyCategory = initialCategory;
@@ -973,7 +993,7 @@ namespace PlanetDiscover.Presentation.UI
 
         private void HandleSsePollFallbackRequested()
         {
-            if (!IsPanelCurrentlyOpen() || Service == null || !Service.IsOnlineMode)
+            if (!_isInitialized || !IsPanelCurrentlyOpen() || Service == null || !Service.IsOnlineMode)
                 return;
 
             long sinceId = 0L;

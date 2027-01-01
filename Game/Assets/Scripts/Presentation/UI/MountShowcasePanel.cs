@@ -134,12 +134,26 @@ namespace PlanetDiscover.Presentation.UI
         private bool _hasObservedSpinState;
         private bool _isInitialized;
 
-        public void Initialize(UIThemeAndPanelManager themeManager, MountShowcase3DStage stage, GameSession session = null)
+        public void Initialize(UIThemeAndPanelManager themeManager, MountShowcase3DStage stage, GameSession session = null, bool deferBuild = false)
         {
             _themeManager = themeManager;
             _stage = stage;
             _session = session;
+            _lastEquippedId = ResolveEquippedMountId();
 
+            if (deferBuild)
+                return;
+
+            EnsurePanelBuiltCore(refreshState: true);
+        }
+
+        public void EnsurePanelBuilt()
+        {
+            EnsurePanelBuiltCore(refreshState: true);
+        }
+
+        private void EnsurePanelBuiltCore(bool refreshState)
+        {
             if (!_isInitialized)
             {
                 BuildUi();
@@ -155,16 +169,22 @@ namespace PlanetDiscover.Presentation.UI
                 _themeManager.RegisterPanel(ExclusivePanelId.MountShowcase, _root);
             }
 
-            RefreshLocalizedStaticText();
-            RefreshCatalog();
-            SyncControlButtonStates();
-            SyncInspector();
+            if (refreshState)
+            {
+                RefreshLocalizedStaticText();
+                RefreshCatalog();
+                SyncControlButtonStates();
+                SyncInspector();
+            }
         }
 
         public void SetSession(GameSession session)
         {
             _session = session;
             _lastEquippedId = ResolveEquippedMountId();
+            if (!_isInitialized)
+                return;
+
             RefreshLocalizedStaticText();
             RefreshCatalog();
             SyncInspector();
@@ -231,13 +251,7 @@ namespace PlanetDiscover.Presentation.UI
 
         public void OpenShowcase(string initialMountId = null)
         {
-            if (!_isInitialized)
-            {
-                BuildUi();
-                _isInitialized = true;
-                if (_themeManager != null && _root != null)
-                    _themeManager.RegisterPanel(ExclusivePanelId.MountShowcase, _root);
-            }
+            EnsurePanelBuiltCore(refreshState: false);
 
             MountDefinition resolved = ResolveInitialMount(initialMountId);
             if (resolved != null)

@@ -222,6 +222,8 @@ namespace PlanetDiscover.Presentation.UI
         public void SetStageVisible(bool visible)
         {
             _stageVisible = visible;
+            if (visible && (_stageRoot == null || _renderTex == null))
+                EnsureBuilt();
             if (_stageCam != null)
                 _stageCam.enabled = visible;
             if (visible && _heroInstance != null)
@@ -239,7 +241,15 @@ namespace PlanetDiscover.Presentation.UI
         public void EnsureBuilt()
         {
             EnsureStageRenderTexture();
-            if (_stageRoot != null) return;
+            if (_stageRoot != null)
+            {
+                if (_stageCam != null && _stageCam.targetTexture != _renderTex)
+                {
+                    _stageCam.targetTexture = _renderTex;
+                    _stageCam.allowMSAA = _renderTex != null && _renderTex.antiAliasing > 1;
+                }
+                return;
+            }
             BuildRig();
         }
 
@@ -829,7 +839,10 @@ namespace PlanetDiscover.Presentation.UI
         /// </summary>
         public void RefreshEquippedLoadout(CombatUnitState unit)
         {
-            if (_heroInstance == null || unit == null) return;
+            if (unit == null) return;
+            if (_stageVisible && (_stageRoot == null || _renderTex == null))
+                EnsureBuilt();
+            if (_heroInstance == null) return;
             string desiredClassIdle = CharacterIdlePersonalityCatalog.ResolveUniqueClassIdleId(unit.ArcanaClassId);
             if (!string.IsNullOrEmpty(desiredClassIdle)
                 && !string.Equals(_activeProfileId, desiredClassIdle, StringComparison.OrdinalIgnoreCase))
@@ -1336,6 +1349,8 @@ namespace PlanetDiscover.Presentation.UI
             // t564u: com o loading na tela o RT não aparece — o 1º render do palco (SSAO/Copy Color) fica para depois
             // que o overlay fechar (Update), fora dos frames do vídeo.
             if (DeferRenderUnderLoading && Application.isPlaying && MapTransitionLoadingController.OverlayVisible) { _renderPending = true; return; }
+            if (_stageVisible && (_stageRoot == null || _renderTex == null))
+                EnsureBuilt();
             if (_stageCam == null || _renderTex == null || SystemInfo.graphicsDeviceType == UnityEngine.Rendering.GraphicsDeviceType.Null)
                 return;
             bool ownedLights = BeginStageLights();
