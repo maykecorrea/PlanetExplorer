@@ -130,10 +130,13 @@ namespace PlanetDiscover.Backend
         /// <summary>Progresso de descoberta de habitats e leitura de santuários de lore em mundos abertos.</summary>
         public HabitatDiscoveryProgress HabitatDiscovery { get; private set; } = new HabitatDiscoveryProgress();
         private PlanetConquestApiClient _planetConquestApi;
+        private PlanetConquestUpgradeTimerApi _planetConquestTimerApi;
         private const float ColonySiegeEvaluationIntervalSeconds = 60f;
         private float _colonySiegeEvalAccumulator;
         /// <summary>Cliente HTTP offline-first para sincronização de Conquista Planetária (/api/conquest/*).</summary>
         public PlanetConquestApiClient PlanetConquestApi => _planetConquestApi ?? (_planetConquestApi = new PlanetConquestApiClient());
+        /// <summary>Cliente HTTP auxiliar para timers em tempo real e cancelamento de upgrade de colônia.</summary>
+        public PlanetConquestUpgradeTimerApi PlanetConquestTimerApi => _planetConquestTimerApi ?? (_planetConquestTimerApi = new PlanetConquestUpgradeTimerApi());
         private SpaceMissionsApiClient _spaceMissionsApi;
         /// <summary>Cliente HTTP offline-first para sincronização de Missões Espaciais (/api/space/*).</summary>
         public SpaceMissionsApiClient SpaceMissionsApi => _spaceMissionsApi ?? (_spaceMissionsApi = new SpaceMissionsApiClient());
@@ -146,6 +149,8 @@ namespace PlanetDiscover.Backend
         public CosmicMissionCompletionEvent LastCosmicMissionCompletedEvent { get; private set; }
         public event Action<ColonyFoundingReward> OnPlanetConquestCompleted;
         public event Action<string, PlanetConquestStage> OnPlanetConquestStageChanged;
+        public event Action<string, int> OnPlanetColonyUpgradeCompleted;
+        public event Action<BaseModuleType, int> OnBaseModuleUpgradeCompleted;
         public bool LastConquestWasRepeatSkirmish { get; private set; }
         /// <summary>ID do General Arconde recém-derrotado na última vitória de conquista (vazio se já estava derrotado ou nenhum).</summary>
         public string LastConquestDefeatedNewGeneralId { get; private set; } = string.Empty;
@@ -2966,6 +2971,9 @@ namespace PlanetDiscover.Backend
             if (PlanetConquest.ActiveSieges == null)
                 PlanetConquest.ActiveSieges = new List<ColonySiegeAlert>();
             PlanetConquest.EnsureInitializedForGalaxy(Galaxy);
+            var completedColonyUpgrades = PlanetConquest.CatchUpColonyUpgrades(DateTime.UtcNow, Galaxy);
+            if (completedColonyUpgrades != null && completedColonyUpgrades.Count > 0)
+                HandleCompletedPlanetColonyUpgrades(completedColonyUpgrades, persist: false);
             SyncJourneyConquestsToManager();
         }
 
@@ -6273,6 +6281,12 @@ namespace PlanetDiscover.Backend
                 OnStateChanged?.Invoke();
             }
 
+            // 2d. Evoluções em tempo real dos módulos da Base (UTC persistente)
+            if (Upgrades != null && Upgrades.TickUpgrades(deltaSeconds, Inventory, out var completedBaseModules))
+            {
+                HandleCompletedBaseModuleUpgrades(completedBaseModules, notifyQuests: true, persist: true);
+            }
+
             // 3b. Produção passiva das colônias conquistadas (Soberanos + Recursos)
             bool terraNovaTickedByColony = false;
             if (PlanetConquest != null)
@@ -6288,6 +6302,10 @@ namespace PlanetDiscover.Backend
                 if (PlanetConquest.TickColonyProduction(deltaSeconds, Galaxy, mitigationProvider) > 0)
                 {
                     OnStateChanged?.Invoke();
+                }
+                if (PlanetConquest.LastCompletedUpgradePlanetIds != null && PlanetConquest.LastCompletedUpgradePlanetIds.Count > 0)
+                {
+                    HandleCompletedPlanetColonyUpgrades(new List<string>(PlanetConquest.LastCompletedUpgradePlanetIds), persist: true);
                 }
                 if (deltaSeconds > 0f)
                 {
@@ -6585,19 +6603,91 @@ namespace PlanetDiscover.Backend
             return ActionResult.Success(msg);
         }
 
+        private void PersistUpgradeTimerChange()
+        {
+            if (_disposed) return;
+            if (!UnityEngine.Application.isPlaying && _saveRepository == null) return;
+            try
+            {
+                SaveActiveCampaignDirect();
+            }
+            catch (Exception ex)
+            {
+                UnityEngine.Debug.LogWarning("[UpgradeTimer] Falha ao persistir estado do timer: " + ex.Message);
+            }
+        }
+
+        private void HandleCompletedPlanetColonyUpgrades(List<string> completedPlanetIds, bool persist)
+        {
+            if (completedPlanetIds == null || completedPlanetIds.Count == 0) return;
+            for (int i = 0; i < completedPlanetIds.Count; i++)
+            {
+                string pid = completedPlanetIds[i];
+                if (string.IsNullOrWhiteSpace(pid)) continue;
+                var rec = PlanetConquest != null ? PlanetConquest.GetRecord(pid) : null;
+                int newLv = rec != null ? rec.ColonyLevel : 1;
+                var planet = Galaxy != null ? Galaxy.GetPlanetOrSecret(pid) : null;
+                string pName = planet != null ? planet.Name : pid;
+                Log($"Evolução da colônia {pName} concluída (Nível {newLv})!");
+                OnPlanetColonyUpgradeCompleted?.Invoke(pid, newLv);
+            }
+            if (persist)
+                PersistUpgradeTimerChange();
+            OnStateChanged?.Invoke();
+        }
+
+        private void HandleCompletedBaseModuleUpgrades(List<BaseModuleType> completedModules, bool notifyQuests, bool persist)
+        {
+            if (completedModules == null || completedModules.Count == 0 || Upgrades == null) return;
+            bool siloCompleted = false;
+            for (int i = 0; i < completedModules.Count; i++)
+            {
+                if (completedModules[i] == BaseModuleType.Silo)
+                {
+                    siloCompleted = true;
+                    break;
+                }
+            }
+            if (siloCompleted)
+                RecalculateInventoryMaxWeight();
+            BarracksAndFleet?.SyncStructureLevels(Upgrades);
+            for (int i = 0; i < completedModules.Count; i++)
+            {
+                var mod = completedModules[i];
+                int newLv = Upgrades.GetLevel(mod);
+                string modName = BaseUpgradeManager.GetModuleDisplayName(mod, LocalizationCatalog.ActiveLanguage);
+                if (notifyQuests)
+                {
+                    SideQuestCatalog.NotifyProgress(SideQuests, SideQuestObjectiveType.UpgradeBase, 1);
+                    DailyMissionSystem.NotifyProgress(DailyMissions, DailyTaskType.CollectBaseProduction, 1);
+                }
+                Log($"{modName} concluído (Nível {newLv})!");
+                OnBaseModuleUpgradeCompleted?.Invoke(mod, newLv);
+            }
+            if (persist)
+                PersistUpgradeTimerChange();
+            OnStateChanged?.Invoke();
+        }
+
         public ActionResult UpgradePlanetColony(string planetId)
         {
             if (PlanetConquest == null)
                 return ActionResult.Fail("Sistema de conquista indisponível.");
+            if (Inventory == null || ResourceMine == null)
+                return ActionResult.Fail("Sistemas de inventário/recursos indisponíveis.");
 
-            // Snapshot pré-débito para o servidor validar affordance e permitir rollback em rejeição HTTP 4xx definitiva.
+            // Snapshot pré-débito para o servidor validar affordance e permitir rollback/refresh em rejeição HTTP 4xx (ex.: 409 upgrade_in_progress).
             var rec = PlanetConquest.GetRecord(planetId);
             int prevColonyLevel = rec != null ? rec.ColonyLevel : 1;
-            var expectedCost = PlanetConquestManager.GetColonyUpgradeCost(prevColonyLevel);
-            int goldBefore = Inventory != null ? Inventory.Gold : 0;
-            int metalsBefore = ResourceMine != null ? ResourceMine.Metals : 0;
-            int mineralsBefore = ResourceMine != null ? ResourceMine.Minerals : 0;
-            int organicBefore = ResourceMine != null ? ResourceMine.OrganicMatter : 0;
+            int prevUpgradingTarget = rec != null ? rec.UpgradingTargetLevel : 0;
+            string prevStartedAtIso = rec != null ? (rec.UpgradeStartedAtIso ?? "") : "";
+            string prevCompletesAtIso = rec != null ? (rec.UpgradeCompletesAtIso ?? "") : "";
+            float prevTotalSeconds = rec != null ? rec.UpgradeTotalSeconds : 0f;
+            float prevRemainingSeconds = rec != null ? rec.UpgradeRemainingSeconds : 0f;
+            int goldBefore = Inventory.Gold;
+            int metalsBefore = ResourceMine.Metals;
+            int mineralsBefore = ResourceMine.Minerals;
+            int organicBefore = ResourceMine.OrganicMatter;
             var preSpendWallet = new ConquestWalletDto
             {
                 sovereigns = Math.Max(0, goldBefore),
@@ -6606,69 +6696,207 @@ namespace PlanetDiscover.Backend
                 organic = Math.Max(0, organicBefore)
             };
 
-            if (!PlanetConquest.TryUpgradeColony(planetId, Inventory, ResourceMine, out string msg))
-                return ActionResult.Fail(msg ?? "Não foi possível evoluir a colônia.");
+            if (!PlanetConquest.TryStartColonyUpgrade(
+                planetId,
+                goldBefore,
+                metalsBefore,
+                mineralsBefore,
+                organicBefore,
+                DateTime.UtcNow,
+                out float remainingGold,
+                out int remainingMetals,
+                out int remainingMinerals,
+                out int remainingOrganic,
+                out float durationSeconds,
+                out string errMsg))
+            {
+                var afterFailRec = PlanetConquest.GetRecord(planetId);
+                if (afterFailRec != null && afterFailRec.ColonyLevel > prevColonyLevel)
+                    HandleCompletedPlanetColonyUpgrades(new List<string> { planetId }, persist: true);
+                return ActionResult.Fail(errMsg ?? "Não foi possível iniciar a evolução da colônia.");
+            }
 
-            int spentGold = Inventory != null ? Math.Max(0, goldBefore - Inventory.Gold) : expectedCost.sovereigns;
-            int spentMetals = ResourceMine != null ? Math.Max(0, metalsBefore - ResourceMine.Metals) : expectedCost.metals;
-            int spentMinerals = ResourceMine != null ? Math.Max(0, mineralsBefore - ResourceMine.Minerals) : expectedCost.minerals;
-            int spentOrganic = ResourceMine != null ? Math.Max(0, organicBefore - ResourceMine.OrganicMatter) : expectedCost.organic;
+            var startedRec = PlanetConquest.GetRecord(planetId);
+            int settledLevelBeforeSpend = startedRec != null ? startedRec.ColonyLevel : prevColonyLevel;
+            if (settledLevelBeforeSpend > prevColonyLevel)
+            {
+                HandleCompletedPlanetColonyUpgrades(new List<string> { planetId }, persist: false);
+            }
 
+            int spentGold = Math.Max(0, goldBefore - (int)Math.Round(remainingGold));
+            int spentMetals = Math.Max(0, metalsBefore - remainingMetals);
+            int spentMinerals = Math.Max(0, mineralsBefore - remainingMinerals);
+            int spentOrganic = Math.Max(0, organicBefore - remainingOrganic);
+            PlanetConquestManager.Spend(Inventory, ResourceMine, spentGold, spentMetals, spentMinerals, spentOrganic);
+
+            int targetLevel = startedRec != null ? startedRec.UpgradingTargetLevel : settledLevelBeforeSpend + 1;
+            string msg = $"Evolução da colônia para Nível {targetLevel} iniciada ({durationSeconds:0}s).";
             Log(msg);
+            PersistUpgradeTimerChange();
+
             int epoch = _campaignEpoch;
-            TrySyncUpgradeColonyWithBackend(planetId, preSpendWallet, res =>
+            TrySyncUpgradeColonyWithTimersWithBackend(planetId, preSpendWallet, res =>
             {
                 if (_disposed || epoch != _campaignEpoch || res == null) return;
                 if (res.Ok && res.Body != null)
                 {
-                    if (res.Body.state == null)
+                    if (res.Body.state == null && res.Body.record == null)
                     {
                         var currentRec = PlanetConquest != null ? PlanetConquest.GetRecord(planetId) : null;
-                        int serverLv = res.Body.record != null && res.Body.record.colonyLevel > 0
-                            ? res.Body.record.colonyLevel
-                            : res.Body.colonyLevel;
-                        if (currentRec != null && serverLv > 0 && currentRec.ColonyLevel != serverLv)
+                        if (currentRec != null && res.Body.upgrading && res.Body.upgradingTargetLevel > currentRec.ColonyLevel)
                         {
-                            currentRec.ColonyLevel = Math.Max(1, serverLv);
-                            OnStateChanged?.Invoke();
+                            currentRec.UpgradingTargetLevel = res.Body.upgradingTargetLevel;
+                            currentRec.UpgradeStartedAtIso = res.Body.upgradeStartedAtIso ?? "";
+                            currentRec.UpgradeCompletesAtIso = res.Body.upgradeCompletesAtIso ?? "";
+                            float total = res.Body.upgradeDurationSeconds > 0f
+                                ? res.Body.upgradeDurationSeconds
+                                : PlanetConquestManager.GetColonyUpgradeDurationSeconds(res.Body.upgradingTargetLevel);
+                            currentRec.UpgradeTotalSeconds = total;
+                            currentRec.UpgradeRemainingSeconds = total;
                         }
                     }
+                    PersistUpgradeTimerChange();
+                    OnStateChanged?.Invoke();
                     return;
                 }
 
-                // Rejeição definitiva do servidor (4xx exceto timeout/rate-limit): reverte upgrade local e reembolsa custo exato deduzido.
+                // Rejeição definitiva do servidor (4xx exceto timeout/rate-limit, incluindo 409 upgrade_in_progress):
+                // reembolsa o custo otimista e sincroniza o timer/nível autoritativo do servidor.
                 bool definitiveRejection = res.Status >= 400 && res.Status < 500 && res.Status != 408 && res.Status != 429;
                 if (!definitiveRejection) return;
 
-                var rollbackRec = PlanetConquest != null ? PlanetConquest.GetRecord(planetId) : null;
-                bool revertedLevel = false;
-                if (res.Body?.state != null)
+                if (Inventory != null && spentGold > 0) Inventory.Gold += spentGold;
+                if (ResourceMine != null)
                 {
-                    ApplyConquestServerStateDto(res.Body.state);
-                    revertedLevel = true;
-                }
-                else if (rollbackRec != null && rollbackRec.ColonyLevel > prevColonyLevel)
-                {
-                    rollbackRec.ColonyLevel = Math.Max(prevColonyLevel, rollbackRec.ColonyLevel - 1);
-                    revertedLevel = true;
+                    if (spentMetals > 0) ResourceMine.AddResource(PlanetResourceType.Metals, spentMetals, Inventory);
+                    if (spentMinerals > 0) ResourceMine.AddResource(PlanetResourceType.Minerals, spentMinerals, Inventory);
+                    if (spentOrganic > 0) ResourceMine.AddResource(PlanetResourceType.OrganicMatter, spentOrganic, Inventory);
                 }
 
-                if (revertedLevel)
+                var rollbackRec = PlanetConquest != null ? PlanetConquest.GetRecord(planetId) : null;
+                if (res.Body?.state != null)
                 {
-                    if (Inventory != null && spentGold > 0) Inventory.Gold += spentGold;
-                    if (ResourceMine != null)
-                    {
-                        if (spentMetals > 0) ResourceMine.AddResource(PlanetResourceType.Metals, spentMetals, Inventory);
-                        if (spentMinerals > 0) ResourceMine.AddResource(PlanetResourceType.Minerals, spentMinerals, Inventory);
-                        if (spentOrganic > 0) ResourceMine.AddResource(PlanetResourceType.OrganicMatter, spentOrganic, Inventory);
-                    }
-                    string err = res.Body?.error ?? res.Body?.code ?? $"HTTP {res.Status}";
-                    Log($"[PlanetConquest] Upgrade da colônia revertido após recusa do servidor ({err}).");
-                    OnStateChanged?.Invoke();
+                    ApplyConquestTimerStateDto(res.Body.state);
                 }
+                else if (res.Body?.record != null)
+                {
+                    ApplyConquestTimerRecordDto(res.Body.record);
+                }
+                else if (rollbackRec != null)
+                {
+                    rollbackRec.ColonyLevel = settledLevelBeforeSpend;
+                    rollbackRec.UpgradingTargetLevel = prevUpgradingTarget;
+                    rollbackRec.UpgradeStartedAtIso = prevStartedAtIso;
+                    rollbackRec.UpgradeCompletesAtIso = prevCompletesAtIso;
+                    rollbackRec.UpgradeTotalSeconds = prevTotalSeconds;
+                    rollbackRec.UpgradeRemainingSeconds = prevRemainingSeconds;
+                }
+
+                string err = res.Body?.error ?? res.Body?.code ?? $"HTTP {res.Status}";
+                if (string.Equals(res.Body?.code, "upgrade_in_progress", StringComparison.OrdinalIgnoreCase))
+                    Log($"[PlanetConquest] Upgrade já em andamento no servidor; estado sincronizado ({err}).");
+                else
+                    Log($"[PlanetConquest] Início de upgrade da colônia revertido após recusa do servidor ({err}).");
+                PersistUpgradeTimerChange();
+                OnStateChanged?.Invoke();
             });
             OnStateChanged?.Invoke();
             return ActionResult.Success(msg);
+        }
+
+        public bool CancelPlanetColonyUpgrade(string planetId, out string message)
+        {
+            if (PlanetConquest == null)
+            {
+                message = "Sistema de conquista indisponível.";
+                return false;
+            }
+
+            var rec = PlanetConquest.GetRecord(planetId);
+            int prevColonyLevel = rec != null ? rec.ColonyLevel : 1;
+            int prevTargetLevel = rec != null ? rec.UpgradingTargetLevel : 0;
+            string prevStartedAtIso = rec != null ? (rec.UpgradeStartedAtIso ?? "") : "";
+            string prevCompletesAtIso = rec != null ? (rec.UpgradeCompletesAtIso ?? "") : "";
+            float prevTotalSeconds = rec != null ? rec.UpgradeTotalSeconds : 0f;
+            float prevRemainingSeconds = rec != null ? rec.UpgradeRemainingSeconds : 0f;
+
+            if (!PlanetConquest.TryCancelColonyUpgrade(
+                planetId,
+                out int canceledTargetLevel,
+                out int refundSovereigns,
+                out int refundMetals,
+                out int refundMinerals,
+                out int refundOrganic))
+            {
+                message = "Nenhuma evolução de colônia em andamento para cancelar.";
+                return false;
+            }
+
+            if (Inventory != null && refundSovereigns > 0)
+                Inventory.Gold += refundSovereigns;
+            if (ResourceMine != null)
+            {
+                if (refundMetals > 0) ResourceMine.AddResource(PlanetResourceType.Metals, refundMetals, Inventory);
+                if (refundMinerals > 0) ResourceMine.AddResource(PlanetResourceType.Minerals, refundMinerals, Inventory);
+                if (refundOrganic > 0) ResourceMine.AddResource(PlanetResourceType.OrganicMatter, refundOrganic, Inventory);
+            }
+
+            message = refundOrganic > 0
+                ? $"Evolução para Nível {canceledTargetLevel} cancelada. Reembolso (75%): +{refundSovereigns:N0} SOB, +{refundMetals} Metais, +{refundMinerals} Minerais, +{refundOrganic} Orgânicos."
+                : $"Evolução para Nível {canceledTargetLevel} cancelada. Reembolso (75%): +{refundSovereigns:N0} SOB, +{refundMetals} Metais, +{refundMinerals} Minerais.";
+            Log(message);
+            PersistUpgradeTimerChange();
+
+            int epoch = _campaignEpoch;
+            TrySyncCancelColonyUpgradeWithBackend(planetId, res =>
+            {
+                if (_disposed || epoch != _campaignEpoch || res == null) return;
+                if (res.Ok)
+                {
+                    PersistUpgradeTimerChange();
+                    OnStateChanged?.Invoke();
+                    return;
+                }
+
+                bool definitiveRejection = res.Status >= 400 && res.Status < 500 && res.Status != 408 && res.Status != 429;
+                if (!definitiveRejection) return;
+
+                if (Inventory != null && refundSovereigns > 0)
+                    Inventory.Gold = Math.Max(0, Inventory.Gold - refundSovereigns);
+                if (ResourceMine != null)
+                {
+                    if (refundMetals > 0) ResourceMine.ConsumeResource(PlanetResourceType.Metals, Math.Min(ResourceMine.Metals, refundMetals), Inventory);
+                    if (refundMinerals > 0) ResourceMine.ConsumeResource(PlanetResourceType.Minerals, Math.Min(ResourceMine.Minerals, refundMinerals), Inventory);
+                    if (refundOrganic > 0) ResourceMine.ConsumeResource(PlanetResourceType.OrganicMatter, Math.Min(ResourceMine.OrganicMatter, refundOrganic), Inventory);
+                }
+
+                var rollbackRec = PlanetConquest != null ? PlanetConquest.GetRecord(planetId) : null;
+                if (res.Body?.state != null)
+                {
+                    ApplyConquestTimerStateDto(res.Body.state);
+                }
+                else if (res.Body?.record != null)
+                {
+                    ApplyConquestTimerRecordDto(res.Body.record);
+                }
+                else if (rollbackRec != null)
+                {
+                    rollbackRec.ColonyLevel = prevColonyLevel;
+                    rollbackRec.UpgradingTargetLevel = prevTargetLevel;
+                    rollbackRec.UpgradeStartedAtIso = prevStartedAtIso;
+                    rollbackRec.UpgradeCompletesAtIso = prevCompletesAtIso;
+                    rollbackRec.UpgradeTotalSeconds = prevTotalSeconds;
+                    rollbackRec.UpgradeRemainingSeconds = prevRemainingSeconds;
+                }
+
+                string err = res.Body?.error ?? res.Body?.code ?? $"HTTP {res.Status}";
+                Log($"[PlanetConquest] Cancelamento de upgrade revertido após recusa do servidor ({err}).");
+                PersistUpgradeTimerChange();
+                OnStateChanged?.Invoke();
+            });
+
+            OnStateChanged?.Invoke();
+            return true;
         }
 
         private string ResolveEffectiveConquestAccountId()
@@ -6754,6 +6982,26 @@ namespace PlanetDiscover.Backend
                             onDone?.Invoke(false);
                             return;
                         }
+                        if (TryResolveConquestTimerBackend(out PlanetConquestApiClient unusedClient, out var timerApi, out string refreshToken, out string refreshAccountId))
+                        {
+                            timerApi.GetStateWithTimers(refreshAccountId, refreshToken, blocking: false, stateRes =>
+                            {
+                                if (_disposed || epoch != _campaignEpoch)
+                                {
+                                    onDone?.Invoke(false);
+                                    return;
+                                }
+                                if (stateRes != null && stateRes.Ok && stateRes.Body != null && stateRes.Body.state != null)
+                                {
+                                    ApplyConquestTimerStateDto(stateRes.Body.state);
+                                    OnStateChanged?.Invoke();
+                                    onDone?.Invoke(true);
+                                    return;
+                                }
+                                onDone?.Invoke(false);
+                            });
+                            return;
+                        }
                         client.GetState(accountId, token, blocking: false, stateRes =>
                         {
                             if (_disposed || epoch != _campaignEpoch)
@@ -6786,6 +7034,18 @@ namespace PlanetDiscover.Backend
                 UnityEngine.Debug.LogWarning("[PlanetConquest] FlushPendingConquestOpsAndRefresh falhou: " + ex.Message);
                 onDone?.Invoke(false);
             }
+        }
+
+        private int ApplyConquestTimerStateDto(ConquestTimerStateDto dto)
+        {
+            if (dto == null || PlanetConquest == null) return 0;
+            return PlanetConquest.ApplyServerState(dto.ToSnapshot(), Galaxy);
+        }
+
+        private bool ApplyConquestTimerRecordDto(ConquestTimerRecordDto dto)
+        {
+            if (dto == null || PlanetConquest == null) return false;
+            return PlanetConquest.ApplyServerRecord(dto.ToSnapshot(), Galaxy);
         }
 
         private int ApplyConquestServerStateDto(ConquestStateDto dto)
@@ -7096,6 +7356,125 @@ namespace PlanetDiscover.Backend
             catch (Exception ex)
             {
                 UnityEngine.Debug.LogWarning("[PlanetConquest] UpgradeColony offline-safe ignorado: " + ex.Message);
+                return false;
+            }
+        }
+
+        private bool TryResolveConquestTimerBackend(
+            out PlanetConquestApiClient queueClient,
+            out PlanetConquestUpgradeTimerApi timerApi,
+            out string token,
+            out string accountId)
+        {
+            timerApi = null;
+            if (!TryResolveConquestBackend(out queueClient, out token, out accountId))
+                return false;
+            if (_planetConquestTimerApi == null || !string.Equals(_planetConquestTimerApi.BaseUrl, queueClient.BaseUrl, StringComparison.OrdinalIgnoreCase))
+                _planetConquestTimerApi = new PlanetConquestUpgradeTimerApi(queueClient.BaseUrl);
+            timerApi = _planetConquestTimerApi;
+            return true;
+        }
+
+        public bool TrySyncUpgradeColonyWithTimersWithBackend(
+            string planetId,
+            ConquestWalletDto wallet,
+            Action<VpsResult<ConquestTimerUpgradeColonyResponseDto>> cb = null)
+        {
+            if (string.IsNullOrWhiteSpace(planetId)) return false;
+            try
+            {
+                if (!TryResolveConquestTimerBackend(out var queueClient, out var timerApi, out string token, out string accountId))
+                    return false;
+                int epoch = _campaignEpoch;
+                string cleanPlanet = planetId.Trim();
+                timerApi.UpgradeColonyWithTimers(token, accountId, cleanPlanet, wallet, blocking: false, res =>
+                {
+                    if (_disposed || epoch != _campaignEpoch) return;
+                    if (res == null || !res.Ok)
+                    {
+                        string err = res?.Body?.error ?? res?.Body?.code ?? (res != null ? $"HTTP {res.Status}" : "sem resposta");
+                        UnityEngine.Debug.LogWarning($"[PlanetConquest] UpgradeColony ({cleanPlanet}) falhou: {err}");
+                        if (res == null || PlanetConquestApiClient.IsTransientHttpStatus(res.Status))
+                        {
+                            EnqueueTransientConquestOp(queueClient, accountId, PlanetConquestApiClient.CreateUpgradeColonyPendingOp(
+                                new ConquestUpgradeColonyBody
+                                {
+                                    accountId = accountId,
+                                    planetId = cleanPlanet,
+                                    wallet = wallet
+                                }));
+                        }
+                    }
+                    else if (res.Body != null)
+                    {
+                        if (res.Body.state != null)
+                        {
+                            if (ApplyConquestTimerStateDto(res.Body.state) > 0)
+                                OnStateChanged?.Invoke();
+                        }
+                        else if (res.Body.record != null)
+                        {
+                            if (ApplyConquestTimerRecordDto(res.Body.record))
+                                OnStateChanged?.Invoke();
+                        }
+                    }
+                    cb?.Invoke(res);
+                });
+                return true;
+            }
+            catch (Exception ex)
+            {
+                UnityEngine.Debug.LogWarning("[PlanetConquest] UpgradeColonyWithTimers offline-safe ignorado: " + ex.Message);
+                return false;
+            }
+        }
+
+        public bool TrySyncCancelColonyUpgradeWithBackend(
+            string planetId,
+            Action<VpsResult<ConquestCancelColonyUpgradeResponseDto>> cb = null)
+        {
+            if (string.IsNullOrWhiteSpace(planetId)) return false;
+            try
+            {
+                if (!TryResolveConquestTimerBackend(out var queueClient, out var timerApi, out string token, out string accountId))
+                    return false;
+                int epoch = _campaignEpoch;
+                string cleanPlanet = planetId.Trim();
+                timerApi.CancelColonyUpgrade(token, accountId, cleanPlanet, blocking: false, res =>
+                {
+                    if (_disposed || epoch != _campaignEpoch) return;
+                    if (res == null || !res.Ok)
+                    {
+                        string err = res?.Body?.error ?? res?.Body?.code ?? (res != null ? $"HTTP {res.Status}" : "sem resposta");
+                        UnityEngine.Debug.LogWarning($"[PlanetConquest] CancelColonyUpgrade ({cleanPlanet}) falhou: {err}");
+                        if (res == null || PlanetConquestApiClient.IsTransientHttpStatus(res.Status))
+                        {
+                            EnqueueTransientConquestOp(
+                                queueClient,
+                                accountId,
+                                PlanetConquestUpgradeTimerApi.CreateCancelColonyUpgradePendingOp(accountId, cleanPlanet));
+                        }
+                    }
+                    else if (res.Body != null)
+                    {
+                        if (res.Body.state != null)
+                        {
+                            if (ApplyConquestTimerStateDto(res.Body.state) > 0)
+                                OnStateChanged?.Invoke();
+                        }
+                        else if (res.Body.record != null)
+                        {
+                            if (ApplyConquestTimerRecordDto(res.Body.record))
+                                OnStateChanged?.Invoke();
+                        }
+                    }
+                    cb?.Invoke(res);
+                });
+                return true;
+            }
+            catch (Exception ex)
+            {
+                UnityEngine.Debug.LogWarning("[PlanetConquest] CancelColonyUpgrade offline-safe ignorado: " + ex.Message);
                 return false;
             }
         }
@@ -10495,6 +10874,79 @@ namespace PlanetDiscover.Backend
                 return ActionResult.Success(msg);
             }
             return ActionResult.Fail(msg);
+        }
+
+        public bool StartBaseModuleUpgrade(BaseModuleType module, out string message)
+        {
+            if (Upgrades == null)
+            {
+                message = "Sistema de upgrades indisponível.";
+                return false;
+            }
+            if (ActivePlanet == null || !BarracksAndFleetSystem.CanConstructBuildingsOnPlanet(ActivePlanet.PlanetId, PlanetConquest))
+            {
+                message = "Conquiste este planeta (ou retorne à Base Principal) para construir e evoluir estruturas!";
+                return false;
+            }
+
+            if (Upgrades.CatchUpOfflineUpgrades(DateTime.UtcNow, Inventory, out var preCompleted) && preCompleted != null && preCompleted.Count > 0)
+            {
+                HandleCompletedBaseModuleUpgrades(preCompleted, notifyQuests: true, persist: false);
+            }
+
+            if (!Upgrades.TryStartUpgrade(module, DateTime.UtcNow, Inventory, ResourceMine, out message))
+                return false;
+
+            PersistUpgradeTimerChange();
+            Log(message);
+            OnStateChanged?.Invoke();
+            return true;
+        }
+
+        public bool CancelBaseModuleUpgrade(BaseModuleType module, out string message)
+        {
+            if (Upgrades == null)
+            {
+                message = "Sistema de upgrades indisponível.";
+                return false;
+            }
+
+            if (!Upgrades.TryCancelUpgrade(
+                module,
+                out var canceled,
+                out int refundGold,
+                out int refundMetals,
+                out int refundOrganic,
+                out int refundMinerals))
+            {
+                message = "Nenhuma evolução de módulo em andamento para cancelar.";
+                return false;
+            }
+
+            if (Inventory != null && refundGold > 0)
+                Inventory.Gold += refundGold;
+            if (ResourceMine != null)
+            {
+                if (refundMetals > 0) ResourceMine.AddResource(PlanetResourceType.Metals, refundMetals, Inventory);
+                if (refundOrganic > 0) ResourceMine.AddResource(PlanetResourceType.OrganicMatter, refundOrganic, Inventory);
+                if (refundMinerals > 0) ResourceMine.AddResource(PlanetResourceType.Minerals, refundMinerals, Inventory);
+            }
+            else if (Inventory != null)
+            {
+                if (refundMetals > 0) Inventory.AddItem("res_metals", refundMetals);
+                if (refundOrganic > 0) Inventory.AddItem("res_organic", refundOrganic);
+                if (refundMinerals > 0) Inventory.AddItem("res_minerals", refundMinerals);
+            }
+
+            string modName = BaseUpgradeManager.GetModuleDisplayName(module, LocalizationCatalog.ActiveLanguage);
+            int targetLv = canceled != null ? canceled.TargetLevel : Upgrades.GetLevel(module) + 1;
+            message = refundOrganic > 0
+                ? $"Evolução de {modName} (Nv. {targetLv}) cancelada. Reembolso (75%): +{refundGold:N0} SOB, +{refundMetals} Metais, +{refundOrganic} Orgânicos, +{refundMinerals} Minerais."
+                : $"Evolução de {modName} (Nv. {targetLv}) cancelada. Reembolso (75%): +{refundGold:N0} SOB, +{refundMetals} Metais, +{refundMinerals} Minerais.";
+            PersistUpgradeTimerChange();
+            Log(message);
+            OnStateChanged?.Invoke();
+            return true;
         }
 
         public ActionResult QueueTroopInBarracks(TroopOriginKind kind)
@@ -13935,6 +14387,10 @@ namespace PlanetDiscover.Backend
             SanitizePartyAndReserveRoster();
             SurvivalNeedsSystem.EnsureSquadCompanionsSatiated(PlayerSquad, ReserveSquad);
             BindInventoryEvents();
+            if (Upgrades != null && Upgrades.CatchUpOfflineUpgrades(DateTime.UtcNow, Inventory, out var completedBaseModules))
+            {
+                HandleCompletedBaseModuleUpgrades(completedBaseModules, notifyQuests: false, persist: false);
+            }
             RecalculateInventoryMaxWeight();
             Events?.RestoreEvent(activeEvent);
             Stamina = stamina;

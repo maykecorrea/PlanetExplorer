@@ -7,6 +7,8 @@ import { createAccountHttpHandler, createAccountStore, openAccountDatabase } fro
 import { createCompleteGameDatabase } from '../game_database.mjs';
 import {
   BATTLE_NONCE_TTL_MS,
+  COLONY_UPGRADE_CANCEL_REFUND_RATIO,
+  COLONY_UPGRADE_DURATION_SECONDS,
   CONQUEST_STAGE,
   DEFEAT_REWARD_COOLDOWN_MS,
   MAX_ACCUMULATED_CYCLES,
@@ -24,6 +26,7 @@ import {
   SIEGE_TRIBUTE_MULTIPLIER,
   computeBattleRewards,
   computeColonyUpgradeCost,
+  computeColonyUpgradeRefund,
   computeCycleYield,
   computeGalacticBonuses,
   computeSiegeVictoryRewards,
@@ -31,6 +34,7 @@ import {
   createPlanetConquestStore,
   ensurePlanetConquestSchema,
   evaluateSiegeTributeMultiplier,
+  getColonyUpgradeDurationSeconds,
   getConquestPlanetDef,
   roundHalfToEven,
 } from '../planet_conquest.mjs';
@@ -384,20 +388,34 @@ test('Planet Conquest HTTP: auth, spoofing, órbita/nível, batalha com nonce, f
     assert.equal(poorUp.status, 422);
     assert.equal(poorUp.body.code, 'cannot_afford');
 
-    // Upgrade até Nv. 5 sem exigir Matéria Orgânica (organic: 0 / omitido) e bloqueio em Nv. 6
+    // Upgrade temporizado até Nv. 5 sem exigir Matéria Orgânica (organic: 0 / omitido), bloqueando double-start (409) e Nv. 6 (422)
     for (let targetLv = 2; targetLv <= MAX_COLONY_LEVEL; targetLv++) {
       const wallet = targetLv === MAX_COLONY_LEVEL
         ? { sovereigns: 99999, metals: 9999, minerals: 9999 }
         : { sovereigns: 99999, metals: 9999, minerals: 9999, organic: 0 };
+      const expectedDur = getColonyUpgradeDurationSeconds(targetLv);
       const up = await reqJson(srv.baseUrl, 'POST', '/api/conquest/upgrade-colony', p1.token, {
         accountId: p1.accountId,
         planetId: 'planet_terra_verde',
         wallet,
       });
       assert.equal(up.status, 200);
-      assert.equal(up.body.colonyLevel, targetLv);
+      assert.equal(up.body.colonyLevel, targetLv - 1);
+      assert.equal(up.body.upgrading, true);
+      assert.equal(up.body.upgradingTargetLevel, targetLv);
+      assert.equal(up.body.upgradeDurationSeconds, expectedDur);
+      assert.ok(up.body.upgradeStartedAtIso);
+      assert.ok(up.body.upgradeCompletesAtIso);
       assert.equal(up.body.cost.organic, 0);
       assert.equal(up.body.hasNextUpgradeCost, targetLv < MAX_COLONY_LEVEL);
+
+      srv.advanceSeconds(expectedDur);
+      const afterUp = await reqJson(srv.baseUrl, 'GET', `/api/conquest/state?accountId=${p1.accountId}`, p1.token);
+      assert.equal(afterUp.status, 200);
+      const upRec = afterUp.body.state.records.find((r) => r.planetId === 'planet_terra_verde');
+      assert.equal(upRec.colonyLevel, targetLv);
+      assert.equal(upRec.upgrading, false);
+      assert.equal(upRec.upgradingTargetLevel, 0);
     }
     const overMax = await reqJson(srv.baseUrl, 'POST', '/api/conquest/upgrade-colony', p1.token, {
       accountId: p1.accountId,
@@ -406,7 +424,14 @@ test('Planet Conquest HTTP: auth, spoofing, órbita/nível, batalha com nonce, f
     assert.equal(overMax.status, 422);
     assert.equal(overMax.body.code, 'max_level_reached');
 
-    // Tributos anti-replay: imediatamente após fundar -> 0; após 3 minutos -> 3 ciclos; repetir sem tempo -> 0
+    // Alinha o relógio de coleta após os 390s totais de timers (30+60+120+180) para testar anti-replay 0 -> 3 ciclos -> 0
+    srv.advanceSeconds(30);
+    assert.equal((await reqJson(srv.baseUrl, 'POST', '/api/conquest/collect-tributes', p1.token, {
+      accountId: p1.accountId,
+      planetId: 'planet_terra_verde',
+    })).status, 200);
+
+    // Tributos anti-replay: imediatamente após coleta -> 0; após 3 minutos -> 3 ciclos; repetir sem tempo -> 0
     const col0 = await reqJson(srv.baseUrl, 'POST', '/api/conquest/collect-tributes', p1.token, {
       accountId: p1.accountId,
       planetId: 'planet_terra_verde',
@@ -569,14 +594,17 @@ test('Planet Conquest alignment: cerco exige Nv.2, aplica -50% nos tributos e b�
     assert.equal(siegeLv1.status, 409);
     assert.equal(siegeLv1.body.code, 'colony_level_too_low');
 
-    // Evolui para Nv. 2 -> cerco ACEITO
+    // Evolui para Nv. 2 (temporizado 30s) -> cerco só é aceito após concluir
     const up2 = await reqJson(srv.baseUrl, 'POST', '/api/conquest/upgrade-colony', p.token, {
       accountId: p.accountId,
       planetId: 'planet_terra_verde',
       wallet: { sovereigns: 5000, metals: 500, minerals: 500, organic: 500 },
     });
     assert.equal(up2.status, 200);
-    assert.equal(up2.body.colonyLevel, 2);
+    assert.equal(up2.body.colonyLevel, 1);
+    assert.equal(up2.body.upgrading, true);
+    assert.equal(up2.body.upgradingTargetLevel, 2);
+    srv.advanceSeconds(getColonyUpgradeDurationSeconds(2));
 
     const siegeLv2 = srv.conquestStore.triggerSiege(p.accountId, 'planet_terra_verde', 2);
     assert.equal(siegeLv2.status, 200);
@@ -1042,6 +1070,7 @@ test('Planet Conquest hardening: tileX/tileZ, trigger-siege interno/dev/cooldown
       planetId: 'planet_terra_verde',
       wallet: { sovereigns: 5000, metals: 500, minerals: 500 },
     })).status, 200);
+    srv.advanceSeconds(getColonyUpgradeDurationSeconds(2));
 
     const trgOk = await reqJson(srv.baseUrl, 'POST', '/api/conquest/trigger-siege', p1.token, {
       planetId: 'planet_terra_verde',
@@ -1133,6 +1162,7 @@ test('Planet Conquest concurrency: resolve-siege concorrente tem vencedor único
       planetId: 'planet_terra_verde',
       wallet: { sovereigns: 5000, metals: 500, minerals: 500 },
     })).status, 200);
+    srv.advanceSeconds(getColonyUpgradeDurationSeconds(2));
 
     const trg = srv.conquestStore.triggerSiege(p.accountId, 'planet_terra_verde', 4, 600);
     assert.equal(trg.status, 200);
@@ -1377,17 +1407,19 @@ test('Planet Conquest cap 12 ciclos (upgradeColony), liquidação retroativa 0.5
     const lv1CapSov = Math.round(lv1Yield.sovereigns * gMult) * MAX_ACCUMULATED_CYCLES;
     const lv2CapSov = Math.round(lv2Yield.sovereigns * gMult) * MAX_ACCUMULATED_CYCLES;
 
-    // Bypass de 24 ciclos bloqueado: 20 min em Nv.1 -> upgrade Nv.2 (cap 12) -> +20 min em Nv.2 -> collect (cap 12, nunca 24!)
+    // Bypass de 24 ciclos bloqueado: 20 min em Nv.1 -> inicia upgrade Nv.2 (cap 12) -> +30s conclui -> +20 min em Nv.2 -> collect (cap 12, nunca 24!)
     srv.advanceSeconds(20 * 60);
     const up2 = await reqJson(srv.baseUrl, 'POST', '/api/conquest/upgrade-colony', p.token, {
       planetId: 'planet_terra_verde',
       wallet: { sovereigns: 5000, metals: 500, minerals: 500 },
     });
     assert.equal(up2.status, 200);
-    assert.equal(up2.body.colonyLevel, 2);
+    assert.equal(up2.body.colonyLevel, 1);
+    assert.equal(up2.body.upgrading, true);
+    assert.equal(up2.body.upgradingTargetLevel, 2);
     assert.equal(up2.body.record.accumulatedSovereigns, lv1CapSov);
 
-    srv.advanceSeconds(20 * 60);
+    srv.advanceSeconds(getColonyUpgradeDurationSeconds(2) + 20 * 60);
     const colCapped = await reqJson(srv.baseUrl, 'POST', '/api/conquest/collect-tributes', p.token, {
       accountId: p.accountId,
       planetId: 'planet_terra_verde',
@@ -1483,6 +1515,7 @@ test('Planet Conquest HTTP hardening: JSON inválido/null/array/primitivo, bound
       '/api/conquest/report-battle',
       '/api/conquest/found-colony',
       '/api/conquest/upgrade-colony',
+      '/api/conquest/cancel-colony-upgrade',
       '/api/conquest/collect-tributes',
       '/api/conquest/trigger-siege',
       '/api/conquest/resolve-siege',
@@ -1534,6 +1567,7 @@ test('Planet Conquest HTTP hardening: JSON inválido/null/array/primitivo, bound
       '/api/conquest/report-battle',
       '/api/conquest/found-colony',
       '/api/conquest/upgrade-colony',
+      '/api/conquest/cancel-colony-upgrade',
       '/api/conquest/collect-tributes',
       '/api/conquest/trigger-siege',
       '/api/conquest/resolve-siege',
@@ -1570,6 +1604,7 @@ test('Planet Conquest HTTP hardening: JSON inválido/null/array/primitivo, bound
       planetId: 'planet_terra_verde',
       wallet: { sovereigns: 5000, metals: 500, minerals: 500 },
     })).status, 200);
+    srv.advanceSeconds(getColonyUpgradeDurationSeconds(2));
     const staleNonce = await startBattleNonce(srv.baseUrl, p1.token, 'planet_terra_verde', 1);
     const trg = srv.conquestStore.triggerSiege(p1.accountId, 'planet_terra_verde', 2, 60);
     assert.equal(trg.status, 200);
@@ -1755,6 +1790,7 @@ test('Wave 0 P0: found-colony guards, repeat-win pre-fundação, booleanos estri
       planetId: 'planet_terra_verde',
       wallet: { sovereigns: 5000, metals: 500, minerals: 500 },
     })).status, 200);
+    srv.advanceSeconds(getColonyUpgradeDurationSeconds(2));
 
     for (const nonBoolTrue of ['false', '0', 1, 'true']) {
       const trg = srv.conquestStore.triggerSiege(p.accountId, 'planet_terra_verde', 2, 600);
@@ -1831,10 +1867,13 @@ test('Wave 0 P0/P1: upgrade-colony wallet string "1e9" (400 invalid_wallet) e de
       reqJson(srv.baseUrl, 'POST', '/api/conquest/upgrade-colony', p.token, { planetId: 'planet_terra_verde' }),
     ]);
     const wins = [u1, u2].filter((r) => r.status === 200);
-    const fails = [u1, u2].filter((r) => r.status === 422);
+    const fails = [u1, u2].filter((r) => r.status === 409);
     assert.equal(wins.length, 1);
     assert.equal(fails.length, 1);
-    assert.equal(fails[0].body.code, 'cannot_afford');
+    assert.equal(fails[0].body.error, 'upgrade_in_progress');
+    assert.equal(wins[0].body.colonyLevel, 1);
+    assert.equal(wins[0].body.upgrading, true);
+    assert.equal(wins[0].body.upgradingTargetLevel, 2);
     assert.deepEqual(wins[0].body.newWallet, {
       sovereigns: 50,
       metals: 5,
@@ -1954,6 +1993,7 @@ test('Wave 0 P1/P2: cerco ativo NÃO é retroativo (serializeRecord, collect-tri
       planetId: 'planet_terra_verde',
       wallet: { sovereigns: 5000, metals: 500, minerals: 500 },
     })).status, 200);
+    srv.advanceSeconds(getColonyUpgradeDurationSeconds(2));
 
     // 2 ciclos pré-cerco (1.0x) -> trigger-siege interno SEM Bearer -> 2 ciclos sob cerco (0.5x)
     srv.advanceSeconds(120);
@@ -2005,13 +2045,15 @@ test('Wave 0 P1/P2: cerco ativo NÃO é retroativo (serializeRecord, collect-tri
     assert.ok(recState.accumulatedSovereigns > 4 * siegeSov1);
     assert.ok(recState.accumulatedSovereigns < 4 * fullSov1);
 
-    // 2. upgrade-colony com cerco ATIVO liquida 2*1.0x + 2*0.5x em accumulatedSovereigns
+    // 2. upgrade-colony com cerco ATIVO liquida 2*1.0x + 2*0.5x em accumulatedSovereigns e inicia timer Nv.3
     const up3 = await reqJson(srv.baseUrl, 'POST', '/api/conquest/upgrade-colony', p.token, {
       planetId: 'planet_terra_verde',
       wallet: { sovereigns: 5000, metals: 500, minerals: 500 },
     });
     assert.equal(up3.status, 200);
-    assert.equal(up3.body.colonyLevel, 3);
+    assert.equal(up3.body.colonyLevel, 2);
+    assert.equal(up3.body.upgrading, true);
+    assert.equal(up3.body.upgradingTargetLevel, 3);
     assert.equal(up3.body.record.accumulatedSovereigns, expectedNonRetroSov);
 
     // Esvazia acumulado antes do teste de collect-tributes
@@ -2168,10 +2210,12 @@ test('Wave 0 Schema Parity: database_schema.sql CHECK constraints, conquest_wall
 
     // CHECK constraints em player_planet_conquests (database_schema.sql E runtime ensurePlanetConquestSchema)
     for (const [label, db] of [['database_schema.sql', dbSql], ['ensurePlanetConquestSchema', dbRt]]) {
-      const insertRow = (stage, colonyLevel, siegeActive, siegeStrength) => db.prepare(`
-        INSERT INTO player_planet_conquests (account_id, planet_id, stage, colony_level, siege_active, siege_strength, updated_at)
-        VALUES ('acc_schema_1', 'planet_test', ?, ?, ?, ?, ?)
-      `).run(stage, colonyLevel, siegeActive, siegeStrength, nowIso);
+      const insertRow = (stage, colonyLevel, siegeActive, siegeStrength, upgradingTargetLevel = null) => db.prepare(`
+        INSERT INTO player_planet_conquests (
+          account_id, planet_id, stage, colony_level, siege_active, siege_strength, upgrading_target_level, updated_at
+        )
+        VALUES ('acc_schema_1', 'planet_test', ?, ?, ?, ?, ?, ?)
+      `).run(stage, colonyLevel, siegeActive, siegeStrength, upgradingTargetLevel, nowIso);
 
       assert.throws(() => insertRow(6, 1, 0, 0), /CHECK/i, `${label}: stage=6`);
       assert.throws(() => insertRow(-1, 1, 0, 0), /CHECK/i, `${label}: stage=-1`);
@@ -2180,11 +2224,14 @@ test('Wave 0 Schema Parity: database_schema.sql CHECK constraints, conquest_wall
       assert.throws(() => insertRow(0, 1, 2, 0), /CHECK/i, `${label}: siege_active=2`);
       assert.throws(() => insertRow(0, 1, 0, 6), /CHECK/i, `${label}: siege_strength=6`);
       assert.throws(() => insertRow(0, 1, 0, -1), /CHECK/i, `${label}: siege_strength=-1`);
-      // stage=2 (legado) e limites válidos são aceitos
-      insertRow(2, 5, 1, 5);
+      assert.throws(() => insertRow(0, 1, 0, 0, 0), /CHECK/i, `${label}: upgrading_target_level=0`);
+      assert.throws(() => insertRow(0, 1, 0, 0, 1), /CHECK/i, `${label}: upgrading_target_level=1`);
+      assert.throws(() => insertRow(0, 1, 0, 0, 6), /CHECK/i, `${label}: upgrading_target_level=6`);
+      // stage=2 (legado), upgrading_target_level=NULL/2/5 e limites válidos são aceitos
+      insertRow(2, 5, 1, 5, 5);
     }
 
-    // Paridade literal 1:1 das 4 cláusulas CHECK em sqlite_master
+    // Paridade literal 1:1 das 5 cláusulas CHECK em sqlite_master
     const extractChecks = (db) => {
       const row = db.prepare("SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'player_planet_conquests'").get();
       assert.ok(row?.sql, 'DDL de player_planet_conquests ausente');
@@ -2200,6 +2247,7 @@ test('Wave 0 Schema Parity: database_schema.sql CHECK constraints, conquest_wall
       'CHECK (SIEGE_ACTIVE IN (0, 1))',
       'CHECK (SIEGE_STRENGTH BETWEEN 0 AND 5)',
       'CHECK (STAGE BETWEEN 0 AND 5)',
+      'CHECK (UPGRADING_TARGET_LEVEL IS NULL OR UPGRADING_TARGET_LEVEL BETWEEN 2 AND 5)',
     ]);
     assert.deepEqual(rtChecks, sqlChecks, 'Cláusulas CHECK divergentes entre runtime e database_schema.sql');
 
@@ -2433,6 +2481,7 @@ test('Wave 5: found-colony flags forjadas, repeat-win pré-colônia 0.20x sem te
       planetId: 'planet_terra_verde',
       wallet: { sovereigns: 5000, metals: 500, minerals: 500 },
     })).status, 200);
+    srv.advanceSeconds(getColonyUpgradeDurationSeconds(2));
     assert.equal(srv.conquestStore.triggerSiege(p.accountId, 'planet_terra_verde', 2, 600).status, 200);
 
     const groundNonces = [];
@@ -2540,10 +2589,14 @@ test('Wave 5: não-retroatividade do cerco (4 recursos, parcial, 0 pré-ciclos e
       assert.equal(r.body.code, 'invalid_wallet');
     }
 
-    // Upgrade Nv.2 e teste de não-retroatividade com fronteira parcial (2m30s pré + 1m30s sob cerco = 2*1.0x + 2*0.5x nos 4 recursos)
+    // Upgrade Nv.2 (30s) + alinha relógio em 60s para fronteira parcial exata (2m30s pré + 1m30s sob cerco = 2*1.0x + 2*0.5x nos 4 recursos)
     assert.equal((await reqJson(srv.baseUrl, 'POST', '/api/conquest/upgrade-colony', p.token, {
       planetId: 'planet_terra_verde',
       wallet: { sovereigns: 5000, metals: 500, minerals: 500 },
+    })).status, 200);
+    srv.advanceSeconds(60);
+    assert.equal((await reqJson(srv.baseUrl, 'POST', '/api/conquest/collect-tributes', p.token, {
+      planetId: 'planet_terra_verde',
     })).status, 200);
 
     const gMult1 = 1.04;
@@ -2590,6 +2643,9 @@ test('Wave 5: não-retroatividade do cerco (4 recursos, parcial, 0 pré-ciclos e
       wallet: { sovereigns: 5000, metals: 500, minerals: 500 },
     });
     assert.equal(up3.status, 200);
+    assert.equal(up3.body.colonyLevel, 2);
+    assert.equal(up3.body.upgrading, true);
+    assert.equal(up3.body.upgradingTargetLevel, 3);
     assert.deepEqual({
       sovereigns: up3.body.record.accumulatedSovereigns,
       metals: up3.body.record.accumulatedMetals,
@@ -2607,6 +2663,13 @@ test('Wave 5: não-retroatividade do cerco (4 recursos, parcial, 0 pré-ciclos e
     }, expectedAB);
     const colABReplay = await reqJson(srv.baseUrl, 'POST', '/api/conquest/collect-tributes', p.token, { planetId: 'planet_terra_verde' });
     assert.equal(colABReplay.body.collected.sovereigns, 0);
+
+    // Conclui timer Nv.3 (60s): liquida o ciclo de transição no nível antigo (Nv.2) e promove para Nv.3
+    srv.advanceSeconds(getColonyUpgradeDurationSeconds(3));
+    const colTrans = await reqJson(srv.baseUrl, 'POST', '/api/conquest/collect-tributes', p.token, { planetId: 'planet_terra_verde' });
+    assert.equal(colTrans.status, 200);
+    assert.equal(colTrans.body.collected.sovereigns, siege2.sovereigns);
+    assert.equal(colTrans.body.state.records.find((r) => r.planetId === 'planet_terra_verde').colonyLevel, 3);
 
     // 0 pré-ciclos (inteiramente durante o cerco ativo em Nv.3 -> 2*0.5x em todos os 4 recursos)
     const lv3 = computeCycleYield(terraDef, 3);
@@ -2773,5 +2836,343 @@ test('Wave 5: trigger-siege nega x-internal-key vazio quando internalKey não es
       else process.env[k] = v;
     }
     await srv.close();
+  }
+});
+
+test('Colony Upgrade Timers: schedule, 409 double-start, no instant bypass, auto-completion, cancel + 75% refund (no ledger & ledger) e settlement no nível antigo', async () => {
+  // 1. Schedule determinístico espelhando C# Core + fórmula de reembolso 75% (Math.floor)
+  assert.equal(COLONY_UPGRADE_CANCEL_REFUND_RATIO, 0.75);
+  assert.deepEqual(COLONY_UPGRADE_DURATION_SECONDS, { 2: 30, 3: 60, 4: 120, 5: 180 });
+  assert.equal(getColonyUpgradeDurationSeconds(2), 30);
+  assert.equal(getColonyUpgradeDurationSeconds(3), 60);
+  assert.equal(getColonyUpgradeDurationSeconds(4), 120);
+  assert.equal(getColonyUpgradeDurationSeconds(5), 180);
+  assert.equal(getColonyUpgradeDurationSeconds(1), 30);
+  assert.equal(getColonyUpgradeDurationSeconds(99), 180);
+
+  assert.deepEqual(computeColonyUpgradeRefund(computeColonyUpgradeCost(1)), {
+    sovereigns: 285, // Math.floor(380 * 0.75)
+    metals: 10,      // Math.floor(14 * 0.75 = 10.5)
+    minerals: 7,     // Math.floor(10 * 0.75 = 7.5)
+    organic: 0,
+  });
+  assert.deepEqual(computeColonyUpgradeRefund(computeColonyUpgradeCost(3)), {
+    sovereigns: 855,
+    metals: 31,      // Math.floor(42 * 0.75 = 31.5)
+    minerals: 22,    // Math.floor(30 * 0.75 = 22.5)
+    organic: 0,
+  });
+
+  const srv = await startConquestTestServer();
+  try {
+    // Bearer obrigatório em cancel-colony-upgrade
+    assert.equal(
+      (await reqJson(srv.baseUrl, 'POST', '/api/conquest/cancel-colony-upgrade', null, { planetId: 'planet_terra_verde' })).status,
+      401,
+    );
+
+    const pNoLedger = await registerPlayer(srv.baseUrl, 'TimerNoLedger', 'timernoledger@planetdiscover.test');
+    const pLedger = await registerPlayer(srv.baseUrl, 'TimerLedger', 'timerledger@planetdiscover.test');
+    await conquerPlanet(srv, pNoLedger.token, 'planet_terra_verde', { heroLevel: 1 });
+    await conquerPlanet(srv, pLedger.token, 'planet_terra_verde', { heroLevel: 1 });
+
+    // 409 cancel-when-idle
+    const idleCancel = await reqJson(srv.baseUrl, 'POST', '/api/conquest/cancel-colony-upgrade', pNoLedger.token, {
+      planetId: 'planet_terra_verde',
+    });
+    assert.equal(idleCancel.status, 409);
+    assert.equal(idleCancel.body.error, 'no_upgrade_in_progress');
+    assert.equal(idleCancel.body.record.colonyLevel, 1);
+    assert.ok(idleCancel.body.state);
+
+    // Client instant: true NÃO bypassa timer!
+    const t0Ms = srv.getNowMs();
+    const startUp = await reqJson(srv.baseUrl, 'POST', '/api/conquest/upgrade-colony', pNoLedger.token, {
+      planetId: 'planet_terra_verde',
+      wallet: { sovereigns: 5000, metals: 500, minerals: 500 },
+      instant: true,
+    });
+    assert.equal(startUp.status, 200);
+    assert.equal(startUp.body.ok, true);
+    assert.equal(startUp.body.planetId, 'planet_terra_verde');
+    assert.equal(startUp.body.colonyLevel, 1);
+    assert.equal(startUp.body.upgrading, true);
+    assert.equal(startUp.body.upgradingTargetLevel, 2);
+    assert.equal(startUp.body.upgradeDurationSeconds, 30);
+    assert.equal(startUp.body.upgradeStartedAtIso, new Date(t0Ms).toISOString());
+    assert.equal(startUp.body.upgradeCompletesAtIso, new Date(t0Ms + 30_000).toISOString());
+    assert.equal(startUp.body.newWallet, undefined);
+    assert.equal(startUp.body.hasNextUpgradeCost, true);
+    assert.deepEqual(startUp.body.nextUpgradeCost, computeColonyUpgradeCost(2));
+    assert.equal(startUp.body.record.upgrading, true);
+    assert.equal(startUp.body.record.upgradingTargetLevel, 2);
+    assert.equal(startUp.body.record.upgradeTotalSeconds, 30);
+    assert.equal(startUp.body.record.upgradeRemainingSeconds, 30);
+    assert.equal(startUp.body.record.upgradeProgress01, 0);
+
+    // 409 double-start enquanto ativo
+    srv.advanceSeconds(12);
+    const dupUp = await reqJson(srv.baseUrl, 'POST', '/api/conquest/upgrade-colony', pNoLedger.token, {
+      planetId: 'planet_terra_verde',
+      wallet: { sovereigns: 5000, metals: 500, minerals: 500 },
+    });
+    assert.equal(dupUp.status, 409);
+    assert.equal(dupUp.body.error, 'upgrade_in_progress');
+    assert.equal(dupUp.body.record.upgrading, true);
+    assert.equal(dupUp.body.record.upgradeRemainingSeconds, 18);
+    assert.ok(Math.abs(dupUp.body.record.upgradeProgress01 - 0.4) < 1e-9);
+    assert.ok(dupUp.body.state);
+
+    // Cancel sem ledger: retorna refund 75%, NÃO cria linha no ledger e limpa as 3 colunas
+    const cancelNoLedger = await reqJson(srv.baseUrl, 'POST', '/api/conquest/cancel-colony-upgrade', pNoLedger.token, {
+      planetId: 'planet_terra_verde',
+    });
+    assert.equal(cancelNoLedger.status, 200);
+    assert.equal(cancelNoLedger.body.ok, true);
+    assert.equal(cancelNoLedger.body.canceledTargetLevel, 2);
+    assert.deepEqual(cancelNoLedger.body.refund, { sovereigns: 285, metals: 10, minerals: 7, organic: 0 });
+    assert.equal(cancelNoLedger.body.newWallet, undefined);
+    assert.equal(cancelNoLedger.body.record.colonyLevel, 1);
+    assert.equal(cancelNoLedger.body.record.upgrading, false);
+    assert.equal(cancelNoLedger.body.record.upgradingTargetLevel, 0);
+    assert.equal(cancelNoLedger.body.record.upgradeStartedAtIso, '');
+    assert.equal(cancelNoLedger.body.record.upgradeCompletesAtIso, '');
+    assert.equal(cancelNoLedger.body.record.upgradeTotalSeconds, 0);
+    assert.equal(cancelNoLedger.body.record.upgradeRemainingSeconds, 0);
+    assert.equal(cancelNoLedger.body.record.upgradeProgress01, 0);
+    assert.equal(
+      srv.db.prepare('SELECT COUNT(*) AS c FROM conquest_wallet_ledger WHERE account_id = ?').get(pNoLedger.accountId).c,
+      0,
+    );
+
+    // Cancel com ledger: deduz custo no start e credita exatos 75% no cancel
+    const iso = new Date(srv.getNowMs()).toISOString();
+    srv.db.prepare(`
+      INSERT INTO conquest_wallet_ledger (account_id, sovereigns, metals, minerals, organic, updated_at_iso)
+      VALUES (?, 1000, 50, 40, 12, ?)
+    `).run(pLedger.accountId, iso);
+
+    const ledgerStart = await reqJson(srv.baseUrl, 'POST', '/api/conquest/upgrade-colony', pLedger.token, {
+      planetId: 'planet_terra_verde',
+    });
+    assert.equal(ledgerStart.status, 200);
+    assert.deepEqual(ledgerStart.body.newWallet, { sovereigns: 620, metals: 36, minerals: 30, organic: 12 });
+
+    const ledgerCancel = await reqJson(srv.baseUrl, 'POST', '/api/conquest/cancel-colony-upgrade', pLedger.token, {
+      planetId: 'planet_terra_verde',
+    });
+    assert.equal(ledgerCancel.status, 200);
+    assert.deepEqual(ledgerCancel.body.refund, { sovereigns: 285, metals: 10, minerals: 7, organic: 0 });
+    assert.deepEqual(ledgerCancel.body.newWallet, { sovereigns: 905, metals: 46, minerals: 37, organic: 12 });
+    assert.deepEqual(
+      { ...srv.db.prepare('SELECT sovereigns, metals, minerals, organic FROM conquest_wallet_ledger WHERE account_id = ?').get(pLedger.accountId) },
+      { sovereigns: 905, metals: 46, minerals: 37, organic: 12 },
+    );
+
+    // Cancel no exato instante da conclusão -> conclui automaticamente e retorna 409 no_upgrade_in_progress (sem double-dip!)
+    const restart = await reqJson(srv.baseUrl, 'POST', '/api/conquest/upgrade-colony', pLedger.token, {
+      planetId: 'planet_terra_verde',
+    });
+    assert.equal(restart.status, 200);
+    srv.advanceSeconds(30);
+    const lateCancel = await reqJson(srv.baseUrl, 'POST', '/api/conquest/cancel-colony-upgrade', pLedger.token, {
+      planetId: 'planet_terra_verde',
+    });
+    assert.equal(lateCancel.status, 409);
+    assert.equal(lateCancel.body.error, 'no_upgrade_in_progress');
+    assert.equal(lateCancel.body.record.colonyLevel, 2);
+    assert.equal(lateCancel.body.record.upgrading, false);
+    // Ledger não recebeu reembolso indevido!
+    assert.equal(
+      srv.db.prepare('SELECT sovereigns FROM conquest_wallet_ledger WHERE account_id = ?').get(pLedger.accountId).sovereigns,
+      525, // 905 - 380
+    );
+
+    // Liquidação de ciclos de produção no nível ANTIGO ao concluir upgrade pendente + novos ciclos no nível NOVO
+    const terraDef = getConquestPlanetDef('planet_terra_verde');
+    const gMult = 1.04;
+    const baseMs = srv.getNowMs();
+    srv.db.prepare(`
+      UPDATE player_planet_conquests
+      SET colony_level = 2,
+          accumulated_sovereigns = 0,
+          accumulated_metals = 0,
+          accumulated_minerals = 0,
+          accumulated_organic = 0,
+          production_last_collected_ms = ?,
+          upgrading_target_level = 3,
+          upgrade_started_at_ms = ?,
+          upgrade_completes_at_ms = ?
+      WHERE account_id = ? AND planet_id = 'planet_terra_verde'
+    `).run(baseMs, baseMs + 10_000, baseMs + 125_000, pNoLedger.accountId);
+
+    // Avança 180s (2 ciclos até 125s no Nv.2 + 1 ciclo após 125s no Nv.3!)
+    srv.advanceSeconds(180);
+    const stSettled = await reqJson(srv.baseUrl, 'GET', '/api/conquest/state', pNoLedger.token);
+    assert.equal(stSettled.status, 200);
+    const recSettled = stSettled.body.state.records.find((r) => r.planetId === 'planet_terra_verde');
+    const lv2Sov = roundHalfToEven(computeCycleYield(terraDef, 2).sovereigns * gMult);
+    const lv3Sov = roundHalfToEven(computeCycleYield(terraDef, 3).sovereigns * gMult);
+    assert.equal(recSettled.colonyLevel, 3);
+    assert.equal(recSettled.upgrading, false);
+    assert.equal(recSettled.accumulatedSovereigns, 2 * lv2Sov + 1 * lv3Sov);
+
+    const rawAfterSettle = srv.db.prepare(`
+      SELECT colony_level, accumulated_sovereigns, upgrading_target_level, upgrade_started_at_ms, upgrade_completes_at_ms
+      FROM player_planet_conquests
+      WHERE account_id = ? AND planet_id = 'planet_terra_verde'
+    `).get(pNoLedger.accountId);
+    assert.equal(rawAfterSettle.colony_level, 3);
+    assert.equal(rawAfterSettle.accumulated_sovereigns, 2 * lv2Sov); // somente os 2 ciclos até completes_at_ms foram gravados no Nv.2
+    assert.equal(rawAfterSettle.upgrading_target_level, null);
+    assert.equal(rawAfterSettle.upgrade_started_at_ms, null);
+    assert.equal(rawAfterSettle.upgrade_completes_at_ms, null);
+
+    // resolveSiege quando cerco expira ANTES do upgrade concluir: preserva siegeExpired=true e promove upgrade!
+    const now2 = srv.getNowMs();
+    srv.db.prepare(`
+      UPDATE player_planet_conquests
+      SET colony_level = 3,
+          siege_active = 1,
+          siege_strength = 2,
+          siege_started_at_iso = ?,
+          siege_expires_at_iso = ?,
+          upgrading_target_level = 4,
+          upgrade_started_at_ms = ?,
+          upgrade_completes_at_ms = ?,
+          production_last_collected_ms = ?
+      WHERE account_id = ? AND planet_id = 'planet_terra_verde'
+    `).run(
+      new Date(now2).toISOString(),
+      new Date(now2 + 60_000).toISOString(),
+      now2,
+      now2 + 120_000,
+      now2,
+      pNoLedger.accountId,
+    );
+    srv.advanceSeconds(150);
+    const resBoth = await reqJson(srv.baseUrl, 'POST', '/api/conquest/resolve-siege', pNoLedger.token, {
+      planetId: 'planet_terra_verde',
+      won: true,
+    });
+    assert.equal(resBoth.status, 200);
+    assert.equal(resBoth.body.siegeExpired, true);
+    assert.equal(resBoth.body.siegeCleared, false);
+    assert.equal(resBoth.body.record.colonyLevel, 4);
+    assert.equal(resBoth.body.record.upgrading, false);
+    assert.equal(resBoth.body.record.siegeActive, false);
+
+    // triggerSiege liquida upgrade pendente antes de validar colony_level >= 2
+    const pTrigger = await registerPlayer(srv.baseUrl, 'TriggerAuto', 'trigauto@planetdiscover.test');
+    await conquerPlanet(srv, pTrigger.token, 'planet_terra_verde', { heroLevel: 1 });
+    assert.equal((await reqJson(srv.baseUrl, 'POST', '/api/conquest/upgrade-colony', pTrigger.token, {
+      planetId: 'planet_terra_verde',
+      wallet: { sovereigns: 5000, metals: 500, minerals: 500 },
+    })).status, 200);
+    assert.equal(srv.conquestStore.triggerSiege(pTrigger.accountId, 'planet_terra_verde', 1).status, 409);
+    srv.advanceSeconds(30);
+    const trgPromoted = srv.conquestStore.triggerSiege(pTrigger.accountId, 'planet_terra_verde', 1);
+    assert.equal(trgPromoted.status, 200);
+    assert.equal(trgPromoted.body.state.records.find((r) => r.planetId === 'planet_terra_verde').colonyLevel, 2);
+
+    // Store direto também ignora instant: true salvo opção interna allowInstant
+    const blockedInstant = srv.conquestStore.upgradeColony(pTrigger.accountId, {
+      planetId: 'planet_terra_verde',
+      wallet: { sovereigns: 5000, metals: 500, minerals: 500 },
+      instant: true,
+    });
+    assert.equal(blockedInstant.status, 200);
+    assert.equal(blockedInstant.body.colonyLevel, 2);
+    assert.equal(blockedInstant.body.upgrading, true);
+    assert.equal(blockedInstant.body.upgradingTargetLevel, 3);
+  } finally {
+    await srv.close();
+  }
+});
+
+test('Colony Upgrade Timers migration: tabela legada sem as 3 novas colunas preserva linhas e é idempotente', () => {
+  const db = openAccountDatabase(':memory:');
+  try {
+    createAccountStore(db);
+    const nowIso = '2026-12-20T00:00:00.000Z';
+    db.prepare(`
+      INSERT INTO accounts (id, username, username_norm, display_name, password_hash, created_at, updated_at)
+      VALUES ('acc_legacy', 'LegacyUser', 'legacyuser', 'LegacyUser', 'hash', ?, ?)
+    `).run(nowIso, nowIso);
+
+    // Cria tabela legada SEM upgrading_target_level, upgrade_started_at_ms e upgrade_completes_at_ms
+    db.exec(`
+      CREATE TABLE player_planet_conquests (
+        account_id TEXT NOT NULL,
+        planet_id TEXT NOT NULL,
+        stage INTEGER NOT NULL DEFAULT 0 CHECK (stage BETWEEN 0 AND 5),
+        orbit_cleared INTEGER NOT NULL DEFAULT 0,
+        ground_battle_won INTEGER NOT NULL DEFAULT 0,
+        ground_battles_won_count INTEGER NOT NULL DEFAULT 0,
+        mothership_landed INTEGER NOT NULL DEFAULT 0,
+        landing_tile_x INTEGER NOT NULL DEFAULT 9,
+        landing_tile_z INTEGER NOT NULL DEFAULT -2,
+        conquered_order INTEGER NOT NULL DEFAULT 0,
+        conquered_timestamp_iso TEXT NOT NULL DEFAULT '',
+        colony_level INTEGER NOT NULL DEFAULT 1 CHECK (colony_level BETWEEN 1 AND 5),
+        production_last_collected_ms INTEGER NOT NULL DEFAULT 0,
+        accumulated_sovereigns INTEGER NOT NULL DEFAULT 0,
+        accumulated_metals INTEGER NOT NULL DEFAULT 0,
+        accumulated_minerals INTEGER NOT NULL DEFAULT 0,
+        accumulated_organic INTEGER NOT NULL DEFAULT 0,
+        siege_active INTEGER NOT NULL DEFAULT 0 CHECK (siege_active IN (0, 1)),
+        siege_strength INTEGER NOT NULL DEFAULT 0 CHECK (siege_strength BETWEEN 0 AND 5),
+        siege_started_at_iso TEXT NOT NULL DEFAULT '',
+        siege_expires_at_iso TEXT NOT NULL DEFAULT '',
+        siege_last_resolved_at_iso TEXT NOT NULL DEFAULT '',
+        total_battles_fought INTEGER NOT NULL DEFAULT 0,
+        total_creeps_killed INTEGER NOT NULL DEFAULT 0,
+        total_generals_defeated INTEGER NOT NULL DEFAULT 0,
+        updated_at TEXT NOT NULL,
+        PRIMARY KEY (account_id, planet_id),
+        FOREIGN KEY (account_id) REFERENCES accounts(id) ON DELETE CASCADE
+      );
+    `);
+    db.prepare(`
+      INSERT INTO player_planet_conquests (account_id, planet_id, stage, colony_level, accumulated_sovereigns, updated_at)
+      VALUES ('acc_legacy', 'planet_terra_verde', 4, 3, 777, ?)
+    `).run(nowIso);
+
+    // Executa migração duas vezes (idempotência)
+    ensurePlanetConquestSchema(db);
+    ensurePlanetConquestSchema(db);
+
+    const cols = db.prepare("PRAGMA table_info('player_planet_conquests')").all().map((r) => r.name);
+    assert.ok(cols.includes('upgrading_target_level'));
+    assert.ok(cols.includes('upgrade_started_at_ms'));
+    assert.ok(cols.includes('upgrade_completes_at_ms'));
+
+    const row = db.prepare(
+      "SELECT colony_level, accumulated_sovereigns, upgrading_target_level, upgrade_started_at_ms, upgrade_completes_at_ms FROM player_planet_conquests WHERE account_id = 'acc_legacy' AND planet_id = 'planet_terra_verde'",
+    ).get();
+    assert.deepEqual({ ...row }, {
+      colony_level: 3,
+      accumulated_sovereigns: 777,
+      upgrading_target_level: null,
+      upgrade_started_at_ms: null,
+      upgrade_completes_at_ms: null,
+    });
+
+    // CHECK constraint ativa mesmo após ALTER TABLE ADD COLUMN
+    assert.throws(() => db.prepare(`
+      UPDATE player_planet_conquests SET upgrading_target_level = 1 WHERE account_id = 'acc_legacy'
+    `).run(), /CHECK/i);
+    assert.throws(() => db.prepare(`
+      UPDATE player_planet_conquests SET upgrading_target_level = 6 WHERE account_id = 'acc_legacy'
+    `).run(), /CHECK/i);
+    db.prepare(`
+      UPDATE player_planet_conquests SET upgrading_target_level = 4 WHERE account_id = 'acc_legacy'
+    `).run();
+    assert.equal(
+      db.prepare("SELECT upgrading_target_level FROM player_planet_conquests WHERE account_id = 'acc_legacy'").get().upgrading_target_level,
+      4,
+    );
+  } finally {
+    db.close();
   }
 });
