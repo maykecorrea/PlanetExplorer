@@ -1,6 +1,0 @@
-path=Game/Assets/Scripts/Presentation/GameHUDController.cs
-agent=pulsar
-task=corrigir-congelamento-no-minimapa-e-hud
-branch=agent/pulsar/corrigir-congelamento-no-minimapa-e-hud
-since=2027-01-01T16:57:36Z
-expires=1798851456
