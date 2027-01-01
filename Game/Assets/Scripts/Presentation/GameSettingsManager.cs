@@ -722,7 +722,7 @@ namespace PlanetDiscover.Presentation
                 if (voiceSvc != null)
                 {
                     voiceSvc.SyncVolumeFromSettings();
-                    src.volume = VoiceVolume;
+                    voiceSvc.RefreshActiveVolume();
                     continue;
                 }
                 bool isMusic = src.loop || src.name.IndexOf("Music", StringComparison.OrdinalIgnoreCase) >= 0;

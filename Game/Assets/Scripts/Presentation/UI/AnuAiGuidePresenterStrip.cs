@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using PlanetDiscover.Backend;
 using PlanetDiscover.Core;
+using PlanetDiscover.Core.Audio;
 using PlanetDiscover.Core.Story;
 using UnityEngine;
 using UnityEngine.UIElements;
@@ -41,6 +42,10 @@ namespace PlanetDiscover.Presentation.UI
         private int _lastStepIndex;
         private bool _hasShownStep;
         private bool _hasSpoken;
+        private int _voiceRequestGen;
+
+        public bool LastPlaySucceeded { get; private set; }
+        public string LastPlayError { get; private set; } = string.Empty;
 
         public AnuAiGuidePresenterStrip(string elementName = "AnuAiGuidePresenterStrip")
         {
@@ -190,12 +195,35 @@ namespace PlanetDiscover.Presentation.UI
             string audioKey = $"{lang}:{info.AudioId}";
             if (playVoice && !string.Equals(_lastAudioKey, audioKey, StringComparison.Ordinal))
             {
-                _lastAudioKey = audioKey;
                 var voiceSvc = VoiceLineService.EnsureGlobal();
                 if (voiceSvc != null)
                 {
+                    _lastAudioKey = audioKey;
                     _hasSpoken = true;
-                    voiceSvc.PlayLine(AnuAiGuideTutorialCatalog.GuideId, info.SpokenLine, info.AudioId);
+                    LastPlaySucceeded = false;
+                    LastPlayError = string.Empty;
+                    int reqGen = ++_voiceRequestGen;
+                    string expectedKey = audioKey;
+                    voiceSvc.PlayLine(
+                        AnuAiGuideTutorialCatalog.GuideId,
+                        info.SpokenLine,
+                        info.AudioId,
+                        onComplete: (ok, err) =>
+                        {
+                            if (reqGen != _voiceRequestGen) return;
+                            LastPlaySucceeded = ok;
+                            LastPlayError = ok ? string.Empty : (err ?? string.Empty);
+                            if (!ok && VoicePlaybackRules.ShouldResetLatchOnFailure(
+                                    _lastAudioKey,
+                                    expectedKey,
+                                    _voiceRequestGen,
+                                    reqGen,
+                                    VoicePlaybackRules.IsIntentionalCancelReason(err)))
+                            {
+                                _lastAudioKey = string.Empty;
+                                _hasSpoken = false;
+                            }
+                        });
                 }
             }
         }
@@ -203,18 +231,20 @@ namespace PlanetDiscover.Presentation.UI
         public void ReplayCurrentLine()
         {
             if (!_hasShownStep) return;
-            _lastAudioKey = null;
+            _lastAudioKey = string.Empty;
             UpdateForTutorial(_lastTutorial, _lastStepIndex, playVoice: true);
         }
 
         public void StopVoiceAndReset()
         {
-            _lastAudioKey = null;
-            if (_hasSpoken)
-            {
-                _hasSpoken = false;
+            _voiceRequestGen++;
+            bool hadSpoken = _hasSpoken;
+            _lastAudioKey = string.Empty;
+            _hasSpoken = false;
+            LastPlayError = string.Empty;
+            LastPlaySucceeded = false;
+            if (hadSpoken)
                 VoiceLineService.Instance?.Stop();
-            }
         }
 
         public void ResetVoiceLatch()

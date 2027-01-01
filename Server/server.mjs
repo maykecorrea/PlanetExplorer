@@ -4,7 +4,12 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import crypto from 'node:crypto';
 import { AETHER_STATUS_EFFECTS, ARCANA_CLASSES, LEGENDARY_ARCHETYPES } from './aether_codex.mjs';
-import { CHARACTER_VOICE_PROFILES, listElevenLabsVoices, synthesizeCharacterSpeech } from './elevenlabs_voice.mjs';
+import {
+  CHARACTER_VOICE_PROFILES,
+  isElevenLabsConfigured,
+  listElevenLabsVoices,
+  synthesizeCharacterSpeech,
+} from './elevenlabs_voice.mjs';
 import {
   OFFICIAL_CHECKPOINT_DISCS,
   createCompleteGameDatabase,
@@ -722,29 +727,55 @@ export function createMatchApp(state, persistFn = async () => {}, options = {}) 
       }
 
       // ElevenLabs Voice Synthesis — Falas dos Personagens (com cache em disco)
-      if (req.method === 'GET' && pathname === '/api/voice/profiles') {
-        return sendJson(res, 200, { ok: true, profiles: Object.values(CHARACTER_VOICE_PROFILES) });
-      }
+      if (pathname.startsWith('/api/voice/')) {
+        try {
+          if (req.method === 'GET' && pathname === '/api/voice/profiles') {
+            return sendJson(res, 200, {
+              ok: true,
+              configured: isElevenLabsConfigured(),
+              profiles: Object.values(CHARACTER_VOICE_PROFILES),
+            });
+          }
 
-      if (req.method === 'GET' && pathname === '/api/voice/voices') {
-        const voices = await listElevenLabsVoices();
-        return sendJson(res, 200, { ok: true, voices });
-      }
+          if (req.method === 'GET' && pathname === '/api/voice/voices') {
+            const voices = await listElevenLabsVoices();
+            return sendJson(res, 200, { ok: true, voices });
+          }
 
-      if (req.method === 'POST' && pathname === '/api/voice/speak') {
-        const body = await readBody(req);
-        const result = await synthesizeCharacterSpeech(body);
-        res.writeHead(200, {
-          'Content-Type': 'audio/mpeg',
-          'Content-Length': result.audioBuffer.length,
-          'X-Voice-Cache': result.fromCache ? 'HIT' : 'MISS',
-          'X-Voice-Id': result.voiceId,
-          'Access-Control-Allow-Origin': '*',
-          'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
-          'Access-Control-Allow-Headers': 'Content-Type',
-        });
-        res.end(result.audioBuffer);
-        return;
+          if (req.method === 'POST' && pathname === '/api/voice/speak') {
+            const body = await readBody(req);
+            const safeBody = { ...body };
+            delete safeBody.saveAsUnityAssetName;
+            const result = await synthesizeCharacterSpeech(safeBody, { allowAssetWrite: false });
+            res.writeHead(200, {
+              'Content-Type': result.mimeType || 'audio/mpeg',
+              'Content-Length': result.audioBuffer.length,
+              'Cache-Control': 'private, max-age=3600',
+              'X-Voice-Cache': result.fromCache ? 'HIT' : 'MISS',
+              'X-Voice-Id': result.voiceId,
+              ...CORS_HEADERS,
+            });
+            res.end(result.audioBuffer);
+            return;
+          }
+        } catch (err) {
+          if (res.headersSent || res.writableEnded) {
+            try { res.end(); } catch { /* ignore */ }
+            return;
+          }
+          const status = Number.isInteger(err?.status) && err.status >= 400 && err.status < 600 ? err.status : 500;
+          const code = String(err?.code || (status === 500 ? 'internal' : 'voice_error'));
+          const rawMsg = String(err?.message || '');
+          const envKey = String(process.env.ELEVENLABS_API_KEY || '').trim();
+          const logMsg = envKey ? rawMsg.split(envKey).join('[REDACTED]') : rawMsg;
+          const safeMessage = status === 500 ? 'Erro interno no serviço de voz.' : (logMsg || 'Erro no serviço de voz.');
+          console.error('[voice]', req.method, req.url, status, code, logMsg);
+          return sendJson(res, status, {
+            ok: false,
+            code,
+            error: safeMessage,
+          });
+        }
       }
 
       return sendJson(res, 404, { ok: false, error: 'Rota não encontrada' });

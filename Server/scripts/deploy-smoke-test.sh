@@ -130,6 +130,29 @@ check_sse_auth_headers() {
   fi
 }
 
+check_voice_profiles() {
+  local body_file="$TMP_DIR/voice_profiles.json"
+  local status
+
+  if ! status="$(curl -sS -o "$body_file" -w '%{http_code}' --max-time 10 "${BASE_URL}/api/voice/profiles")"; then
+    printf '[WARN] GET /api/voice/profiles -> curl error (non-fatal)\n'
+    return
+  fi
+
+  if [[ "$status" != "200" ]] || ! grep -Eq '"ok"[[:space:]]*:[[:space:]]*true' "$body_file"; then
+    printf '[WARN] GET /api/voice/profiles -> HTTP %s or missing ok:true (non-fatal)\n' "$status"
+    return
+  fi
+
+  if grep -Eq '"configured"[[:space:]]*:[[:space:]]*true' "$body_file"; then
+    pass "GET /api/voice/profiles -> 200 ok:true configured=true"
+  elif grep -Eq '"configured"[[:space:]]*:[[:space:]]*false' "$body_file"; then
+    printf '[WARN] GET /api/voice/profiles -> configured=false (ElevenLabs voice synthesis is not configured on VPS)\n'
+  else
+    printf '[WARN] GET /api/voice/profiles -> 200 ok:true configured=unknown (non-fatal)\n'
+  fi
+}
+
 printf 'Planet Discover deploy smoke test: %s\n' "$BASE_URL"
 
 check_get_json_ok "/api/market/listings"
@@ -139,6 +162,7 @@ check_get_status "/api/market/my" "401" "GET /api/market/my (no token)"
 check_get_status "/api/market/stream" "401" "GET /api/market/stream (no token)"
 check_ws_unauth_401
 check_get_json_ok "/api/pvp/leaderboard"
+check_voice_profiles
 
 if [[ -n "$TOKEN" ]]; then
   check_sse_auth_headers

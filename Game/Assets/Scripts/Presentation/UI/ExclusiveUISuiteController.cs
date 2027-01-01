@@ -81,7 +81,7 @@ namespace PlanetDiscover.Presentation.UI
             CosmicPlatform3D = gameObject.AddComponent<CosmicWorld3DPlatformController>();
             CosmicPlatform3D.Initialize(null, Feedback, deferBuild3D: deferHeavyBoot);
 
-            VoiceService = gameObject.AddComponent<VoiceLineService>();
+            VoiceService = VoiceLineService.EnsureGlobal();
             FFXIEngine = BuildStarterFFXICombatEngine();
 
             StartupLanguage = gameObject.AddComponent<StartupLanguageSelectionPanel>();

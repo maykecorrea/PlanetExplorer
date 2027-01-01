@@ -1,5 +1,7 @@
 using System;
 using PlanetDiscover.Backend;
+using PlanetDiscover.Core;
+using PlanetDiscover.Core.Audio;
 using PlanetDiscover.Core.Combat;
 using PlanetDiscover.Core.Story;
 using PlanetDiscover.Presentation;
@@ -56,9 +58,12 @@ namespace PlanetDiscover.Presentation.UI
         private Button _replayBtn;
         private Button _nextBtn;
         private bool _built;
+        private bool _hasPainted;
         private GameplayTutorialStep _paintedStep;
         private bool _paintedConfirm;
         private bool _paintedSummaryOnly;
+        private string _paintedLanguage = string.Empty;
+        private GameLanguage _paintedLanguageValue;
         private float _nextLiveRelayoutTime;
         private HudCameraModeToggleButton _cachedCamBtn;
 
@@ -198,6 +203,8 @@ namespace PlanetDiscover.Presentation.UI
         private void Update()
         {
             if (!IsVisible) return;
+            if (_built && _hasPainted && LocalizationCatalog.ActiveLanguage != _paintedLanguageValue)
+                RefreshVisuals();
             PollSkipAndConfirm();
             if (!Flow.IsAwaitingSkipConfirm && !Flow.IsSummaryOnly && !Flow.IsSummary)
             {
@@ -597,9 +604,21 @@ namespace PlanetDiscover.Presentation.UI
             _layer.BringToFront();
             var copy = Flow.CurrentCopy;
             bool summary = Flow.IsSummary;
+            bool summaryOnly = Flow.IsSummaryOnly;
             bool confirm = Flow.IsAwaitingSkipConfirm;
             int stepIdx = (int)Flow.CurrentStep;
-            bool stepChanged = _paintedStep != Flow.CurrentStep || _paintedSummaryOnly != Flow.IsSummaryOnly;
+            GameLanguage activeLang = LocalizationCatalog.ActiveLanguage;
+            string currentLang = activeLang.ToString();
+            bool stepChanged = !_hasPainted || _paintedStep != Flow.CurrentStep || _paintedSummaryOnly != summaryOnly;
+            bool shouldPlayVoice = VoicePlaybackRules.ShouldPlayTutorialVoice(
+                _hasPainted,
+                (int)_paintedStep,
+                stepIdx,
+                _paintedSummaryOnly,
+                summaryOnly,
+                _paintedLanguage,
+                currentLang,
+                confirm);
 
             // Os passos já vêm no idioma ativo (GameplayTutorialCopy usa LocalizationCatalog.T): o tradutor global não os toca.
             // O cartão final (resumo) continua passando pelo catálogo PT→EN.
@@ -614,7 +633,7 @@ namespace PlanetDiscover.Presentation.UI
             _body.style.display = DisplayStyle.Flex;
             _keysRow.style.display = summary ? DisplayStyle.None : DisplayStyle.Flex;
             if (_syraaStrip != null)
-                _syraaStrip.UpdateForTutorial(AnuAiCompanionTutorialId.Gameplay, summary ? GameplayTutorialFlow.InteractiveStepCount : stepIdx, playVoice: stepChanged && !confirm);
+                _syraaStrip.UpdateForTutorial(AnuAiCompanionTutorialId.Gameplay, summary ? GameplayTutorialFlow.InteractiveStepCount : stepIdx, playVoice: shouldPlayVoice);
             if (_stepScroll != null)
             {
                 _stepScroll.style.display = summary ? DisplayStyle.None : DisplayStyle.Flex;
@@ -677,9 +696,12 @@ namespace PlanetDiscover.Presentation.UI
             _card.style.opacity = confirm ? 0.35f : 1f;
             _card.SetEnabled(!confirm);
 
+            _hasPainted = true;
             _paintedStep = Flow.CurrentStep;
             _paintedConfirm = confirm;
-            _paintedSummaryOnly = Flow.IsSummaryOnly;
+            _paintedSummaryOnly = summaryOnly;
+            _paintedLanguage = currentLang;
+            _paintedLanguageValue = activeLang;
 
             RuntimeEnglishTextTranslator.ApplyToVisualTree(_layer, GameSettingsManager.CurrentLanguage);
             Relayout();
@@ -1059,6 +1081,9 @@ namespace PlanetDiscover.Presentation.UI
         {
             _cachedCamBtn = null;
             _nextLiveRelayoutTime = 0f;
+            _hasPainted = false;
+            _paintedLanguage = string.Empty;
+            _paintedLanguageValue = default;
             _syraaStrip?.StopVoiceAndReset();
             _spotlight?.ClearFocus();
             if (_layer != null)
