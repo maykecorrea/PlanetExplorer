@@ -16,6 +16,13 @@ Usage (headless Blender 4.0.2, stripping pyenv shims so Blender uses system nump
   env -u PYENV_VERSION -u PYENV_ROOT \
     PATH="$(echo "$PATH" | tr ':' '\\n' | grep -v pyenv | paste -sd:)" \
     /usr/bin/blender --background --python BlenderSource/Scripts/rig_animate_mounts_part2.py
+
+NOTE (updated multi-joint anatomical rigs):
+  For the current anatomical multi-joint re-rigs of all 7 mounts above (plus the
+  4 winged BioCyber creature mounts from rig_animate_mounts_part1.py), use:
+    python3 BlenderSource/Scripts/re_rig_mounts_anatomical_aaa.py [--only <id>] [--qa-dir <dir>]
+  which runs the per-mount recipes in BlenderSource/Scripts/mount_recipes/ against
+  clean static source FBXs from commit ff32d489a without modifying .fbx.meta files.
 """
 
 from __future__ import annotations

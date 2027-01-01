@@ -1187,7 +1187,7 @@ namespace PlanetDiscover.Presentation
                     }
                 }
 
-                // Ancora suavemente no solo real do planeta (Hover Drone paira 0.72m acima com bobbing!)
+                // Ancora suavemente no solo real do planeta (Hover Drone paira 0.72m acima em deriva suave)
                 if (surfaceRenderer != null && grid != null)
                 {
                     float fx = pos.x / PlanetSurfaceRenderer.TileScale;
@@ -1196,7 +1196,7 @@ namespace PlanetDiscover.Presentation
                 }
                 if (c.IsHoverDrone)
                 {
-                    pos.y += 0.72f + Mathf.Sin(_collectorClock * 3.8f + i) * 0.12f;
+                    pos.y += 0.72f + Mathf.Sin(_collectorClock * 0.85f + i) * 0.030f;
                 }
                 c.RootObj.transform.position = pos;
 
@@ -1226,18 +1226,36 @@ namespace PlanetDiscover.Presentation
 
                 if (c.ChassisRoot != null)
                 {
-                    float targetSuspensionY = isMoving
-                        ? -Mathf.Abs(Mathf.Sin(c.WalkCycleRadians)) * 0.025f
-                        : (phase == GravityCollectorPhase.ExtractingWithGravityBeam ? -0.045f : 0f);
-                    float targetPitchDeg = isMoving
-                        ? 3.5f
-                        : (phase == GravityCollectorPhase.ExtractingWithGravityBeam ? 5.0f : 0f);
-                    float targetRollDeg = isMoving ? Mathf.Sin(c.WalkCycleRadians) * 2.2f : 0f;
+                    float targetSuspensionY;
+                    float targetPitchDeg;
+                    float targetRollDeg;
+                    float chassisBlend;
+
+                    if (c.IsHoverDrone)
+                    {
+                        targetSuspensionY = phase == GravityCollectorPhase.ExtractingWithGravityBeam ? -0.012f : 0f;
+                        targetPitchDeg = isMoving
+                            ? 1.2f
+                            : (phase == GravityCollectorPhase.ExtractingWithGravityBeam ? 1.8f : 0f);
+                        targetRollDeg = isMoving ? Mathf.Sin(_collectorClock * 0.65f + i) * 0.6f : 0f;
+                        chassisBlend = 1f - Mathf.Exp(-3.5f * dt);
+                    }
+                    else
+                    {
+                        targetSuspensionY = isMoving
+                            ? -Mathf.Abs(Mathf.Sin(c.WalkCycleRadians)) * 0.025f
+                            : (phase == GravityCollectorPhase.ExtractingWithGravityBeam ? -0.045f : 0f);
+                        targetPitchDeg = isMoving
+                            ? 3.5f
+                            : (phase == GravityCollectorPhase.ExtractingWithGravityBeam ? 5.0f : 0f);
+                        targetRollDeg = isMoving ? Mathf.Sin(c.WalkCycleRadians) * 2.2f : 0f;
+                        chassisBlend = Mathf.Clamp01(dt * 12f);
+                    }
 
                     Vector3 targetLocalPos = c.ChassisRestLocalPos + new Vector3(0f, targetSuspensionY, 0f);
                     Quaternion targetLocalRot = c.ChassisRestLocalRot * Quaternion.Euler(targetPitchDeg, 0f, targetRollDeg);
-                    c.ChassisRoot.localPosition = Vector3.Lerp(c.ChassisRoot.localPosition, targetLocalPos, Mathf.Clamp01(dt * 12f));
-                    c.ChassisRoot.localRotation = Quaternion.Slerp(c.ChassisRoot.localRotation, targetLocalRot, Mathf.Clamp01(dt * 12f));
+                    c.ChassisRoot.localPosition = Vector3.Lerp(c.ChassisRoot.localPosition, targetLocalPos, chassisBlend);
+                    c.ChassisRoot.localRotation = Quaternion.Slerp(c.ChassisRoot.localRotation, targetLocalRot, chassisBlend);
                 }
 
                 for (int l = 0; l < c.Legs.Count; l++)
