@@ -39,7 +39,16 @@ namespace PlanetDiscover.Core.SquadBattle
         public float Remaining;
         public int CostMinerals;
         public int CostMetals;
-        public float Progress01 => Total <= 0.01f ? 1f : 1f - Math.Max(0f, Remaining) / Total;
+        public float Progress01
+        {
+            get
+            {
+                if (float.IsNaN(Total) || float.IsInfinity(Total) || Total <= 0.01f) return 1f;
+                if (float.IsNaN(Remaining) || float.IsInfinity(Remaining)) return 0f;
+                float raw = 1f - Math.Max(0f, Remaining) / Total;
+                return Math.Max(0f, Math.Min(1f, raw));
+            }
+        }
     }
 
     public enum SquadCommandResult
@@ -188,7 +197,7 @@ namespace PlanetDiscover.Core.SquadBattle
         public float CreepLastSwitchTimer;
         public float AutocastTickCooldown;
         public float LastDamagedAt = -999f;
-        /// <summary>Depreciado (mantido para compatibilidade de serialização): apenas gravado em SquadBattleSim.Tick sem leitor interno; use eventos <see cref="SquadEventType.Hit"/> para rastrear o atacante.</summary>
+        /// <summary>Gravado em SquadBattleSim.Tick e lido por SquadUnitAutocastAi.IsPassiveNeutralCreep; prefira eventos <see cref="SquadEventType.Hit"/> para novos consumidores.</summary>
         public int LastAttackerId;
 
         // Criaturas
@@ -277,9 +286,14 @@ namespace PlanetDiscover.Core.SquadBattle
                 if (Unit == null) return 0f;
                 if (SiegeModeActive || EnsnareTimer > 0f) return 0f;
                 float spd = Unit.MoveSpeed;
+                if (float.IsNaN(spd) || float.IsInfinity(spd)) return 0f;
                 if (RallyBuffTimer > 0f) spd *= 1.15f;
                 if (StimpackTimer > 0f) spd *= 1.40f;
-                if (SlowTimer > 0f) spd *= 1f - Math.Max(0f, Math.Min(0.80f, SlowFactor));
+                if (SlowTimer > 0f)
+                {
+                    float slow = (float.IsNaN(SlowFactor) || float.IsInfinity(SlowFactor)) ? 0f : Math.Max(0f, Math.Min(0.80f, SlowFactor));
+                    spd *= 1f - slow;
+                }
                 return Math.Max(0f, spd);
             }
         }
@@ -293,7 +307,7 @@ namespace PlanetDiscover.Core.SquadBattle
                 if (StimpackTimer > 0f) f /= 1.40f;
                 if (AttackSlowTimer > 0f)
                 {
-                    float slow = Math.Max(0f, Math.Min(0.75f, AttackSlowFactor));
+                    float slow = (float.IsNaN(AttackSlowFactor) || float.IsInfinity(AttackSlowFactor)) ? 0f : Math.Max(0f, Math.Min(0.75f, AttackSlowFactor));
                     f /= 1f - slow;
                 }
                 return f;
@@ -305,7 +319,12 @@ namespace PlanetDiscover.Core.SquadBattle
             get
             {
                 if (Unit != null) return Unit.SightRange;
-                if (Building != null) return UnderConstruction ? 5f : Building.SightRange + Math.Max(0, StructureLevel - 1) * 1.2f;
+                if (Building != null)
+                {
+                    if (UnderConstruction) return 5f;
+                    int lv = StructureLevelResolver != null ? Math.Max(StructureLevel, StructureLevelResolver(Building.StructureBranch)) : StructureLevel;
+                    return Building.SightRange + SquadStructureUpgradeRules.BuildingSightBonus(lv);
+                }
                 return 0f;
             }
         }
@@ -331,6 +350,7 @@ namespace PlanetDiscover.Core.SquadBattle
         public int Amount;
         public SquadFaction Faction;
         public SquadAbilityKind AbilityKind;
+        internal long Seq;
     }
 
     /// <summary>Configuração das ondas automáticas (estilo LoL) de uma facção nos 3 ramos de tropas.</summary>
@@ -373,7 +393,7 @@ namespace PlanetDiscover.Core.SquadBattle
         public int GetStructureLevel(SquadStructureBranch branch)
         {
             if (branch == SquadStructureBranch.None) return 1;
-            return StructureLevels.TryGetValue(branch, out int lv) ? Math.Max(1, lv) : 1;
+            return StructureLevels.TryGetValue(branch, out int lv) ? Math.Max(1, Math.Min(SquadStructureUpgradeRules.MaxLevel, lv)) : 1;
         }
 
         public void SetStructureLevel(SquadStructureBranch branch, int level)

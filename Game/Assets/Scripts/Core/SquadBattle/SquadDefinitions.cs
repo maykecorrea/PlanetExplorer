@@ -25,9 +25,19 @@ namespace PlanetDiscover.Core.SquadBattle
             var d = b - a; float l = d.Length;
             return l <= maxStep || l < 1e-5f ? b : a + d * (maxStep / l);
         }
-        public bool Equals(Vec2 o) => Math.Abs(X - o.X) < 1e-4f && Math.Abs(Z - o.Z) < 1e-4f;
+        public bool Equals(Vec2 o)
+        {
+            float ax = X == 0f ? 0f : X, az = Z == 0f ? 0f : Z;
+            float bx = o.X == 0f ? 0f : o.X, bz = o.Z == 0f ? 0f : o.Z;
+            return ax.Equals(bx) && az.Equals(bz);
+        }
         public override bool Equals(object obj) => obj is Vec2 v && Equals(v);
-        public override int GetHashCode() => X.GetHashCode() * 397 ^ Z.GetHashCode();
+        public override int GetHashCode()
+        {
+            float nx = X == 0f ? 0f : X;
+            float nz = Z == 0f ? 0f : Z;
+            return nx.GetHashCode() * 397 ^ nz.GetHashCode();
+        }
         public override string ToString() => "(" + X.ToString("0.0") + ", " + Z.ToString("0.0") + ")";
     }
 
@@ -244,6 +254,7 @@ namespace PlanetDiscover.Core.SquadBattle
             var layers = TargetLayers;
             if (layers == SquadAltitudeLayer.None)
             {
+                if (AttackDamage <= 0) return SquadAltitudeLayer.None;
                 layers = SquadAltitudeLayer.Ground;
                 if (CanAttackAir) layers |= SquadAltitudeLayer.Air;
             }

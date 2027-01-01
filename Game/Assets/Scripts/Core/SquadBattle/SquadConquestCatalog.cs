@@ -1035,7 +1035,8 @@ namespace PlanetDiscover.Core.SquadBattle
                     Radius = 0.78f,
                     Supply = 5,
                     CostOrganic = orgCost,
-                    ModelPath = fallbackModel, // Usa FBX real hoje; override automático para Models/ArchonBase/Generals/<id> quando criado!
+                    ModelPath = modelPath,
+                    FallbackModelPath = fallbackModel,
                     ModelHeight = 2.35f,
                     IconKey = portraitPath,
                     PortraitPath = portraitPath,

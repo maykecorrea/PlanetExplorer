@@ -96,10 +96,9 @@ namespace PlanetDiscover.Core.SquadBattle
                 return false;
             }
 
-            var r = TryUpgradeStructure(faction, SquadStructureBranch.Citadel);
+            var r = TryUpgradeStructureCore(faction, SquadStructureBranch.Citadel, emitAlert: false);
             if (r == SquadCommandResult.Ok)
             {
-                TerraNovaTutorial?.NotifyBaseEstablished();
                 feedback = FormatUpgradeStartedFeedback(
                     faction,
                     SquadStructureBranch.Citadel,
@@ -108,10 +107,9 @@ namespace PlanetDiscover.Core.SquadBattle
                 return true;
             }
 
-            var r2 = TryUpgradeStructure(faction, SquadStructureBranch.GroundBarracks);
+            var r2 = TryUpgradeStructureCore(faction, SquadStructureBranch.GroundBarracks, emitAlert: false);
             if (r2 == SquadCommandResult.Ok)
             {
-                TerraNovaTutorial?.NotifyBaseEstablished();
                 feedback = FormatUpgradeStartedFeedback(
                     faction,
                     SquadStructureBranch.GroundBarracks,
@@ -120,13 +118,18 @@ namespace PlanetDiscover.Core.SquadBattle
                 return true;
             }
 
-            var failure = r2 == SquadCommandResult.NotReady
-                || (r == SquadCommandResult.NotReady
-                    && r2 != SquadCommandResult.NotEnoughMinerals
-                    && r2 != SquadCommandResult.NotEnoughMetals
-                    && r2 != SquadCommandResult.NotEnoughOrganic)
-                ? SquadCommandResult.NotReady
-                : r2;
+            bool citadelResourceErr = r == SquadCommandResult.NotEnoughMinerals
+                || r == SquadCommandResult.NotEnoughMetals
+                || r == SquadCommandResult.NotEnoughOrganic;
+            bool barracksResourceErr = r2 == SquadCommandResult.NotEnoughMinerals
+                || r2 == SquadCommandResult.NotEnoughMetals
+                || r2 == SquadCommandResult.NotEnoughOrganic;
+            var failure = citadelResourceErr && (r2 == SquadCommandResult.MissingRequirement || r2 == SquadCommandResult.Invalid)
+                ? r
+                : (r2 == SquadCommandResult.NotReady
+                    || (r == SquadCommandResult.NotReady && !barracksResourceErr)
+                    ? SquadCommandResult.NotReady
+                    : r2);
             feedback = LocalizeUpgradeFailure(failure);
             return false;
         }
@@ -215,10 +218,21 @@ namespace PlanetDiscover.Core.SquadBattle
             return new Vec2(Grid.WorldWidth * 0.25f, Grid.WorldHeight * 0.25f);
         }
 
+        private static bool HasQueuedBuildOrder(SquadEntity w)
+        {
+            for (int i = 0; i < w.Queue.Count; i++)
+                if (w.Queue[i].Type == SquadOrderType.Build) return true;
+            return false;
+        }
+
         private SquadEntity FindBestBuilderWorker(SquadFaction faction, Vec2 target)
         {
             SquadEntity bestIdle = null;
             float bestIdleDist = float.MaxValue;
+            SquadEntity bestFree = null;
+            float bestFreeDist = float.MaxValue;
+            SquadEntity bestNoRepair = null;
+            float bestNoRepairDist = float.MaxValue;
             SquadEntity bestAny = null;
             float bestAnyDist = float.MaxValue;
 
@@ -228,18 +242,31 @@ namespace PlanetDiscover.Core.SquadBattle
                 if (!e.Alive || e.Faction != faction || !e.IsWorker) continue;
                 float d2 = Vec2.SqrDistance(e.Pos, target);
                 bool idle = e.Order.Type == SquadOrderType.None || e.Order.Type == SquadOrderType.Stop || e.Order.Type == SquadOrderType.Hold;
-                if (idle && d2 < bestIdleDist)
+                bool hasQueuedBuild = HasQueuedBuildOrder(e);
+                bool isRepairing = e.Order.Type == SquadOrderType.Repair;
+                bool isBuilding = e.Order.Type == SquadOrderType.Build;
+                if (idle && !hasQueuedBuild && d2 < bestIdleDist)
                 {
                     bestIdleDist = d2;
                     bestIdle = e;
                 }
-                if (e.Order.Type != SquadOrderType.Build && d2 < bestAnyDist)
+                if (!isBuilding && !isRepairing && !hasQueuedBuild && d2 < bestFreeDist)
+                {
+                    bestFreeDist = d2;
+                    bestFree = e;
+                }
+                if (!isBuilding && !isRepairing && d2 < bestNoRepairDist)
+                {
+                    bestNoRepairDist = d2;
+                    bestNoRepair = e;
+                }
+                if (!isBuilding && d2 < bestAnyDist)
                 {
                     bestAnyDist = d2;
                     bestAny = e;
                 }
             }
-            return bestIdle ?? bestAny;
+            return bestIdle ?? bestFree ?? bestNoRepair ?? bestAny;
         }
 
         /// <summary>
@@ -818,12 +845,15 @@ namespace PlanetDiscover.Core.SquadBattle
 
             var allAlive = new List<SquadEntity>(heroIds.Count);
             var selectedAlive = new List<SquadEntity>(heroIds.Count);
+            var seenIds = new HashSet<int>();
             bool hasSelectionFilter = selectedIds != null && selectedIds.Count > 0;
 
             for (int i = 0; i < heroIds.Count; i++)
             {
-                var h = GetAlive(heroIds[i]);
-                if (h == null || h.Faction != faction || h.StunTimer > 0f) continue;
+                int id = heroIds[i];
+                if (!seenIds.Add(id)) continue;
+                var h = GetAlive(id);
+                if (h == null || !h.IsHero || h.Faction != faction || h.StunTimer > 0f) continue;
                 allAlive.Add(h);
                 if (hasSelectionFilter && ContainsId(selectedIds, h.Id))
                     selectedAlive.Add(h);

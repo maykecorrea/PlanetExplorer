@@ -365,9 +365,11 @@ namespace PlanetDiscover.Core.SquadBattle
                 int maxLv = Math.Max(1, up.MaxLevel);
                 bool completedUp = lv >= maxLv;
                 int nextLv = Math.Min(maxLv, lv + 1);
-                int costMin = completedUp ? 0 : up.CostMineralsAt(nextLv);
-                int costMet = completedUp ? 0 : up.CostMetalsAt(nextLv);
-                float researchSec = completedUp ? 0f : up.ResearchSeconds;
+                int costMin = 0;
+                int costMet = 0;
+                float researchSec = 0f;
+                if (!completedUp)
+                    SquadBattleSim.GetResearchCostAndTime(player, up, nextLv, out costMin, out costMet, out researchSec);
                 string costSummary = completedUp
                     ? "Nível máximo"
                     : $"Nv.{nextLv}: {costMin}C/{costMet}M ({researchSec:0}s)";
@@ -568,10 +570,11 @@ namespace PlanetDiscover.Core.SquadBattle
             int relays = sim.CountRelaysOwnedBy(f);
             if (relays > 0)
             {
-                // Matches SquadBattleSim.Tick.cs:1911 (GetPassiveIncomeBonusMultiplier * IncomeMultiplier * upkeep)
+                // Matches SquadBattleSim.Tick.cs:2333-2335 (GetPassiveIncomeBonusMultiplier * IncomeMultiplier * upkeep)
                 float relayMult = incomeMult;
                 minPerMin += relays * 4.0f * relayMult * 60f;
                 metPerMin += relays * 1.5f * relayMult * 60f;
+                orgPerMin += relays * 1.5f * relayMult * 60f;
             }
 
             snap.MineralsPerMin = (int)Math.Round(minPerMin);

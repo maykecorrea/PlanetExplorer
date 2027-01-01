@@ -495,11 +495,12 @@ namespace PlanetDiscover.Core.Cosmos
 
             if (!rec.IsConquered)
             {
+                int nextOrder = GetNextConqueredOrder();
                 rec.OrbitCleared = true;
                 rec.GroundBattleWon = true;
                 rec.MothershipLanded = true;
                 rec.Stage = PlanetConquestStage.Conquered;
-                rec.ConqueredOrder = Math.Max(1, TotalConqueredCount);
+                rec.ConqueredOrder = nextOrder;
                 if (string.IsNullOrEmpty(rec.ConqueredTimestampIso))
                     rec.ConqueredTimestampIso = DateTime.UtcNow.ToString("O");
             }
@@ -508,6 +509,34 @@ namespace PlanetDiscover.Core.Cosmos
                 FirstBasePlanetId = rec.PlanetId;
             if (TerraNovaOrbitalEntryRules.IsTerraNovaPlanetId(rec.PlanetId))
                 TerraNovaConquered = true;
+        }
+
+        private int GetNextConqueredOrder()
+        {
+            int maxExisting = 0;
+            int count = 0;
+            if (Records != null)
+            {
+                for (int i = 0; i < Records.Count; i++)
+                {
+                    var r = Records[i];
+                    if (r == null || !r.IsConquered) continue;
+                    count++;
+                    if (r.ConqueredOrder > maxExisting)
+                        maxExisting = r.ConqueredOrder;
+                }
+            }
+            return Math.Max(maxExisting, count) + 1;
+        }
+
+        private static bool IsFinite(float v) => !float.IsNaN(v) && !float.IsInfinity(v);
+
+        private static DateTime NormalizeUtc(DateTime d)
+        {
+            if (d == default) return DateTime.UtcNow;
+            return d.Kind == DateTimeKind.Unspecified
+                ? DateTime.SpecifyKind(d, DateTimeKind.Utc)
+                : d.ToUniversalTime();
         }
 
         /// <summary>
@@ -804,7 +833,7 @@ namespace PlanetDiscover.Core.Cosmos
             }
 
             bool isFirst = !HasFirstBase;
-            int order = TotalConqueredCount + 1;
+            int order = GetNextConqueredOrder();
 
             rec.OrbitCleared = true;
             rec.GroundBattleWon = true;
@@ -936,7 +965,7 @@ namespace PlanetDiscover.Core.Cosmos
         {
             if (siege == null || !siege.Active) return false;
             if (!TryParseUtcIso(siege.ExpiresAtIso, out var expiresUtc)) return false;
-            return utcNow >= expiresUtc;
+            return NormalizeUtc(utcNow) >= expiresUtc;
         }
 
         public bool IsColonySiegeOnCooldown(string planetId, DateTime utcNow, int cooldownSeconds = DefaultSiegeCooldownSeconds)
@@ -945,7 +974,7 @@ namespace PlanetDiscover.Core.Cosmos
             var rec = GetRecord(planetId);
             if (rec == null || !TryParseUtcIso(rec.SiegeLastResolvedAtIso, out var lastResolvedUtc))
                 return false;
-            return (utcNow - lastResolvedUtc).TotalSeconds < cooldownSeconds;
+            return (NormalizeUtc(utcNow) - lastResolvedUtc).TotalSeconds < cooldownSeconds;
         }
 
         /// <summary>
@@ -955,33 +984,62 @@ namespace PlanetDiscover.Core.Cosmos
         public List<string> ClearExpiredSieges(DateTime? utcNow = null)
         {
             var expired = new List<string>();
-            if (ActiveSieges == null || ActiveSieges.Count == 0) return expired;
-
-            var nowUtc = utcNow.HasValue ? utcNow.Value.ToUniversalTime() : DateTime.UtcNow;
+            var nowUtc = utcNow.HasValue ? NormalizeUtc(utcNow.Value) : DateTime.UtcNow;
             string nowIso = nowUtc.ToString("O");
 
-            for (int i = ActiveSieges.Count - 1; i >= 0; i--)
+            if (ActiveSieges != null && ActiveSieges.Count > 0)
             {
-                var siege = ActiveSieges[i];
-                if (siege == null || !siege.Active)
+                for (int i = ActiveSieges.Count - 1; i >= 0; i--)
                 {
-                    ActiveSieges.RemoveAt(i);
-                    continue;
-                }
-                if (!IsSiegeExpired(siege, nowUtc)) continue;
+                    var siege = ActiveSieges[i];
+                    if (siege == null || !siege.Active)
+                    {
+                        ActiveSieges.RemoveAt(i);
+                        continue;
+                    }
+                    if (!IsSiegeExpired(siege, nowUtc)) continue;
 
-                siege.Active = false;
-                siege.SiegeLastResolvedAtIso = nowIso;
-                var rec = GetRecord(siege.PlanetId);
-                if (rec != null)
-                {
-                    rec.SiegeStrength = 0;
-                    rec.SiegeExpiresAtIso = "";
-                    rec.SiegeLastResolvedAtIso = nowIso;
+                    siege.Active = false;
+                    siege.SiegeLastResolvedAtIso = nowIso;
+                    var rec = GetRecord(siege.PlanetId);
+                    if (rec != null)
+                    {
+                        rec.SiegeStrength = 0;
+                        rec.SiegeExpiresAtIso = "";
+                        rec.SiegeLastResolvedAtIso = nowIso;
+                    }
+                    expired.Add(siege.PlanetId);
+                    ActiveSieges.RemoveAt(i);
                 }
-                expired.Add(siege.PlanetId);
-                ActiveSieges.RemoveAt(i);
             }
+
+            // Limpa registros com SiegeExpiresAtIso/SiegeStrength obsoletos que nao estao mais em ActiveSieges.
+            if (Records != null)
+            {
+                for (int i = 0; i < Records.Count; i++)
+                {
+                    var rec = Records[i];
+                    if (rec == null) continue;
+                    if (string.IsNullOrEmpty(rec.SiegeExpiresAtIso) && rec.SiegeStrength <= 0) continue;
+                    if (GetActiveSiege(rec.PlanetId) != null) continue;
+
+                    if (TryParseUtcIso(rec.SiegeExpiresAtIso, out var expUtc) && nowUtc >= expUtc)
+                    {
+                        rec.SiegeStrength = 0;
+                        rec.SiegeExpiresAtIso = "";
+                        if (string.IsNullOrEmpty(rec.SiegeLastResolvedAtIso))
+                            rec.SiegeLastResolvedAtIso = nowIso;
+                        if (!expired.Contains(rec.PlanetId))
+                            expired.Add(rec.PlanetId);
+                    }
+                    else
+                    {
+                        rec.SiegeStrength = 0;
+                        rec.SiegeExpiresAtIso = "";
+                    }
+                }
+            }
+
             return expired;
         }
 
@@ -1006,7 +1064,7 @@ namespace PlanetDiscover.Core.Cosmos
         public float EvaluateColonySiegePenalty(string planetId, float fortificationMitigation = 0f)
         {
             if (!IsPlanetUnderSiege(planetId)) return 1f;
-            float clampedMitigation = float.IsNaN(fortificationMitigation) || float.IsInfinity(fortificationMitigation)
+            float clampedMitigation = !IsFinite(fortificationMitigation)
                 ? 0f
                 : Math.Max(0f, Math.Min(MaxDefenseSiegeMitigation, fortificationMitigation));
             float basePenalty = 1f - SiegeTributeMultiplier;
@@ -1038,7 +1096,7 @@ namespace PlanetDiscover.Core.Cosmos
             out ColonySiegeAlert alert)
         {
             if (ActiveSieges == null) ActiveSieges = new List<ColonySiegeAlert>();
-            var nowUtc = utcNow.ToUniversalTime();
+            var nowUtc = NormalizeUtc(utcNow);
             ClearExpiredSieges(nowUtc);
 
             alert = GetActiveSiege(planetId);
@@ -1105,14 +1163,31 @@ namespace PlanetDiscover.Core.Cosmos
                 return false;
             }
 
-            string nowIso = utcNow.ToUniversalTime().ToString("O");
+            var nowUtc = NormalizeUtc(utcNow);
+            string nowIso = nowUtc.ToString("O");
+            var rec = GetRecord(siege.PlanetId);
+
+            if (IsSiegeExpired(siege, nowUtc))
+            {
+                siege.Active = false;
+                siege.SiegeLastResolvedAtIso = nowIso;
+                ActiveSieges.Remove(siege);
+                if (rec != null)
+                {
+                    rec.SiegeStrength = 0;
+                    rec.SiegeExpiresAtIso = "";
+                    rec.SiegeLastResolvedAtIso = nowIso;
+                }
+                reason = "O cerco expirou antes da resolução.";
+                return false;
+            }
+
             string pName = !string.IsNullOrWhiteSpace(siege.PlanetName) ? siege.PlanetName : planetId;
 
             siege.Active = false;
             siege.SiegeLastResolvedAtIso = nowIso;
             ActiveSieges.Remove(siege);
 
-            var rec = GetRecord(siege.PlanetId);
             if (rec != null)
             {
                 rec.SiegeStrength = 0;
@@ -1129,9 +1204,12 @@ namespace PlanetDiscover.Core.Cosmos
         /// (mantendo o piso base para Common/Perigo 1).
         /// </summary>
         public bool ResolveColonySiegeVictory(string planetId, out ColonySiegeReward reward, out string reason)
-            => ResolveColonySiegeVictory(planetId, galaxy: null, out reward, out reason);
+            => ResolveColonySiegeVictory(planetId, galaxy: null, DateTime.UtcNow, out reward, out reason);
 
         public bool ResolveColonySiegeVictory(string planetId, StarGalaxySystem galaxy, out ColonySiegeReward reward, out string reason)
+            => ResolveColonySiegeVictory(planetId, galaxy, DateTime.UtcNow, out reward, out reason);
+
+        public bool ResolveColonySiegeVictory(string planetId, StarGalaxySystem galaxy, DateTime utcNow, out ColonySiegeReward reward, out string reason)
         {
             reward = null;
             var siege = GetActiveSiege(planetId);
@@ -1141,7 +1219,7 @@ namespace PlanetDiscover.Core.Cosmos
                 return false;
             }
 
-            var nowUtc = DateTime.UtcNow;
+            var nowUtc = NormalizeUtc(utcNow);
             string nowIso = nowUtc.ToString("O");
             var rec = GetRecord(siege.PlanetId);
 
@@ -1277,10 +1355,10 @@ namespace PlanetDiscover.Core.Cosmos
                 rec.ConqueredTimestampIso = sr.ConqueredTimestampIso;
 
             rec.ColonyLevel = Math.Max(1, Math.Min(MaxColonyLevel, sr.ColonyLevel));
-            rec.AccumulatedSovereigns = Math.Max(0, Math.Max(sr.PendingSovereigns, sr.AccumulatedSovereigns));
-            rec.AccumulatedMetals = Math.Max(0, Math.Max(sr.PendingMetals, sr.AccumulatedMetals));
-            rec.AccumulatedMinerals = Math.Max(0, Math.Max(sr.PendingMinerals, sr.AccumulatedMinerals));
-            rec.AccumulatedOrganic = Math.Max(0, Math.Max(sr.PendingOrganic, sr.AccumulatedOrganic));
+            rec.AccumulatedSovereigns = Math.Max(0, sr.PendingSovereigns);
+            rec.AccumulatedMetals = Math.Max(0, sr.PendingMetals);
+            rec.AccumulatedMinerals = Math.Max(0, sr.PendingMinerals);
+            rec.AccumulatedOrganic = Math.Max(0, sr.PendingOrganic);
             rec.SiegeStrength = sr.SiegeActive ? Math.Max(1, Math.Min(5, sr.SiegeStrength)) : 0;
             rec.SiegeExpiresAtIso = sr.SiegeActive ? (sr.SiegeExpiresAtIso ?? "") : "";
             if (!string.IsNullOrEmpty(sr.SiegeLastResolvedAtIso))
@@ -1289,27 +1367,43 @@ namespace PlanetDiscover.Core.Cosmos
             rec.TotalCreepsKilled = Math.Max(0, sr.TotalCreepsKilled);
             rec.TotalGeneralsDefeated = Math.Max(0, sr.TotalGeneralsDefeated);
 
-            if (sr.UpgradingTargetLevel > rec.ColonyLevel && sr.UpgradingTargetLevel <= MaxColonyLevel)
+            if (sr.Upgrading && sr.UpgradingTargetLevel > rec.ColonyLevel && sr.UpgradingTargetLevel <= MaxColonyLevel)
             {
                 rec.UpgradingTargetLevel = sr.UpgradingTargetLevel;
                 rec.UpgradeStartedAtIso = sr.UpgradeStartedAtIso ?? "";
                 rec.UpgradeCompletesAtIso = sr.UpgradeCompletesAtIso ?? "";
                 float defaultTotal = GetColonyUpgradeDurationSeconds(rec.UpgradingTargetLevel);
-                rec.UpgradeTotalSeconds = sr.UpgradeTotalSeconds > 0f
-                    && !float.IsNaN(sr.UpgradeTotalSeconds)
-                    && !float.IsInfinity(sr.UpgradeTotalSeconds)
+                rec.UpgradeTotalSeconds = sr.UpgradeTotalSeconds > 0f && IsFinite(sr.UpgradeTotalSeconds)
                     ? sr.UpgradeTotalSeconds
                     : defaultTotal;
-                if (sr.UpgradeRemainingSeconds > 0f
-                    && !float.IsNaN(sr.UpgradeRemainingSeconds)
-                    && !float.IsInfinity(sr.UpgradeRemainingSeconds))
+
+                bool hasCompletesIso = TryParseUtcIso(rec.UpgradeCompletesAtIso, out var completesUtc);
+                if (!hasCompletesIso && TryParseUtcIso(rec.UpgradeStartedAtIso, out var startedUtc))
+                {
+                    completesUtc = startedUtc.AddSeconds(rec.UpgradeTotalSeconds);
+                    rec.UpgradeCompletesAtIso = completesUtc.ToString("O");
+                    hasCompletesIso = true;
+                }
+
+                bool hasFiniteRem = sr.UpgradeRemainingSeconds > 0f && IsFinite(sr.UpgradeRemainingSeconds);
+                if (hasCompletesIso)
+                {
+                    double utcRem = (completesUtc - nowUtc).TotalSeconds;
+                    if (utcRem <= 0d)
+                    {
+                        rec.UpgradeRemainingSeconds = 0f;
+                    }
+                    else
+                    {
+                        float boundedUtc = (float)Math.Min(rec.UpgradeTotalSeconds, utcRem);
+                        rec.UpgradeRemainingSeconds = hasFiniteRem
+                            ? Math.Min(boundedUtc, sr.UpgradeRemainingSeconds)
+                            : boundedUtc;
+                    }
+                }
+                else if (hasFiniteRem)
                 {
                     rec.UpgradeRemainingSeconds = Math.Min(rec.UpgradeTotalSeconds, sr.UpgradeRemainingSeconds);
-                }
-                else if (TryParseUtcIso(rec.UpgradeCompletesAtIso, out var completesUtc))
-                {
-                    double rem = (completesUtc - nowUtc).TotalSeconds;
-                    rec.UpgradeRemainingSeconds = rem <= 0d ? 0f : (float)Math.Min(rec.UpgradeTotalSeconds, rem);
                 }
                 else
                 {
@@ -1331,8 +1425,8 @@ namespace PlanetDiscover.Core.Cosmos
                     rec.DefendingArchonGeneralId = ResolvePrimaryDefendingGeneralId(planet);
             }
 
-            if (rec.IsConquered && TerraNovaOrbitalEntryRules.IsTerraNovaPlanetId(rec.PlanetId))
-                TerraNovaConquered = true;
+            if (TerraNovaOrbitalEntryRules.IsTerraNovaPlanetId(rec.PlanetId))
+                TerraNovaConquered = rec.IsConquered;
 
             return true;
         }
@@ -1364,7 +1458,7 @@ namespace PlanetDiscover.Core.Cosmos
             }
 
             ActiveSieges.Clear();
-            if (serverState.ActiveSieges != null && serverState.ActiveSieges.Count > 0)
+            if (serverState.ActiveSieges != null)
             {
                 for (int i = 0; i < serverState.ActiveSieges.Count; i++)
                 {
@@ -1569,8 +1663,11 @@ namespace PlanetDiscover.Core.Cosmos
             PlanetConquestRecord rec,
             StarGalaxySystem effectiveGalaxy,
             Func<string, float> fortificationMitigationProvider,
-            ref float? galacticMultCache)
+            ref float? galacticMultCache,
+            bool invokeEvent,
+            out int completedLevel)
         {
+            completedLevel = 0;
             if (rec == null || !rec.IsUpgrading) return false;
             int targetLevel = Math.Min(MaxColonyLevel, rec.UpgradingTargetLevel);
             if (!rec.IsConquered)
@@ -1585,8 +1682,10 @@ namespace PlanetDiscover.Core.Cosmos
             // Liquida ciclos pendentes no nível ANTIGO antes de promover ColonyLevel.
             SettleRecordPendingCycles(rec, effectiveGalaxy, deltaSeconds: 0f, galacticMultCache.Value, fortificationMitigationProvider);
             rec.ColonyLevel = Math.Max(rec.ColonyLevel, targetLevel);
+            completedLevel = rec.ColonyLevel;
             ClearColonyUpgradeFields(rec);
-            OnColonyUpgradeCompleted?.Invoke(rec.PlanetId, rec.ColonyLevel);
+            if (invokeEvent)
+                OnColonyUpgradeCompleted?.Invoke(rec.PlanetId, completedLevel);
             return true;
         }
 
@@ -1601,10 +1700,9 @@ namespace PlanetDiscover.Core.Cosmos
             if (Records == null || Records.Count == 0) return;
 
             var effectiveGalaxy = galaxy ?? _lastGalaxy;
-            float safeDt = deltaSeconds > 0f && !float.IsNaN(deltaSeconds) && !float.IsInfinity(deltaSeconds)
-                ? deltaSeconds
-                : 0f;
+            float safeDt = deltaSeconds > 0f && IsFinite(deltaSeconds) ? deltaSeconds : 0f;
             float? galacticMultCache = null;
+            List<(string planetId, int level)> completedEvents = null;
 
             for (int i = 0; i < Records.Count; i++)
             {
@@ -1612,13 +1710,20 @@ namespace PlanetDiscover.Core.Cosmos
                 if (rec == null || !rec.IsUpgrading) continue;
 
                 int clampedTarget = Math.Min(MaxColonyLevel, rec.UpgradingTargetLevel);
-                if (float.IsNaN(rec.UpgradeTotalSeconds) || float.IsInfinity(rec.UpgradeTotalSeconds) || rec.UpgradeTotalSeconds <= 0f)
+                if (!IsFinite(rec.UpgradeTotalSeconds) || rec.UpgradeTotalSeconds <= 0f)
                     rec.UpgradeTotalSeconds = GetColonyUpgradeDurationSeconds(clampedTarget);
 
-                if (float.IsNaN(rec.UpgradeRemainingSeconds) || float.IsInfinity(rec.UpgradeRemainingSeconds) || rec.UpgradeRemainingSeconds < 0f)
+                if (!IsFinite(rec.UpgradeRemainingSeconds) || rec.UpgradeRemainingSeconds < 0f)
                     rec.UpgradeRemainingSeconds = 0f;
 
                 bool hasIso = TryParseUtcIso(rec.UpgradeCompletesAtIso, out var completesUtc);
+                if (!hasIso && TryParseUtcIso(rec.UpgradeStartedAtIso, out var startedUtc))
+                {
+                    completesUtc = startedUtc.AddSeconds(rec.UpgradeTotalSeconds);
+                    rec.UpgradeCompletesAtIso = completesUtc.ToString("O");
+                    hasIso = true;
+                }
+
                 if (refreshFromUtc)
                 {
                     if (hasIso)
@@ -1627,6 +1732,11 @@ namespace PlanetDiscover.Core.Cosmos
                         rec.UpgradeRemainingSeconds = utcRem <= 0d
                             ? 0f
                             : (float)Math.Min(rec.UpgradeTotalSeconds, utcRem);
+                    }
+                    else if (rec.UpgradeRemainingSeconds > 0f)
+                    {
+                        rec.UpgradeRemainingSeconds = Math.Min(rec.UpgradeTotalSeconds, rec.UpgradeRemainingSeconds);
+                        rec.UpgradeCompletesAtIso = nowUtc.AddSeconds(rec.UpgradeRemainingSeconds).ToString("O");
                     }
                 }
                 else
@@ -1642,8 +1752,18 @@ namespace PlanetDiscover.Core.Cosmos
 
                 if (rec.UpgradeRemainingSeconds > 0f) continue;
 
-                if (CompleteSingleReadyUpgrade(rec, effectiveGalaxy, fortificationMitigationProvider, ref galacticMultCache))
+                if (CompleteSingleReadyUpgrade(rec, effectiveGalaxy, fortificationMitigationProvider, ref galacticMultCache, invokeEvent: false, out int newLv))
+                {
                     completedPlanetIds.Add(rec.PlanetId);
+                    if (completedEvents == null) completedEvents = new List<(string, int)>();
+                    completedEvents.Add((rec.PlanetId, newLv));
+                }
+            }
+
+            if (completedEvents != null)
+            {
+                for (int i = 0; i < completedEvents.Count; i++)
+                    OnColonyUpgradeCompleted?.Invoke(completedEvents[i].planetId, completedEvents[i].level);
             }
         }
 
@@ -1658,11 +1778,11 @@ namespace PlanetDiscover.Core.Cosmos
         {
             completedPlanetIds = new List<string>();
             if (galaxy != null) _lastGalaxy = galaxy;
-            var nowUtc = utcNow == default ? DateTime.UtcNow : utcNow.ToUniversalTime();
+            var nowUtc = NormalizeUtc(utcNow);
 
-            TickAndCompleteUpgrades(nowUtc, deltaSeconds: 0f, refreshFromUtc: true, galaxy ?? _lastGalaxy, fortificationMitigationProvider, completedPlanetIds);
             EnsureLastCompletedList();
             LastCompletedUpgradePlanetIds.Clear();
+            TickAndCompleteUpgrades(nowUtc, deltaSeconds: 0f, refreshFromUtc: true, galaxy ?? _lastGalaxy, fortificationMitigationProvider, completedPlanetIds);
             if (completedPlanetIds.Count > 0)
                 LastCompletedUpgradePlanetIds.AddRange(completedPlanetIds);
 
@@ -1687,10 +1807,13 @@ namespace PlanetDiscover.Core.Cosmos
             LastTickCoveredTerraNovaColony = false;
             EnsureLastCompletedList();
             LastCompletedUpgradePlanetIds.Clear();
-            if (float.IsNaN(deltaSeconds) || float.IsInfinity(deltaSeconds) || deltaSeconds <= 0f || Records == null)
+            if (!IsFinite(deltaSeconds) || deltaSeconds <= 0f || Records == null)
                 return 0;
 
             var nowUtc = DateTime.UtcNow;
+            // Limpa cercos expirados ANTES de liquidar ciclos pendentes para nao penalizar producao com cerco vencido.
+            ClearExpiredSieges(nowUtc);
+
             if (galaxy == null)
             {
                 TickAndCompleteUpgrades(nowUtc, deltaSeconds, refreshFromUtc: false, _lastGalaxy, fortificationMitigationProvider, LastCompletedUpgradePlanetIds);
@@ -1711,9 +1834,8 @@ namespace PlanetDiscover.Core.Cosmos
                 cyclesCompleted += SettleRecordPendingCycles(rec, galaxy, deltaSeconds, galacticMult, fortificationMitigationProvider);
             }
 
-            // Liquida ciclos do período anterior ANTES de promover upgrades prontos ou remover cercos expirados.
+            // Liquida ciclos do período anterior ANTES de promover upgrades prontos.
             TickAndCompleteUpgrades(nowUtc, deltaSeconds, refreshFromUtc: false, galaxy, fortificationMitigationProvider, LastCompletedUpgradePlanetIds);
-            ClearExpiredSieges(nowUtc);
             return cyclesCompleted;
         }
 
@@ -1728,11 +1850,22 @@ namespace PlanetDiscover.Core.Cosmos
         {
             creditedMinerals = 0;
             creditedOrganic = 0;
-            if (!TerraNovaConquered || deltaSeconds <= 0f) return false;
+            if (!IsTerraNovaColonyProductionActive || !IsFinite(deltaSeconds) || deltaSeconds <= 0f) return false;
 
             float dt = Math.Min(deltaSeconds, 60f);
-            float minPerHour = TerraNovaMineralsPerHour > 0f ? TerraNovaMineralsPerHour : DefaultTerraNovaMineralsPerHour;
-            float orgPerHour = TerraNovaOrganicPerHour > 0f ? TerraNovaOrganicPerHour : DefaultTerraNovaOrganicPerHour;
+            float minPerHour = IsFinite(TerraNovaMineralsPerHour) && TerraNovaMineralsPerHour > 0f
+                ? TerraNovaMineralsPerHour
+                : DefaultTerraNovaMineralsPerHour;
+            float orgPerHour = IsFinite(TerraNovaOrganicPerHour) && TerraNovaOrganicPerHour > 0f
+                ? TerraNovaOrganicPerHour
+                : DefaultTerraNovaOrganicPerHour;
+
+            if (double.IsNaN(TerraNovaPassivePlaytimeSeconds) || double.IsInfinity(TerraNovaPassivePlaytimeSeconds) || TerraNovaPassivePlaytimeSeconds < 0d)
+                TerraNovaPassivePlaytimeSeconds = 0d;
+            if (!IsFinite(TerraNovaMineralsFractionalAccrual) || TerraNovaMineralsFractionalAccrual < 0f)
+                TerraNovaMineralsFractionalAccrual = 0f;
+            if (!IsFinite(TerraNovaOrganicFractionalAccrual) || TerraNovaOrganicFractionalAccrual < 0f)
+                TerraNovaOrganicFractionalAccrual = 0f;
 
             TerraNovaPassivePlaytimeSeconds += dt;
             TerraNovaMineralsFractionalAccrual += (dt / 3600f) * minPerHour;
@@ -1830,6 +1963,26 @@ namespace PlanetDiscover.Core.Cosmos
             out int remainingOrganic,
             out float durationSeconds,
             out string error)
+            => TryStartColonyUpgrade(
+                planetId, currentGold, currentMetals, currentMinerals, currentOrganic, utcNow,
+                fortificationMitigationProvider: null,
+                out remainingGold, out remainingMetals, out remainingMinerals, out remainingOrganic,
+                out durationSeconds, out error);
+
+        public bool TryStartColonyUpgrade(
+            string planetId,
+            float currentGold,
+            int currentMetals,
+            int currentMinerals,
+            int currentOrganic,
+            DateTime utcNow,
+            Func<string, float> fortificationMitigationProvider,
+            out float remainingGold,
+            out int remainingMetals,
+            out int remainingMinerals,
+            out int remainingOrganic,
+            out float durationSeconds,
+            out string error)
         {
             remainingGold = currentGold;
             remainingMetals = currentMetals;
@@ -1838,7 +1991,7 @@ namespace PlanetDiscover.Core.Cosmos
             durationSeconds = 0f;
             error = "";
 
-            var nowUtc = utcNow == default ? DateTime.UtcNow : utcNow.ToUniversalTime();
+            var nowUtc = NormalizeUtc(utcNow);
             var rec = GetRecord(planetId);
             if (rec == null || !rec.IsConquered)
             {
@@ -1850,14 +2003,31 @@ namespace PlanetDiscover.Core.Cosmos
             {
                 bool readyNow = TryParseUtcIso(rec.UpgradeCompletesAtIso, out var completesUtc)
                     ? nowUtc >= completesUtc
-                    : rec.UpgradeRemainingSeconds <= 0f;
+                    : (!IsFinite(rec.UpgradeRemainingSeconds) || rec.UpgradeRemainingSeconds <= 0f);
                 if (readyNow)
                 {
                     float? cachedMult = null;
-                    CompleteSingleReadyUpgrade(rec, _lastGalaxy, fortificationMitigationProvider: null, ref cachedMult);
+                    EnsureLastCompletedList();
+                    LastCompletedUpgradePlanetIds.Clear();
+                    if (CompleteSingleReadyUpgrade(rec, _lastGalaxy, fortificationMitigationProvider, ref cachedMult, invokeEvent: false, out int newLv))
+                    {
+                        LastCompletedUpgradePlanetIds.Add(rec.PlanetId);
+                        OnColonyUpgradeCompleted?.Invoke(rec.PlanetId, newLv);
+                        error = rec.ColonyLevel >= MaxColonyLevel
+                            ? $"Evolução concluída! Colônia atingiu o nível máximo (Nv. {MaxColonyLevel})."
+                            : $"Evolução da colônia para Nv. {newLv} concluída! Confirme novamente para iniciar Nv. {newLv + 1}.";
+                        return false;
+                    }
                 }
                 else
                 {
+                    if (TryParseUtcIso(rec.UpgradeCompletesAtIso, out var activeCompletesUtc))
+                    {
+                        double utcRem = Math.Max(0d, (activeCompletesUtc - nowUtc).TotalSeconds);
+                        rec.UpgradeRemainingSeconds = rec.UpgradeTotalSeconds > 0f && IsFinite(rec.UpgradeTotalSeconds)
+                            ? (float)Math.Min(rec.UpgradeTotalSeconds, utcRem)
+                            : (float)utcRem;
+                    }
                     error = $"Evolução da colônia para Nv. {rec.UpgradingTargetLevel} já está em andamento.";
                     return false;
                 }
@@ -1870,8 +2040,8 @@ namespace PlanetDiscover.Core.Cosmos
             }
 
             var (sov, met, min, org) = GetColonyUpgradeCost(rec.ColonyLevel);
-            float safeGold = float.IsNaN(currentGold) || float.IsInfinity(currentGold) ? 0f : currentGold;
-            if (safeGold < sov || currentMetals < met || currentMinerals < min || (org > 0 && currentOrganic < org))
+            float safeGold = !IsFinite(currentGold) ? 0f : currentGold;
+            if ((double)safeGold < sov || currentMetals < met || currentMinerals < min || (org > 0 && currentOrganic < org))
             {
                 error = $"Para evoluir para Colônia Nv. {rec.ColonyLevel + 1} requer: {sov:N0} SOB, {met} Metais, {min} Minerais.";
                 return false;
@@ -1879,7 +2049,7 @@ namespace PlanetDiscover.Core.Cosmos
 
             int targetLevel = rec.ColonyLevel + 1;
             durationSeconds = GetColonyUpgradeDurationSeconds(targetLevel);
-            remainingGold = safeGold - sov;
+            remainingGold = (float)((double)safeGold - sov);
             remainingMetals = currentMetals - met;
             remainingMinerals = currentMinerals - min;
             remainingOrganic = currentOrganic - org;
@@ -1899,6 +2069,31 @@ namespace PlanetDiscover.Core.Cosmos
             out int refundMetals,
             out int refundMinerals,
             out int refundOrganic)
+            => TryCancelColonyUpgradeCore(
+                planetId, checkCompletesIso: false, default,
+                out canceledTargetLevel, out refundSovereigns, out refundMetals, out refundMinerals, out refundOrganic);
+
+        public bool TryCancelColonyUpgrade(
+            string planetId,
+            DateTime utcNow,
+            out int canceledTargetLevel,
+            out int refundSovereigns,
+            out int refundMetals,
+            out int refundMinerals,
+            out int refundOrganic)
+            => TryCancelColonyUpgradeCore(
+                planetId, checkCompletesIso: true, NormalizeUtc(utcNow),
+                out canceledTargetLevel, out refundSovereigns, out refundMetals, out refundMinerals, out refundOrganic);
+
+        private bool TryCancelColonyUpgradeCore(
+            string planetId,
+            bool checkCompletesIso,
+            DateTime nowUtc,
+            out int canceledTargetLevel,
+            out int refundSovereigns,
+            out int refundMetals,
+            out int refundMinerals,
+            out int refundOrganic)
         {
             canceledTargetLevel = 0;
             refundSovereigns = 0;
@@ -1909,6 +2104,16 @@ namespace PlanetDiscover.Core.Cosmos
             var rec = GetRecord(planetId);
             if (rec == null || !rec.IsConquered || !rec.IsUpgrading)
                 return false;
+
+            // Impede reembolso de 75% sobre upgrades ja concluidos/vencidos.
+            if (!IsFinite(rec.UpgradeRemainingSeconds) || rec.UpgradeRemainingSeconds <= 0f)
+                return false;
+            if (checkCompletesIso
+                && TryParseUtcIso(rec.UpgradeCompletesAtIso, out var completesUtc)
+                && nowUtc >= completesUtc)
+            {
+                return false;
+            }
 
             canceledTargetLevel = rec.UpgradingTargetLevel;
             int paidFromLevel = Math.Max(1, canceledTargetLevel - 1);
@@ -1950,6 +2155,11 @@ namespace PlanetDiscover.Core.Cosmos
                 reason = "Conquiste este planeta primeiro para evoluir a colônia.";
                 return false;
             }
+            if (rec.IsUpgrading)
+            {
+                reason = $"Evolução da colônia para Nv. {rec.UpgradingTargetLevel} já está em andamento.";
+                return false;
+            }
             if (rec.ColonyLevel >= MaxColonyLevel)
             {
                 reason = $"Colônia já está no nível máximo (Nv. {MaxColonyLevel}).";
@@ -1972,14 +2182,15 @@ namespace PlanetDiscover.Core.Cosmos
             var effectiveGalaxy = galaxy ?? _lastGalaxy;
             Spend(inv, resources, sov, met, min, org);
             // Liquida ciclos pendentes no nível ANTIGO antes de incrementar ColonyLevel (paridade com Server/planet_conquest.mjs:1760).
+            ClearExpiredSieges(DateTime.UtcNow);
             float galacticMult = GetGalacticConquestBonuses().PassiveProductionMultiplier;
             SettleRecordPendingCycles(rec, effectiveGalaxy, deltaSeconds: 0f, galacticMult, fortificationMitigationProvider);
-            ClearExpiredSieges(DateTime.UtcNow);
             rec.ColonyLevel++;
             if (rec.UpgradingTargetLevel > 0 && rec.ColonyLevel >= rec.UpgradingTargetLevel)
                 ClearColonyUpgradeFields(rec);
 
             reason = $"Colônia evoluída para Nível {rec.ColonyLevel}! Produção passiva de recursos e SOB ampliada.";
+            OnColonyUpgradeCompleted?.Invoke(rec.PlanetId, rec.ColonyLevel);
             return true;
         }
 
@@ -1987,16 +2198,22 @@ namespace PlanetDiscover.Core.Cosmos
         public static bool CanAfford(InventorySystem inv, ResourceMineSystem resources, int sovereigns, int metals, int minerals, int organic)
         {
             if (inv == null || resources == null) return false;
+            if (sovereigns < 0 || metals < 0 || minerals < 0 || organic < 0) return false;
             return inv.Gold >= sovereigns && resources.Metals >= metals && resources.Minerals >= minerals && (organic <= 0 || resources.OrganicMatter >= organic);
         }
 
         /// <summary>Debita o custo já validado por <see cref="CanAfford"/>.</summary>
         public static void Spend(InventorySystem inv, ResourceMineSystem resources, int sovereigns, int metals, int minerals, int organic)
         {
-            inv.Gold -= sovereigns;
-            resources.ConsumeResource(PlanetResourceType.Metals, metals, inv);
-            resources.ConsumeResource(PlanetResourceType.Minerals, minerals, inv);
-            if (organic > 0) resources.ConsumeResource(PlanetResourceType.OrganicMatter, organic, inv);
+            if (inv == null || resources == null) return;
+            int safeSov = Math.Max(0, sovereigns);
+            int safeMet = Math.Max(0, metals);
+            int safeMin = Math.Max(0, minerals);
+            int safeOrg = Math.Max(0, organic);
+            inv.Gold -= safeSov;
+            if (safeMet > 0) resources.ConsumeResource(PlanetResourceType.Metals, safeMet, inv);
+            if (safeMin > 0) resources.ConsumeResource(PlanetResourceType.Minerals, safeMin, inv);
+            if (safeOrg > 0) resources.ConsumeResource(PlanetResourceType.OrganicMatter, safeOrg, inv);
         }
 
         public static string GetStageLabel(PlanetConquestStage stage)

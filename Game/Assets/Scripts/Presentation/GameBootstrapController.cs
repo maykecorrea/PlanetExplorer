@@ -136,6 +136,12 @@ namespace PlanetDiscover.Presentation
         }
 
         private Func<int, bool> _surfaceHotbarCaster;
+        private Action<List<(string name, int elo, int wins, int losses)>> _leaderboardReceivedHandler;
+        private Action<string> _spaceFlightToastHandler;
+        private Action _sessionStateChangedHandler;
+        private Action<string> _sessionLogAddedHandler;
+        private Action<string, string> _potionBuffAppliedHandler;
+        private Action<CombatUnitState, int> _unitLeveledUpHandler;
 
         private sealed class ArenaVoidSpecterVisualEntry
         {
@@ -421,12 +427,14 @@ namespace PlanetDiscover.Presentation
 
             OnlineClient = gameObject.AddComponent<PvPOnlineClient>();
             OnlineClient.Initialize(Session, SaveRepo);
-            OnlineClient.OnLeaderboardReceived += list =>
+            _leaderboardReceivedHandler = list =>
             {
+                if (this == null) return;
                 CachedLeaderboard.Clear();
-                CachedLeaderboard.AddRange(list);
+                if (list != null) CachedLeaderboard.AddRange(list);
                 _hud?.RefreshAll();
             };
+            OnlineClient.OnLeaderboardReceived += _leaderboardReceivedHandler;
             LogBootPhase("OnlineClient", bootSw, ref bootLastMs);
 
             _cameraRig = FindFirstObjectByType<HD2DCameraRig>();
@@ -470,12 +478,14 @@ namespace PlanetDiscover.Presentation
 
             _spaceFlightWorld = gameObject.AddComponent<SpaceFlightWorld3DController>();
             _spaceFlightWorld.Initialize(Session, _art, deferHeavyAssets: deferHeavyBoot);
-            _spaceFlightWorld.OnToastMessage += msg =>
+            _spaceFlightToastHandler = msg =>
             {
+                if (this == null) return;
                 var style = ClassifySpaceFlightToastStyle(msg);
                 float duration = style == CombatFeedbackStyle.AchievementToast ? 3.2f : 2.1f;
                 ExclusiveUI?.Feedback?.ShowToast(msg, style, duration);
             };
+            _spaceFlightWorld.OnToastMessage += _spaceFlightToastHandler;
             _spaceFlightWorld.OnRequestLandOrConquerPlanet += LandOrConquerFromSpaceFlight;
             _spaceFlightWorld.OnRequestPlanetaryConquestBattle += OpenPlanetaryConquestBriefing;
             _spaceFlightWorld.OnRequestReturnToMotherShip += HandleSpaceFlightReturnOrCloseMenu;
@@ -507,6 +517,7 @@ namespace PlanetDiscover.Presentation
                 onReturnToMotherShip: ReturnToMotherShipScene,
                 onLaunchConquestBattle: () => OpenPlanetaryConquestBriefing(Session?.ActivePlanet?.PlanetId),
                 onDefendSiege: DefendActivePlanetColonySiege,
+                onCancelColonyUpgrade: CancelActivePlanetColonyUpgrade,
                 deferBuild: deferHeavyBoot);
             LogBootPhase("ConquestHud", bootSw, ref bootLastMs);
 
@@ -547,17 +558,31 @@ namespace PlanetDiscover.Presentation
             GameSettingsManager.OnSettingsChanged += HandleSettingsChanged;
             Session.OnInventoryOverloaded += HandleInventoryOverloaded;
 
-            Session.OnStateChanged += () => _dirtyVisual = true;
-            Session.OnLogAdded += _ => _hud.RefreshAll();
-            Session.OnPotionBuffApplied += (unitId, vfxSkillId) =>
+            _sessionStateChangedHandler = () =>
             {
+                if (this != null) _dirtyVisual = true;
+            };
+            _sessionLogAddedHandler = _ =>
+            {
+                if (this != null) _hud?.RefreshAll();
+            };
+            _potionBuffAppliedHandler = (unitId, vfxSkillId) =>
+            {
+                if (this == null) return;
                 AudioManager?.PlaySfx(GameSfxKind.PotionDrink);
-                if (_surfaceRenderer == null) return;
+                if (_surfaceRenderer == null || Session == null) return;
                 float hy = _surfaceRenderer.GetWorldSurfaceY(Session.ActiveCombatOrSurfaceGrid, Session.HeroMapTile.X, Session.HeroMapTile.Z);
                 Vector3 pos = PlanetSurfaceRenderer.TileToWorldPos(Session.HeroWorldX, Session.HeroWorldZ, hy);
                 _surfaceRenderer.PlayUnitSkillChoreography(unitId, vfxSkillId, pos);
             };
-            Session.OnUnitLeveledUp += (_, __) => AudioManager?.PlaySfx(GameSfxKind.LevelUp);
+            _unitLeveledUpHandler = (_, __) =>
+            {
+                if (this != null) AudioManager?.PlaySfx(GameSfxKind.LevelUp);
+            };
+            Session.OnStateChanged += _sessionStateChangedHandler;
+            Session.OnLogAdded += _sessionLogAddedHandler;
+            Session.OnPotionBuffApplied += _potionBuffAppliedHandler;
+            Session.OnUnitLeveledUp += _unitLeveledUpHandler;
             Session.OnSuperChestDropped += HandleSuperChestDropped;
             Session.OnArenaVictoryReady += HandleArenaVictoryReady;
             Session.DropCombatLootToWorldGround = true;
@@ -587,7 +612,7 @@ namespace PlanetDiscover.Presentation
                 if (mainCam != null)
                 {
                     mainCam.clearFlags = CameraClearFlags.SolidColor;
-                    mainCam.backgroundColor = new Color(0.016f, 0.026f, 0.068f, 1f);
+                    mainCam.backgroundColor = new Color(0.031f, 0.031f, 0.027f, 1f);
                 }
 
                 if (openMainMenuOnBoot)
@@ -2977,11 +3002,17 @@ namespace PlanetDiscover.Presentation
 
         public void UpgradeBase(BaseModuleType module)
         {
-            _surfaceRenderer.LiveHeroAnimator?.TriggerActionById("pegaritensnasfabricas");
-            Session.StartBaseModuleUpgrade(module, out string msg);
+            if (Session == null) return;
+            bool ok = Session.StartBaseModuleUpgrade(module, out string msg);
+            if (ok)
+                _surfaceRenderer?.LiveHeroAnimator?.TriggerActionById("pegaritensnasfabricas");
             Session.Log(msg);
+            ExclusiveUI?.Feedback?.ShowToast(
+                msg,
+                ok ? CombatFeedbackStyle.AchievementToast : CombatFeedbackStyle.NormalDamage);
             _surfaceRenderer?.ForceRefreshBuildingUpgradeVfx();
-            _hud.RefreshAll();
+            _hud?.RefreshAll();
+            _conquestHud?.RefreshNow(force: true);
         }
 
         public void RecruitMiner(MinerKind kind)
@@ -3349,11 +3380,20 @@ namespace PlanetDiscover.Presentation
             _wasInFrontend = false;
             SplitCharacterModalPanel.OnUnitEquipmentChanged -= HandleModalUnitEquipmentChanged;
             MapTransitionLoadingController.OnBeforeFadeOut -= HandleLoadingBeforeFadeOut;
+            if (OnlineClient != null && _leaderboardReceivedHandler != null)
+                OnlineClient.OnLeaderboardReceived -= _leaderboardReceivedHandler;
             if (_spaceFlightWorld != null)
             {
+                if (_spaceFlightToastHandler != null)
+                    _spaceFlightWorld.OnToastMessage -= _spaceFlightToastHandler;
+                _spaceFlightWorld.OnRequestLandOrConquerPlanet -= LandOrConquerFromSpaceFlight;
+                _spaceFlightWorld.OnRequestPlanetaryConquestBattle -= OpenPlanetaryConquestBriefing;
+                _spaceFlightWorld.OnRequestReturnToMotherShip -= HandleSpaceFlightReturnOrCloseMenu;
                 _spaceFlightWorld.OnAct1CutsceneStateChanged -= HandleAct1CutsceneStateChanged;
                 _spaceFlightWorld.OnFrontierSurfaceStateChanged -= HandleFrontierSurfaceStateChanged;
             }
+            if (_surfaceRenderer?.MothershipController != null)
+                _surfaceRenderer.MothershipController.OnLandingMetamorphosisCompleted -= HandleMothershipLandingMetamorphosisCompleted;
             if (_baseBuildMode != null)
                 _baseBuildMode.OnOpenStateChanged -= HandleBaseBuildModeOpenStateChanged;
             UIInputBlocker.SetModalOpen("SpaceFlightLaunchVideo", false);
@@ -3365,7 +3405,22 @@ namespace PlanetDiscover.Presentation
             {
                 if (Session.IsMounted)
                     Session.SetMounted(false);
+                Session.OnPlanetConquestCompleted -= HandlePlanetConquestCompleted;
                 Session.OnInventoryOverloaded -= HandleInventoryOverloaded;
+                if (_sessionStateChangedHandler != null)
+                    Session.OnStateChanged -= _sessionStateChangedHandler;
+                if (_sessionLogAddedHandler != null)
+                    Session.OnLogAdded -= _sessionLogAddedHandler;
+                if (_potionBuffAppliedHandler != null)
+                    Session.OnPotionBuffApplied -= _potionBuffAppliedHandler;
+                if (_unitLeveledUpHandler != null)
+                    Session.OnUnitLeveledUp -= _unitLeveledUpHandler;
+                Session.OnSuperChestDropped -= HandleSuperChestDropped;
+                Session.OnArenaVictoryReady -= HandleArenaVictoryReady;
+                Session.OnWorldMonsterLootDropped -= HandleWorldMonsterLootDropped;
+                Session.OnPlayerRespawnedFromDeath -= HandlePlayerRespawnedFromDeath;
+                Session.OnSurvivalWarning -= HandleSurvivalWarning;
+                Session.OnSurvivalGameOver -= HandleSurvivalGameOver;
                 // Preserva a sessão ativa quando ela está sendo transferida para outra cena (Khar-Dûn / Nave-Mãe)!
                 if (!ReferenceEquals(KharDunSceneRuntimeController.SharedPhase1Session, Session))
                     Session.Dispose();
@@ -3768,7 +3823,7 @@ namespace PlanetDiscover.Presentation
             bool hasSave = Session.HasAnySavedGame();
             ExclusiveUI?.LoginAndMenu?.RefreshContinueButtonAvailability(hasSave);
             ExclusiveUI?.Feedback?.ShowToast(
-                $"✦ Conta '{account.Username}' conectada ao BD exclusivo!",
+                $"Conta '{account.Username}' conectada ao BD exclusivo!",
                 CombatFeedbackStyle.AchievementToast,
                 2.5f);
         }
@@ -4328,7 +4383,7 @@ namespace PlanetDiscover.Presentation
                     _activeTerraNovaAutoCheckpointDiscId = nearDisc.DiscId;
             }
             _hud?.RefreshAll();
-            ExclusiveUI?.Feedback?.ShowToast($"✦ Jornada retomada: {Session.CurrentSaveLocationLabel}", CombatFeedbackStyle.AchievementToast, 2.6f);
+            ExclusiveUI?.Feedback?.ShowToast($"Jornada retomada: {Session.CurrentSaveLocationLabel}", CombatFeedbackStyle.AchievementToast, 2.6f);
         }
 
         /// <summary>
@@ -4368,7 +4423,7 @@ namespace PlanetDiscover.Presentation
                 RefreshVisualsNow();
             _hud?.RefreshAll();
             ExclusiveUI?.Feedback?.ShowToast(
-                $"✦ Jornada retomada: {Session.CurrentSaveLocationLabel}",
+                $"Jornada retomada: {Session.CurrentSaveLocationLabel}",
                 CombatFeedbackStyle.AchievementToast,
                 2.6f);
         }
@@ -5300,6 +5355,12 @@ namespace PlanetDiscover.Presentation
                         _dirtyVisual = true;
                         _hud?.RefreshAll();
                         _conquestHud?.RefreshNow(force: true);
+                    },
+                    onModuleUpgradeChanged: () =>
+                    {
+                        _surfaceRenderer?.ForceRefreshBuildingUpgradeVfx();
+                        _hud?.RefreshAll();
+                        _conquestHud?.RefreshNow(force: true);
                     });
                 _baseBuildMode.OnOpenStateChanged -= HandleBaseBuildModeOpenStateChanged;
                 _baseBuildMode.OnOpenStateChanged += HandleBaseBuildModeOpenStateChanged;
@@ -5464,6 +5525,7 @@ namespace PlanetDiscover.Presentation
 
         public void CollectActivePlanetColonyTributes()
         {
+            if (Session == null) return;
             var pid = Session.ActivePlanet != null ? Session.ActivePlanet.PlanetId : null;
             var res = Session.CollectColonyTributes(pid);
             ExclusiveUI?.Feedback?.ShowToast(res.Message, res.Ok ? CombatFeedbackStyle.AchievementToast : CombatFeedbackStyle.NormalDamage);
@@ -5473,9 +5535,39 @@ namespace PlanetDiscover.Presentation
 
         public void UpgradeActivePlanetColony()
         {
+            if (Session == null) return;
             var pid = Session.ActivePlanet != null ? Session.ActivePlanet.PlanetId : null;
             var res = Session.UpgradePlanetColony(pid);
             ExclusiveUI?.Feedback?.ShowToast(res.Message, res.Ok ? CombatFeedbackStyle.AchievementToast : CombatFeedbackStyle.NormalDamage);
+            _surfaceRenderer?.ForceRefreshBuildingUpgradeVfx();
+            _hud?.RefreshAll();
+            _conquestHud?.RefreshNow(force: true);
+        }
+
+        public void CancelActivePlanetColonyUpgrade()
+        {
+            if (Session == null) return;
+            var pid = Session.ActivePlanet != null ? Session.ActivePlanet.PlanetId : null;
+            bool ok = Session.CancelPlanetColonyUpgrade(pid, out string msg);
+            if (!string.IsNullOrEmpty(msg))
+                Session.Log(msg);
+            if (ok)
+                GameAudioManager.PlaySfxGlobal(GameSfxKind.UiCloseModal, 0.72f);
+            ExclusiveUI?.Feedback?.ShowToast(msg, ok ? CombatFeedbackStyle.AchievementToast : CombatFeedbackStyle.NormalDamage);
+            _surfaceRenderer?.ForceRefreshBuildingUpgradeVfx();
+            _hud?.RefreshAll();
+            _conquestHud?.RefreshNow(force: true);
+        }
+
+        public void CancelBaseModuleUpgrade(BaseModuleType module)
+        {
+            if (Session == null) return;
+            bool ok = Session.CancelBaseModuleUpgrade(module, out string msg);
+            if (!string.IsNullOrEmpty(msg))
+                Session.Log(msg);
+            if (ok)
+                GameAudioManager.PlaySfxGlobal(GameSfxKind.UiCloseModal, 0.72f);
+            ExclusiveUI?.Feedback?.ShowToast(msg, ok ? CombatFeedbackStyle.AchievementToast : CombatFeedbackStyle.NormalDamage);
             _surfaceRenderer?.ForceRefreshBuildingUpgradeVfx();
             _hud?.RefreshAll();
             _conquestHud?.RefreshNow(force: true);

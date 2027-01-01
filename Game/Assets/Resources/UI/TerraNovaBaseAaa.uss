@@ -942,7 +942,7 @@
     bottom: 198px;
     left: 0;
     right: 0;
-    padding: 4px 14px;
+    padding: 10px 14px;
     justify-content: flex-end;
     align-items: center;
     overflow: hidden;
@@ -1223,7 +1223,7 @@
 
 /* Card de Estrutura AAA */
 .tn-build-card {
-    width: 146px;
+    width: 140px;
     min-width: 0;
     max-width: 100%;
     margin: 0 4px 3px 4px;
@@ -1686,6 +1686,7 @@
 .tn-tut-card {
     width: 680px;
     min-width: 0;
+    flex-shrink: 1;
     max-width: 94%;
     overflow: hidden;
     margin-bottom: 5px;

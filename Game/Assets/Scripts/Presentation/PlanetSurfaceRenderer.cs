@@ -355,7 +355,7 @@ namespace PlanetDiscover.Presentation
             if (_baseLitTemplate == null || InteractableVisualGuard.IsErrorShader(_baseLitTemplate.shader))
             {
                 var shader = Shader.Find("Universal Render Pipeline/Lit")
-                          ?? Shader.Find("Standard")
+                          ?? Shader.Find("Universal Render Pipeline/Unlit")
                           ?? Shader.Find("Sprites/Default");
                 _baseLitTemplate = new Material(shader);
                 _ownsBaseLitTemplate = true;
@@ -3282,7 +3282,6 @@ namespace PlanetDiscover.Presentation
             else
             {
                 var shader = Shader.Find("Universal Render Pipeline/Lit")
-                          ?? Shader.Find("Standard")
                           ?? Shader.Find("Universal Render Pipeline/Unlit")
                           ?? Shader.Find("Sprites/Default");
                 mat = new Material(shader);
@@ -3919,7 +3918,19 @@ namespace PlanetDiscover.Presentation
                         entry.RigHost = new GameObject($"BaseUpgradeVfxAnchor_{entry.BuildingId}");
                         if (_entitiesRoot != null)
                             entry.RigHost.transform.SetParent(_entitiesRoot, true);
-                        entry.RigHost.transform.position = entry.Transform.position;
+                        Bounds combined = new Bounds(entry.Transform.position, Vector3.zero);
+                        bool hasBounds = false;
+                        var renderers = entry.Transform.GetComponentsInChildren<Renderer>(true);
+                        for (int ri = 0; ri < renderers.Length; ri++)
+                        {
+                            var r = renderers[ri];
+                            if (r == null) continue;
+                            if (!hasBounds) { combined = r.bounds; hasBounds = true; }
+                            else combined.Encapsulate(r.bounds);
+                        }
+                        entry.RigHost.transform.position = hasBounds
+                            ? new Vector3(combined.center.x, combined.min.y, combined.center.z)
+                            : entry.Transform.position;
                         entry.RigHost.transform.rotation = Quaternion.identity;
                         entry.RigHost.transform.localScale = Vector3.one;
                         entry.RigHost.layer = entry.Transform.gameObject.layer;

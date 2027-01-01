@@ -624,10 +624,11 @@ namespace PlanetDiscover.Presentation.UI
                     if (_siegeLabel != null)
                     {
                         string penaltyText = mitigationPct > 0
-                            ? LocalizationCatalog.T(
-                                $"Tributos em -{effectivePenaltyPct}% (defesa mitigou {mitigationPct}%) até defender a colônia",
-                                $"Tributes at -{effectivePenaltyPct}% (defense mitigated {mitigationPct}%) until defended",
-                                lang)
+                            ? ConquestLocalization.Format(
+                                "conquest.siege_penalty_mitigated",
+                                "Tributos em -{0}% (defesa mitigou {1}%) até defender a colônia",
+                                "Tributes at -{0}% (defense mitigated {1}%) until defended",
+                                effectivePenaltyPct, mitigationPct)
                             : Loc("conquest.siege_penalty", "Tributos em -50% até defender a colônia", "Tributes at -50% until defended");
                         _siegeLabel.text = $"{Loc("conquest.siege_alert", "CERCO ARCONDE: Colônia sob ataque!", "ARCHON SIEGE: Colony under attack!")} ({planet.Name.ToUpperInvariant()}) · {penaltyText}";
                     }
@@ -691,6 +692,9 @@ namespace PlanetDiscover.Presentation.UI
                     ConfigureButton(_primaryActionBtn, false, null, "", null, null);
                     ConfigureButton(_secondaryActionBtn, true, IconCancel,
                         Loc("conquest.cancel_landing", "CANCELAR POUSO", "CANCEL LANDING"), "tn-btn--danger", _onCancelMothershipHover);
+                    _secondaryActionBtn.tooltip = Loc("conquest.cancel_landing_tip",
+                        "Cancelar modo de pouso da Nave-Mãe [Esc]",
+                        "Cancel Mothership landing mode [Esc]");
                 }
                 else if (rec.Stage == PlanetConquestStage.GroundConquestBattle || rec.Stage == PlanetConquestStage.ReadyForMothershipLanding)
                 {
@@ -702,6 +706,9 @@ namespace PlanetDiscover.Presentation.UI
                             "Archon Base detected! Complete Planetary Conquest (StarCraft Mode) to destroy the Citadel and unlock Base Mode.");
                         ConfigureButton(_primaryActionBtn, true, IconArmy,
                             $"{Loc("conquest.status_title", "CONQUISTA PLANETÁRIA", "PLANETARY CONQUEST").ToUpperInvariant()} [C]", "tn-btn--gold", _onLaunchConquestBattle);
+                        _primaryActionBtn.tooltip = Loc("conquest.launch_rts_tip",
+                            "Abrir briefing e iniciar a Conquista Planetária RTS [C]",
+                            "Open briefing and launch RTS Planetary Conquest [C]");
                         _primaryActionBtn.SetEnabled(_onLaunchConquestBattle != null);
                         ConfigureButton(_secondaryActionBtn, false, null, "", null, null);
                     }
@@ -712,9 +719,15 @@ namespace PlanetDiscover.Presentation.UI
                             "Orbit and ground cleared! Land the Mothership (Droplet) [L] to found Headquarters.");
                         ConfigureButton(_primaryActionBtn, _onSummonMothership != null, IconMothership,
                             $"{Loc("conquest.btn_land_mothership", "POUSAR NAVE-MÃE", "LAND MOTHERSHIP").ToUpperInvariant()} [L]", "tn-btn--gold", _onSummonMothership);
+                        _primaryActionBtn.tooltip = Loc("conquest.land_mothership_tip",
+                            "Posicionar e pousar a Nave-Mãe para fundar a colônia [L]",
+                            "Position and land the Mothership to found the colony [L]");
                         _primaryActionBtn.SetEnabled(_onSummonMothership != null);
                         ConfigureButton(_secondaryActionBtn, _onLaunchConquestBattle != null, IconArmy,
                             Loc("conquest.rts_battle_btn", "BATALHA RTS [C]", "RTS BATTLE [C]"), "tn-btn--emerald", _onLaunchConquestBattle);
+                        _secondaryActionBtn.tooltip = Loc("conquest.launch_rts_tip",
+                            "Abrir briefing e iniciar a Conquista Planetária RTS [C]",
+                            "Open briefing and launch RTS Planetary Conquest [C]");
                     }
                 }
                 else
@@ -774,7 +787,7 @@ namespace PlanetDiscover.Presentation.UI
                 if (isUnderSiege)
                 {
                     string siegeDetail = mitigationPct > 0
-                        ? LocalizationCatalog.T($"-{effectivePenaltyPct}% cerco ({mitigationPct}% mitigado)", $"-{effectivePenaltyPct}% siege ({mitigationPct}% mitigated)", lang)
+                        ? ConquestLocalization.Format("conquest.siege_detail_mitigated", "-{0}% cerco ({1}% mitigado)", "-{0}% siege ({1}% mitigated)", effectivePenaltyPct, mitigationPct)
                         : $"-{effectivePenaltyPct}% {LocalizationCatalog.T("cerco", "siege", lang)}";
                     modDetails = string.IsNullOrEmpty(modDetails) ? siegeDetail : $"{modDetails} · {siegeDetail}";
                 }
@@ -788,16 +801,18 @@ namespace PlanetDiscover.Presentation.UI
                     if (rec.AccumulatedOrganic > 0)
                         tribTxt += $" · +{rec.AccumulatedOrganic} {orgLbl}";
                     _trackerObjective.text = tribTxt;
-                    string realRate = LocalizationCatalog.T(
-                        $"Ciclo real: +{sovCycle} {sobLbl} · +{metCycle} {metLbl} · +{minCycle} {minLbl} · +{orgCycle} {orgLbl}",
-                        $"Effective cycle: +{sovCycle} {sobLbl} · +{metCycle} {metLbl} · +{minCycle} {minLbl} · +{orgCycle} {orgLbl}",
-                        lang);
+                    string realRate = ConquestLocalization.Format(
+                        "conquest.effective_cycle_fmt",
+                        "Ciclo real: +{0} {1} · +{2} {3} · +{4} {5} · +{6} {7}",
+                        "Effective cycle: +{0} {1} · +{2} {3} · +{4} {5} · +{6} {7}",
+                        sovCycle, sobLbl, metCycle, metLbl, minCycle, minLbl, orgCycle, orgLbl);
                     _trackerObjective.tooltip = string.IsNullOrEmpty(modDetails)
                         ? $"{Loc("conquest.tributes", "Tributos", "Tributes")} — {realRate}"
                         : $"{Loc("conquest.tributes", "Tributos", "Tributes")} — {realRate} ({modDetails})";
                     ConfigureButton(_primaryActionBtn, true, IconSob,
                         $"{Loc("conquest.collect", "COLETAR", "COLLECT").ToUpperInvariant()} (+{rec.AccumulatedSovereigns:N0})",
                         "tn-btn--emerald", _onCollectTributes);
+                    _primaryActionBtn.tooltip = _trackerObjective.tooltip;
                     _primaryActionBtn.SetEnabled(_onCollectTributes != null);
                 }
                 else
@@ -819,10 +834,11 @@ namespace PlanetDiscover.Presentation.UI
                         if (isUnderSiege)
                         {
                             srcLabel = mitigationPct > 0
-                                ? LocalizationCatalog.T(
-                                    $"Tributos 60s (-{effectivePenaltyPct}% cerco)",
-                                    $"Tributes 60s (-{effectivePenaltyPct}% siege)",
-                                    lang)
+                                ? ConquestLocalization.Format(
+                                    "conquest.income_src_siege_fmt",
+                                    "Tributos 60s (-{0}% cerco)",
+                                    "Tributes 60s (-{0}% siege)",
+                                    effectivePenaltyPct)
                                 : Loc("conquest.income_src_siege", "Tributos 60s (-50% cerco)", "Tributes 60s (-50% siege)");
                         }
                         else
@@ -1253,6 +1269,9 @@ namespace PlanetDiscover.Presentation.UI
 
             _shipReturnBtn = CreateActionButton(IconMothership, Loc("conquest.mothership_btn", "NAVE-MÃE", "MOTHERSHIP").ToUpperInvariant(), "tn-btn--neutral");
             _shipReturnBtn.name = "planet_conquest_ship_btn";
+            _shipReturnBtn.tooltip = Loc("conquest.mothership_tip",
+                "Retornar para a Nave-Mãe e salvar checkpoint",
+                "Return to the Mothership and save checkpoint");
             _shipReturnBtn.AddToClassList("tn-btn--last");
             _shipReturnBtn.clicked += () =>
             {
@@ -1438,6 +1457,9 @@ namespace PlanetDiscover.Presentation.UI
 
             _defendSiegeBtn = CreateActionButton(IconShield, Loc("conquest.defend_colony", "DEFENDER COLÔNIA", "DEFEND COLONY").ToUpperInvariant(), "tn-btn--danger");
             _defendSiegeBtn.name = "planet_conquest_defend_siege_btn";
+            _defendSiegeBtn.tooltip = Loc("conquest.defend_colony_tip",
+                "Iniciar batalha RTS para defender a colônia do cerco",
+                "Launch RTS battle to defend the colony from siege");
             _defendSiegeBtn.AddToClassList("tn-btn--last");
             _defendSiegeBtn.clicked += () =>
             {
@@ -1586,6 +1608,7 @@ namespace PlanetDiscover.Presentation.UI
         private void ConfigureButton(Button btn, bool visible, string iconPath, string label, string variantClass, Action onClick)
         {
             if (btn == null) return;
+            btn.tooltip = string.Empty;
             btn.style.display = visible ? DisplayStyle.Flex : DisplayStyle.None;
             if (!visible)
             {

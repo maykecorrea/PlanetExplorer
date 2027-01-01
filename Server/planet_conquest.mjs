@@ -5,6 +5,14 @@
 // =============================================================================
 import crypto from 'node:crypto';
 import { CORS_HEADERS, createRateLimiter } from './account_store.mjs';
+import {
+  rollBattleLoot,
+  SUPPRESSED_NONE,
+  SUPPRESSED_DRAW,
+  SUPPRESSED_SURRENDER,
+  SUPPRESSED_TOO_FAST,
+  SUPPRESSED_COOLDOWN,
+} from './planet_conquest_loot.mjs';
 
 const MAX_BODY_BYTES = 32 * 1024;
 export const PRODUCTION_CYCLE_SECONDS = 60;
@@ -25,6 +33,9 @@ export const DEFEAT_REWARD_COOLDOWN_MS = 30 * 1000;
 export const BATTLE_NONCE_TTL_MS = 2 * 60 * 60 * 1000;
 export const MAX_PENDING_BATTLES_PER_ACCOUNT = 10;
 const MAX_PENDING_BATTLES = 5000;
+export const IDEMPOTENCY_KEY_TTL_MS = 24 * 60 * 60 * 1000;
+export const MAX_IDEMPOTENCY_KEY_LENGTH = 128;
+const MAX_IDEMPOTENCY_KEYS = 10000;
 export const OPEN_WORLD_HALF_TILES = 312; // 625 * 1.60m = 1000m (espelha PlanetSurfaceGenerator.OpenWorldHalfTiles)
 export const REPEAT_WIN_REWARD_MULTIPLIER = 0.20;
 export const REPEAT_WIN_REWARD_CAP = Object.freeze({
@@ -675,21 +686,72 @@ async function readJsonBody(req) {
   return parsed;
 }
 
-function parseTileCoord(raw, fallback) {
+function parseTileCoord(raw, fallback, { strictBounds = false } = {}) {
   if (raw === undefined) {
     return {
       ok: true,
       value: Math.max(-OPEN_WORLD_HALF_TILES, Math.min(OPEN_WORLD_HALF_TILES, Math.trunc(Number(fallback) || 0))),
     };
   }
-  if (raw === null || typeof raw === 'boolean') return { ok: false };
-  if (typeof raw === 'string' && raw.trim() === '') return { ok: false };
-  if (typeof raw !== 'number' && typeof raw !== 'string') return { ok: false };
+  if (raw === null || typeof raw === 'boolean') return { ok: false, reason: 'invalid' };
+  if (typeof raw === 'string' && raw.trim() === '') return { ok: false, reason: 'invalid' };
+  if (typeof raw !== 'number' && typeof raw !== 'string') return { ok: false, reason: 'invalid' };
   const num = Number(raw);
-  if (!Number.isFinite(num)) return { ok: false };
+  if (!Number.isFinite(num)) return { ok: false, reason: 'invalid' };
+  if (strictBounds && (num < -OPEN_WORLD_HALF_TILES || num > OPEN_WORLD_HALF_TILES)) {
+    return { ok: false, reason: 'out_of_bounds' };
+  }
   return {
     ok: true,
     value: Math.max(-OPEN_WORLD_HALF_TILES, Math.min(OPEN_WORLD_HALF_TILES, Math.trunc(num))),
+  };
+}
+
+function clampTelemetryInt(raw, max) {
+  const n = Math.trunc(Number(raw) || 0);
+  if (!Number.isFinite(n) || n <= 0) return 0;
+  return Math.min(max, n);
+}
+
+function buildLootTelemetry(body, planet, { battleId, durationSeconds, creepsKilled, relaysCaptured, generalsDefeated, troopsTrained }) {
+  const hasRelaysHeldAtEnd = body?.relaysHeldAtEnd !== undefined && body?.relaysHeldAtEnd !== null;
+  const rawRelaysHeld = hasRelaysHeldAtEnd ? body.relaysHeldAtEnd : body?.relaysHeld;
+  return {
+    battleId: battleId || '',
+    planetId: planet?.planetId || '',
+    dangerLevel: planet?.dangerLevel || 1,
+    rarity: planet?.rarity || 'Common',
+    durationSeconds,
+    kills: clampTelemetryInt(body?.kills, 1000),
+    losses: clampTelemetryInt(body?.losses, 2000),
+    creepsKilled,
+    campsCleared: clampTelemetryInt(body?.campsCleared, 50),
+    generalsDefeated,
+    relaysCaptured,
+    relaysHeldAtEnd: clampTelemetryInt(rawRelaysHeld, 20),
+    troopsTrained,
+    structuresBuilt: clampTelemetryInt(body?.structuresBuilt, 200),
+    structuresDestroyed: clampTelemetryInt(body?.structuresDestroyed, 200),
+    damageDealt: clampTelemetryInt(body?.damageDealt, 10_000_000),
+    peakSupply: clampTelemetryInt(body?.peakSupply, 1000),
+    wavesDispatched: clampTelemetryInt(body?.wavesDispatched, 500),
+    mineralsGathered: clampTelemetryInt(body?.mineralsGathered, 1_000_000),
+    metalsGathered: clampTelemetryInt(body?.metalsGathered, 1_000_000),
+    organicGathered: clampTelemetryInt(body?.organicGathered, 1_000_000),
+    draw: body?.draw === true,
+    surrendered: body?.surrendered === true,
+  };
+}
+
+function emptyLootFields() {
+  return {
+    hasLoot: false,
+    rank: 'D',
+    rankScore: 0,
+    stars: 0,
+    xpAwarded: 0,
+    jpAwarded: 0,
+    loot: [],
   };
 }
 
@@ -806,15 +868,28 @@ export function ensurePlanetConquestSchema(db) {
       PRIMARY KEY (account_id, planet_id)
     );
 
+    -- Nota (P0 #2): conquest_wallet_ledger só é usado quando uma linha existe para a conta;
+    -- hoje a carteira do jogador vive no save JSON cifrado (sem autoridade de wallet no servidor ainda).
     CREATE TABLE IF NOT EXISTS conquest_wallet_ledger (
       account_id TEXT PRIMARY KEY,
-      sovereigns INTEGER NOT NULL DEFAULT 0,
-      metals INTEGER NOT NULL DEFAULT 0,
-      minerals INTEGER NOT NULL DEFAULT 0,
-      organic INTEGER NOT NULL DEFAULT 0,
+      sovereigns INTEGER NOT NULL DEFAULT 0 CHECK (sovereigns >= 0),
+      metals INTEGER NOT NULL DEFAULT 0 CHECK (metals >= 0),
+      minerals INTEGER NOT NULL DEFAULT 0 CHECK (minerals >= 0),
+      organic INTEGER NOT NULL DEFAULT 0 CHECK (organic >= 0),
       updated_at_iso TEXT NOT NULL,
       FOREIGN KEY (account_id) REFERENCES accounts(id) ON DELETE CASCADE
     );
+
+    CREATE TABLE IF NOT EXISTS conquest_idempotency_keys (
+      account_id TEXT NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,
+      idempotency_key TEXT NOT NULL,
+      route TEXT NOT NULL,
+      status_code INTEGER NOT NULL,
+      response_json TEXT NOT NULL,
+      created_at_ms INTEGER NOT NULL,
+      PRIMARY KEY (account_id, idempotency_key, route)
+    );
+    CREATE INDEX IF NOT EXISTS idx_conquest_idempotency_created ON conquest_idempotency_keys(created_at_ms);
   `);
 
   const existingCols = new Set(
@@ -1118,11 +1193,57 @@ export function createPlanetConquestStore(db, options = {}) {
     db.prepare('DELETE FROM conquest_defeat_cooldowns WHERE last_reward_at_ms < ?').run(nowMs - DEFEAT_REWARD_COOLDOWN_MS);
   }
 
+  function pruneIdempotencyKeys(nowMs = now()) {
+    db.prepare('DELETE FROM conquest_idempotency_keys WHERE created_at_ms < ?').run(nowMs - IDEMPOTENCY_KEY_TTL_MS);
+    const cntRow = db.prepare('SELECT COUNT(*) AS cnt FROM conquest_idempotency_keys').get();
+    const overflow = (cntRow?.cnt || 0) - MAX_IDEMPOTENCY_KEYS;
+    if (overflow > 0) {
+      db.prepare(`
+        DELETE FROM conquest_idempotency_keys
+        WHERE rowid IN (
+          SELECT rowid FROM conquest_idempotency_keys
+          ORDER BY created_at_ms ASC, rowid ASC
+          LIMIT ?
+        )
+      `).run(overflow);
+    }
+  }
+
+  function getIdempotencyResponse(accountId, idempotencyKey, route, nowMs = now()) {
+    db.prepare('DELETE FROM conquest_idempotency_keys WHERE created_at_ms < ?').run(nowMs - IDEMPOTENCY_KEY_TTL_MS);
+    const row = db.prepare(`
+      SELECT status_code, response_json
+      FROM conquest_idempotency_keys
+      WHERE account_id = ? AND idempotency_key = ? AND route = ?
+    `).get(accountId, idempotencyKey, route);
+    if (!row) return null;
+    try {
+      return {
+        status: Number(row.status_code) || 200,
+        body: JSON.parse(row.response_json),
+      };
+    } catch {
+      return null;
+    }
+  }
+
+  function saveIdempotencyResponse(accountId, idempotencyKey, route, statusCode, responseBody, nowMs = now()) {
+    pruneIdempotencyKeys(nowMs);
+    db.prepare(`
+      INSERT OR IGNORE INTO conquest_idempotency_keys (
+        account_id, idempotency_key, route, status_code, response_json, created_at_ms
+      ) VALUES (?, ?, ?, ?, ?, ?)
+    `).run(accountId, idempotencyKey, route, statusCode, JSON.stringify(responseBody), nowMs);
+  }
+
   function clearAccountState(accountId) {
     db.prepare('DELETE FROM conquest_battle_sessions WHERE account_id = ?').run(accountId);
     db.prepare('DELETE FROM conquest_defeat_cooldowns WHERE account_id = ?').run(accountId);
     if (tableExists('conquest_wallet_ledger')) {
       db.prepare('DELETE FROM conquest_wallet_ledger WHERE account_id = ?').run(accountId);
+    }
+    if (tableExists('conquest_idempotency_keys')) {
+      db.prepare('DELETE FROM conquest_idempotency_keys WHERE account_id = ?').run(accountId);
     }
   }
 
@@ -1286,6 +1407,21 @@ export function createPlanetConquestStore(db, options = {}) {
 
   function sweepExpiredSieges(nowMs = now()) {
     const tx = db.transaction(() => {
+      const upgradeAccounts = db.prepare(`
+        SELECT DISTINCT account_id
+        FROM player_planet_conquests
+        WHERE upgrading_target_level IS NOT NULL
+          AND upgrade_completes_at_ms IS NOT NULL
+          AND upgrade_completes_at_ms <= ?
+      `).all(nowMs);
+      const completedUpgrades = [];
+      for (const acc of upgradeAccounts) {
+        const done = settleCompletedColonyUpgradesForAccount(acc.account_id, nowMs);
+        for (const planetId of done) {
+          completedUpgrades.push({ accountId: acc.account_id, planetId });
+        }
+      }
+
       const activeRows = db.prepare(
         "SELECT * FROM player_planet_conquests WHERE siege_active = 1 AND siege_expires_at_iso != ''",
       ).all();
@@ -1305,7 +1441,13 @@ export function createPlanetConquestStore(db, options = {}) {
       }
       prunePendingBattles(nowMs);
       pruneDefeatCooldowns(nowMs);
-      return { clearedCount: expired.length, expired };
+      pruneIdempotencyKeys(nowMs);
+      return {
+        clearedCount: expired.length,
+        expired,
+        completedUpgradesCount: completedUpgrades.length,
+        completedUpgrades,
+      };
     });
     return tx();
   }
@@ -1700,9 +1842,13 @@ export function createPlanetConquestStore(db, options = {}) {
         }
       }
 
-      const won = body.won === true;
+      const isSurrender = body.surrendered === true;
+      const isDraw = !isSurrender && body.draw === true;
+      const won = !isSurrender && !isDraw && body.won === true;
       const creepsKilled = Math.max(0, Math.min(500, Math.floor(Number(body.creepsKilled) || 0)));
+      const relaysCaptured = Math.max(0, Math.min(20, Math.floor(Number(body.relaysCaptured) || 0)));
       const generalsDefeated = Math.max(0, Math.min(10, Math.floor(Number(body.generalsDefeated) || 0)));
+      const troopsTrained = Math.max(0, Math.min(200, Math.floor(Number(body.troopsTrained) || 0)));
       const durationSeconds = battleSession
         ? Math.max(0, Math.min(7200, (nowMs - battleSession.started_at_ms) / 1000))
         : Math.max(0, Math.min(7200, Number(body.durationSeconds) || 0));
@@ -1725,23 +1871,33 @@ export function createPlanetConquestStore(db, options = {}) {
       const wasAlreadyConquered = row.stage === CONQUEST_STAGE.Conquered;
       const isRepeatWin = won && row.ground_battle_won === 1;
       let defeatRewardSuppressed = false;
+      let suppressedReason = SUPPRESSED_NONE;
       let rewards;
 
-      if (!won) {
+      if (isSurrender || isDraw) {
+        defeatRewardSuppressed = true;
+        suppressedReason = isSurrender ? SUPPRESSED_SURRENDER : SUPPRESSED_DRAW;
+        rewards = zeroBattleRewards();
+      } else if (!won) {
         pruneDefeatCooldowns(nowMs);
         const cdRow = db.prepare(
           'SELECT last_reward_at_ms FROM conquest_defeat_cooldowns WHERE account_id = ? AND planet_id = ?',
         ).get(accountId, def.planetId);
         const lastDefeatMs = cdRow ? Number(cdRow.last_reward_at_ms) : -Infinity;
-        if (durationSeconds < MIN_DEFEAT_REWARD_SECONDS || (nowMs - lastDefeatMs) < DEFEAT_REWARD_COOLDOWN_MS) {
+        if (durationSeconds < MIN_DEFEAT_REWARD_SECONDS) {
           defeatRewardSuppressed = true;
+          suppressedReason = SUPPRESSED_TOO_FAST;
+          rewards = zeroBattleRewards();
+        } else if ((nowMs - lastDefeatMs) < DEFEAT_REWARD_COOLDOWN_MS) {
+          defeatRewardSuppressed = true;
+          suppressedReason = SUPPRESSED_COOLDOWN;
           rewards = zeroBattleRewards();
         } else {
           rewards = computeBattleRewards(def, false, {
             creepsKilled,
-            relaysCaptured: body.relaysCaptured,
+            relaysCaptured,
             generalsDefeated,
-            troopsTrained: body.troopsTrained,
+            troopsTrained,
             durationSeconds,
           });
           db.prepare(`
@@ -1752,13 +1908,31 @@ export function createPlanetConquestStore(db, options = {}) {
       } else {
         const fullRewards = computeBattleRewards(def, true, {
           creepsKilled,
-          relaysCaptured: body.relaysCaptured,
+          relaysCaptured,
           generalsDefeated,
-          troopsTrained: body.troopsTrained,
+          troopsTrained,
           durationSeconds,
         });
         rewards = isRepeatWin ? scaleRepeatVictoryRewards(fullRewards) : fullRewards;
       }
+
+      const lootOutcome = won ? 'victory' : (isSurrender ? 'surrender' : (isDraw ? 'draw' : 'defeat'));
+      const lootResult = rollBattleLoot({
+        outcome: lootOutcome,
+        telemetry: buildLootTelemetry(body, def, {
+          battleId: usedBattleId || (typeof body.battleId === 'string' ? body.battleId.trim() : ''),
+          durationSeconds,
+          creepsKilled,
+          relaysCaptured,
+          generalsDefeated,
+          troopsTrained,
+        }),
+        isFirstClear: won && !isRepeatWin,
+        isRepeatSkirmish: isRepeatWin,
+        isSiegeDefense: false,
+        defeatSuppressed: defeatRewardSuppressed,
+        suppressedReason,
+      });
 
       const nextOrbit = 1;
       const nextGroundWon = row.ground_battle_won === 1 || won ? 1 : 0;
@@ -1766,6 +1940,8 @@ export function createPlanetConquestStore(db, options = {}) {
       const nextStage = wasAlreadyConquered
         ? CONQUEST_STAGE.Conquered
         : (won ? CONQUEST_STAGE.ReadyForMothershipLanding : CONQUEST_STAGE.GroundConquestBattle);
+      const countedCreeps = defeatRewardSuppressed ? 0 : creepsKilled;
+      const countedGenerals = defeatRewardSuppressed ? 0 : generalsDefeated;
 
       db.prepare(`
         UPDATE player_planet_conquests
@@ -1778,7 +1954,7 @@ export function createPlanetConquestStore(db, options = {}) {
             total_generals_defeated = total_generals_defeated + ?,
             updated_at = ?
         WHERE account_id = ? AND planet_id = ?
-      `).run(nextOrbit, nextGroundWon, nextWins, nextStage, creepsKilled, generalsDefeated, new Date(nowMs).toISOString(), accountId, def.planetId);
+      `).run(nextOrbit, nextGroundWon, nextWins, nextStage, countedCreeps, countedGenerals, new Date(nowMs).toISOString(), accountId, def.planetId);
 
       const updated = db.prepare('SELECT * FROM player_planet_conquests WHERE account_id = ? AND planet_id = ?').get(accountId, def.planetId);
       const galacticMult = getAccountGalacticMult(accountId);
@@ -1788,11 +1964,14 @@ export function createPlanetConquestStore(db, options = {}) {
           ok: true,
           planetId: def.planetId,
           won,
+          draw: isDraw,
+          surrendered: isSurrender,
           groundBattleWon: nextGroundWon === 1,
           alreadyConquered: wasAlreadyConquered,
           wasAlreadyConquered,
           repeatVictory: isRepeatWin,
           defeatRewardSuppressed,
+          suppressedReason: lootResult.suppressedReason,
           minDurationSeconds: MIN_BATTLE_DURATION_SECONDS,
           durationSeconds,
           ...(usedBattleId ? { battleId: usedBattleId } : {}),
@@ -1800,6 +1979,14 @@ export function createPlanetConquestStore(db, options = {}) {
             rewards.sovereigns > 0 || rewards.metals > 0 || rewards.minerals > 0 || rewards.organic > 0 || rewards.crystalDust > 0,
           ),
           rewards,
+          hasLoot: lootResult.hasLoot,
+          rank: lootResult.rank,
+          rankScore: lootResult.rankScore,
+          stars: lootResult.stars,
+          xpAwarded: lootResult.xpAwarded,
+          jpAwarded: lootResult.jpAwarded,
+          loot: lootResult.loot,
+          seedKey: lootResult.seedKey,
           record: serializeRecord(updated, nowMs, galacticMult),
           state: hydrateState(accountId, nowMs),
         },
@@ -1823,15 +2010,19 @@ export function createPlanetConquestStore(db, options = {}) {
       }
 
       const row = getOrCreateRow(accountId, def.planetId);
-      const parsedX = parseTileCoord(body.tileX, row.landing_tile_x);
-      const parsedZ = parseTileCoord(body.tileZ, row.landing_tile_z);
+      const strictBounds = body.allowRelocate === true;
+      const parsedX = parseTileCoord(body.tileX, row.landing_tile_x, { strictBounds });
+      const parsedZ = parseTileCoord(body.tileZ, row.landing_tile_z, { strictBounds });
       if (!parsedX.ok || !parsedZ.ok) {
+        const outOfBounds = parsedX.reason === 'out_of_bounds' || parsedZ.reason === 'out_of_bounds';
         return {
           status: 422,
           body: {
             ok: false,
             code: 'invalid_tile_coords',
-            error: 'Coordenadas tileX/tileZ inválidas. Informe números finitos.',
+            error: outOfBounds
+              ? `Coordenadas tileX/tileZ fora do limite permitido (-${OPEN_WORLD_HALF_TILES}..${OPEN_WORLD_HALF_TILES}).`
+              : 'Coordenadas tileX/tileZ inválidas. Informe números finitos.',
           },
         };
       }
@@ -1960,6 +2151,12 @@ export function createPlanetConquestStore(db, options = {}) {
     const tx = db.transaction(() => {
       const def = getConquestPlanetDef(body.planetId);
       if (!def) return { status: 404, body: { ok: false, code: 'planet_not_found', error: 'Planeta não encontrado no catálogo.' } };
+      if (def.isOrigin || def.planetId === CHAPTER_01_ORIGIN_PLANET_ID) {
+        return { status: 422, body: { ok: false, code: 'origin_planet_locked', error: 'Khar-Dûn é o planeta de origem e não possui colônia RTS para evoluir.' } };
+      }
+      if (def.supportsRts === false) {
+        return { status: 422, body: { ok: false, code: 'rts_not_supported', error: `${def.name} não suporta batalha RTS nem evolução de colônia.` } };
+      }
 
       const nowMs = now();
       const iso = new Date(nowMs).toISOString();
@@ -1984,7 +2181,7 @@ export function createPlanetConquestStore(db, options = {}) {
           body: {
             ok: false,
             code: 'upgrade_in_progress',
-            error: 'upgrade_in_progress',
+            error: 'Já existe um upgrade de colônia em andamento.',
             record: serializeRecord(row, nowMs, galacticMult),
             state: hydrateState(accountId, nowMs),
           },
@@ -1996,6 +2193,8 @@ export function createPlanetConquestStore(db, options = {}) {
       }
 
       const cost = computeColonyUpgradeCost(row.colony_level);
+      // Nota (P0 #2): quando não há linha em conquest_wallet_ledger, body.wallet permanece
+      // client-advisory porque a carteira do jogador ainda reside no save JSON cifrado.
       const ledgerRow = db.prepare('SELECT * FROM conquest_wallet_ledger WHERE account_id = ?').get(accountId);
       const hasClientWallet = body.wallet !== undefined && body.wallet !== null;
       let parsedClientWallet = null;
@@ -2127,7 +2326,7 @@ export function createPlanetConquestStore(db, options = {}) {
           body: {
             ok: false,
             code: 'upgrade_in_progress',
-            error: 'upgrade_in_progress',
+            error: 'Já existe um upgrade de colônia em andamento.',
             record: serializeRecord(latestRow, nowMs, galacticMult),
             state: hydrateState(accountId, nowMs),
           },
@@ -2218,6 +2417,12 @@ export function createPlanetConquestStore(db, options = {}) {
     const tx = db.transaction(() => {
       const def = getConquestPlanetDef(body.planetId);
       if (!def) return { status: 404, body: { ok: false, code: 'planet_not_found', error: 'Planeta não encontrado no catálogo.' } };
+      if (def.isOrigin || def.planetId === CHAPTER_01_ORIGIN_PLANET_ID) {
+        return { status: 422, body: { ok: false, code: 'origin_planet_locked', error: 'Khar-Dûn é o planeta de origem e não possui colônia RTS para cancelar upgrade.' } };
+      }
+      if (def.supportsRts === false) {
+        return { status: 422, body: { ok: false, code: 'rts_not_supported', error: `${def.name} não suporta batalha RTS nem colônia planetária.` } };
+      }
 
       const nowMs = now();
       const iso = new Date(nowMs).toISOString();
@@ -2241,7 +2446,7 @@ export function createPlanetConquestStore(db, options = {}) {
           body: {
             ok: false,
             code: 'no_upgrade_in_progress',
-            error: 'no_upgrade_in_progress',
+            error: 'Não há upgrade de colônia em andamento para cancelar.',
             record: serializeRecord(row, nowMs, galacticMult),
             state: hydrateState(accountId, nowMs),
           },
@@ -2264,7 +2469,7 @@ export function createPlanetConquestStore(db, options = {}) {
           body: {
             ok: false,
             code: 'no_upgrade_in_progress',
-            error: 'no_upgrade_in_progress',
+            error: 'Não há upgrade de colônia em andamento para cancelar.',
             record: serializeRecord(latestRow, nowMs, galacticMult),
             state: hydrateState(accountId, nowMs),
           },
@@ -2523,6 +2728,7 @@ export function createPlanetConquestStore(db, options = {}) {
               hasReward: false,
               minDurationSeconds: MIN_BATTLE_DURATION_SECONDS,
               rewards: zeroBattleRewards(),
+              ...emptyLootFields(),
               record: serializeRecord(updatedRow, nowMs, initGalacticMult),
               state: hydrateState(accountId, nowMs),
             },
@@ -2535,7 +2741,9 @@ export function createPlanetConquestStore(db, options = {}) {
         return { status: 409, body: { ok: false, code: 'colony_not_founded', error: 'Colônia não encontrada para resolver cerco.' } };
       }
 
-      const won = body.won === true;
+      const isSurrender = body.surrendered === true;
+      const isDraw = !isSurrender && body.draw === true;
+      const won = !isSurrender && !isDraw && body.won === true;
       const galacticMult = getAccountGalacticMult(accountId);
       const zeroSiegeRewards = zeroBattleRewards();
 
@@ -2558,6 +2766,7 @@ export function createPlanetConquestStore(db, options = {}) {
             hasReward: false,
             minDurationSeconds: MIN_BATTLE_DURATION_SECONDS,
             rewards: zeroSiegeRewards,
+            ...emptyLootFields(),
             record: serializeRecord(updatedRow, nowMs, galacticMult),
             state: hydrateState(accountId, nowMs),
           },
@@ -2586,6 +2795,7 @@ export function createPlanetConquestStore(db, options = {}) {
             hasReward: false,
             minDurationSeconds: MIN_BATTLE_DURATION_SECONDS,
             rewards: zeroSiegeRewards,
+            ...emptyLootFields(),
             record: serializeRecord(latestRow, nowMs, galacticMult),
             state: hydrateState(accountId, nowMs),
           },
@@ -2634,6 +2844,7 @@ export function createPlanetConquestStore(db, options = {}) {
             hasReward: false,
             minDurationSeconds: MIN_BATTLE_DURATION_SECONDS,
             rewards: zeroSiegeRewards,
+            ...emptyLootFields(),
             record: serializeRecord(latestRow, nowMs, galacticMult),
             state: hydrateState(accountId, nowMs),
           },
@@ -2643,6 +2854,31 @@ export function createPlanetConquestStore(db, options = {}) {
       const rewards = won
         ? computeSiegeVictoryRewards(def, row.colony_level, row.siege_strength)
         : zeroSiegeRewards;
+      const creepsKilled = Math.max(0, Math.min(500, Math.floor(Number(body.creepsKilled) || 0)));
+      const relaysCaptured = Math.max(0, Math.min(20, Math.floor(Number(body.relaysCaptured) || 0)));
+      const generalsDefeated = Math.max(0, Math.min(10, Math.floor(Number(body.generalsDefeated) || 0)));
+      const troopsTrained = Math.max(0, Math.min(200, Math.floor(Number(body.troopsTrained) || 0)));
+      const suppressedReason = isSurrender
+        ? SUPPRESSED_SURRENDER
+        : (isDraw ? SUPPRESSED_DRAW : (!won && durationSeconds < MIN_DEFEAT_REWARD_SECONDS ? SUPPRESSED_TOO_FAST : SUPPRESSED_NONE));
+      const defeatSuppressed = !won && (isSurrender || isDraw || durationSeconds < MIN_DEFEAT_REWARD_SECONDS);
+      const lootOutcome = won ? 'victory' : (isSurrender ? 'surrender' : (isDraw ? 'draw' : 'defeat'));
+      const lootResult = rollBattleLoot({
+        outcome: lootOutcome,
+        telemetry: buildLootTelemetry(body, def, {
+          battleId: usedBattleId || (typeof body.battleId === 'string' ? body.battleId.trim() : ''),
+          durationSeconds,
+          creepsKilled,
+          relaysCaptured,
+          generalsDefeated,
+          troopsTrained,
+        }),
+        isSiegeDefense: true,
+        siegeStrength: row.siege_strength,
+        defeatSuppressed,
+        suppressedReason,
+      });
+
       clearExpiredSieges(accountId, nowMs);
 
       const updatedRow = db.prepare('SELECT * FROM player_planet_conquests WHERE account_id = ? AND planet_id = ?').get(accountId, def.planetId);
@@ -2652,14 +2888,25 @@ export function createPlanetConquestStore(db, options = {}) {
           ok: true,
           planetId: def.planetId,
           won,
+          draw: isDraw,
+          surrendered: isSurrender,
           siegeCleared: won,
           siegeExpired: false,
           alreadyResolved: false,
           colonyRetained: true,
           hasReward: Boolean(won && rewards.sovereigns > 0),
+          suppressedReason: lootResult.suppressedReason,
           minDurationSeconds: MIN_BATTLE_DURATION_SECONDS,
           ...(usedBattleId ? { battleId: usedBattleId } : {}),
           rewards,
+          hasLoot: lootResult.hasLoot,
+          rank: lootResult.rank,
+          rankScore: lootResult.rankScore,
+          stars: lootResult.stars,
+          xpAwarded: lootResult.xpAwarded,
+          jpAwarded: lootResult.jpAwarded,
+          loot: lootResult.loot,
+          seedKey: lootResult.seedKey,
           record: serializeRecord(updatedRow, nowMs, galacticMult),
           state: hydrateState(accountId, nowMs),
         },
@@ -2704,6 +2951,9 @@ export function createPlanetConquestStore(db, options = {}) {
     sweepExpiredSieges,
     clearAccountState,
     prunePendingBattles,
+    getIdempotencyResponse,
+    saveIdempotencyResponse,
+    pruneIdempotencyKeys,
   };
 }
 
@@ -2811,6 +3061,33 @@ export function createPlanetConquestHttpHandler(accountStore, conquestStore, opt
         return true;
       }
 
+      const rawIdempotencyKey = req.headers['idempotency-key'];
+      let idempotencyKey = '';
+      if (rawIdempotencyKey !== undefined && rawIdempotencyKey !== null) {
+        if (typeof rawIdempotencyKey !== 'string') {
+          sendJson(res, 400, { ok: false, code: 'invalid_idempotency_key', error: 'Header Idempotency-Key inválido.' });
+          return true;
+        }
+        const trimmedKey = rawIdempotencyKey.trim();
+        if (trimmedKey.length > MAX_IDEMPOTENCY_KEY_LENGTH || /[\x00-\x1F\x7F]/.test(trimmedKey)) {
+          sendJson(res, 400, {
+            ok: false,
+            code: 'invalid_idempotency_key',
+            error: `Header Idempotency-Key deve ter até ${MAX_IDEMPOTENCY_KEY_LENGTH} caracteres imprimíveis.`,
+          });
+          return true;
+        }
+        idempotencyKey = trimmedKey;
+      }
+
+      if (idempotencyKey && typeof conquestStore.getIdempotencyResponse === 'function') {
+        const cached = conquestStore.getIdempotencyResponse(accountId, idempotencyKey, pathname);
+        if (cached) {
+          sendJson(res, cached.status, cached.body, { 'X-Idempotency-Replayed': 'true' });
+          return true;
+        }
+      }
+
       let out = null;
       if (pathname === '/api/conquest/clear-orbit') {
         out = conquestStore.clearOrbit(accountId, body);
@@ -2839,6 +3116,18 @@ export function createPlanetConquestHttpHandler(accountStore, conquestStore, opt
       }
 
       if (out) {
+        if (
+          idempotencyKey
+          && typeof conquestStore.saveIdempotencyResponse === 'function'
+          && out.status >= 200
+          && out.status < 500
+          && out.status !== 401
+          && out.status !== 403
+          && out.status !== 408
+          && out.status !== 429
+        ) {
+          conquestStore.saveIdempotencyResponse(accountId, idempotencyKey, pathname, out.status, out.body);
+        }
         const extraHeaders = {};
         if (out.status === 429) {
           const retryAfterSec = Math.max(1, Math.ceil(Number(out.body?.retryAfterSec) || 1));

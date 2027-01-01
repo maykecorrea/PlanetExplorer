@@ -20,7 +20,7 @@ namespace PlanetDiscover.Core.SquadBattle
         {
             get
             {
-                if (TotalSeconds <= 0f) return 1f;
+                if (float.IsNaN(TotalSeconds) || float.IsInfinity(TotalSeconds) || TotalSeconds <= 0f) return 1f;
                 float raw = 1f - RemainingSeconds / TotalSeconds;
                 if (float.IsNaN(raw) || float.IsInfinity(raw)) return 1f;
                 return Math.Max(0f, Math.Min(1f, raw));
@@ -72,11 +72,15 @@ namespace PlanetDiscover.Core.SquadBattle
             out SquadStructureUpgradeOrder order)
         {
             order = null;
-            if (sim == null || faction == SquadFaction.Neutral || branch == SquadStructureBranch.None)
+            if (sim == null || sim.IsOver)
+                return SquadCommandResult.Invalid;
+            if (faction == SquadFaction.Neutral || !Enum.IsDefined(typeof(SquadFaction), faction))
+                return SquadCommandResult.Invalid;
+            if (branch == SquadStructureBranch.None || !Enum.IsDefined(typeof(SquadStructureBranch), branch))
                 return SquadCommandResult.Invalid;
 
             var player = sim.Player(faction);
-            if (player == null) return SquadCommandResult.Invalid;
+            if (player == null || player.Defeated) return SquadCommandResult.Invalid;
             if (player.ActiveStructureUpgrades.ContainsKey(branch))
                 return SquadCommandResult.NotReady;
 
@@ -129,7 +133,7 @@ namespace PlanetDiscover.Core.SquadBattle
 
         public static void TickUpgrades(SquadBattleSim sim, SquadPlayerState player, float dt)
         {
-            if (sim == null || player == null || player.Faction == SquadFaction.Neutral) return;
+            if (sim == null || sim.IsOver || player == null || player.Faction == SquadFaction.Neutral || player.Defeated) return;
             if (player.ActiveStructureUpgrades.Count == 0) return;
             if (dt <= 0f || float.IsNaN(dt) || float.IsInfinity(dt)) return;
 
@@ -141,11 +145,35 @@ namespace PlanetDiscover.Core.SquadBattle
             for (int bi = 0; bi < branches.Count; bi++)
             {
                 var branch = branches[bi];
+                if (branch == SquadStructureBranch.None || !Enum.IsDefined(typeof(SquadStructureBranch), branch))
+                {
+                    player.ActiveStructureUpgrades.Remove(branch);
+                    continue;
+                }
                 if (!player.ActiveStructureUpgrades.TryGetValue(branch, out var order) || order == null)
                 {
                     player.ActiveStructureUpgrades.Remove(branch);
                     continue;
                 }
+
+                int curLv = player.GetStructureLevel(branch);
+                if (order.TargetLevel <= curLv)
+                {
+                    player.ActiveStructureUpgrades.Remove(branch);
+                    for (int i = 0; i < sim.Entities.Count; i++)
+                    {
+                        var e = sim.Entities[i];
+                        if (e == null || !e.IsBuilding || e.Faction != player.Faction || e.Building == null) continue;
+                        if (e.Building.StructureBranch != branch) continue;
+                        ClearEntityUpgradeVisualState(e);
+                    }
+                    continue;
+                }
+
+                if (float.IsNaN(order.TotalSeconds) || float.IsInfinity(order.TotalSeconds) || order.TotalSeconds <= 0f)
+                    order.TotalSeconds = GetUpgradeDurationSeconds(branch, order.TargetLevel);
+                if (float.IsNaN(order.RemainingSeconds) || float.IsInfinity(order.RemainingSeconds))
+                    order.RemainingSeconds = order.TotalSeconds;
 
                 ResolveBranchAnchor(sim.Entities, player.Faction, branch, out int fallbackAnchorId, out Vec2 fallbackAnchorPos, out int liveCount);
                 if (liveCount <= 0)
@@ -192,8 +220,13 @@ namespace PlanetDiscover.Core.SquadBattle
             anchorId = 0;
             anchorPos = Vec2.Zero;
 
-            if (player == null || branch == SquadStructureBranch.None) return false;
+            if (player == null || player.Faction == SquadFaction.Neutral || player.Defeated) return false;
+            if (branch == SquadStructureBranch.None || !Enum.IsDefined(typeof(SquadStructureBranch), branch)) return false;
             if (!player.ActiveStructureUpgrades.TryGetValue(branch, out var order) || order == null)
+                return false;
+            if (float.IsNaN(order.RemainingSeconds) || float.IsInfinity(order.RemainingSeconds) || order.RemainingSeconds <= 0f)
+                return false;
+            if (order.TargetLevel <= player.GetStructureLevel(branch))
                 return false;
 
             crystalsRefund = (int)Math.Floor(Math.Max(0, order.PaidCrystals) * (double)CancelRefundRatio);
@@ -252,6 +285,7 @@ namespace PlanetDiscover.Core.SquadBattle
             if (entity == null || !entity.IsBuilding || entity.Building == null) return;
             var branch = entity.Building.StructureBranch;
             if (player != null && branch != SquadStructureBranch.None
+                && entity.IsCompleteBuilding
                 && player.ActiveStructureUpgrades.TryGetValue(branch, out var order) && order != null)
             {
                 StampEntityUpgradeState(entity, order);
@@ -308,7 +342,7 @@ namespace PlanetDiscover.Core.SquadBattle
 
         private static bool IsMatchingLiveBranchBuilding(SquadEntity e, SquadFaction faction, SquadStructureBranch branch)
         {
-            return e != null && e.IsBuilding && e.Alive && e.Faction == faction
+            return e != null && e.IsCompleteBuilding && e.Faction == faction
                 && e.Building != null && e.Building.StructureBranch == branch;
         }
 

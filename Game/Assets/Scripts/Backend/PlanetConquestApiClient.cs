@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using PlanetDiscover.Core;
+using PlanetDiscover.Core.Cosmos;
 using PlanetDiscover.Core.SquadBattle;
 using UnityEngine;
 
@@ -97,6 +98,13 @@ namespace PlanetDiscover.Backend
         public int conqueredOrder;
         public string conqueredTimestampIso;
         public int colonyLevel;
+        public bool upgrading;
+        public int upgradingTargetLevel;
+        public string upgradeStartedAtIso;
+        public string upgradeCompletesAtIso;
+        public float upgradeTotalSeconds;
+        public float upgradeRemainingSeconds;
+        public float upgradeProgress01;
         public long productionLastCollectedMs;
         public string lastCollectedAt;
         public long lastCollectedAtMs;
@@ -119,6 +127,48 @@ namespace PlanetDiscover.Backend
         public int totalCreepsKilled;
         public int totalGeneralsDefeated;
         public string updatedAt;
+
+        public ConquestServerRecordSnapshot ToSnapshot()
+        {
+            return new ConquestServerRecordSnapshot
+            {
+                PlanetId = planetId ?? string.Empty,
+                Stage = stage,
+                OrbitCleared = orbitCleared,
+                GroundBattleWon = groundBattleWon,
+                GroundBattlesWonCount = groundBattlesWonCount,
+                MothershipLanded = mothershipLanded,
+                LandingTileX = landingTileX,
+                LandingTileZ = landingTileZ,
+                ConqueredOrder = conqueredOrder,
+                ConqueredTimestampIso = conqueredTimestampIso ?? string.Empty,
+                ColonyLevel = colonyLevel,
+                PendingSovereigns = pendingSovereigns,
+                PendingMetals = pendingMetals,
+                PendingMinerals = pendingMinerals,
+                PendingOrganic = pendingOrganic,
+                AccumulatedSovereigns = accumulatedSovereigns,
+                AccumulatedMetals = accumulatedMetals,
+                AccumulatedMinerals = accumulatedMinerals,
+                AccumulatedOrganic = accumulatedOrganic,
+                SiegeActive = siegeActive,
+                SiegeStrength = siegeStrength,
+                SiegeStartedAtIso = siegeStartedAtIso ?? string.Empty,
+                SiegeExpiresAtIso = siegeExpiresAtIso ?? string.Empty,
+                SiegeLastResolvedAtIso = !string.IsNullOrEmpty(siegeLastResolvedAtIso)
+                    ? siegeLastResolvedAtIso
+                    : (siege_last_resolved_at_iso ?? string.Empty),
+                TotalBattlesFought = totalBattlesFought,
+                TotalCreepsKilled = totalCreepsKilled,
+                TotalGeneralsDefeated = totalGeneralsDefeated,
+                Upgrading = upgrading,
+                UpgradingTargetLevel = upgradingTargetLevel,
+                UpgradeStartedAtIso = upgradeStartedAtIso ?? string.Empty,
+                UpgradeCompletesAtIso = upgradeCompletesAtIso ?? string.Empty,
+                UpgradeTotalSeconds = upgradeTotalSeconds,
+                UpgradeRemainingSeconds = upgradeRemainingSeconds
+            };
+        }
     }
 
     [Serializable]
@@ -154,6 +204,45 @@ namespace PlanetDiscover.Backend
         public ConquestGalacticBonusesDto galacticBonuses = new ConquestGalacticBonusesDto();
         public List<ConquestRecordDto> records = new List<ConquestRecordDto>();
         public List<ConquestSiegeDto> activeSieges = new List<ConquestSiegeDto>();
+
+        public ConquestServerStateSnapshot ToSnapshot()
+        {
+            var snap = new ConquestServerStateSnapshot
+            {
+                FirstBasePlanetId = firstBasePlanetId ?? string.Empty,
+                TotalConquered = totalConquered
+            };
+            if (records != null)
+            {
+                for (int i = 0; i < records.Count; i++)
+                {
+                    var r = records[i];
+                    if (r == null || string.IsNullOrWhiteSpace(r.planetId)) continue;
+                    snap.Records.Add(r.ToSnapshot());
+                }
+            }
+            if (activeSieges != null)
+            {
+                for (int i = 0; i < activeSieges.Count; i++)
+                {
+                    var s = activeSieges[i];
+                    if (s == null || string.IsNullOrWhiteSpace(s.planetId)) continue;
+                    snap.ActiveSieges.Add(new ConquestServerSiegeSnapshot
+                    {
+                        PlanetId = s.planetId,
+                        PlanetName = s.planetName ?? string.Empty,
+                        SiegeId = s.siegeId ?? string.Empty,
+                        Active = s.active,
+                        ColonyLevel = s.colonyLevel,
+                        SiegeStrength = s.siegeStrength,
+                        StartedAtIso = !string.IsNullOrWhiteSpace(s.startedAtIso) ? s.startedAtIso : (s.startedAt ?? string.Empty),
+                        ExpiresAtIso = !string.IsNullOrWhiteSpace(s.expiresAtIso) ? s.expiresAtIso : (s.expiresAt ?? string.Empty),
+                        SiegeLastResolvedAtIso = string.Empty
+                    });
+                }
+            }
+            return snap;
+        }
     }
 
     [Serializable]
@@ -337,6 +426,7 @@ namespace PlanetDiscover.Backend
         public int tileX;
         public int tileZ;
         public bool allowRelocate;
+        public int heroLevel = 1;
     }
 
     [Serializable]
@@ -395,6 +485,11 @@ namespace PlanetDiscover.Backend
         public string error;
         public string planetId;
         public int colonyLevel;
+        public bool upgrading;
+        public int upgradingTargetLevel;
+        public float upgradeDurationSeconds;
+        public string upgradeStartedAtIso;
+        public string upgradeCompletesAtIso;
         public ConquestCostDto cost = new ConquestCostDto();
         public ConquestCostDto nextUpgradeCost;
         public bool hasNextUpgradeCost;
@@ -403,6 +498,27 @@ namespace PlanetDiscover.Backend
         public ConquestStateDto state;
 
         public bool HasEffectiveNextUpgradeCost => hasNextUpgradeCost || (nextUpgradeCost != null && !nextUpgradeCost.IsZero);
+    }
+
+    [Serializable]
+    public sealed class ConquestCancelColonyUpgradeBody
+    {
+        public string accountId;
+        public string planetId;
+    }
+
+    [Serializable]
+    public sealed class ConquestCancelColonyUpgradeApiResponseDto
+    {
+        public bool ok;
+        public string code;
+        public string error;
+        public string planetId;
+        public int canceledTargetLevel;
+        public ConquestCostDto refund = new ConquestCostDto();
+        public ConquestWalletDto newWallet;
+        public ConquestRecordDto record;
+        public ConquestStateDto state;
     }
 
     [Serializable]
@@ -583,6 +699,7 @@ namespace PlanetDiscover.Backend
         public const string ReportBattleRoute = "/api/conquest/report-battle";
         public const string FoundColonyRoute = "/api/conquest/found-colony";
         public const string UpgradeColonyRoute = "/api/conquest/upgrade-colony";
+        public const string CancelColonyUpgradeRoute = "/api/conquest/cancel-colony-upgrade";
         public const string CollectTributesRoute = "/api/conquest/collect-tributes";
         public const string TriggerSiegeRoute = "/api/conquest/trigger-siege";
         public const string ResolveSiegeRoute = "/api/conquest/resolve-siege";
@@ -596,6 +713,7 @@ namespace PlanetDiscover.Backend
         private bool _isFlushing;
         private int _flushGeneration;
         private long _lastFlushActivityUtcMs;
+        private List<ConquestPendingOpDto> _inFlightBatch;
 
         public PlanetConquestApiClient()
             : this(BackendEndpointConfig.ResolveApiBaseUrl(), new UnityWebRequestVpsTransport())
@@ -626,6 +744,13 @@ namespace PlanetDiscover.Backend
             return $"{StateRoute}?accountId={clean}";
         }
 
+        private static float SanitizeDurationSeconds(float durationSeconds)
+        {
+            if (float.IsNaN(durationSeconds) || float.IsInfinity(durationSeconds))
+                return 0f;
+            return Math.Max(0f, durationSeconds);
+        }
+
         public static string SerializeStartBattleJson(ConquestStartBattleBody body)
         {
             if (body == null)
@@ -654,6 +779,7 @@ namespace PlanetDiscover.Backend
         {
             if (body == null)
                 return JsonUtility.ToJson(new ConquestReportBattleNoBattleIdBody());
+            float safeDuration = SanitizeDurationSeconds(body.durationSeconds);
             string baseJson;
             if (string.IsNullOrWhiteSpace(body.battleId))
             {
@@ -664,7 +790,7 @@ namespace PlanetDiscover.Backend
                     won = body.won,
                     orbitCleared = body.orbitCleared,
                     heroLevel = body.heroLevel,
-                    durationSeconds = body.durationSeconds,
+                    durationSeconds = safeDuration,
                     troopsTrained = body.troopsTrained,
                     creepsKilled = body.creepsKilled,
                     relaysCaptured = body.relaysCaptured,
@@ -680,7 +806,7 @@ namespace PlanetDiscover.Backend
                     won = body.won,
                     orbitCleared = body.orbitCleared,
                     heroLevel = body.heroLevel,
-                    durationSeconds = body.durationSeconds,
+                    durationSeconds = safeDuration,
                     troopsTrained = body.troopsTrained,
                     creepsKilled = body.creepsKilled,
                     relaysCaptured = body.relaysCaptured,
@@ -738,8 +864,20 @@ namespace PlanetDiscover.Backend
             needComma = true;
         }
 
-        public static string SerializeFoundColonyJson(ConquestFoundColonyBody body) =>
-            JsonUtility.ToJson(body ?? new ConquestFoundColonyBody());
+        public static string SerializeFoundColonyJson(ConquestFoundColonyBody body)
+        {
+            if (body == null)
+                return JsonUtility.ToJson(new ConquestFoundColonyBody());
+            return JsonUtility.ToJson(new ConquestFoundColonyBody
+            {
+                accountId = body.accountId,
+                planetId = body.planetId,
+                tileX = body.tileX,
+                tileZ = body.tileZ,
+                allowRelocate = body.allowRelocate,
+                heroLevel = Math.Max(1, body.heroLevel)
+            });
+        }
 
         public static string SerializeUpgradeColonyJson(ConquestUpgradeColonyBody body)
         {
@@ -753,6 +891,16 @@ namespace PlanetDiscover.Backend
             }
             return JsonUtility.ToJson(body);
         }
+
+        public static string SerializeCancelColonyUpgradeJson(string accountId, string planetId) =>
+            JsonUtility.ToJson(new ConquestCancelColonyUpgradeBody
+            {
+                accountId = (accountId ?? string.Empty).Trim(),
+                planetId = (planetId ?? string.Empty).Trim()
+            });
+
+        public static string SerializeCancelColonyUpgradeJson(ConquestCancelColonyUpgradeBody body) =>
+            SerializeCancelColonyUpgradeJson(body != null ? body.accountId : null, body != null ? body.planetId : null);
 
         public static string SerializeCollectTributesJson(string accountId, string planetId = null)
         {
@@ -773,7 +921,7 @@ namespace PlanetDiscover.Backend
         {
             if (body == null)
                 return JsonUtility.ToJson(new ConquestResolveSiegeNoBattleIdBody());
-            float safeDuration = Math.Max(0f, body.durationSeconds);
+            float safeDuration = SanitizeDurationSeconds(body.durationSeconds);
             if (string.IsNullOrWhiteSpace(body.battleId))
             {
                 return JsonUtility.ToJson(new ConquestResolveSiegeNoBattleIdBody
@@ -940,6 +1088,18 @@ namespace PlanetDiscover.Backend
             bool allowRelocate,
             bool blocking,
             Action<VpsResult<ConquestFoundColonyResponseDto>> cb)
+            => FoundColony(token, accountId, planetId, tileX, tileZ, allowRelocate, blocking, cb, heroLevel: 1);
+
+        public void FoundColony(
+            string token,
+            string accountId,
+            string planetId,
+            int tileX,
+            int tileZ,
+            bool allowRelocate,
+            bool blocking,
+            Action<VpsResult<ConquestFoundColonyResponseDto>> cb,
+            int heroLevel)
         {
             FoundColony(token, new ConquestFoundColonyBody
             {
@@ -947,7 +1107,8 @@ namespace PlanetDiscover.Backend
                 planetId = (planetId ?? string.Empty).Trim(),
                 tileX = tileX,
                 tileZ = tileZ,
-                allowRelocate = allowRelocate
+                allowRelocate = allowRelocate,
+                heroLevel = Math.Max(1, heroLevel)
             }, blocking, cb);
         }
 
@@ -974,6 +1135,17 @@ namespace PlanetDiscover.Backend
                 wallet = wallet
             };
             Send(Req("POST", UpgradeColonyRoute, token, SerializeUpgradeColonyJson(body)), blocking, cb);
+        }
+
+        public void CancelColonyUpgrade(
+            string token,
+            string accountId,
+            string planetId,
+            bool blocking,
+            Action<VpsResult<ConquestCancelColonyUpgradeApiResponseDto>> cb)
+        {
+            string json = SerializeCancelColonyUpgradeJson(accountId, planetId);
+            Send(Req("POST", CancelColonyUpgradeRoute, token, json), blocking, cb);
         }
 
         public void CollectTributes(
@@ -1172,7 +1344,8 @@ namespace PlanetDiscover.Backend
                 planetId = cleanPlanet,
                 tileX = safe.tileX,
                 tileZ = safe.tileZ,
-                allowRelocate = safe.allowRelocate
+                allowRelocate = safe.allowRelocate,
+                heroLevel = Math.Max(1, safe.heroLevel)
             });
             string key = string.IsNullOrWhiteSpace(idempotencyKey)
                 ? $"found_colony:{cleanAccount.ToLowerInvariant()}:{cleanPlanet.ToLowerInvariant()}:{safe.tileX}:{safe.tileZ}:{(safe.allowRelocate ? 1 : 0)}"
@@ -1195,6 +1368,21 @@ namespace PlanetDiscover.Backend
                 ? BuildIdempotencyKey(UpgradeColonyRoute, cleanAccount, cleanPlanet, json)
                 : idempotencyKey.Trim();
             return BuildPendingOp("POST", UpgradeColonyRoute, cleanAccount, cleanPlanet, json, key, nowUtcMs);
+        }
+
+        public static ConquestPendingOpDto CreateCancelColonyUpgradePendingOp(
+            string accountId,
+            string planetId,
+            string idempotencyKey = null,
+            long? nowUtcMs = null)
+        {
+            string cleanAccount = (accountId ?? string.Empty).Trim();
+            string cleanPlanet = (planetId ?? string.Empty).Trim();
+            string json = SerializeCancelColonyUpgradeJson(cleanAccount, cleanPlanet);
+            string key = string.IsNullOrWhiteSpace(idempotencyKey)
+                ? BuildIdempotencyKey(CancelColonyUpgradeRoute, cleanAccount, cleanPlanet, json)
+                : idempotencyKey.Trim();
+            return BuildPendingOp("POST", CancelColonyUpgradeRoute, cleanAccount, cleanPlanet, json, key, nowUtcMs);
         }
 
         public static ConquestPendingOpDto CreateCollectTributesPendingOp(string accountId, string planetId = null, string idempotencyKey = null, long? nowUtcMs = null)
@@ -1231,6 +1419,19 @@ namespace PlanetDiscover.Backend
                 ? $"resolve_siege:{cleanAccount.ToLowerInvariant()}:{cleanPlanet.ToLowerInvariant()}:{(safe.won ? 1 : 0)}:{(cleanBattleId ?? "none")}"
                 : idempotencyKey.Trim();
             return BuildPendingOp("POST", ResolveSiegeRoute, cleanAccount, cleanPlanet, json, key, nowUtcMs);
+        }
+
+        public static ConquestPendingOpDto CreateResetPendingOp(string accountId, string idempotencyKey = null, long? nowUtcMs = null)
+        {
+            string cleanAccount = (accountId ?? string.Empty).Trim();
+            string json = SerializeResetJson(cleanAccount);
+            long effectiveTs = nowUtcMs.HasValue && nowUtcMs.Value > 0
+                ? nowUtcMs.Value
+                : DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
+            string key = string.IsNullOrWhiteSpace(idempotencyKey)
+                ? $"reset:{cleanAccount.ToLowerInvariant()}:{effectiveTs}"
+                : idempotencyKey.Trim();
+            return BuildPendingOp("POST", ResetRoute, cleanAccount, string.Empty, json, key, effectiveTs);
         }
 
         public static string SerializePendingOpsJson(IReadOnlyList<ConquestPendingOpDto> ops)
@@ -1346,7 +1547,12 @@ namespace PlanetDiscover.Backend
         public void ClearPendingOps()
         {
             lock (_pendingLock)
+            {
                 _pendingOps.Clear();
+                _inFlightBatch = null;
+                _isFlushing = false;
+                _flushGeneration++;
+            }
         }
 
         public string ExportPendingOpsJson()
@@ -1612,8 +1818,12 @@ namespace PlanetDiscover.Backend
             string cleanFilter = string.IsNullOrWhiteSpace(accountIdFilter) ? null : accountIdFilter.Trim();
 
             List<ConquestPendingOpDto> batch = null;
+            List<int> batchEpochs = null;
             var affectedAccounts = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            var blockedState = new PendingDependencyState();
+            var resetTimestampsByAccount = new Dictionary<string, List<long>>(StringComparer.OrdinalIgnoreCase);
             int myFlushGen = 0;
+            bool recoveredOrphans = false;
 
             lock (_pendingLock)
             {
@@ -1621,7 +1831,21 @@ namespace PlanetDiscover.Backend
                 {
                     if (realNowMs - _lastFlushActivityUtcMs > FlushStuckTimeoutMs)
                     {
-                        Debug.LogWarning("[ConquestApi] Flush anterior excedeu limite de seguranca sem callback; reiniciando trava _isFlushing.");
+                        Debug.LogWarning("[ConquestApi] Flush anterior excedeu limite de seguranca sem callback; reiniciando trava _isFlushing e reenfileirando lote orfao.");
+                        if (_inFlightBatch != null && _inFlightBatch.Count > 0)
+                        {
+                            for (int i = 0; i < _inFlightBatch.Count; i++)
+                            {
+                                var orphan = _inFlightBatch[i];
+                                if (orphan == null) continue;
+                                if (EnqueueNormalizedLocked(orphan))
+                                {
+                                    affectedAccounts.Add((orphan.accountId ?? string.Empty).Trim());
+                                    recoveredOrphans = true;
+                                }
+                            }
+                        }
+                        _inFlightBatch = null;
                         _isFlushing = false;
                         _flushGeneration++;
                     }
@@ -1634,7 +1858,21 @@ namespace PlanetDiscover.Backend
 
                 if (!_isFlushing)
                 {
-                    var unreadyMinPriorityByPlanet = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+                    for (int i = 0; i < _pendingOps.Count; i++)
+                    {
+                        var op = _pendingOps[i];
+                        if (op == null || !IsResetRoute(op.route)) continue;
+                        string opAcc = (op.accountId ?? string.Empty).Trim();
+                        if (!resetTimestampsByAccount.TryGetValue(opAcc, out var list))
+                        {
+                            list = new List<long>();
+                            resetTimestampsByAccount[opAcc] = list;
+                        }
+                        list.Add(op.createdAtUtcMs);
+                    }
+                    foreach (var kv in resetTimestampsByAccount)
+                        kv.Value.Sort();
+
                     for (int i = 0; i < _pendingOps.Count; i++)
                     {
                         var op = _pendingOps[i];
@@ -1644,12 +1882,11 @@ namespace PlanetDiscover.Backend
                             continue;
                         if (op.nextAttemptAtUtcMs <= effectiveNowMs)
                             continue;
-                        string depKey = BuildDependencyKey(opAcc, op.planetId);
-                        int prio = ResolvePendingRoutePriority(op.route);
-                        MarkBlockedDependency(unreadyMinPriorityByPlanet, depKey, prio);
+                        int epoch = ResolveAccountResetEpoch(resetTimestampsByAccount, opAcc, op.createdAtUtcMs);
+                        blockedState.MarkBlocked(opAcc, op.planetId, op.route, epoch);
                     }
 
-                    var candidates = new List<int>();
+                    var candidates = new List<(int index, int epoch, int priority, long createdAt)>();
                     for (int i = 0; i < _pendingOps.Count; i++)
                     {
                         var op = _pendingOps[i];
@@ -1659,28 +1896,37 @@ namespace PlanetDiscover.Backend
                             continue;
                         if (op.nextAttemptAtUtcMs > effectiveNowMs)
                             continue;
-                        string depKey = BuildDependencyKey(opAcc, op.planetId);
-                        int prio = ResolvePendingRoutePriority(op.route);
-                        if (!string.IsNullOrEmpty(depKey)
-                            && unreadyMinPriorityByPlanet.TryGetValue(depKey, out int blockedPrio)
-                            && prio >= blockedPrio)
+                        int epoch = ResolveAccountResetEpoch(resetTimestampsByAccount, opAcc, op.createdAtUtcMs);
+                        if (blockedState.IsBlocked(opAcc, op.planetId, op.route, epoch))
                         {
                             summary.DeferredDependency++;
                             continue;
                         }
-                        candidates.Add(i);
+                        candidates.Add((i, epoch, ResolvePendingRoutePriority(op.route), op.createdAtUtcMs));
                     }
 
-                    candidates.Sort((a, b) => ComparePendingOps(_pendingOps[a], _pendingOps[b]));
+                    candidates.Sort((a, b) =>
+                    {
+                        int cmp = a.epoch.CompareTo(b.epoch);
+                        if (cmp != 0) return cmp;
+                        cmp = a.priority.CompareTo(b.priority);
+                        if (cmp != 0) return cmp;
+                        cmp = a.createdAt.CompareTo(b.createdAt);
+                        if (cmp != 0) return cmp;
+                        return a.index.CompareTo(b.index);
+                    });
+
                     int take = Math.Min(maxItems, candidates.Count);
                     batch = new List<ConquestPendingOpDto>(take);
+                    batchEpochs = new List<int>(take);
                     var selectedSet = new HashSet<int>();
                     for (int i = 0; i < take; i++)
                     {
-                        int idx = candidates[i];
-                        selectedSet.Add(idx);
-                        var selectedOp = _pendingOps[idx];
+                        var cand = candidates[i];
+                        selectedSet.Add(cand.index);
+                        var selectedOp = _pendingOps[cand.index];
                         batch.Add(selectedOp);
+                        batchEpochs.Add(cand.epoch);
                         affectedAccounts.Add((selectedOp.accountId ?? string.Empty).Trim());
                     }
                     for (int i = _pendingOps.Count - 1; i >= 0; i--)
@@ -1693,6 +1939,7 @@ namespace PlanetDiscover.Backend
                         _isFlushing = true;
                         myFlushGen = ++_flushGeneration;
                         _lastFlushActivityUtcMs = realNowMs;
+                        _inFlightBatch = new List<ConquestPendingOpDto>(batch);
                     }
                     else
                     {
@@ -1701,15 +1948,17 @@ namespace PlanetDiscover.Backend
                 }
             }
 
+            if (recoveredOrphans && (batch == null || batch.Count == 0))
+                PersistAffectedAccountsAfterFlush(cleanFilter, affectedAccounts);
+
             if (batch == null || batch.Count == 0)
             {
                 onDone?.Invoke(summary);
                 return;
             }
 
-            var blockedPriorityByPlanet = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
             bool authAborted = false;
-            bool queueDirty = false;
+            bool queueDirty = recoveredOrphans;
             bool finished = false;
 
             void NotifyStateSynced(ConquestStateResponseDto stateDto)
@@ -1750,7 +1999,10 @@ namespace PlanetDiscover.Backend
                     finished = true;
                     isCurrent = myFlushGen == _flushGeneration;
                     if (isCurrent)
+                    {
                         _isFlushing = false;
+                        _inFlightBatch = null;
+                    }
                     summary.Remaining = _pendingOps.Count;
                 }
                 if (queueDirty)
@@ -1763,6 +2015,23 @@ namespace PlanetDiscover.Backend
             {
                 lock (_pendingLock)
                     EnqueueNormalizedLocked(item);
+            }
+
+            void RemoveInFlight(ConquestPendingOpDto item)
+            {
+                lock (_pendingLock)
+                {
+                    if (_inFlightBatch == null || item == null) return;
+                    for (int i = 0; i < _inFlightBatch.Count; i++)
+                    {
+                        if (ReferenceEquals(_inFlightBatch[i], item)
+                            || string.Equals(_inFlightBatch[i]?.idempotencyKey, item.idempotencyKey, StringComparison.Ordinal))
+                        {
+                            _inFlightBatch.RemoveAt(i);
+                            break;
+                        }
+                    }
+                }
             }
 
             void TouchFlushActivity()
@@ -1792,21 +2061,20 @@ namespace PlanetDiscover.Backend
                     }
 
                     var item = batch[index];
-                    int priority = ResolvePendingRoutePriority(item.route);
-                    string depKey = BuildDependencyKey(item.accountId, item.planetId);
+                    int itemEpoch = batchEpochs[index];
 
                     if (authAborted)
                     {
+                        RemoveInFlight(item);
                         ReenqueueUntouched(item);
                         summary.DeferredAuth++;
                         Step(index + 1);
                         return;
                     }
 
-                    if (!string.IsNullOrEmpty(depKey)
-                        && blockedPriorityByPlanet.TryGetValue(depKey, out int blockedPrio)
-                        && priority >= blockedPrio)
+                    if (blockedState.IsBlocked(item.accountId, item.planetId, item.route, itemEpoch))
                     {
+                        RemoveInFlight(item);
                         ReenqueueUntouched(item);
                         summary.DeferredDependency++;
                         Step(index + 1);
@@ -1832,6 +2100,7 @@ namespace PlanetDiscover.Backend
                         if (stepped) return;
                         stepped = true;
 
+                        bool ok = false;
                         try
                         {
                             lock (_pendingLock)
@@ -1841,9 +2110,14 @@ namespace PlanetDiscover.Backend
                                 _lastFlushActivityUtcMs = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
                             }
 
+                            RemoveInFlight(item);
+
+                            long callbackNowMs = nowUtcMs.HasValue && nowUtcMs.Value > 0
+                                ? nowUtcMs.Value
+                                : DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
                             int status = res != null ? res.Status : 0;
                             bool isInvalid2xxPayload = res != null && status >= 200 && status < 300 && res.Body == null;
-                            bool ok = res != null && status >= 200 && status < 300 && res.Body != null && res.Body.ok;
+                            ok = res != null && status >= 200 && status < 300 && res.Body != null && res.Body.ok;
 
                             if (ok)
                             {
@@ -1856,12 +2130,12 @@ namespace PlanetDiscover.Backend
                                 item.lastStatus = status;
                                 item.lastErrorCode = res?.Body?.code ?? "unauthorized";
                                 item.lastError = res?.Body?.error ?? FormatLocalizedError("unauthorized", null, status);
-                                item.nextAttemptAtUtcMs = effectiveNowMs + ComputeRetryBackoffMs(Math.Max(1, item.attempts + 1));
+                                item.nextAttemptAtUtcMs = callbackNowMs + 1000L;
                                 ReenqueueUntouched(item);
                                 summary.DeferredAuth++;
                                 queueDirty = true;
                                 authAborted = true;
-                                MarkBlockedDependency(blockedPriorityByPlanet, depKey, priority);
+                                blockedState.MarkBlocked(item.accountId, item.planetId, item.route, itemEpoch);
                             }
                             else if (isInvalid2xxPayload || IsTransientHttpStatus(status))
                             {
@@ -1880,7 +2154,7 @@ namespace PlanetDiscover.Backend
                                 queueDirty = true;
                                 if (item.attempts < MaxPendingRetryAttempts)
                                 {
-                                    item.nextAttemptAtUtcMs = effectiveNowMs + ComputeRetryBackoffMs(item.attempts);
+                                    item.nextAttemptAtUtcMs = callbackNowMs + ComputeRetryBackoffMs(item.attempts);
                                     ReenqueueUntouched(item);
                                     summary.Requeued++;
                                 }
@@ -1889,7 +2163,7 @@ namespace PlanetDiscover.Backend
                                     summary.Dropped++;
                                     NotifyOpDropped(item);
                                 }
-                                MarkBlockedDependency(blockedPriorityByPlanet, depKey, priority);
+                                blockedState.MarkBlocked(item.accountId, item.planetId, item.route, itemEpoch);
                             }
                             else
                             {
@@ -1898,17 +2172,21 @@ namespace PlanetDiscover.Backend
                                 item.lastError = res?.Body?.error ?? FormatLocalizedError(item.lastErrorCode, null, status);
                                 summary.Dropped++;
                                 queueDirty = true;
+                                NotifyStateSynced(res?.Body);
                                 NotifyOpDropped(item);
-                                MarkBlockedDependency(blockedPriorityByPlanet, depKey, priority);
+                                blockedState.MarkBlocked(item.accountId, item.planetId, item.route, itemEpoch);
                             }
                         }
                         catch (Exception ex)
                         {
                             Debug.LogWarning($"[ConquestApi] Excecao ao processar resposta do flush ({item.route}): {ex.Message}");
-                            ReenqueueUntouched(item);
-                            queueDirty = true;
-                            summary.Requeued++;
-                            MarkBlockedDependency(blockedPriorityByPlanet, depKey, priority);
+                            if (!ok)
+                            {
+                                ReenqueueUntouched(item);
+                                queueDirty = true;
+                                summary.Requeued++;
+                                blockedState.MarkBlocked(item.accountId, item.planetId, item.route, itemEpoch);
+                            }
                         }
 
                         TouchFlushActivity();
@@ -1919,7 +2197,10 @@ namespace PlanetDiscover.Backend
                 {
                     Debug.LogWarning($"[ConquestApi] Excecao durante flush da fila offline: {ex.Message}");
                     for (int i = index; i < batch.Count; i++)
+                    {
+                        RemoveInFlight(batch[i]);
                         ReenqueueUntouched(batch[i]);
+                    }
                     queueDirty = true;
                     FinishFlush();
                 }
@@ -2558,6 +2839,36 @@ namespace PlanetDiscover.Backend
                             "Fehler auf dem Eroberungsserver.",
                             "حدث خطأ في خادم الفتح.");
                     return true;
+                case "upgrade_in_progress":
+                    message = PickLang(lang,
+                        "A colony upgrade is already in progress on this planet.",
+                        "Já existe uma evolução de colônia em andamento neste planeta.",
+                        "Já existe uma evolução de colónia em curso neste planeta.",
+                        "该星球已有殖民地升级正在进行中。",
+                        "Une amélioration de colonie est déjà en cours sur cette planète.",
+                        "Auf diesem Planeten läuft bereits eine Kolonieverbesserung.",
+                        "توجد ترقية مستعمرة قيد التنفيذ بالفعل على هذا الكوكب.");
+                    return true;
+                case "no_upgrade_in_progress":
+                    message = PickLang(lang,
+                        "There is no colony upgrade in progress to cancel.",
+                        "Não há evolução de colônia em andamento para cancelar.",
+                        "Não há evolução de colónia em curso para cancelar.",
+                        "当前没有可取消的殖民地升级。",
+                        "Aucune amélioration de colonie en cours à annuler.",
+                        "Es läuft keine Kolonieverbesserung zum Abbrechen.",
+                        "لا توجد ترقية مستعمرة قيد التنفيذ لإلغائها.");
+                    return true;
+                case "invalid_body":
+                    message = PickLang(lang,
+                        "Invalid request body sent to the conquest server.",
+                        "Corpo da requisição inválido enviado ao servidor de conquista.",
+                        "Corpo do pedido inválido enviado ao servidor de conquista.",
+                        "发送到征服服务器的请求正文无效。",
+                        "Corps de requête invalide envoyé au serveur de conquête.",
+                        "Ungültiger Anfragetext an den Eroberungsserver gesendet.",
+                        "محتوى الطلب المرسل إلى خادم الفتح غير صالح.");
+                    return true;
                 default:
                     message = null;
                     return false;
@@ -2696,6 +3007,118 @@ namespace PlanetDiscover.Backend
             return bestIdx;
         }
 
+        private static bool IsResetRoute(string route)
+        {
+            if (string.IsNullOrWhiteSpace(route)) return false;
+            return route.Trim().StartsWith(ResetRoute, StringComparison.OrdinalIgnoreCase);
+        }
+
+        private static bool IsCollectTributesRoute(string route)
+        {
+            if (string.IsNullOrWhiteSpace(route)) return false;
+            return route.Trim().StartsWith(CollectTributesRoute, StringComparison.OrdinalIgnoreCase);
+        }
+
+        private static int ResolveAccountResetEpoch(Dictionary<string, List<long>> resetTimestampsByAccount, string accountId, long createdAtUtcMs)
+        {
+            if (resetTimestampsByAccount == null || string.IsNullOrEmpty(accountId))
+                return 0;
+            if (!resetTimestampsByAccount.TryGetValue(accountId, out var list) || list == null || list.Count == 0)
+                return 0;
+            int epoch = 0;
+            for (int i = 0; i < list.Count; i++)
+            {
+                if (list[i] < createdAtUtcMs)
+                    epoch++;
+                else
+                    break;
+            }
+            return epoch;
+        }
+
+        private sealed class PendingDependencyState
+        {
+            private readonly Dictionary<string, int> _blockedKeyPrios = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+            private readonly Dictionary<string, int> _minBlockedEpochByAccount = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+            private readonly Dictionary<string, int> _minBlockedNonResetEpochByAccount = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+            private readonly Dictionary<string, int> _minBlockedResetEpochByAccount = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+            private readonly Dictionary<string, int> _minCollectAllBlockedPrioByAccountEpoch = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+
+            public void MarkBlocked(string accountId, string planetId, string route, int epoch)
+            {
+                string acc = (accountId ?? string.Empty).Trim().ToLowerInvariant();
+                int prio = ResolvePendingRoutePriority(route);
+                bool isReset = IsResetRoute(route);
+                string depKey = BuildDependencyKey(acc, planetId, route);
+
+                if (!string.IsNullOrEmpty(acc))
+                {
+                    SetMin(_minBlockedEpochByAccount, acc, epoch);
+                    if (isReset)
+                        SetMin(_minBlockedResetEpochByAccount, acc, epoch);
+                    else
+                        SetMin(_minBlockedNonResetEpochByAccount, acc, epoch);
+
+                    if (!isReset && prio <= 8)
+                    {
+                        string accEpochKey = acc + "|" + epoch;
+                        SetMin(_minCollectAllBlockedPrioByAccountEpoch, accEpochKey, prio);
+                    }
+                }
+
+                if (!string.IsNullOrEmpty(depKey))
+                {
+                    string scopedKey = epoch + "|" + depKey;
+                    SetMin(_blockedKeyPrios, scopedKey, prio);
+                }
+            }
+
+            public bool IsBlocked(string accountId, string planetId, string route, int epoch)
+            {
+                string acc = (accountId ?? string.Empty).Trim().ToLowerInvariant();
+                int prio = ResolvePendingRoutePriority(route);
+                bool isReset = IsResetRoute(route);
+                bool isCollectAll = IsCollectTributesRoute(route) && string.IsNullOrWhiteSpace(planetId);
+
+                if (!string.IsNullOrEmpty(acc))
+                {
+                    if (_minBlockedEpochByAccount.TryGetValue(acc, out int minAnyEpoch) && epoch > minAnyEpoch)
+                        return true;
+                    if (isReset)
+                    {
+                        if (_minBlockedNonResetEpochByAccount.TryGetValue(acc, out int minNonResetEpoch) && epoch >= minNonResetEpoch)
+                            return true;
+                        if (_minBlockedResetEpochByAccount.TryGetValue(acc, out int minResetEpoch) && epoch >= minResetEpoch)
+                            return true;
+                    }
+                    if (isCollectAll)
+                    {
+                        string accEpochKey = acc + "|" + epoch;
+                        if (_minCollectAllBlockedPrioByAccountEpoch.TryGetValue(accEpochKey, out int minPrioForAll) && prio >= minPrioForAll)
+                            return true;
+                    }
+                    string collectAllKey = epoch + "|" + acc + "|__all__";
+                    if (_blockedKeyPrios.TryGetValue(collectAllKey, out int blockedAllPrio) && prio >= blockedAllPrio)
+                        return true;
+                }
+
+                string depKey = BuildDependencyKey(acc, planetId, route);
+                if (!string.IsNullOrEmpty(depKey))
+                {
+                    string scopedKey = epoch + "|" + depKey;
+                    if (_blockedKeyPrios.TryGetValue(scopedKey, out int blockedPrio) && prio >= blockedPrio)
+                        return true;
+                }
+                return false;
+            }
+
+            private static void SetMin(Dictionary<string, int> map, string key, int value)
+            {
+                if (!map.TryGetValue(key, out int existing) || value < existing)
+                    map[key] = value;
+            }
+        }
+
         private static int ResolvePendingRoutePriority(string route)
         {
             if (string.IsNullOrWhiteSpace(route)) return 10;
@@ -2708,6 +3131,7 @@ namespace PlanetDiscover.Backend
             if (r.StartsWith(StartSiegeBattleRoute, StringComparison.OrdinalIgnoreCase)) return 5;
             if (r.StartsWith(ResolveSiegeRoute, StringComparison.OrdinalIgnoreCase)) return 6;
             if (r.StartsWith(UpgradeColonyRoute, StringComparison.OrdinalIgnoreCase)) return 7;
+            if (r.StartsWith(CancelColonyUpgradeRoute, StringComparison.OrdinalIgnoreCase)) return 7;
             if (r.StartsWith(CollectTributesRoute, StringComparison.OrdinalIgnoreCase)) return 8;
             if (r.StartsWith(ResetRoute, StringComparison.OrdinalIgnoreCase)) return 9;
             return 10;
@@ -2723,11 +3147,13 @@ namespace PlanetDiscover.Backend
             return ta.CompareTo(tb);
         }
 
-        private static string BuildDependencyKey(string accountId, string planetId)
+        private static string BuildDependencyKey(string accountId, string planetId, string route = null)
         {
-            if (string.IsNullOrWhiteSpace(planetId))
-                return string.Empty;
             string acc = (accountId ?? string.Empty).Trim().ToLowerInvariant();
+            if (IsResetRoute(route))
+                return acc + "|*";
+            if (string.IsNullOrWhiteSpace(planetId))
+                return IsCollectTributesRoute(route) ? (acc + "|__all__") : string.Empty;
             string pl = planetId.Trim().ToLowerInvariant();
             return acc + "|" + pl;
         }
@@ -2782,8 +3208,46 @@ namespace PlanetDiscover.Backend
             if (dto == null || string.IsNullOrEmpty(rawJson))
                 return;
 
-            if (dto is ConquestFoundColonyResponseDto fc)
+            if (dto is ConquestStateResponseDto st)
             {
+                st.HasServerState = InspectTopLevelJsonField(rawJson, "state") == JsonFieldPresence.NonNull;
+                if (!st.HasServerState)
+                    st.state = null;
+            }
+            else if (dto is ConquestClearOrbitResponseDto co)
+            {
+                if (InspectTopLevelJsonField(rawJson, "record") != JsonFieldPresence.NonNull)
+                    co.record = null;
+                if (InspectTopLevelJsonField(rawJson, "state") != JsonFieldPresence.NonNull)
+                    co.state = null;
+            }
+            else if (dto is ConquestStartBattleResponseDto sb)
+            {
+                if (InspectTopLevelJsonField(rawJson, "record") != JsonFieldPresence.NonNull)
+                    sb.record = null;
+                if (InspectTopLevelJsonField(rawJson, "state") != JsonFieldPresence.NonNull)
+                    sb.state = null;
+            }
+            else if (dto is ConquestReportBattleResponseDto rb)
+            {
+                if (InspectTopLevelJsonField(rawJson, "record") != JsonFieldPresence.NonNull)
+                    rb.record = null;
+                if (InspectTopLevelJsonField(rawJson, "state") != JsonFieldPresence.NonNull)
+                    rb.state = null;
+                if (InspectTopLevelJsonField(rawJson, "rewards") != JsonFieldPresence.NonNull)
+                    rb.rewards = new ConquestRewardsDto();
+                if (InspectTopLevelJsonField(rawJson, "loot") != JsonFieldPresence.NonNull)
+                    rb.loot = null;
+            }
+            else if (dto is ConquestFoundColonyResponseDto fc)
+            {
+                if (InspectTopLevelJsonField(rawJson, "record") != JsonFieldPresence.NonNull)
+                    fc.record = null;
+                if (InspectTopLevelJsonField(rawJson, "state") != JsonFieldPresence.NonNull)
+                    fc.state = null;
+                if (InspectTopLevelJsonField(rawJson, "rewards") != JsonFieldPresence.NonNull)
+                    fc.rewards = new ConquestRewardsDto();
+
                 JsonFieldPresence rewardField = InspectTopLevelJsonField(rawJson, "reward");
                 JsonFieldPresence hasRewardField = InspectTopLevelJsonField(rawJson, "hasReward");
                 if (rewardField == JsonFieldPresence.Null)
@@ -2808,6 +3272,15 @@ namespace PlanetDiscover.Backend
             }
             else if (dto is ConquestUpgradeColonyResponseDto uc)
             {
+                if (InspectTopLevelJsonField(rawJson, "record") != JsonFieldPresence.NonNull)
+                    uc.record = null;
+                if (InspectTopLevelJsonField(rawJson, "state") != JsonFieldPresence.NonNull)
+                    uc.state = null;
+                if (InspectTopLevelJsonField(rawJson, "newWallet") != JsonFieldPresence.NonNull)
+                    uc.newWallet = null;
+                if (InspectTopLevelJsonField(rawJson, "cost") != JsonFieldPresence.NonNull)
+                    uc.cost = new ConquestCostDto();
+
                 JsonFieldPresence nextCostField = InspectTopLevelJsonField(rawJson, "nextUpgradeCost");
                 JsonFieldPresence hasNextCostField = InspectTopLevelJsonField(rawJson, "hasNextUpgradeCost");
                 if (nextCostField == JsonFieldPresence.Null)
@@ -2830,9 +3303,44 @@ namespace PlanetDiscover.Backend
                     uc.nextUpgradeCost = null;
                 }
             }
-            else if (dto is ConquestStateResponseDto st)
+            else if (dto is ConquestCancelColonyUpgradeApiResponseDto cc)
             {
-                st.HasServerState = InspectTopLevelJsonField(rawJson, "state") == JsonFieldPresence.NonNull;
+                if (InspectTopLevelJsonField(rawJson, "record") != JsonFieldPresence.NonNull)
+                    cc.record = null;
+                if (InspectTopLevelJsonField(rawJson, "state") != JsonFieldPresence.NonNull)
+                    cc.state = null;
+                if (InspectTopLevelJsonField(rawJson, "newWallet") != JsonFieldPresence.NonNull)
+                    cc.newWallet = null;
+                if (InspectTopLevelJsonField(rawJson, "refund") != JsonFieldPresence.NonNull)
+                    cc.refund = new ConquestCostDto();
+            }
+            else if (dto is ConquestCollectTributesResponseDto ct)
+            {
+                if (InspectTopLevelJsonField(rawJson, "state") != JsonFieldPresence.NonNull)
+                    ct.state = null;
+                if (InspectTopLevelJsonField(rawJson, "collected") != JsonFieldPresence.NonNull)
+                    ct.collected = new ConquestCollectedTributesDto();
+            }
+            else if (dto is ConquestTriggerSiegeResponseDto ts)
+            {
+                if (InspectTopLevelJsonField(rawJson, "state") != JsonFieldPresence.NonNull)
+                    ts.state = null;
+            }
+            else if (dto is ConquestResolveSiegeResponseDto rs)
+            {
+                if (InspectTopLevelJsonField(rawJson, "record") != JsonFieldPresence.NonNull)
+                    rs.record = null;
+                if (InspectTopLevelJsonField(rawJson, "state") != JsonFieldPresence.NonNull)
+                    rs.state = null;
+                if (InspectTopLevelJsonField(rawJson, "rewards") != JsonFieldPresence.NonNull)
+                    rs.rewards = new ConquestRewardsDto();
+                if (InspectTopLevelJsonField(rawJson, "loot") != JsonFieldPresence.NonNull)
+                    rs.loot = null;
+            }
+            else if (dto is ConquestResetResponseDto rr)
+            {
+                if (InspectTopLevelJsonField(rawJson, "state") != JsonFieldPresence.NonNull)
+                    rr.state = null;
             }
         }
 
@@ -2956,6 +3464,7 @@ namespace PlanetDiscover.Backend
                 case ConquestReportBattleResponseDto r: ok = r.ok; code = r.code; error = r.error; return true;
                 case ConquestFoundColonyResponseDto r: ok = r.ok; code = r.code; error = r.error; return true;
                 case ConquestUpgradeColonyResponseDto r: ok = r.ok; code = r.code; error = r.error; return true;
+                case ConquestCancelColonyUpgradeApiResponseDto r: ok = r.ok; code = r.code; error = r.error; return true;
                 case ConquestCollectTributesResponseDto r: ok = r.ok; code = r.code; error = r.error; return true;
                 case ConquestTriggerSiegeResponseDto r: ok = r.ok; code = r.code; error = r.error; return true;
                 case ConquestResolveSiegeResponseDto r: ok = r.ok; code = r.code; error = r.error; return true;
@@ -2975,6 +3484,7 @@ namespace PlanetDiscover.Backend
                 case ConquestReportBattleResponseDto r: if (forceOkFalse) r.ok = false; r.code = code; r.error = error; break;
                 case ConquestFoundColonyResponseDto r: if (forceOkFalse) r.ok = false; r.code = code; r.error = error; break;
                 case ConquestUpgradeColonyResponseDto r: if (forceOkFalse) r.ok = false; r.code = code; r.error = error; break;
+                case ConquestCancelColonyUpgradeApiResponseDto r: if (forceOkFalse) r.ok = false; r.code = code; r.error = error; break;
                 case ConquestCollectTributesResponseDto r: if (forceOkFalse) r.ok = false; r.code = code; r.error = error; break;
                 case ConquestTriggerSiegeResponseDto r: if (forceOkFalse) r.ok = false; r.code = code; r.error = error; break;
                 case ConquestResolveSiegeResponseDto r: if (forceOkFalse) r.ok = false; r.code = code; r.error = error; break;

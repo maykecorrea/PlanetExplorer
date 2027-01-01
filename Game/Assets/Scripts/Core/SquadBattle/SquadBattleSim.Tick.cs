@@ -237,7 +237,7 @@ namespace PlanetDiscover.Core.SquadBattle
                 if (e.IsMagicImmune || IsCCBlockedByInvuln(e))
                 {
                     _poisonAccum.Remove(e.Id);
-                    if (e.IsMagicImmune)
+                    if (e.IsMagicImmune || e.PoisonTimer <= 0f)
                     {
                         e.PoisonTimer = 0f;
                         e.PoisonDps = 0f;
@@ -668,11 +668,17 @@ namespace PlanetDiscover.Core.SquadBattle
         /// <summary>Movimentação automática estilo LoL ao longo dos waypoints da rota, atacando inimigos, torres e a Cidadela.</summary>
         private void TickLanePush(SquadEntity e, float dt)
         {
+            var wps = SquadLaneWaveSystem.GetWaypoints(ActiveMap, e.Order.Lane == SquadLaneId.All ? SquadLaneId.Mid : e.Order.Lane, e.Faction);
+            if (wps == null || wps.Length == 0) { CompleteOrder(e); return; }
+            int idx = Math.Max(0, Math.Min(wps.Length - 1, e.LaneWaypointIndex));
+            bool onFinalWp = idx >= wps.Length - 1;
+
             if (CanAttack(e) && !e.IsWorker)
             {
                 var t = GetAlive(e.TargetId);
-                if (t == null || !IsValidAutoTarget(e, t) || DistanceEdge(e, t) > AcquireRange(e) + 4f)
-                    t = AcquireTarget(e, AcquireRange(e) + 1.5f);
+                float dropRange = onFinalWp ? 32f : AcquireRange(e) + 4f;
+                if (t == null || !IsValidAutoTarget(e, t) || DistanceEdge(e, t) > dropRange)
+                    t = AcquireTarget(e, onFinalWp ? 32f : AcquireRange(e) + 1.5f);
                 e.TargetId = t?.Id ?? 0;
                 if (t != null)
                 {
@@ -681,14 +687,11 @@ namespace PlanetDiscover.Core.SquadBattle
                 }
             }
 
-            var wps = SquadLaneWaveSystem.GetWaypoints(ActiveMap, e.Order.Lane == SquadLaneId.All ? SquadLaneId.Mid : e.Order.Lane, e.Faction);
-            if (wps == null || wps.Length == 0) { CompleteOrder(e); return; }
-            int idx = Math.Max(0, Math.Min(wps.Length - 1, e.LaneWaypointIndex));
             Vec2 wp = wps[idx];
-            float arrive = idx < wps.Length - 1 ? 6.5f : ArrivalRadius(e) + 1.2f;
+            float arrive = !onFinalWp ? 6.5f : ArrivalRadius(e) + 1.2f;
             if (MoveTowards(e, wp, arrive, dt))
             {
-                if (idx < wps.Length - 1)
+                if (!onFinalWp)
                 {
                     e.LaneWaypointIndex = idx + 1;
                     e.Path.Clear();
@@ -761,7 +764,7 @@ namespace PlanetDiscover.Core.SquadBattle
         {
             if (e.ManualMoveGraceTimer > 0f) { _idleLeashAnchor.Remove(e.Id); return; }
             e.Velocity = Vec2.Zero;
-            if (!CanAttack(e) || e.IsWorker || e.Leashing) { _idleLeashAnchor.Remove(e.Id); return; }
+            if (!CanAttack(e) || e.IsWorker || e.Leashing || e.IsDefendingStance) { _idleLeashAnchor.Remove(e.Id); return; }
             if (e.IsCreep && !e.Leashing && e.TargetId == 0) return; // criaturas só acordam via cérebro do acampamento
             var t = GetAlive(e.TargetId);
             if (t == null || !IsValidAutoTarget(e, t)) t = AcquireTarget(e, holdPosition ? AttackRangeOf(e) + 0.5f : AcquireRange(e));
@@ -871,6 +874,8 @@ namespace PlanetDiscover.Core.SquadBattle
             if (!IsVisibleTo(e.Faction, t))
             {
                 e.TargetId = 0;
+                e.Velocity = Vec2.Zero;
+                if (finishWhenDead) CompleteOrder(e);
                 return;
             }
             if (!CanAttack(e)) { if (finishWhenDead) MoveTowards(e, t.Pos, e.Radius + t.Radius + 0.3f, dt); return; }
@@ -1549,7 +1554,7 @@ namespace PlanetDiscover.Core.SquadBattle
             return best;
         }
 
-        private SquadEntity FindAutoResumeResource(SquadEntity w, float maxDist = 14f)
+        private SquadEntity FindAutoResumeResource(SquadEntity w, float maxDist = 14f, Vec2? fallbackOrigin = null)
         {
             int lastId = w.LastGatherResourceId != 0 ? w.LastGatherResourceId : w.LastGatherNodeId;
             var back = GetAlive(lastId);
@@ -1559,7 +1564,9 @@ namespace PlanetDiscover.Core.SquadBattle
             if (typed != null) return typed;
             var anyOrigin = NearestAnyResource(origin, maxDist);
             if (anyOrigin != null) return anyOrigin;
-            return NearestAnyResource(w.Pos, maxDist);
+            var nearWorker = NearestAnyResource(w.Pos, maxDist);
+            if (nearWorker != null) return nearWorker;
+            return fallbackOrigin.HasValue ? NearestAnyResource(fallbackOrigin.Value, maxDist) : null;
         }
 
         public SquadEntity NearestDropoff(SquadFaction f, Vec2 from)
@@ -1590,7 +1597,8 @@ namespace PlanetDiscover.Core.SquadBattle
                 int resumeId = w.LastGatherResourceId != 0 ? w.LastGatherResourceId : w.LastGatherNodeId;
                 if (w.Carry <= 0)
                 {
-                    var resume = (resumeId != 0 && GetAlive(resumeId) != null) ? GetAlive(resumeId) : FindAutoResumeResource(w, 28f);
+                    var resumeCand = resumeId != 0 ? GetAlive(resumeId) : null;
+                    var resume = (resumeCand != null && resumeCand.IsResource) ? resumeCand : FindAutoResumeResource(w, 28f);
                     if (resume != null) BeginOrder(w, SquadOrder.Gather(resume.Id));
                     else CompleteOrder(w);
                     return;
@@ -1612,7 +1620,8 @@ namespace PlanetDiscover.Core.SquadBattle
                     int back = w.GatherNodeId != 0 ? w.GatherNodeId : resumeId;
                     if (w.Order.Type == SquadOrderType.ReturnCargo)
                     {
-                        var resume = (back != 0 && GetAlive(back) != null) ? GetAlive(back) : FindAutoResumeResource(w, 28f);
+                        var backCand = back != 0 ? GetAlive(back) : null;
+                        var resume = (backCand != null && backCand.IsResource) ? backCand : FindAutoResumeResource(w, 28f);
                         if (resume != null) BeginOrder(w, SquadOrder.Gather(resume.Id));
                         else CompleteOrder(w);
                     }
@@ -1622,7 +1631,7 @@ namespace PlanetDiscover.Core.SquadBattle
             }
 
             var node = GetAlive(w.GatherNodeId);
-            if (node == null)
+            if (node == null || !node.IsResource)
             {
                 var refill = FindAutoResumeResource(w, 28f);
                 if (refill == null) { if (w.Carry > 0) BeginOrder(w, SquadOrder.Return()); else CompleteOrder(w); return; }
@@ -1678,6 +1687,7 @@ namespace PlanetDiscover.Core.SquadBattle
 
         private void DepleteResource(SquadEntity node)
         {
+            if (node == null || !node.IsResource) return;
             node.ResourceAmount = 0;
             Grid.Release(node.Id);
             Emit(new SquadEvent { Type = SquadEventType.Died, SourceId = node.Id, Point = node.Pos, Faction = SquadFaction.Neutral });
@@ -1721,7 +1731,9 @@ namespace PlanetDiscover.Core.SquadBattle
             {
                 var target = Grid.NearestWalkable(w.Order.Point + (w.Pos - w.Order.Point).Normalized * (reach - 0.5f));
                 bool arrived = MoveTowards(w, target, 0.6f, dt);
-                if (!arrived && Vec2.Distance(w.Pos, w.Order.Point) > reach) return;
+                float distToSite = Vec2.Distance(w.Pos, w.Order.Point);
+                if (!arrived && distToSite > reach) return;
+                if (distToSite > reach + 0.75f) return;
             }
             w.BuildStuckTimer = 0f;
             _buildProgressAnchor.Remove(w.Id);
@@ -1741,7 +1753,7 @@ namespace PlanetDiscover.Core.SquadBattle
             if (w.Queue.Count > 0) CompleteOrder(w);
             else
             {
-                var back = FindAutoResumeResource(w, 14f);
+                var back = FindAutoResumeResource(w, 14f, order.Point);
                 BeginOrder(w, back != null ? SquadOrder.Gather(back.Id) : new SquadOrder());
             }
         }
@@ -1823,10 +1835,25 @@ namespace PlanetDiscover.Core.SquadBattle
                 return;
             }
 
-            _repairMinAccumByEntity.TryGetValue(b.Id, out float minAcc);
-            _repairMetAccumByEntity.TryGetValue(b.Id, out float metAcc);
-            minAcc += minCostF;
-            metAcc += metCostF;
+            _repairMinAccumByEntity.TryGetValue(b.Id, out float prevMinAcc);
+            _repairMetAccumByEntity.TryGetValue(b.Id, out float prevMetAcc);
+            float affordFrac = 1f;
+            bool minClamped = false;
+            bool metClamped = false;
+            if (minCostF > 1e-6f && (int)Math.Floor(prevMinAcc + minCostF) > p.Minerals)
+            {
+                affordFrac = Math.Min(affordFrac, Math.Max(0f, (p.Minerals - prevMinAcc) / minCostF));
+                minClamped = true;
+            }
+            if (metCostF > 1e-6f && (int)Math.Floor(prevMetAcc + metCostF) > p.Metals)
+            {
+                affordFrac = Math.Min(affordFrac, Math.Max(0f, (p.Metals - prevMetAcc) / metCostF));
+                metClamped = true;
+            }
+
+            float actualHeal = healWanted * affordFrac;
+            float minAcc = prevMinAcc + minCostF * affordFrac;
+            float metAcc = prevMetAcc + metCostF * affordFrac;
             if (minAcc >= 1f)
             {
                 int spend = Math.Min(p.Minerals, (int)Math.Floor(minAcc));
@@ -1842,13 +1869,18 @@ namespace PlanetDiscover.Core.SquadBattle
             _repairMinAccumByEntity[b.Id] = minAcc;
             _repairMetAccumByEntity[b.Id] = metAcc;
 
-            b.Hp = Math.Min(b.MaxHp, b.Hp + healWanted);
-            if (b.Hp >= b.MaxHp - 0.01f)
+            b.Hp = Math.Min(b.MaxHp, b.Hp + actualHeal);
+            if (b.Hp >= b.MaxHp - 0.01f && !minClamped && !metClamped)
             {
                 b.Hp = b.MaxHp;
                 _repairMinAccumByEntity.Remove(b.Id);
                 _repairMetAccumByEntity.Remove(b.Id);
                 _lastRepairNoResAlertTime.Remove(b.Id);
+                FinishRepairAndResume(w);
+            }
+            else if (minClamped || metClamped)
+            {
+                EmitRepairOutOfResourceAlert(w.Faction, b, minClamped ? SquadCommandResult.NotEnoughMinerals : SquadCommandResult.NotEnoughMetals);
                 FinishRepairAndResume(w);
             }
         }
@@ -2130,6 +2162,9 @@ namespace PlanetDiscover.Core.SquadBattle
                 bool isDraw = expDead && voidDead;
                 IsDraw = isDraw;
                 Winner = isDraw ? SquadFaction.Neutral : expDead ? SquadFaction.Void : SquadFaction.Expedition;
+                PendingOrbitalStrikes.Clear();
+                ClearActiveHazardTelegraphs();
+                BiomeHazardTelegraphPos = Vec2.Zero;
                 Emit(new SquadEvent
                 {
                     Type = isDraw ? SquadEventType.Draw : (Winner == HumanFaction ? SquadEventType.Victory : SquadEventType.Defeat),

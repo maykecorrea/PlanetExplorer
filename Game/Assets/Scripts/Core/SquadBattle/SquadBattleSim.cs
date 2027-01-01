@@ -89,6 +89,8 @@ namespace PlanetDiscover.Core.SquadBattle
         internal readonly bool[] _everHadBuilding = new bool[3];
         internal readonly bool[] _everHadPrimaryCitadel = new bool[3];
         internal readonly bool[] _everCompletedPrimaryCitadel = new bool[3];
+        internal long _nextEventSeq;
+        internal long _nextTacticalEventSeq;
         internal readonly Dictionary<int, float> _poisonAccum = new Dictionary<int, float>();
         internal readonly Dictionary<int, float> _siegeDeployTimer = new Dictionary<int, float>();
         internal readonly Dictionary<int, Vec2> _buildProgressAnchor = new Dictionary<int, Vec2>();
@@ -169,7 +171,11 @@ namespace PlanetDiscover.Core.SquadBattle
             Time = float.IsNaN(time) || float.IsInfinity(time) ? 0f : Math.Max(0f, time);
         }
 
-        public SquadPlayerState Player(SquadFaction f) => Players[(int)f];
+        public SquadPlayerState Player(SquadFaction f)
+        {
+            int idx = (int)f;
+            return idx >= 0 && idx < Players.Length ? Players[idx] : Players[0];
+        }
         public SquadEntity Get(int id) => id != 0 && _byId.TryGetValue(id, out var e) ? e : null;
         public SquadEntity GetAlive(int id) { var e = Get(id); return e != null && e.Alive ? e : null; }
 
@@ -179,11 +185,24 @@ namespace PlanetDiscover.Core.SquadBattle
             => SquadStructureUpgradeRules.CanUpgrade(this, f, branch);
 
         public SquadCommandResult TryUpgradeStructure(SquadFaction f, SquadStructureBranch branch)
+            => TryUpgradeStructureCore(f, branch, emitAlert: true);
+
+        internal SquadCommandResult TryUpgradeStructureCore(SquadFaction f, SquadStructureBranch branch, bool emitAlert)
         {
+            if (IsOver) return SquadCommandResult.Invalid;
+            if (f == SquadFaction.Neutral || !Enum.IsDefined(typeof(SquadFaction), f)) return SquadCommandResult.Invalid;
+            if (branch == SquadStructureBranch.None || !Enum.IsDefined(typeof(SquadStructureBranch), branch)) return SquadCommandResult.Invalid;
             var r = SquadStructureUpgradeTimerRules.TryStartUpgrade(this, f, branch, out _);
-            if (r != SquadCommandResult.Ok) Alert(f, SquadCommandResultText.Pt(r));
-            else if (f == HumanFaction && (branch == SquadStructureBranch.Citadel || branch == SquadStructureBranch.GroundBarracks))
-                TerraNovaTutorial?.NotifyBaseEstablished();
+            if (r != SquadCommandResult.Ok && emitAlert)
+            {
+                string msg = r == SquadCommandResult.NotReady
+                    ? ConquestLocalization.T(
+                        "pc.err.upgrade_in_progress",
+                        "Esta estrutura já está em evolução.",
+                        "Already upgrading this structure.")
+                    : SquadCommandResultText.Pt(r);
+                Alert(f, msg);
+            }
             return r;
         }
 
@@ -194,10 +213,11 @@ namespace PlanetDiscover.Core.SquadBattle
         {
             crystalsRefund = 0;
             metalsRefund = 0;
-            if (f == SquadFaction.Neutral || branch == SquadStructureBranch.None)
+            if (IsOver || f == SquadFaction.Neutral || !Enum.IsDefined(typeof(SquadFaction), f)
+                || branch == SquadStructureBranch.None || !Enum.IsDefined(typeof(SquadStructureBranch), branch))
                 return SquadCommandResult.Invalid;
             var p = Player(f);
-            if (p == null) return SquadCommandResult.Invalid;
+            if (p == null || p.Defeated) return SquadCommandResult.Invalid;
             int canceledTargetLevel = p.ActiveStructureUpgrades.TryGetValue(branch, out var activeOrder) && activeOrder != null
                 ? activeOrder.TargetLevel
                 : 0;
@@ -238,7 +258,7 @@ namespace PlanetDiscover.Core.SquadBattle
 
         public SquadEntity SpawnHero(SquadHeroDef hero, Vec2 pos)
         {
-            if (hero == null) return null;
+            if (hero == null || hero.Body == null) return null;
             var e = SpawnUnitDef(hero.Body, hero.Faction, pos, SquadEntityKind.Hero, hero);
             e.Level = 1;
             RefreshHeroStats(e, true);
@@ -369,20 +389,24 @@ namespace PlanetDiscover.Core.SquadBattle
 
         public void Emit(SquadEvent ev)
         {
+            ev.Seq = ++_nextEventSeq;
             if (Events.Count < 4000)
             {
                 Events.Add(ev);
                 return;
             }
             if (!IsPriorityEvent(ev.Type)) return;
+            int evictIdx = -1;
             for (int i = 0; i < Events.Count; i++)
             {
                 if (!IsPriorityEvent(Events[i].Type))
                 {
-                    Events.RemoveAt(i);
+                    evictIdx = i;
                     break;
                 }
             }
+            if (evictIdx >= 0) Events.RemoveAt(evictIdx);
+            else Events.RemoveAt(0);
             Events.Add(ev);
         }
 
@@ -731,9 +755,12 @@ namespace PlanetDiscover.Core.SquadBattle
             return SquadCommandResult.Ok;
         }
 
-        private static void GetResearchCostAndTime(SquadPlayerState p, SquadUpgradeDef d, int nextLevel, out int min, out int met, out float secs)
+        internal static void GetResearchCostAndTime(SquadPlayerState p, SquadUpgradeDef d, int nextLevel, out int min, out int met, out float secs)
         {
-            int forgeLv = p != null ? p.GetStructureLevel(SquadStructureBranch.Forge) : 1;
+            SquadStructureBranch discountBranch = p != null && p.Faction == SquadFaction.Void
+                ? SquadStructureBranch.GeneralAltar
+                : SquadStructureBranch.Forge;
+            int forgeLv = p != null ? p.GetStructureLevel(discountBranch) : 1;
             float discount = Math.Max(0f, Math.Min(0.5f, SquadStructureUpgradeRules.GetForgeCostDiscount(forgeLv)));
             float costMult = 1f - discount;
             min = Math.Max(0, (int)Math.Round(d.CostMineralsAt(nextLevel) * costMult));
@@ -779,6 +806,7 @@ namespace PlanetDiscover.Core.SquadBattle
 
         public SquadCommandResult TryTrain(SquadEntity building, string unitId)
         {
+            if (IsOver) return SquadCommandResult.Invalid;
             var r = CanTrain(building, unitId);
             if (r != SquadCommandResult.Ok) { Alert(building?.Faction ?? SquadFaction.Neutral, SquadCommandResultText.Pt(r)); return r; }
             var u = SquadCatalog.Unit(unitId);
@@ -806,6 +834,7 @@ namespace PlanetDiscover.Core.SquadBattle
 
         public SquadCommandResult TryResearch(SquadEntity building, string upgradeId)
         {
+            if (IsOver) return SquadCommandResult.Invalid;
             var r = CanResearch(building, upgradeId);
             if (r != SquadCommandResult.Ok) { Alert(building?.Faction ?? SquadFaction.Neutral, SquadCommandResultText.Pt(r)); return r; }
             var d = SquadCatalog.Upgrade(upgradeId);
@@ -862,12 +891,13 @@ namespace PlanetDiscover.Core.SquadBattle
         /// <summary>Cancela obra validando posse da facção solicitante.</summary>
         public SquadCommandResult CancelConstruction(SquadEntity building, SquadFaction callerFaction, float refundRatio = 0.75f)
         {
+            if (IsOver) return SquadCommandResult.Invalid;
             if (building == null || !building.Alive || !building.IsBuilding || !building.UnderConstruction || building.Building == null)
                 return SquadCommandResult.Invalid;
             if (callerFaction == SquadFaction.Neutral || building.Faction != callerFaction)
                 return SquadCommandResult.Invalid;
 
-            float ratio = Math.Max(0f, Math.Min(1f, refundRatio));
+            float ratio = (float.IsNaN(refundRatio) || float.IsInfinity(refundRatio)) ? 0.75f : Math.Max(0f, Math.Min(1f, refundRatio));
             var p = Player(building.Faction);
             int refundMin = (int)Math.Round(building.Building.CostMinerals * ratio);
             int refundMet = (int)Math.Round(building.Building.CostMetals * ratio);
@@ -908,11 +938,13 @@ namespace PlanetDiscover.Core.SquadBattle
                     _everHadBuilding[(int)building.Faction] = false;
             }
             _poisonAccum.Remove(building.Id);
+            _poisonSourceFaction.Remove(building.Id);
             _siegeDeployTimer.Remove(building.Id);
             _buildProgressAnchor.Remove(building.Id);
             _buildProgressTime.Remove(building.Id);
             _repairMinAccumByEntity.Remove(building.Id);
             _repairMetAccumByEntity.Remove(building.Id);
+            _lastRepairNoResAlertTime.Remove(building.Id);
             RemoveLastKnownBuilding(building.Id);
             _detectorCacheDirty = true;
             RecomputeSupply();
@@ -1002,6 +1034,7 @@ namespace PlanetDiscover.Core.SquadBattle
         /// <summary>Ordem de construção do trabalhador (verifica fila antes de cobrar; devolve se o local ficar inválido).</summary>
         public SquadCommandResult OrderBuild(SquadEntity worker, string buildingId, Vec2 center, bool queue = false)
         {
+            if (IsOver) return SquadCommandResult.Invalid;
             if (worker == null || !worker.IsWorker || !worker.Alive) return SquadCommandResult.Invalid;
             var d = SquadCatalog.Building(buildingId);
             var snapped = d != null ? Grid.SnapBuildingCenter(center, d.FootprintTiles) : center;
@@ -1035,6 +1068,11 @@ namespace PlanetDiscover.Core.SquadBattle
         public void IssueOrder(SquadEntity e, SquadOrder order, bool queue = false)
         {
             if (e == null || !e.Alive) return;
+            bool spatialOrder = order.Type == SquadOrderType.Move
+                || order.Type == SquadOrderType.AttackMove
+                || order.Type == SquadOrderType.Patrol
+                || order.Type == SquadOrderType.Build;
+            if (spatialOrder && !IsFinite(order.Point)) return;
             if (e.IsBuilding)
             {
                 switch (order.Type)
@@ -1121,10 +1159,12 @@ namespace PlanetDiscover.Core.SquadBattle
         /// <summary>Ordem para um grupo com formação em grade ao redor do ponto (evita todos empilharem no mesmo pixel).</summary>
         public void IssueGroupOrder(IList<int> ids, SquadOrder order, bool queue = false)
         {
+            if (ids == null) return;
+            bool spatial = order.Type == SquadOrderType.Move || order.Type == SquadOrderType.AttackMove || order.Type == SquadOrderType.Patrol;
+            if (spatial && !IsFinite(order.Point)) return;
             var units = new List<SquadEntity>();
             foreach (var id in ids) { var e = GetAlive(id); if (e != null && (e.IsUnitLike || e.IsBuilding)) units.Add(e); }
             if (units.Count == 0) return;
-            bool spatial = order.Type == SquadOrderType.Move || order.Type == SquadOrderType.AttackMove || order.Type == SquadOrderType.Patrol;
             var movers = units.FindAll(u => u.IsUnitLike);
             if (!spatial || movers.Count <= 1) { foreach (var u in units) IssueOrder(u, order, queue); return; }
             foreach (var b in units) if (b.IsBuilding) IssueOrder(b, order, queue);
@@ -1174,9 +1214,10 @@ namespace PlanetDiscover.Core.SquadBattle
         public SquadCommandResult CanCast(SquadEntity hero, int slot)
         {
             if (hero == null || !hero.IsHero || !hero.Alive || hero.Hero == null) return SquadCommandResult.Invalid;
-            if (slot < 0 || slot >= hero.Hero.Abilities.Count) return SquadCommandResult.Invalid;
-            if (hero.SilenceTimer > 0f || hero.StunTimer > 0f) return SquadCommandResult.NotReady;
+            if (slot < 0 || slot >= hero.Hero.Abilities.Count || slot >= hero.AbilityCooldowns.Length) return SquadCommandResult.Invalid;
             var a = hero.Hero.Abilities[slot];
+            if (a == null) return SquadCommandResult.Invalid;
+            if (hero.SilenceTimer > 0f || hero.StunTimer > 0f) return SquadCommandResult.NotReady;
             if (hero.Level < a.RequiredHeroLevel) return SquadCommandResult.MissingRequirement;
             if (hero.AbilityCooldowns[slot] > 0f) return SquadCommandResult.NotReady;
             if (hero.Mana < a.ManaCost) return SquadCommandResult.NotReady;
@@ -1218,6 +1259,12 @@ namespace PlanetDiscover.Core.SquadBattle
                 }
                 castPoint = point;
                 return SquadCommandResult.Ok;
+            }
+            if (a.NeedsPoint && !IsFinite(point))
+            {
+                Alert(caster.Faction, "Destino inválido para conjuração.");
+                castPoint = caster.Pos;
+                return SquadCommandResult.Invalid;
             }
             if (a.NeedsTarget)
             {
@@ -1261,9 +1308,11 @@ namespace PlanetDiscover.Core.SquadBattle
             var r = CanCast(hero, slot);
             if (r != SquadCommandResult.Ok)
             {
-                string msg = hero != null && hero.SilenceTimer > 0f ? "Silenciado: não pode conjurar agora."
+                string msg = r == SquadCommandResult.Invalid ? "Habilidade inválida."
+                    : hero != null && hero.StunTimer > 0f ? "Atordoado: não pode conjurar agora."
+                    : hero != null && hero.SilenceTimer > 0f ? "Silenciado: não pode conjurar agora."
                     : r == SquadCommandResult.MissingRequirement ? "Habilidade ainda bloqueada: suba o nível do campeão."
-                    : hero != null && hero.Hero != null && slot >= 0 && slot < hero.Hero.Abilities.Count && hero.Mana < hero.Hero.Abilities[slot].ManaCost ? "Mana insuficiente."
+                    : hero != null && hero.Hero != null && slot >= 0 && slot < hero.Hero.Abilities.Count && hero.Hero.Abilities[slot] != null && hero.Mana < hero.Hero.Abilities[slot].ManaCost ? "Mana insuficiente."
                     : "Habilidade em recarga.";
                 if (hero != null) Alert(hero.Faction, msg);
                 return r;
@@ -1348,10 +1397,8 @@ namespace PlanetDiscover.Core.SquadBattle
                 if (e.Order.Type == SquadOrderType.Build) RefundBuildOrder(e.Faction, e.Order);
                 foreach (var q in e.Queue) if (q.Type == SquadOrderType.Build) RefundBuildOrder(e.Faction, q);
                 e.Queue.Clear();
-                e.Order = SquadOrder.Hold();
-                e.Path.Clear();
-                e.PathIndex = 0;
-                e.Velocity = Vec2.Zero;
+                BeginOrder(e, SquadOrder.Hold());
+                e.IsDefendingStance = false;
                 _siegeDeployTimer[e.Id] = SiegeDeploySeconds;
             }
             else
@@ -1394,7 +1441,9 @@ namespace PlanetDiscover.Core.SquadBattle
             var r = CanUnitCast(e, slot);
             if (r != SquadCommandResult.Ok)
             {
-                string msg = e.SilenceTimer > 0f ? "Silenciado: não pode conjurar agora."
+                string msg = r == SquadCommandResult.Invalid ? "Habilidade inválida."
+                    : e.StunTimer > 0f ? "Atordoado: não pode conjurar agora."
+                    : e.SilenceTimer > 0f ? "Silenciado: não pode conjurar agora."
                     : e.Unit?.UnitAbilities != null && slot >= 0 && slot < e.Unit.UnitAbilities.Length && e.Unit.UnitAbilities[slot] != null && e.Mana < e.Unit.UnitAbilities[slot].ManaCost ? "Mana insuficiente."
                     : "Habilidade em recarga.";
                 Alert(e.Faction, msg);
@@ -1460,6 +1509,7 @@ namespace PlanetDiscover.Core.SquadBattle
         {
             resolvedPoint = IsFinite(point) ? point : caster.Pos;
             if (caster == null || !caster.Alive || a == null) return false;
+            bool requiresLiveTarget = a.NeedsTarget && !a.NeedsPoint;
 
             switch (a.Kind)
             {
@@ -1469,15 +1519,19 @@ namespace PlanetDiscover.Core.SquadBattle
                 case SquadAbilityKind.Slow:
                 case SquadAbilityKind.Silence:
                 case SquadAbilityKind.PoisonDoT:
+                    if (requiresLiveTarget && (target == null || !target.Alive)) return false;
                     if (a.Radius >= 1.5f) return IsFinite(target != null ? target.Pos : resolvedPoint);
                     return target != null && target.Alive && AreEnemies(caster.Faction, target.Faction) && CanHitDomain(caster, target) && !target.IsMagicImmune;
                 case SquadAbilityKind.ArmorShred:
+                    if (requiresLiveTarget && (target == null || !target.Alive)) return false;
                     if (a.Radius >= 1.5f) return IsFinite(target != null ? target.Pos : resolvedPoint);
                     return target != null && target.Alive && !target.IsResource && AreEnemies(caster.Faction, target.Faction) && CanHitDomain(caster, target) && !target.IsMagicImmune;
                 case SquadAbilityKind.Ensnare:
+                    if (requiresLiveTarget && (target == null || !target.Alive)) return false;
                     if (a.Radius >= 1.5f) return IsFinite(target != null ? target.Pos : resolvedPoint);
                     return target != null && target.Alive && AreEnemies(caster.Faction, target.Faction) && CanHitDomain(caster, target) && !target.IsMagicImmune && target.EffectiveAltitudeLayer != SquadAltitudeLayer.Cosmic;
                 case SquadAbilityKind.GravityPull:
+                    if (requiresLiveTarget && (target == null || !target.Alive)) return false;
                     if (a.Radius >= 1.5f) return IsFinite(target != null ? target.Pos : resolvedPoint);
                     return target != null && target.Alive && target.IsUnitLike && AreEnemies(caster.Faction, target.Faction) && !target.IsMagicImmune;
                 case SquadAbilityKind.ManaBurn:
@@ -1858,6 +1912,7 @@ namespace PlanetDiscover.Core.SquadBattle
                             e.PoisonDps = 0f;
                             e.PoisonSourceId = 0;
                             _poisonAccum.Remove(e.Id);
+                            _poisonSourceFaction.Remove(e.Id);
                             e.EnsnareTimer = 0f;
                             e.GravityPulledTimer = 0f;
                             e.TauntTimer = 0f;
@@ -1960,7 +2015,11 @@ namespace PlanetDiscover.Core.SquadBattle
                         {
                             if (!e.Alive || !e.IsUnitLike || !AreEnemies(caster.Faction, e.Faction) || !CanHitDomain(caster, e) || e.IsMagicImmune || IsCCBlockedByInvuln(e)) continue;
                             if (Vec2.Distance(e.Pos, center) > a.Radius + e.Radius) continue;
-                            ApplyPairedPoison(e, dur, dps, caster.Id);
+                            if (ApplyPairedPoison(e, dur, dps, caster.Id))
+                            {
+                                if (caster.Faction != SquadFaction.Neutral) _poisonSourceFaction[e.Id] = caster.Faction;
+                                else _poisonSourceFaction.Remove(e.Id);
+                            }
                             if (a.Power > 0 && a.EffectValue > 0f) ApplySpellDamage(caster, e, power, a.BonusVsTags);
                         }
                         return true;
@@ -1968,7 +2027,11 @@ namespace PlanetDiscover.Core.SquadBattle
                     if (target != null && target.Alive && AreEnemies(caster.Faction, target.Faction) && CanHitDomain(caster, target) && !target.IsMagicImmune)
                     {
                         if (IsCCBlockedByInvuln(target)) return true;
-                        ApplyPairedPoison(target, dur, dps, caster.Id);
+                        if (ApplyPairedPoison(target, dur, dps, caster.Id))
+                        {
+                            if (caster.Faction != SquadFaction.Neutral) _poisonSourceFaction[target.Id] = caster.Faction;
+                            else _poisonSourceFaction.Remove(target.Id);
+                        }
                         if (a.Power > 0 && a.EffectValue > 0f) ApplySpellDamage(caster, target, power, a.BonusVsTags);
                         return true;
                     }
@@ -2168,20 +2231,24 @@ namespace PlanetDiscover.Core.SquadBattle
         public void EmitTactical(SquadTacticalEvent ev)
         {
             ev.Time = Time;
+            ev.Seq = ++_nextTacticalEventSeq;
             if (TacticalEvents.Count < 2000)
             {
                 TacticalEvents.Add(ev);
                 return;
             }
             if (!IsPriorityTacticalEvent(ev.Type)) return;
+            int evictIdx = -1;
             for (int i = 0; i < TacticalEvents.Count; i++)
             {
                 if (!IsPriorityTacticalEvent(TacticalEvents[i].Type))
                 {
-                    TacticalEvents.RemoveAt(i);
+                    evictIdx = i;
                     break;
                 }
             }
+            if (evictIdx >= 0) TacticalEvents.RemoveAt(evictIdx);
+            else TacticalEvents.RemoveAt(0);
             TacticalEvents.Add(ev);
         }
 
@@ -2424,8 +2491,8 @@ namespace PlanetDiscover.Core.SquadBattle
             int f = (int)faction;
             var p = Player(faction);
             bool isDraw = IsDraw || (IsOver && Winner == SquadFaction.Neutral && !IsSurrender);
-            bool isSurrender = IsSurrender;
             bool won = !isDraw && faction != SquadFaction.Neutral && Winner == faction;
+            bool isSurrender = IsSurrender && !won;
             int creeps = CreepsKilled[f];
             int relaysCap = RelaysCapturedCount[f];
             int relaysHeld = CountRelaysOwnedBy(faction);
@@ -2434,7 +2501,7 @@ namespace PlanetDiscover.Core.SquadBattle
             int danger = ActiveTheater != null ? Math.Max(1, ActiveTheater.DangerLevel) : 1;
             var rarity = ActiveTheater != null ? ActiveTheater.Rarity : PlanetDiscover.Core.Base.PlanetRarity.Common;
 
-            bool noReward = faction == SquadFaction.Neutral || isDraw || (isSurrender && !won);
+            bool noReward = !IsOver || faction == SquadFaction.Neutral || isDraw || (IsSurrender && !won);
             var reward = noReward
                 ? default
                 : PlanetDiscover.Core.Cosmos.PlanetConquestManager.ComputeBattleRewards(
@@ -2506,6 +2573,7 @@ namespace PlanetDiscover.Core.SquadBattle
         public SquadBiomeHazardKind HazardKind;
         public string Text;
         public float Time;
+        internal long Seq;
     }
 
     [Serializable]

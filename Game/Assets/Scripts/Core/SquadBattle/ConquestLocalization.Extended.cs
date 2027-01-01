@@ -470,7 +470,7 @@ namespace PlanetDiscover.Core.SquadBattle
             // CONQUEST HUD, LAUNCHER & MOTHERSHIP (conquest.*) (68)
             // =========================================================================
             Add(d, "conquest.action_placeholder",
-                "ACTION", "AÇÃO", "AÇÃO", "行动", "ACTION", "AKTION", "إجراء");
+                "ACTION", "AÇÃO", "AÇÃO", "行动", "EXÉCUTER", "AKTION", "إجراء");
             Add(d, "conquest.archon_fortress_failed",
                 "Could not open {0}.", "Não foi possível abrir {0}.", "Não foi possível abrir {0}.", "无法打开 {0}。", "Impossible d'ouvrir {0}.", "{0} konnte nicht geöffnet werden.", "تعذر فتح {0}.");
             Add(d, "conquest.archon_fortress_missing",
@@ -730,7 +730,7 @@ namespace PlanetDiscover.Core.SquadBattle
             Add(d, "ctrl.place_hint",
                 "Place: {0}  (left-click confirms, Shift queues, right-click cancels)", "Posicione: {0}  (clique esquerdo confirma, Shift mantém, botão direito cancela)", "Posicione: {0}  (clique esquerdo confirma, Shift mantém, botão direito cancela)", "放置：{0}（左键确认，Shift 连续放置，右键取消）", "Placer : {0}  (clic gauche confirme, Shift enchaîne, clic droit annule)", "Platzieren: {0}  (Linksklick bestätigt, Shift reiht ein, Rechtsklick bricht ab)", "ضع: {0}  (نقرة يسار للتأكيد، Shift للتكرار، نقرة يمين للإلغاء)");
             Add(d, "ctrl.radius",
-                "Radius", "Raio", "Raio", "半径", "Rayon", "Radius", "النطاق");
+                "Radius", "Raio", "Raio", "半径", "Rayon", "Wirkradius", "النطاق");
             Add(d, "ctrl.rally_hint",
                 "Select rally point.", "Escolha o ponto de encontro.", "Escolha o ponto de reunião.", "请选择集结点。", "Choisissez le point de ralliement.", "Sammelpunkt wählen.", "اختر نقطة التجمع.");
             Add(d, "ctrl.rally_tip",
@@ -1006,7 +1006,7 @@ namespace PlanetDiscover.Core.SquadBattle
             Add(d, "pc.tab_mon_ships",
                 "MON./SHIPS ({0})", "MON./NAVES ({0})", "MON./NAVES ({0})", "怪物/星舰 ({0})", "MON./VAIS. ({0})", "MON./SCHIFFE ({0})", "وحوش/سفن ({0})");
             Add(d, "pc.tab_tech_bases",
-                "TECH & BASES", "TECH & BASES", "TECH & BASES", "科技与基地", "TECH ET BASES", "TECH & BASEN", "التقنية والقواعد");
+                "TECH & BASES", "TECN. & BASES", "TECN. & BASES", "科技与基地", "TECH ET BASES", "TECH & BASEN", "التقنية والقواعد");
             Add(d, "pc.tab_upgrades",
                 "UPGRADES (1-5)", "MELHORIAS (Nv.1-5)", "MELHORIAS (Nv.1-5)", "升级 (1-5)", "AMÉLIOR. (1-5)", "AUSBAU (1-5)", "الترقيات (1-5)");
             Add(d, "pc.tag_armored",
@@ -1298,7 +1298,7 @@ namespace PlanetDiscover.Core.SquadBattle
             Add(d, "base_build.btn.rotate_deg",
                 "ROTATE ({0}°) [{1}]", "GIRAR ({0}°) [{1}]", "RODAR ({0}°) [{1}]", "旋转 ({0}°) [{1}]", "PIVOTER ({0}°) [{1}]", "DREHEN ({0}°) [{1}]", "تدوير ({0}°) [{1}]");
             Add(d, "base_build.btn.tutorial",
-                "GUIDE", "AJUDA", "AJUDA", "引导", "GUIDE", "HILFE", "دليل");
+                "GUIDE", "AJUDA", "AJUDA", "引导", "AIDE", "HILFE", "دليل");
             Add(d, "base_build.btn.tutorial_tip",
                 "Replay the 5-step Base Mode tutorial.", "Rever o tutorial de 5 passos do Modo Base.", "Rever o tutorial de 5 passos do Modo Base.", "重看基地模式 5 步教程。", "Revoir le tutoriel en 5 étapes du mode base.", "Das 5-Schritte-Basis-Tutorial wiederholen.", "إعادة عرض شرح وضع القاعدة من 5 خطوات.");
             Add(d, "base_build.btn.upgrade_module",
@@ -2075,11 +2075,11 @@ namespace PlanetDiscover.Core.SquadBattle
             Add(d, "pc.br_short_archon_forge",
                 "Warp Forge", "Forja de Distorção", "Forja de Distorção", "跃迁锻炉", "Forge de distorsion", "Warpschmiede", "مسبك الطي");
             Add(d, "pc.br_short_archon_hangar",
-                "Dock", "Doca", "Doca", "船坞", "Quai", "Dock", "الرصيف");
+                "Dock", "Doca", "Doca", "船坞", "Quai", "Raumdock", "الرصيف");
             Add(d, "pc.br_short_archon_monster",
                 "Abyss Pit", "Fossa", "Fossa", "深渊坑", "Fosse abyssale", "Abgrundgrube", "الحفرة");
             Add(d, "pc.br_short_archon_pylon",
-                "Pylon", "Pilar", "Pilar", "晶塔", "Pylône", "Pylon", "العمود");
+                "Pylon", "Pilar", "Pilar", "晶塔", "Pylône", "Leerenpylon", "العمود");
             Add(d, "pc.br_short_archon_refinery",
                 "Extractor", "Extrator", "Extrator", "提取器", "Extracteur", "Extraktor", "المستخرج");
             Add(d, "pc.br_short_archon_sanctum",
@@ -2093,7 +2093,7 @@ namespace PlanetDiscover.Core.SquadBattle
             Add(d, "pc.br_short_sanctum",
                 "Lyceum", "Liceu", "Liceu", "学院", "Lycée", "Lyzeum", "المعهد");
             Add(d, "pc.br_short_supply_pylon",
-                "Obelisk", "Obelisco", "Obelisco", "方尖碑", "Obélisque", "Obelisk", "المسلة");
+                "Obelisk", "Obelisco", "Obelisco", "方尖碑", "Obélisque", "Ätherobelisk", "المسلة");
             Add(d, "pc.br_supply_pylon_desc",
                 "Expands ANU supply network with extra supply per Aether Obelisk (Lv.2-5).", "Expande a rede de suprimento ANU com bônus extra por Obelisco de Éter (Nv.2-5).", "Expande a rede de suprimento ANU com bónus extra por Obelisco de Éter (Nv.2-5).", "扩展 ANU 补给网络，每座以太方尖碑提供额外补给（2-5 级）。", "Étend le réseau de ravitaillement ANU avec un bonus par obélisque d'éther (Niv.2-5).", "Erweitert das ANU-Versorgungsnetz mit Bonus pro Ätherobelisk (St.2-5).", "يوسّع شبكة إمداد ANU مع مكافأة إضافية لكل مسلة أثير (م.2-5).");
             Add(d, "pc.br_void_barracks_desc",
@@ -2175,9 +2175,9 @@ namespace PlanetDiscover.Core.SquadBattle
             Add(d, "pc.tip_need_organic",
                 "Not enough Organic: {0}/{1}.", "Orgânico insuficiente: {0}/{1}.", "Orgânico insuficiente: {0}/{1}.", "有机质不足：{0}/{1}。", "Organique insuffisant : {0}/{1}.", "Nicht genug Organik: {0}/{1}.", "المادة العضوية غير كافية: {0}/{1}.");
             Add(d, "pc.unit_pylon_anu",
-                "Obelisk", "Obelisco", "Obelisco", "方尖碑", "Obélisque", "Obelisk", "المسلة");
+                "Obelisk", "Obelisco", "Obelisco", "方尖碑", "Obélisque", "Ätherobelisk", "المسلة");
             Add(d, "pc.unit_pylon_void",
-                "Pylon", "Pilar", "Pilar", "晶塔", "Pylône", "Pylon", "العمود");
+                "Pylon", "Pilar", "Pilar", "晶塔", "Pylône", "Leerenpylon", "العمود");
             Add(d, "pc.wave_keep_one",
                 "At least 1 unit must remain in the auto wave roster ({0} kept).", "Pelo menos 1 unidade deve permanecer na escalação automática ({0} mantido).", "Pelo menos 1 unidade deve permanecer na formação automática ({0} mantido).", "自动波次阵容中必须至少保留 1 个单位（已保留 {0}）。", "Au moins 1 unité doit rester dans la vague automatique ({0} conservé).", "Mindestens 1 Einheit muss in der automatischen Welle bleiben ({0} behalten).", "يجب بقاء وحدة واحدة على الأقل في تشكيلة الموجة التلقائية (تم الاحتفاظ بـ {0}).");
 
@@ -2302,6 +2302,178 @@ namespace PlanetDiscover.Core.SquadBattle
                 "Upgrade {0} -> Lv.{1} ({2})", "Evoluir {0} -> Nv.{1} ({2})", "Melhorar {0} -> Nv.{1} ({2})", "升级 {0} -> {1} 级 ({2})", "Améliorer {0} -> Niv.{1} ({2})", "{0} ausbauen -> St.{1} ({2})", "ترقية {0} -> المستوى {1} ({2})");
             Add(d, "cmd.cancel_upgrade",
                 "Cancel Upgrade (75%)", "Cancelar Evolução (75%)", "Cancelar Melhoria (75%)", "取消升级 (75%)", "Annuler l'amélioration (75 %)", "Ausbau abbrechen (75 %)", "إلغاء الترقية (75%)");
+
+            // =========================================================================
+            // MISSING STATIC KEYS & UI HELPERS (84)
+            // =========================================================================
+            Add(d, "base_build.module_cancel_tip_fmt",
+                "Cancel upgrade (75% refund): +{0:N0} SOB | +{1}M | +{2}Min", "Cancelar evolução (reembolso 75%): +{0:N0} SOB | +{1}M | +{2}Min", "Cancelar melhoria (reembolso 75%): +{0:N0} SOB | +{1}M | +{2}Min", "取消升级（返还 75%）：+{0:N0} 主权币 | +{1} 金属 | +{2} 矿物", "Annuler l'amélioration (remb. 75 %) : +{0:N0} SOB | +{1}M | +{2}Min", "Ausbau abbrechen (75 % Erstattung): +{0:N0} SOB | +{1}M | +{2}Min", "إلغاء الترقية (استرداد 75%): +{0:N0} SOB | +{1} فلزات | +{2} معادن");
+            Add(d, "base_build.empty_built",
+                "No optional structures built yet. Switch to All, Core, or Defenses to build.", "Nenhuma estrutura construída ainda. Selecione Todos, Núcleo ou Defesas para construir.", "Nenhuma estrutura construída ainda. Selecione Todos, Núcleo ou Defesas para construir.", "尚未建造可选建筑。请切换到“全部”、“核心”或“防御”进行建造。", "Aucune structure optionnelle construite. Passez à Tous, Noyau ou Défenses pour bâtir.", "Noch keine optionalen Strukturen gebaut. Wechseln Sie zu Alle, Kern oder Verteidigung.", "لم تُبنَ أي بنى اختيارية بعد. بدّل إلى الكل أو الأساس أو الدفاعات للبناء.");
+            Add(d, "conquest.upgrade_cancel_refund_tip",
+                "Cancel upgrade (75% refund): +{0:N0} {1} · +{2} {3} · +{4} {5}", "Cancelar evolução (reembolso 75%): +{0:N0} {1} · +{2} {3} · +{4} {5}", "Cancelar melhoria (reembolso 75%): +{0:N0} {1} · +{2} {3} · +{4} {5}", "取消升级（返还 75%）：+{0:N0} {1} · +{2} {3} · +{4} {5}", "Annuler l'amélioration (remb. 75 %) : +{0:N0} {1} · +{2} {3} · +{4} {5}", "Ausbau abbrechen (75 % Erstattung): +{0:N0} {1} · +{2} {3} · +{4} {5}", "إلغاء الترقية (استرداد 75%): +{0:N0} {1} · +{2} {3} · +{4} {5}");
+            Add(d, "end.defeat_subtitle_cooldown",
+                "Salvage recovery is on cooldown. Wait before claiming defeat spoils again.", "Recuperação de espólios em recarga. Aguarde antes de receber espólios de derrota novamente.", "Recuperação de espólios em recarga. Aguarde antes de receber espólios de derrota novamente.", "战利品回收冷却中。请稍候再领取战败补给。", "Récupération du butin en recharge. Patientez avant de recevoir du butin de défaite.", "Bergung befindet sich in Abklingzeit. Warte vor erneuter Niederlagenbeute.", "استرداد الغنائم في فترة تهدئة. انتظر قبل استلام غنائم الهزيمة مجددًا.");
+            Add(d, "end.mode_siege",
+                "SIEGE DEFENSE", "DEFESA DE CERCO", "DEFESA DE CERCO", "围城防御", "DÉFENSE DE SIÈGE", "BELAGERUNGSVERTEIDIGUNG", "دفاع الحصار");
+            Add(d, "end.mode_skirmish",
+                "SKIRMISH", "ESCARAMUÇA", "ESCARAMUÇA", "遭遇战", "ESCARMOUCHE", "SCHARMÜTZEL", "مناوشة");
+            Add(d, "end.mode_first_clear",
+                "FIRST CLEAR", "PRIMEIRA VITÓRIA", "PRIMEIRA VITÓRIA", "首次征服", "PREMIÈRE VICTOIRE", "ERSTER SIEG", "الانتصار الأول");
+            Add(d, "end.mode_repeat",
+                "REPEAT SKIRMISH", "REVANCHE", "DESFORRA", "重复遭遇战", "REVANCHE", "WIEDERHOLUNG", "مناوشة متكررة");
+            Add(d, "end.mode_conquest",
+                "CONQUEST", "CONQUISTA", "CONQUISTA", "星球征服", "CONQUÊTE", "EROBERUNG", "الفتح الكوكبي");
+            Add(d, "ctrl.minimap_ping_sent",
+                "Tactical ping sent.", "Ping tático enviado.", "Ping tático enviado.", "已发送战术标记。", "Ping tactique envoyé.", "Taktischer Ping gesendet.", "تم إرسال إشارة تكتيكية.");
+            Add(d, "ctrl.minimap_grid_on",
+                "Minimap grid ON.", "Grade do minimapa ATIVADA.", "Grelha do minimapa ATIVADA.", "小地图网格已开启。", "Grille de la minicarte ACTIVÉE.", "Minimap-Raster EIN.", "شبكة الخريطة المصغرة مفعلة.");
+            Add(d, "ctrl.minimap_grid_off",
+                "Minimap grid OFF.", "Grade do minimapa DESATIVADA.", "Grelha do minimapa DESATIVADA.", "小地图网格已关闭。", "Grille de la minicarte DÉSACTIVÉE.", "Minimap-Raster AUS.", "شبكة الخريطة المصغرة معطلة.");
+            Add(d, "modal.confine_cursor",
+                "Confine Cursor", "Confinar Cursor", "Confinar Cursor", "锁定光标于窗口", "Confiner le curseur", "Cursor binden", "حصر المؤشر");
+            Add(d, "tn.hud.quick_build",
+                "Quick Build", "Constr. Ráp.", "Constr. Ráp.", "快捷建造", "Constr. rap.", "Schnellbau", "بناء سريع");
+            Add(d, "tn.hud.quick_build_hdr",
+                "QUICK BUILD  |  [B] BUILD MENU", "CONSTR. RÁPIDA  |  [B] MENU CONSTRUIR", "CONSTR. RÁPIDA  |  [B] MENU CONSTRUIR", "快捷建造  |  [B] 建造菜单", "CONSTR. RAPIDE  |  [B] MENU CONSTRUIRE", "SCHNELLBAU  |  [B] BAUMENÜ", "بناء سريع  |  [B] قائمة البناء");
+            Add(d, "tn.hud.hero_guard",
+                "Guard", "Guarda", "Guarda", "守卫", "Garde", "Wache", "حراسة");
+            Add(d, "tn.hud.defend_base",
+                "Defend Base", "Def. Base", "Def. Base", "守卫基地", "Déf. base", "Basis vert.", "دفاع القاعدة");
+            Add(d, "tn.hud.badge_train",
+                "TRAIN", "TREINO", "TREINO", "训练", "FORMER", "TRAIN.", "تدريب");
+            Add(d, "archon.station.war_table",
+                "Imperial War Table", "Mesa de Guerra Imperial", "Mesa de Guerra Imperial", "帝国战争沙盘", "Table de guerre impériale", "Imperialer Kriegstisch", "طاولة الحرب الإمبراطورية");
+            Add(d, "archon.station.orbital_shipyard",
+                "Archon Orbital Shipyard", "Doca Orbital Arconde", "Doca Orbital Arconde", "执政官轨道船坞", "Chantier orbital Archonte", "Archon-Orbitalwerft", "حوض السفن المداري للأركون");
+            Add(d, "archon.habitat.portao_sul",
+                "Crimson Spine Gate", "Portão da Espinha Carmesim", "Portão da Espinha Carmesim", "猩红脊柱之门", "Porte de l'Épine Pourpre", "Tor des Karmesindorns", "بوابة العمود القرمزي");
+            Add(d, "archon.habitat.patio_guerra",
+                "War Table Courtyard", "Pátio da Mesa de Guerra", "Pátio da Mesa de Guerra", "战争沙盘庭院", "Cour de la Table de Guerre", "Hof des Kriegstisches", "فناء طاولة الحرب");
+            Add(d, "archon.habitat.conselho_generais",
+                "Council of the Six Generals", "Conselho dos Seis Generais", "Conselho dos Seis Generais", "六将军议会", "Conseil des Six Généraux", "Rat der Sechs Generäle", "مجلس القادة الستة");
+            Add(d, "archon.habitat.acropole_cidadela",
+                "Cathedral Citadel Acropolis", "Acrópole da Cidadela Catedral", "Acrópole da Cidadela Catedral", "大教堂堡垒卫城", "Acropole de la Citadelle-Cathédrale", "Akropolis der Kathedralzitadelle", "أكروبول القلعة الكاتدرائية");
+            Add(d, "archon.habitat.doca_estelar",
+                "Imperial Starship Dock", "Doca Estelar Imperial", "Doca Estelar Imperial", "帝国星舰泊位", "Quai spatial impérial", "Imperiales Raumschiffdock", "رصيف السفن الإمبراطوري");
+            Add(d, "skill.gen_mal_ora_stasis_prison",
+                "Temporal Paradox", "Paradoxo Temporal", "Paradoxo Temporal", "时间悖论", "Paradoxe temporel", "Zeitparadoxon", "المفارقة الزمنية");
+            Add(d, "skill.gen_ora_stasis_prison",
+                "Stasis Prison", "Prisão de Estase", "Prisão de Estase", "静滞牢笼", "Prison de stase", "Stasegefängnis", "سجن السكون");
+            Add(d, "cmd.close",
+                "Close (Esc)", "Fechar (Esc)", "Fechar (Esc)", "关闭 (Esc)", "Fermer (Esc)", "Schließen (Esc)", "إغلاق (Esc)");
+            Add(d, "cmd.clear",
+                "Clear", "Limpar", "Limpar", "清除", "Effacer", "Leeren", "مسح");
+            Add(d, "pc.tech_click_focus",
+                "Click to focus structure.", "Clique para focar a estrutura.", "Clique para focar a estrutura.", "点击聚焦此建筑。", "Cliquez pour centrer la structure.", "Klicken, um Struktur zu fokussieren.", "انقر للتركيز على البنية.");
+            Add(d, "pc.tech_focused_fmt",
+                "Focused: {0}", "Focado: {0}", "Focado: {0}", "已聚焦：{0}", "Centré : {0}", "Fokussiert: {0}", "تم التركيز: {0}");
+            Add(d, "hud.close",
+                "Close", "Fechar", "Fechar", "关闭", "Fermer", "Schließen", "إغلاق");
+            Add(d, "briefing.anu_modules_head",
+                "ANU BASE MODULES & DIVISIONS (5)", "MÓDULOS E DIVISÕES DA BASE ANU (5)", "MÓDULOS E DIVISÕES DA BASE ANU (5)", "ANU 基地模块与编制 (5)", "MODULES ET DIVISIONS DE LA BASE ANU (5)", "ANU-BASISMODULE & DIVISIONEN (5)", "وحدات وأقسام قاعدة ANU (5)");
+            Add(d, "briefing.anu_roster_title",
+                "ANU EXPEDITION FORCE COMPOSITION", "COMPOSIÇÃO DA FORÇA EXPEDICIONÁRIA ANU", "COMPOSIÇÃO DA FORÇA EXPEDICIONÁRIA ANU", "ANU 远征军编制", "COMPOSITION DE LA FORCE EXPÉDITIONNAIRE ANU", "ZUSAMMENSETZUNG DER ANU-EXPEDITIONSTRUPPE", "تشكيلة قوة حملة ANU");
+            Add(d, "briefing.biome_temperate",
+                "Temperate", "Temperado", "Temperado", "温带", "Tempéré", "Gemäßigt", "معتدل");
+            Add(d, "briefing.biome_oceanic",
+                "Oceanic", "Oceânico", "Oceânico", "海洋", "Océanique", "Ozeanisch", "محيطي");
+            Add(d, "briefing.biome_volcanic",
+                "Volcanic", "Vulcânico", "Vulcânico", "火山", "Volcanique", "Vulkanisch", "بركاني");
+            Add(d, "briefing.biome_crystalline",
+                "Crystalline", "Cristalino", "Cristalino", "晶体", "Cristallin", "Kristallin", "بلوري");
+            Add(d, "briefing.biome_arid",
+                "Arid", "Árido", "Árido", "干旱", "Aride", "Trocken", "قاحل");
+            Add(d, "briefing.biome_glacial",
+                "Glacial", "Glacial", "Glacial", "冰川", "Glaciaire", "Glazial", "جليدي");
+            Add(d, "briefing.chip_towers_l5",
+                "Lv.5 Towers", "Torres Nv.5", "Torres Nv.5", "5 级防御塔", "Tours Niv.5", "St.5-Türme", "أبراج م.5");
+            Add(d, "briefing.chip_anti_cosmic",
+                "Anti-Cosmic", "Anti-Cósmico", "Anti-Cósmico", "反宇宙", "Anti-cosmique", "Anti-Kosmisch", "مضاد للفضاء");
+            Add(d, "briefing.chip_core_buildings",
+                "Citadel & Hangar", "Cidadela e Hangar", "Cidadela e Hangar", "堡垒与机库", "Citadelle et hangar", "Zitadelle & Hangar", "القلعة والحظيرة");
+            Add(d, "briefing.chip_three_lanes",
+                "3 Lanes", "3 Rotas", "3 Rotas", "三路兵线", "3 voies", "3 Routen", "3 مسارات");
+            Add(d, "briefing.chip_stealth",
+                "Stealth", "Furtividade", "Furtividade", "潜行", "Furtivité", "Tarnung", "تخفٍ");
+            Add(d, "briefing.chip_anti_air",
+                "Anti-Air", "Antiaéreo", "Antiaéreo", "防空", "Anti-aérien", "Flugabwehr", "مضاد للطيران");
+            Add(d, "briefing.chip_real_skills",
+                "Real Skills", "Skills Reais", "Habilidades Reais", "实战技能", "Compétences réelles", "Echte Fähigkeiten", "مهارات فعلية");
+            Add(d, "briefing.chip_frontline",
+                "Tanks & AoE", "Tanques e Área", "Tanques e Área", "前排与群攻", "Tanks et zone", "Tanks & Fläche", "دروع ومساحة");
+            Add(d, "briefing.chip_emp",
+                "EMP / Support", "EMP / Suporte", "EMP / Suporte", "电磁 / 支援", "IEM / Soutien", "EMP / Support", "نبضة / دعم");
+            Add(d, "briefing.chip_air_layer",
+                "Air Layer", "Camada Aérea", "Camada Aérea", "空战层", "Couche aérienne", "Luftschicht", "الطبقة الجوية");
+            Add(d, "briefing.chip_cosmic_layer",
+                "Cosmic Layer", "Camada Cósmica", "Camada Cósmica", "宇宙层", "Couche cosmique", "Kosmische Schicht", "الطبقة الكونية");
+            Add(d, "briefing.chip_detector",
+                "Detector Probe", "Sonda Detectora", "Sonda Detetora", "探测信标", "Sonde détectrice", "Detektorsonde", "مسبار كاشف");
+            Add(d, "briefing.chip_auto_harvest",
+                "Auto-Harvest", "Auto-Coleta", "Recolha Automática", "自动采集", "Récolte auto", "Auto-Ernte", "حصاد تلقائي");
+            Add(d, "briefing.chip_upkeep",
+                "Upkeep 50/80", "Upkeep 50/80", "Manutenção 50/80", "维持费 50/80", "Entretien 50/80", "Unterhalt 50/80", "الصيانة 50/80");
+            Add(d, "briefing.chip_organic_troops",
+                "Organic (Living)", "Orgânico (Vivos)", "Orgânico (Vivos)", "有机（生物兵）", "Organique (Vivants)", "Organisch (Lebend)", "عضوي (حي)");
+            Add(d, "briefing.comp_ground",
+                "{0} GROUND", "{0} TERRENAS", "{0} TERRESTRES", "{0} 地面单位", "{0} AU SOL", "{0} BODEN", "{0} أرضية");
+            Add(d, "briefing.comp_monsters",
+                "{0} MONSTERS", "{0} MONSTROS", "{0} MONSTROS", "{0} 异兽", "{0} MONSTRES", "{0} MONSTER", "{0} وحوش");
+            Add(d, "briefing.comp_air",
+                "{0} AIR", "{0} AÉREAS", "{0} AÉREAS", "{0} 空中单位", "{0} AÉRIENS", "{0} LUFT", "{0} جوية");
+            Add(d, "briefing.comp_cosmic",
+                "{0} COSMIC", "{0} CÓSMICAS", "{0} CÓSMICAS", "{0} 宇宙单位", "{0} COSMIQUES", "{0} KOSMISCH", "{0} كونية");
+            Add(d, "briefing.diff_meta_easy",
+                "AI 0.8x  |  Wave 190s  |  12 wrk.  |  Reward 100%", "IA 0.8x  |  1a onda 190s  |  12 trab.  |  Recomp. 100%", "IA 0.8x  |  1a vaga 190s  |  12 trab.  |  Recomp. 100%", "AI 0.8x  |  首波 190秒  |  12 工人  |  奖励 100%", "IA 0,8x  |  1re vague 190s  |  12 ouvr.  |  Récomp. 100 %", "KI 0,8x  |  1. Welle 190s  |  12 Arb.  |  Belohn. 100 %", "الذكاء 0.8x  |  الموجة 190ث  |  12 عامل  |  المكافأة 100%");
+            Add(d, "briefing.diff_meta_normal",
+                "AI 1.0x  |  Wave 140s  |  16 wrk.  |  Reward 100%", "IA 1.0x  |  1a onda 140s  |  16 trab.  |  Recomp. 100%", "IA 1.0x  |  1a vaga 140s  |  16 trab.  |  Recomp. 100%", "AI 1.0x  |  首波 140秒  |  16 工人  |  奖励 100%", "IA 1,0x  |  1re vague 140s  |  16 ouvr.  |  Récomp. 100 %", "KI 1,0x  |  1. Welle 140s  |  16 Arb.  |  Belohn. 100 %", "الذكاء 1.0x  |  الموجة 140ث  |  16 عامل  |  المكافأة 100%");
+            Add(d, "briefing.diff_meta_hard",
+                "AI 1.25x  |  Wave 95s  |  22 wrk.  |  Reward 100%", "IA 1.25x  |  1a onda 95s  |  22 trab.  |  Recomp. 100%", "IA 1.25x  |  1a vaga 95s  |  22 trab.  |  Recomp. 100%", "AI 1.25x  |  首波 95秒  |  22 工人  |  奖励 100%", "IA 1,25x  |  1re vague 95s  |  22 ouvr.  |  Récomp. 100 %", "KI 1,25x  |  1. Welle 95s  |  22 Arb.  |  Belohn. 100 %", "الذكاء 1.25x  |  الموجة 95ث  |  22 عامل  |  المكافأة 100%");
+            Add(d, "briefing.min_level_pill",
+                "MIN LV. {0}", "NV. MÍN. {0}", "NV. MÍN. {0}", "最低 {0} 级", "NIV. MIN. {0}", "MIN. ST. {0}", "أدنى مستوى {0}");
+            Add(d, "briefing.mod_citadel_meta",
+                "Structures: 6  |  Towers: Lv.1 to Lv.5  |  Anti-Cosmic: Lv.4+", "Estruturas: 6  |  Torres: Nv.1 a Nv.5  |  Anti-Cósmico: Nv.4+", "Estruturas: 6  |  Torres: Nv.1 a Nv.5  |  Anti-Cósmico: Nv.4+", "建筑：6  |  防御塔：1-5 级  |  反宇宙：4 级+", "Structures : 6  |  Tours : Niv.1 à 5  |  Anti-cosmique : Niv.4+", "Strukturen: 6  |  Türme: St.1 bis St.5  |  Anti-Kosmisch: St.4+", "البنى: 6  |  الأبراج: م.1 إلى م.5  |  مضاد للفضاء: م.4+");
+            Add(d, "briefing.mod_barracks_meta",
+                "Total: {0}  |  Classes: {1}  |  Unique Heroes: {2}  |  Tactical: {3}", "Total: {0}  |  Classes: {1}  |  Heróis Únicos: {2}  |  Táticas: {3}", "Total: {0}  |  Classes: {1}  |  Heróis Únicos: {2}  |  Táticas: {3}", "总计：{0}  |  职业：{1}  |  独特英雄：{2}  |  战术：{3}", "Total : {0}  |  Classes : {1}  |  Héros uniques : {2}  |  Tactiques : {3}", "Gesamt: {0}  |  Klassen: {1}  |  Einzigartige Helden: {2}  |  Taktik: {3}", "الإجمالي: {0}  |  الفئات: {1}  |  الأبطال الفريدون: {2}  |  تكتيكية: {3}");
+            Add(d, "briefing.mod_monster_meta",
+                "Total: {0}  |  Base: {1}  |  Tactical: {2}", "Total: {0}  |  Base: {1}  |  Táticas: {2}", "Total: {0}  |  Base: {1}  |  Táticas: {2}", "总计：{0}  |  基础：{1}  |  战术：{2}", "Total : {0}  |  Base : {1}  |  Tactiques : {2}", "Gesamt: {0}  |  Basis: {1}  |  Taktik: {2}", "الإجمالي: {0}  |  الأساسي: {1}  |  تكتيكية: {2}");
+            Add(d, "briefing.mod_ship_meta",
+                "Total: {0}  |  Air: {1}  |  Cosmic: {2}  |  Tactical: {3}", "Total: {0}  |  Aéreas: {1}  |  Cósmicas: {2}  |  Táticas: {3}", "Total: {0}  |  Aéreas: {1}  |  Cósmicas: {2}  |  Táticas: {3}", "总计：{0}  |  空中：{1}  |  宇宙：{2}  |  战术：{3}", "Total : {0}  |  Aériens : {1}  |  Cosmiques : {2}  |  Tactiques : {3}", "Gesamt: {0}  |  Luft: {1}  |  Kosmisch: {2}  |  Taktik: {3}", "الإجمالي: {0}  |  جوية: {1}  |  كونية: {2}  |  تكتيكية: {3}");
+            Add(d, "briefing.mod_worker_meta",
+                "Resources: Crystal & Metal  |  Upkeep: 50 / 80  |  3 Harvesters", "Recursos: Cristal e Metal  |  Upkeep: 50 / 80  |  3 Coletores", "Recursos: Cristal e Metal  |  Manutenção: 50 / 80  |  3 Coletores", "资源：水晶与金属  |  维持费：50 / 80  |  3 台采集器", "Ressources : Cristal et métal  |  Entretien : 50 / 80  |  3 récolteurs", "Ressourcen: Kristall & Metall  |  Unterhalt: 50 / 80  |  3 Sammler", "الموارد: بلور ومعدن  |  الصيانة: 50 / 80  |  3 حاصدات");
+            Add(d, "briefing.rarity_legendary",
+                "Legendary", "Lendário", "Lendário", "传说", "Légendaire", "Legendär", "أسطوري");
+            Add(d, "briefing.rarity_rare",
+                "Rare", "Raro", "Raro", "稀有", "Rare", "Selten", "نادر");
+            Add(d, "briefing.rarity_common",
+                "Common", "Comum", "Comum", "普通", "Commun", "Gewöhnlich", "شائع");
+            Add(d, "briefing.rewards_primary",
+                "Primary Reward", "Recompensa Principal", "Recompensa Principal", "主要奖励", "Récompense principale", "Hauptbelohnung", "المكافأة الرئيسية");
+            Add(d, "briefing.siege_pill",
+                "UNDER SIEGE", "EM CERCO", "EM CERCO", "被围攻", "ASSIÉGÉ", "BELAGERT", "تحت الحصار");
+            Add(d, "pc.queue_header_mixed",
+                "GLOBAL QUEUE (UNIT: 100% · UPG: 75%)", "FILA GLOBAL (UNIDADE: 100% · EVO: 75%)", "FILA GLOBAL (UNIDADE: 100% · MEL: 75%)", "全局队列（单位：100% · 升级：75%）", "FILE GLOBALE (UNITÉ : 100 % · AMÉ : 75 %)", "GLOBALE SCHLANGE (EINHEIT: 100 % · AUS: 75 %)", "القائمة العامة (وحدة: 100% · ترقية: 75%)");
+            Add(d, "pc.hazard_banner_prefix",
+                "BIOME HAZARD", "PERIGO DE BIOMA", "PERIGO DE BIOMA", "生态危机", "DANGER DE BIOME", "BIOM-GEFAHR", "خطر حيوي");
+            Add(d, "modal.state_on",
+                "ON", "ATIVO", "ATIVO", "开", "ACTIVÉ", "EIN", "تشغيل");
+            Add(d, "modal.state_off",
+                "OFF", "DESATIVADO", "DESATIVADO", "关", "DÉSACTIVÉ", "AUS", "إيقاف");
+            Add(d, "end.rarity_common",
+                "Common", "Comum", "Comum", "普通", "Commun", "Gewöhnlich", "شائع");
+            Add(d, "end.rarity_rare",
+                "Rare", "Raro", "Raro", "稀有", "Rare", "Selten", "نادر");
+            Add(d, "end.rarity_epic",
+                "Epic", "Épico", "Épico", "史诗", "Épique", "Episch", "ملحمي");
+            Add(d, "end.rarity_legendary",
+                "Legendary", "Lendário", "Lendário", "传说", "Légendaire", "Legendär", "أسطوري");
+            Add(d, "end.rarity_mythic",
+                "Mythic", "Mítico", "Mítico", "神话", "Mythique", "Mythisch", "خرافي");
+            Add(d, "end.rarity_primordial",
+                "Primordial", "Primordial", "Primordial", "太初", "Primordial", "Urzeitlich", "أزلي");
+            Add(d, "hud.level_short",
+                "Lv.", "Nv.", "Nv.", "级", "Niv.", "St.", "م.");
         }
     }
 }

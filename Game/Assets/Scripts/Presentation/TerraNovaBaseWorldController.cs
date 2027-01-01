@@ -58,6 +58,7 @@ namespace PlanetDiscover.Presentation
         private readonly Dictionary<string, Material> _materials = new Dictionary<string, Material>();
         private readonly List<HideableDoodad> _hideableDoodads = new List<HideableDoodad>();
         private Material _litTemplate;
+        private bool _ownsLitTemplate;
         private Material _amberCrystalMat;
         private AudioSource _ambientSource;
         private bool _visible;
@@ -66,6 +67,13 @@ namespace PlanetDiscover.Presentation
         public bool IsVisible => _visible;
         public int PropInstanceCount { get; private set; }
         public int HideableDoodadCount => _hideableDoodads.Count;
+
+        private static void SafeDestroy(UnityEngine.Object obj)
+        {
+            if (obj == null) return;
+            if (Application.isPlaying) Destroy(obj);
+            else DestroyImmediate(obj);
+        }
 
         /// <summary>Indica se o prop é vegetação rasteira do platô que se oculta automaticamente sob construções/plantios.</summary>
         public static bool IsHideablePlateauDoodad(string asset)
@@ -134,7 +142,24 @@ namespace PlanetDiscover.Presentation
 
         private void OnDisable() => SyncAmbientAudio(false);
 
-        private void OnDestroy() => SyncAmbientAudio(false);
+        private void OnDestroy()
+        {
+            SyncAmbientAudio(false);
+            if (_ambientSource != null)
+            {
+                GameSettingsManager.UnregisterAmbientSource(_ambientSource);
+                _ambientSource = null;
+            }
+            foreach (var kv in _materials)
+                SafeDestroy(kv.Value);
+            _materials.Clear();
+            SafeDestroy(_amberCrystalMat);
+            _amberCrystalMat = null;
+            if (_ownsLitTemplate && _litTemplate != null)
+                SafeDestroy(_litTemplate);
+            _litTemplate = null;
+            _ownsLitTemplate = false;
+        }
 
         private void SyncAmbientAudio(bool play)
         {
@@ -167,8 +192,11 @@ namespace PlanetDiscover.Presentation
             _litTemplate = Resources.Load<Material>("HD2D_PBRNormalTemplate") ?? Resources.Load<Material>("HD2D_LitTemplate");
             if (_litTemplate == null)
             {
-                var sh = Shader.Find("Universal Render Pipeline/Lit") ?? Shader.Find("Standard");
+                var sh = Shader.Find("Universal Render Pipeline/Lit")
+                      ?? Shader.Find("Universal Render Pipeline/Unlit")
+                      ?? Shader.Find("Sprites/Default");
                 _litTemplate = new Material(sh);
+                _ownsLitTemplate = true;
             }
             return _litTemplate;
         }
@@ -176,11 +204,7 @@ namespace PlanetDiscover.Presentation
         private static Texture2D LoadTex(string stem, bool normal)
         {
             if (string.IsNullOrEmpty(stem)) return null;
-            var t = Resources.Load<Texture2D>(TextureResourceFolder + stem);
-            if (t == null) return null;
-            t.filterMode = FilterMode.Trilinear;
-            t.anisoLevel = 8;
-            return t;
+            return Resources.Load<Texture2D>(TextureResourceFolder + stem);
         }
 
         private Material BuildMaterial(MaterialData d)
@@ -250,7 +274,6 @@ namespace PlanetDiscover.Presentation
             m.SetColor("_BaseColor", Color.white);
             m.SetFloat("_Metallic", 0f);
             m.SetFloat("_Smoothness", 0.18f);
-            foreach (var t in new[] { a, n }) if (t != null) t.wrapMode = TextureWrapMode.Clamp;
             return m;
         }
 
@@ -259,6 +282,7 @@ namespace PlanetDiscover.Presentation
             foreach (var r in go.GetComponentsInChildren<Renderer>(true))
             {
                 var src = r.sharedMaterials;
+                if (src == null || src.Length == 0) continue;
                 var dst = new Material[src.Length];
                 for (int i = 0; i < src.Length; i++)
                 {
@@ -285,10 +309,7 @@ namespace PlanetDiscover.Presentation
             if (hideable)
             {
                 foreach (var col in go.GetComponentsInChildren<Collider>(true))
-                {
-                    if (Application.isPlaying) Destroy(col);
-                    else DestroyImmediate(col);
-                }
+                    SafeDestroy(col);
             }
 
             if (assetKey.IndexOf("orange_crystal", StringComparison.OrdinalIgnoreCase) >= 0)
@@ -296,7 +317,10 @@ namespace PlanetDiscover.Presentation
                 var crystalMat = GetAmberCrystalMaterial();
                 foreach (var r in go.GetComponentsInChildren<Renderer>(true))
                 {
-                    var mats = new Material[r.sharedMaterials.Length];
+                    var srcMats = r.sharedMaterials;
+                    int matCount = srcMats != null ? srcMats.Length : 0;
+                    if (matCount == 0) continue;
+                    var mats = new Material[matCount];
                     for (int i = 0; i < mats.Length; i++) mats[i] = crystalMat;
                     r.sharedMaterials = mats;
                     r.shadowCastingMode = ShadowCastingMode.On;
@@ -311,6 +335,7 @@ namespace PlanetDiscover.Presentation
                 r.shadowCastingMode = hideable ? ShadowCastingMode.Off : ShadowCastingMode.On;
                 r.receiveShadows = true;
                 var sm = r.sharedMaterials;
+                if (sm == null) continue;
                 for (int i = 0; i < sm.Length; i++)
                     if (sm[i] != null) sm[i].enableInstancing = true;
             }
@@ -438,7 +463,7 @@ namespace PlanetDiscover.Presentation
                 }
             }
             PropInstanceCount = count;
-            Destroy(lib);
+            SafeDestroy(lib);
             foreach (var kv in chunks) StaticBatchingUtility.Combine(kv.Value.gameObject);
         }
     }

@@ -1155,7 +1155,7 @@ namespace PlanetDiscover.Backend
             session.RestoreAutoSavedFirstEntryPlanets(snap.AutoSavedFirstEntryPlanets);
             session.RestoreAutoSavedSpaceEntry(snap.HasAutoSavedSpaceEntry);
             if (snap.HasSavedGameMode && Enum.IsDefined(typeof(GameModeState), snap.SavedGameMode))
-                session.CurrentMode = (GameModeState)snap.SavedGameMode;
+                session.CurrentMode = TerraNovaFlowRules.SanitizeRestoredMode((GameModeState)snap.SavedGameMode);
             if (snap.HasSavedIsInsideMotherShip)
                 session.RestoreIsInsideMotherShip(snap.SavedIsInsideMotherShip);
             session.PendingCosmicStoryActId = snap.PendingCosmicStoryActId ?? "";

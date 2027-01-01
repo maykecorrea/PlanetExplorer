@@ -513,13 +513,25 @@ CREATE TABLE IF NOT EXISTS conquest_defeat_cooldowns (
 
 CREATE TABLE IF NOT EXISTS conquest_wallet_ledger (
     account_id                  TEXT PRIMARY KEY,
-    sovereigns                  INTEGER NOT NULL DEFAULT 0,
-    metals                      INTEGER NOT NULL DEFAULT 0,
-    minerals                    INTEGER NOT NULL DEFAULT 0,
-    organic                     INTEGER NOT NULL DEFAULT 0,
+    sovereigns                  INTEGER NOT NULL DEFAULT 0 CHECK (sovereigns >= 0),
+    metals                      INTEGER NOT NULL DEFAULT 0 CHECK (metals >= 0),
+    minerals                    INTEGER NOT NULL DEFAULT 0 CHECK (minerals >= 0),
+    organic                     INTEGER NOT NULL DEFAULT 0 CHECK (organic >= 0),
     updated_at_iso              TEXT NOT NULL,
     FOREIGN KEY (account_id) REFERENCES accounts(id) ON DELETE CASCADE
 );
+
+CREATE TABLE IF NOT EXISTS conquest_idempotency_keys (
+    account_id                  TEXT NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,
+    idempotency_key             TEXT NOT NULL,
+    route                       TEXT NOT NULL,
+    status_code                 INTEGER NOT NULL,
+    response_json               TEXT NOT NULL,
+    created_at_ms               INTEGER NOT NULL,
+    PRIMARY KEY (account_id, idempotency_key, route)
+);
+
+CREATE INDEX IF NOT EXISTS idx_conquest_idempotency_created ON conquest_idempotency_keys(created_at_ms);
 
 CREATE TABLE IF NOT EXISTS player_cosmic_acts (
     account_id                  TEXT NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,

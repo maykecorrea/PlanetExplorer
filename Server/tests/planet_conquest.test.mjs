@@ -11,9 +11,11 @@ import {
   COLONY_UPGRADE_DURATION_SECONDS,
   CONQUEST_STAGE,
   DEFEAT_REWARD_COOLDOWN_MS,
+  IDEMPOTENCY_KEY_TTL_MS,
   MAX_ACCUMULATED_CYCLES,
   MAX_COLONY_LEVEL,
   MAX_DEFENSE_SIEGE_MITIGATION,
+  MAX_IDEMPOTENCY_KEY_LENGTH,
   MAX_PENDING_BATTLES_PER_ACCOUNT,
   MIN_BATTLE_DURATION_SECONDS,
   MIN_COLONY_LEVEL_FOR_SIEGE,
@@ -1870,7 +1872,9 @@ test('Wave 0 P0/P1: upgrade-colony wallet string "1e9" (400 invalid_wallet) e de
     const fails = [u1, u2].filter((r) => r.status === 409);
     assert.equal(wins.length, 1);
     assert.equal(fails.length, 1);
-    assert.equal(fails[0].body.error, 'upgrade_in_progress');
+    assert.equal(fails[0].body.code, 'upgrade_in_progress');
+    assert.notEqual(fails[0].body.error, 'upgrade_in_progress');
+    assert.ok(fails[0].body.error.length > 10);
     assert.equal(wins[0].body.colonyLevel, 1);
     assert.equal(wins[0].body.upgrading, true);
     assert.equal(wins[0].body.upgradingTargetLevel, 2);
@@ -2251,20 +2255,48 @@ test('Wave 0 Schema Parity: database_schema.sql CHECK constraints, conquest_wall
     ]);
     assert.deepEqual(rtChecks, sqlChecks, 'Cláusulas CHECK divergentes entre runtime e database_schema.sql');
 
-    // conquest_wallet_ledger FK CASCADE
+    // conquest_wallet_ledger CHECK >= 0 & FK CASCADE
+    for (const [label, db] of [['database_schema.sql', dbSql], ['ensurePlanetConquestSchema', dbRt]]) {
+      db.prepare(`
+        INSERT OR IGNORE INTO accounts (id, username, username_norm, display_name, password_hash, created_at, updated_at)
+        VALUES ('acc_ledger_chk', 'LedgerChk', 'ledgerchk', 'LedgerChk', 'hash', ?, ?)
+      `).run(nowIso, nowIso);
+      assert.throws(() => db.prepare(`
+        INSERT INTO conquest_wallet_ledger (account_id, sovereigns, metals, minerals, organic, updated_at_iso)
+        VALUES ('acc_ledger_chk', -1, 0, 0, 0, ?)
+      `).run(nowIso), /CHECK/i, `${label}: sovereigns=-1`);
+      assert.throws(() => db.prepare(`
+        INSERT INTO conquest_wallet_ledger (account_id, sovereigns, metals, minerals, organic, updated_at_iso)
+        VALUES ('acc_ledger_chk', 0, -1, 0, 0, ?)
+      `).run(nowIso), /CHECK/i, `${label}: metals=-1`);
+      assert.throws(() => db.prepare(`
+        INSERT INTO conquest_wallet_ledger (account_id, sovereigns, metals, minerals, organic, updated_at_iso)
+        VALUES ('acc_ledger_chk', 0, 0, -1, 0, ?)
+      `).run(nowIso), /CHECK/i, `${label}: minerals=-1`);
+      assert.throws(() => db.prepare(`
+        INSERT INTO conquest_wallet_ledger (account_id, sovereigns, metals, minerals, organic, updated_at_iso)
+        VALUES ('acc_ledger_chk', 0, 0, 0, -1, ?)
+      `).run(nowIso), /CHECK/i, `${label}: organic=-1`);
+    }
     dbSql.prepare(`
       INSERT INTO conquest_wallet_ledger (account_id, sovereigns, metals, minerals, organic, updated_at_iso)
       VALUES ('acc_schema_1', 100, 10, 10, 5, ?)
     `).run(nowIso);
+    dbSql.prepare(`
+      INSERT INTO conquest_idempotency_keys (account_id, idempotency_key, route, status_code, response_json, created_at_ms)
+      VALUES ('acc_schema_1', 'k1', '/api/conquest/upgrade-colony', 200, '{"ok":true}', 1000)
+    `).run();
     dbSql.prepare('DELETE FROM accounts WHERE id = ?').run('acc_schema_1');
     assert.equal(dbSql.prepare('SELECT COUNT(*) AS c FROM conquest_wallet_ledger').get().c, 0);
+    assert.equal(dbSql.prepare('SELECT COUNT(*) AS c FROM conquest_idempotency_keys').get().c, 0);
 
-    // Paridade exata de colunas entre database_schema.sql e runtime (4 tabelas de conquista + 10 de história)
+    // Paridade exata de colunas entre database_schema.sql e runtime (5 tabelas de conquista + 10 de história)
     const conquestTables = [
       'player_planet_conquests',
       'conquest_battle_sessions',
       'conquest_defeat_cooldowns',
       'conquest_wallet_ledger',
+      'conquest_idempotency_keys',
     ];
     for (const tbl of conquestTables) {
       const cSql = dbSql.prepare(`PRAGMA table_info(${tbl})`).all().map((r) => r.name);
@@ -2881,7 +2913,9 @@ test('Colony Upgrade Timers: schedule, 409 double-start, no instant bypass, auto
       planetId: 'planet_terra_verde',
     });
     assert.equal(idleCancel.status, 409);
-    assert.equal(idleCancel.body.error, 'no_upgrade_in_progress');
+    assert.equal(idleCancel.body.code, 'no_upgrade_in_progress');
+    assert.notEqual(idleCancel.body.error, 'no_upgrade_in_progress');
+    assert.ok(idleCancel.body.error.length > 10);
     assert.equal(idleCancel.body.record.colonyLevel, 1);
     assert.ok(idleCancel.body.state);
 
@@ -2917,7 +2951,9 @@ test('Colony Upgrade Timers: schedule, 409 double-start, no instant bypass, auto
       wallet: { sovereigns: 5000, metals: 500, minerals: 500 },
     });
     assert.equal(dupUp.status, 409);
-    assert.equal(dupUp.body.error, 'upgrade_in_progress');
+    assert.equal(dupUp.body.code, 'upgrade_in_progress');
+    assert.notEqual(dupUp.body.error, 'upgrade_in_progress');
+    assert.ok(dupUp.body.error.length > 10);
     assert.equal(dupUp.body.record.upgrading, true);
     assert.equal(dupUp.body.record.upgradeRemainingSeconds, 18);
     assert.ok(Math.abs(dupUp.body.record.upgradeProgress01 - 0.4) < 1e-9);
@@ -2979,7 +3015,9 @@ test('Colony Upgrade Timers: schedule, 409 double-start, no instant bypass, auto
       planetId: 'planet_terra_verde',
     });
     assert.equal(lateCancel.status, 409);
-    assert.equal(lateCancel.body.error, 'no_upgrade_in_progress');
+    assert.equal(lateCancel.body.code, 'no_upgrade_in_progress');
+    assert.notEqual(lateCancel.body.error, 'no_upgrade_in_progress');
+    assert.ok(lateCancel.body.error.length > 10);
     assert.equal(lateCancel.body.record.colonyLevel, 2);
     assert.equal(lateCancel.body.record.upgrading, false);
     // Ledger não recebeu reembolso indevido!
@@ -3172,6 +3210,448 @@ test('Colony Upgrade Timers migration: tabela legada sem as 3 novas colunas pres
       db.prepare("SELECT upgrading_target_level FROM player_planet_conquests WHERE account_id = 'acc_legacy'").get().upgrading_target_level,
       4,
     );
+  } finally {
+    db.close();
+  }
+});
+
+test('Fix P0 #4 & P2 #28: loot determinístico em reportBattle e resolveSiege, draw/surrender e contadores suprimidos', async () => {
+  const srv = await startConquestTestServer();
+  try {
+    const p = await registerPlayer(srv.baseUrl, 'LootHero', 'loothero@planetdiscover.test');
+    assert.equal((await reqJson(srv.baseUrl, 'POST', '/api/conquest/clear-orbit', p.token, {
+      planetId: 'planet_terra_verde',
+      heroLevel: 1,
+    })).status, 200);
+
+    // 1. Draw em reportBattle: suprime recompensa, loot, cooldown e contadores de creeps/generais
+    const sbDraw = await startBattleNonce(srv.baseUrl, p.token, 'planet_terra_verde', 1);
+    srv.advanceSeconds(30);
+    const drawRes = await reqJson(srv.baseUrl, 'POST', '/api/conquest/report-battle', p.token, {
+      planetId: 'planet_terra_verde',
+      won: true, // draw deve prevalecer sobre won=true
+      draw: true,
+      heroLevel: 1,
+      battleId: sbDraw.battleId,
+      creepsKilled: 20,
+      generalsDefeated: 2,
+      structuresDestroyed: 3,
+      campsCleared: 2,
+      losses: 5,
+      damageDealt: 15000,
+      peakSupply: 40,
+      wavesDispatched: 4,
+    });
+    assert.equal(drawRes.status, 200);
+    assert.equal(drawRes.body.won, false);
+    assert.equal(drawRes.body.draw, true);
+    assert.equal(drawRes.body.defeatRewardSuppressed, true);
+    assert.equal(drawRes.body.suppressedReason, 'draw');
+    assert.equal(drawRes.body.hasReward, false);
+    assert.equal(drawRes.body.hasLoot, false);
+    assert.equal(drawRes.body.rank, 'D');
+    assert.equal(drawRes.body.rankScore, 0);
+    assert.equal(drawRes.body.stars, 0);
+    assert.equal(drawRes.body.xpAwarded, 0);
+    assert.equal(drawRes.body.jpAwarded, 0);
+    assert.deepEqual(drawRes.body.loot, []);
+    assert.equal(drawRes.body.record.totalCreepsKilled, 0);
+    assert.equal(drawRes.body.record.totalGeneralsDefeated, 0);
+    assert.equal(
+      srv.db.prepare('SELECT COUNT(*) AS c FROM conquest_defeat_cooldowns WHERE account_id = ?').get(p.accountId).c,
+      0,
+    );
+
+    // 2. Surrendered em reportBattle: idem (não ativa cooldown nem soma contadores)
+    const sbSurr = await startBattleNonce(srv.baseUrl, p.token, 'planet_terra_verde', 1);
+    srv.advanceSeconds(30);
+    const surrRes = await reqJson(srv.baseUrl, 'POST', '/api/conquest/report-battle', p.token, {
+      planetId: 'planet_terra_verde',
+      won: true,
+      surrendered: true,
+      heroLevel: 1,
+      battleId: sbSurr.battleId,
+      creepsKilled: 15,
+      generalsDefeated: 1,
+    });
+    assert.equal(surrRes.status, 200);
+    assert.equal(surrRes.body.won, false);
+    assert.equal(surrRes.body.surrendered, true);
+    assert.equal(surrRes.body.defeatRewardSuppressed, true);
+    assert.equal(surrRes.body.suppressedReason, 'surrender');
+    assert.equal(surrRes.body.hasLoot, false);
+    assert.equal(surrRes.body.record.totalCreepsKilled, 0);
+    assert.equal(surrRes.body.record.totalGeneralsDefeated, 0);
+    assert.equal(
+      srv.db.prepare('SELECT COUNT(*) AS c FROM conquest_defeat_cooldowns WHERE account_id = ?').get(p.accountId).c,
+      0,
+    );
+
+    // 3. Derrota < 15s (too_fast) também não soma contadores
+    const sbFastDef = await startBattleNonce(srv.baseUrl, p.token, 'planet_terra_verde', 1);
+    srv.advanceSeconds(5);
+    const fastDef = await reqJson(srv.baseUrl, 'POST', '/api/conquest/report-battle', p.token, {
+      planetId: 'planet_terra_verde',
+      won: false,
+      heroLevel: 1,
+      battleId: sbFastDef.battleId,
+      creepsKilled: 9,
+      generalsDefeated: 1,
+    });
+    assert.equal(fastDef.status, 200);
+    assert.equal(fastDef.body.defeatRewardSuppressed, true);
+    assert.equal(fastDef.body.suppressedReason, 'too_fast');
+    assert.equal(fastDef.body.hasLoot, false);
+    assert.equal(fastDef.body.record.totalCreepsKilled, 0);
+    assert.equal(fastDef.body.record.totalGeneralsDefeated, 0);
+
+    // 4. Derrota elegível (>= 15s) paga salvage loot e soma contadores
+    const sbDef = await startBattleNonce(srv.baseUrl, p.token, 'planet_terra_verde', 1);
+    srv.advanceSeconds(20);
+    const defRes = await reqJson(srv.baseUrl, 'POST', '/api/conquest/report-battle', p.token, {
+      planetId: 'planet_terra_verde',
+      won: false,
+      heroLevel: 1,
+      battleId: sbDef.battleId,
+      creepsKilled: 8,
+      generalsDefeated: 0,
+      losses: 10,
+    });
+    assert.equal(defRes.status, 200);
+    assert.equal(defRes.body.defeatRewardSuppressed, false);
+    assert.equal(defRes.body.hasLoot, true);
+    assert.ok(defRes.body.xpAwarded > 0);
+    assert.ok(defRes.body.jpAwarded > 0);
+    assert.ok(Array.isArray(defRes.body.loot) && defRes.body.loot.length >= 1);
+    assert.equal(defRes.body.record.totalCreepsKilled, 8);
+
+    // 5. Primeira vitória com os 8 campos opcionais de telemetria
+    const sbWin = await startBattleNonce(srv.baseUrl, p.token, 'planet_terra_verde', 1);
+    srv.advanceSeconds(120);
+    const winRes = await reqJson(srv.baseUrl, 'POST', '/api/conquest/report-battle', p.token, {
+      planetId: 'planet_terra_verde',
+      won: true,
+      heroLevel: 1,
+      battleId: sbWin.battleId,
+      creepsKilled: 14,
+      relaysCaptured: 3,
+      generalsDefeated: 2,
+      troopsTrained: 18,
+      structuresDestroyed: 4,
+      campsCleared: 2,
+      losses: 2,
+      damageDealt: 24500,
+      peakSupply: 48,
+      wavesDispatched: 5,
+    });
+    assert.equal(winRes.status, 200);
+    assert.equal(winRes.body.hasLoot, true);
+    assert.ok(['S', 'A', 'B', 'C', 'D'].includes(winRes.body.rank));
+    assert.ok(winRes.body.rankScore > 0);
+    assert.ok(winRes.body.stars >= 1 && winRes.body.stars <= 3);
+    assert.ok(winRes.body.xpAwarded >= 100);
+    assert.ok(winRes.body.jpAwarded >= 50);
+    assert.ok(Array.isArray(winRes.body.loot) && winRes.body.loot.length >= 1);
+    assert.equal(winRes.body.record.totalCreepsKilled, 22);
+    assert.equal(winRes.body.record.totalGeneralsDefeated, 2);
+
+    // 6. Fundação + upgrade Nv.2 + resolveSiege com loot (vitória e surrender) + alreadyResolved com campos vazios
+    assert.equal((await reqJson(srv.baseUrl, 'POST', '/api/conquest/found-colony', p.token, {
+      planetId: 'planet_terra_verde',
+      tileX: 9,
+      tileZ: -2,
+    })).status, 200);
+    assert.equal((await reqJson(srv.baseUrl, 'POST', '/api/conquest/upgrade-colony', p.token, {
+      planetId: 'planet_terra_verde',
+      wallet: { sovereigns: 5000, metals: 500, minerals: 500 },
+    })).status, 200);
+    srv.advanceSeconds(31);
+    assert.equal(srv.conquestStore.triggerSiege(p.accountId, 'planet_terra_verde', 3, 1800).status, 200);
+    const siegeNonce = await startSiegeNonce(srv.baseUrl, p.token, 'planet_terra_verde');
+    srv.advanceSeconds(25);
+    const siegeWin = await reqJson(srv.baseUrl, 'POST', '/api/conquest/resolve-siege', p.token, {
+      planetId: 'planet_terra_verde',
+      won: true,
+      battleId: siegeNonce.battleId,
+      creepsKilled: 12,
+      campsCleared: 2,
+      losses: 1,
+      structuresDestroyed: 2,
+      damageDealt: 18000,
+      peakSupply: 36,
+      wavesDispatched: 3,
+    });
+    assert.equal(siegeWin.status, 200);
+    assert.equal(siegeWin.body.siegeCleared, true);
+    assert.equal(siegeWin.body.hasLoot, true);
+    assert.ok(siegeWin.body.xpAwarded >= 60);
+    assert.ok(siegeWin.body.jpAwarded >= 30);
+    assert.ok(siegeWin.body.loot.length >= 2);
+    assert.ok(siegeWin.body.stars >= 1);
+
+    const alreadyRes = await reqJson(srv.baseUrl, 'POST', '/api/conquest/resolve-siege', p.token, {
+      planetId: 'planet_terra_verde',
+      won: true,
+    });
+    assert.equal(alreadyRes.status, 200);
+    assert.equal(alreadyRes.body.alreadyResolved, true);
+    assert.equal(alreadyRes.body.hasLoot, false);
+    assert.deepEqual(alreadyRes.body.loot, []);
+    assert.equal(alreadyRes.body.xpAwarded, 0);
+  } finally {
+    await srv.close();
+  }
+});
+
+test('Fix P0 #5: Idempotency-Key replay em rotas mutantes, concorrência, reset, validação e TTL', async () => {
+  const srv = await startConquestTestServer();
+  try {
+    const p1 = await registerPlayer(srv.baseUrl, 'IdemOne', 'idemone@planetdiscover.test');
+    const p2 = await registerPlayer(srv.baseUrl, 'IdemTwo', 'idemtwo@planetdiscover.test');
+
+    // Header inválido -> 400 invalid_idempotency_key
+    const badKey = await reqJson(srv.baseUrl, 'POST', '/api/conquest/clear-orbit', p1.token, {
+      planetId: 'planet_terra_verde',
+      heroLevel: 1,
+    }, { 'Idempotency-Key': 'x'.repeat(MAX_IDEMPOTENCY_KEY_LENGTH + 1) });
+    assert.equal(badKey.status, 400);
+    assert.equal(badKey.body.code, 'invalid_idempotency_key');
+
+    // clear-orbit com Idempotency-Key
+    const co1 = await reqJson(srv.baseUrl, 'POST', '/api/conquest/clear-orbit', p1.token, {
+      planetId: 'planet_terra_verde',
+      heroLevel: 1,
+    }, { 'Idempotency-Key': 'co-key-1' });
+    assert.equal(co1.status, 200);
+    assert.equal(co1.headers.get('x-idempotency-replayed'), null);
+    const co2 = await reqJson(srv.baseUrl, 'POST', '/api/conquest/clear-orbit', p1.token, {
+      planetId: 'planet_terra_verde',
+      heroLevel: 1,
+    }, { 'Idempotency-Key': 'co-key-1' });
+    assert.equal(co2.status, 200);
+    assert.equal(co2.headers.get('x-idempotency-replayed'), 'true');
+    assert.deepEqual(co2.body, co1.body);
+
+    // Conquista planeta e cria ledger para testar upgrade/cancel sem dupla execução
+    const sb = await startBattleNonce(srv.baseUrl, p1.token, 'planet_terra_verde', 1);
+    srv.advanceSeconds(20);
+    assert.equal((await reqJson(srv.baseUrl, 'POST', '/api/conquest/report-battle', p1.token, {
+      planetId: 'planet_terra_verde',
+      won: true,
+      heroLevel: 1,
+      battleId: sb.battleId,
+    })).status, 200);
+
+    const f1 = await reqJson(srv.baseUrl, 'POST', '/api/conquest/found-colony', p1.token, {
+      planetId: 'planet_terra_verde',
+      tileX: 9,
+      tileZ: -2,
+    }, { 'Idempotency-Key': 'found-key-1' });
+    assert.equal(f1.status, 200);
+    assert.equal(f1.body.hasReward, true);
+    const f2 = await reqJson(srv.baseUrl, 'POST', '/api/conquest/found-colony', p1.token, {
+      planetId: 'planet_terra_verde',
+      tileX: 9,
+      tileZ: -2,
+    }, { 'Idempotency-Key': 'found-key-1' });
+    assert.equal(f2.status, 200);
+    assert.equal(f2.headers.get('x-idempotency-replayed'), 'true');
+    assert.equal(f2.body.alreadyConquered, false);
+    assert.equal(f2.body.hasReward, true);
+
+    // Upgrade concorrente com a mesma Idempotency-Key -> ambos retornam 200 e debitam apenas 1x
+    const iso = new Date(srv.getNowMs()).toISOString();
+    srv.db.prepare(`
+      INSERT INTO conquest_wallet_ledger (account_id, sovereigns, metals, minerals, organic, updated_at_iso)
+      VALUES (?, 1000, 50, 50, 0, ?)
+    `).run(p1.accountId, iso);
+    const [u1, u2] = await Promise.all([
+      reqJson(srv.baseUrl, 'POST', '/api/conquest/upgrade-colony', p1.token, { planetId: 'planet_terra_verde' }, { 'Idempotency-Key': 'up-key-1' }),
+      reqJson(srv.baseUrl, 'POST', '/api/conquest/upgrade-colony', p1.token, { planetId: 'planet_terra_verde' }, { 'Idempotency-Key': 'up-key-1' }),
+    ]);
+    assert.equal(u1.status, 200);
+    assert.equal(u2.status, 200);
+    assert.deepEqual(u1.body.newWallet, { sovereigns: 620, metals: 36, minerals: 40, organic: 0 });
+    assert.deepEqual(u2.body.newWallet, { sovereigns: 620, metals: 36, minerals: 40, organic: 0 });
+    assert.equal(
+      srv.db.prepare('SELECT sovereigns FROM conquest_wallet_ledger WHERE account_id = ?').get(p1.accountId).sovereigns,
+      620,
+    );
+
+    // Mesma chave em outra conta (p2) não colide
+    const p2Co = await reqJson(srv.baseUrl, 'POST', '/api/conquest/clear-orbit', p2.token, {
+      planetId: 'planet_terra_verde',
+      heroLevel: 1,
+    }, { 'Idempotency-Key': 'co-key-1' });
+    assert.equal(p2Co.status, 200);
+    assert.equal(p2Co.headers.get('x-idempotency-replayed'), null);
+
+    // cancel-colony-upgrade replay
+    const can1 = await reqJson(srv.baseUrl, 'POST', '/api/conquest/cancel-colony-upgrade', p1.token, {
+      planetId: 'planet_terra_verde',
+    }, { 'Idempotency-Key': 'cancel-key-1' });
+    const can2 = await reqJson(srv.baseUrl, 'POST', '/api/conquest/cancel-colony-upgrade', p1.token, {
+      planetId: 'planet_terra_verde',
+    }, { 'Idempotency-Key': 'cancel-key-1' });
+    assert.equal(can1.status, 200);
+    assert.equal(can2.status, 200);
+    assert.equal(can2.headers.get('x-idempotency-replayed'), 'true');
+    assert.deepEqual(can2.body, can1.body);
+    assert.equal(
+      srv.db.prepare('SELECT sovereigns FROM conquest_wallet_ledger WHERE account_id = ?').get(p1.accountId).sovereigns,
+      905,
+    );
+
+    // collect-tributes replay
+    srv.advanceSeconds(120);
+    const col1 = await reqJson(srv.baseUrl, 'POST', '/api/conquest/collect-tributes', p1.token, {
+      planetId: 'planet_terra_verde',
+    }, { 'Idempotency-Key': 'col-key-1' });
+    const col2 = await reqJson(srv.baseUrl, 'POST', '/api/conquest/collect-tributes', p1.token, {
+      planetId: 'planet_terra_verde',
+    }, { 'Idempotency-Key': 'col-key-1' });
+    assert.equal(col1.status, 200);
+    assert.ok(col1.body.collected.sovereigns > 0);
+    assert.equal(col2.status, 200);
+    assert.equal(col2.headers.get('x-idempotency-replayed'), 'true');
+    assert.deepEqual(col2.body.collected, col1.body.collected);
+
+    // reset replay (salva após clearAccountState!)
+    const rst1 = await reqJson(srv.baseUrl, 'POST', '/api/conquest/reset', p1.token, {}, { 'Idempotency-Key': 'rst-key-1' });
+    const rst2 = await reqJson(srv.baseUrl, 'POST', '/api/conquest/reset', p1.token, {}, { 'Idempotency-Key': 'rst-key-1' });
+    assert.equal(rst1.status, 200);
+    assert.equal(rst1.body.clearedRecords, 1);
+    assert.equal(rst2.status, 200);
+    assert.equal(rst2.headers.get('x-idempotency-replayed'), 'true');
+    assert.equal(rst2.body.clearedRecords, 1);
+
+    // TTL expiry: após > 24h a chave é podada pelo sweep/lookup
+    srv.advanceSeconds(Math.floor(IDEMPOTENCY_KEY_TTL_MS / 1000) + 60);
+    srv.conquestStore.sweepExpiredSieges(srv.getNowMs());
+    assert.equal(
+      srv.db.prepare('SELECT COUNT(*) AS c FROM conquest_idempotency_keys WHERE account_id = ?').get(p1.accountId).c,
+      0,
+    );
+  } finally {
+    await srv.close();
+  }
+});
+
+test('Fix P1 #12, P1 #15 & P2 #25: allowRelocate estrito, migração 20270101 + trigger cascade, sweep upgrades e guards origin/non-RTS', async () => {
+  const srv = await startConquestTestServer();
+  try {
+    const p = await registerPlayer(srv.baseUrl, 'RelocHero', 'relochero@planetdiscover.test');
+    await conquerPlanet(srv, p.token, 'planet_terra_verde', { heroLevel: 1, tileX: 9, tileZ: -2 });
+
+    // allowRelocate: true rejeita fora de ±312 e não-finitos com 422 invalid_tile_coords
+    for (const coords of [
+      { tileX: 999999, tileZ: 0 },
+      { tileX: -313, tileZ: 0 },
+      { tileX: 0, tileZ: 313 },
+      { tileX: 0, tileZ: -312.5 },
+    ]) {
+      const r = await reqJson(srv.baseUrl, 'POST', '/api/conquest/found-colony', p.token, {
+        planetId: 'planet_terra_verde',
+        ...coords,
+        allowRelocate: true,
+      });
+      assert.equal(r.status, 422, JSON.stringify(coords));
+      assert.equal(r.body.code, 'invalid_tile_coords');
+    }
+    const okEdge = await reqJson(srv.baseUrl, 'POST', '/api/conquest/found-colony', p.token, {
+      planetId: 'planet_terra_verde',
+      tileX: OPEN_WORLD_HALF_TILES,
+      tileZ: -OPEN_WORLD_HALF_TILES,
+      allowRelocate: true,
+    });
+    assert.equal(okEdge.status, 200);
+    assert.equal(okEdge.body.relocated, true);
+    assert.equal(okEdge.body.tileX, OPEN_WORLD_HALF_TILES);
+    assert.equal(okEdge.body.tileZ, -OPEN_WORLD_HALF_TILES);
+
+    // upgradeColony / cancelColonyUpgrade rejeitam isOrigin e supportsRts === false
+    for (const route of ['/api/conquest/upgrade-colony', '/api/conquest/cancel-colony-upgrade']) {
+      const rOrig = await reqJson(srv.baseUrl, 'POST', route, p.token, {
+        planetId: 'planet_khardun',
+        wallet: { sovereigns: 5000, metals: 500, minerals: 500 },
+      });
+      assert.equal(rOrig.status, 422, route);
+      assert.equal(rOrig.body.code, 'origin_planet_locked');
+
+      const rSecret = await reqJson(srv.baseUrl, 'POST', route, p.token, {
+        planetId: 'planet_secret_aether',
+        wallet: { sovereigns: 5000, metals: 500, minerals: 500 },
+      });
+      assert.equal(rSecret.status, 422, route);
+      assert.equal(rSecret.body.code, 'rts_not_supported');
+    }
+
+    // sweepExpiredSieges liquida upgrades vencidos automaticamente
+    assert.equal((await reqJson(srv.baseUrl, 'POST', '/api/conquest/upgrade-colony', p.token, {
+      planetId: 'planet_terra_verde',
+      wallet: { sovereigns: 5000, metals: 500, minerals: 500 },
+    })).status, 200);
+    srv.advanceSeconds(31);
+    const swept = srv.conquestStore.sweepExpiredSieges(srv.getNowMs());
+    assert.equal(swept.completedUpgradesCount, 1);
+    assert.deepEqual(swept.completedUpgrades, [{ accountId: p.accountId, planetId: 'planet_terra_verde' }]);
+    const stAfter = await reqJson(srv.baseUrl, 'GET', '/api/conquest/state', p.token);
+    const rec = stAfter.body.state.records.find((r) => r.planetId === 'planet_terra_verde');
+    assert.equal(rec.colonyLevel, 2);
+    assert.equal(rec.upgrading, false);
+  } finally {
+    await srv.close();
+  }
+
+  // Migração SQL 20270101: idempotente sobre 20261228 + trigger cascade com foreign_keys = OFF
+  const migDir = path.join(path.dirname(new URL(import.meta.url).pathname), '..', 'migrations');
+  const mig20261228 = fs.readFileSync(path.join(migDir, '20261228_story_integrity_and_cascades.sql'), 'utf8');
+  const mig20270101 = fs.readFileSync(path.join(migDir, '20270101_conquest_timers_and_idempotency.sql'), 'utf8');
+  const db = openAccountDatabase(':memory:');
+  try {
+    createAccountStore(db);
+    db.exec('PRAGMA foreign_keys = OFF;');
+    db.exec(mig20261228);
+    db.exec(mig20270101);
+    db.exec(mig20270101); // idempotente
+
+    const nowIso = '2027-01-01T12:00:00.000Z';
+    db.prepare(`
+      INSERT INTO accounts (id, username, username_norm, display_name, password_hash, created_at, updated_at)
+      VALUES ('acc_mig_1', 'MigUser', 'miguser', 'MigUser', 'hash', ?, ?)
+    `).run(nowIso, nowIso);
+
+    const idx = db.prepare("SELECT name FROM sqlite_master WHERE type = 'index' AND name = 'idx_planet_conquests_siege_exp'").get();
+    assert.ok(idx, 'idx_planet_conquests_siege_exp deve existir após 20270101');
+
+    // CHECK >= 0 em conquest_wallet_ledger
+    assert.throws(() => db.prepare(`
+      INSERT INTO conquest_wallet_ledger (account_id, sovereigns, metals, minerals, organic, updated_at_iso)
+      VALUES ('acc_mig_1', -10, 0, 0, 0, ?)
+    `).run(nowIso), /CHECK/i);
+
+    db.prepare(`
+      INSERT INTO conquest_battle_sessions (battle_id, account_id, planet_id, session_kind, started_at_ms, expires_at_ms, used, created_at)
+      VALUES ('btl_mig_1', 'acc_mig_1', 'planet_terra_verde', 'ground', 1000, 9000, 0, ?)
+    `).run(nowIso);
+    db.prepare(`
+      INSERT INTO conquest_defeat_cooldowns (account_id, planet_id, last_reward_at_ms, updated_at)
+      VALUES ('acc_mig_1', 'planet_terra_verde', 1000, ?)
+    `).run(nowIso);
+    db.prepare(`
+      INSERT INTO conquest_wallet_ledger (account_id, sovereigns, metals, minerals, organic, updated_at_iso)
+      VALUES ('acc_mig_1', 100, 10, 10, 0, ?)
+    `).run(nowIso);
+    db.prepare(`
+      INSERT INTO conquest_idempotency_keys (account_id, idempotency_key, route, status_code, response_json, created_at_ms)
+      VALUES ('acc_mig_1', 'k_mig', '/api/conquest/upgrade-colony', 200, '{}', 1000)
+    `).run();
+
+    // DELETE com PRAGMA foreign_keys = OFF depende exclusivamente do trigger atualizado!
+    db.prepare('DELETE FROM accounts WHERE id = ?').run('acc_mig_1');
+    for (const tbl of ['conquest_battle_sessions', 'conquest_defeat_cooldowns', 'conquest_wallet_ledger', 'conquest_idempotency_keys']) {
+      assert.equal(db.prepare(`SELECT COUNT(*) AS c FROM ${tbl}`).get().c, 0, `${tbl} deveria ser limpo pelo trigger`);
+    }
   } finally {
     db.close();
   }

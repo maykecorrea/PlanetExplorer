@@ -421,6 +421,18 @@ namespace PlanetDiscover.Presentation.SquadBattle
                     if (!SquadBattleLauncher.BeginRematchSession(_launchPlanetId, _launchIsSiegeDefense))
                     {
                         _rematchPending = false;
+                        _audio?.PlayError();
+                        _hud?.UnlockEndScreenActions();
+                        _hud?.PushAlert(
+                            T7("err.rematch_failed",
+                                "Could not start rematch. Please try again.",
+                                "Não foi possível iniciar a revanche. Tente novamente.",
+                                "Não foi possível iniciar a desforra. Tente novamente.",
+                                "无法开始重赛，请重试。",
+                                "Impossible de lancer la revanche. Veuillez réessayer.",
+                                "Rückkampf konnte nicht gestartet werden. Bitte erneut versuchen.",
+                                "تعذر بدء إعادة المباراة. يرجى المحاولة مجدداً."),
+                            new Color(1f, 0.42f, 0.42f));
                         return;
                     }
                     _hud?.HideEndScreen();
@@ -442,6 +454,18 @@ namespace PlanetDiscover.Presentation.SquadBattle
                     if (!SquadBattleLauncher.BeginRematchSession())
                     {
                         _rematchPending = false;
+                        _audio?.PlayError();
+                        _hud?.UnlockEndScreenActions();
+                        _hud?.PushAlert(
+                            T7("err.rematch_failed",
+                                "Could not start rematch. Please try again.",
+                                "Não foi possível iniciar a revanche. Tente novamente.",
+                                "Não foi possível iniciar a desforra. Tente novamente.",
+                                "无法开始重赛，请重试。",
+                                "Impossible de lancer la revanche. Veuillez réessayer.",
+                                "Rückkampf konnte nicht gestartet werden. Bitte erneut versuchen.",
+                                "تعذر بدء إعادة المباراة. يرجى المحاولة مجدداً."),
+                            new Color(1f, 0.42f, 0.42f));
                         return;
                     }
                     _hud?.HideEndScreen();
@@ -4108,16 +4132,19 @@ namespace PlanetDiscover.Presentation.SquadBattle
             {
                 var e = Sim.Entities[i];
                 if (e == null || e.IsResource || !e.Alive) continue;
+                if (e.IsBuilding && e.UnderConstruction) continue;
                 bool sel = ActiveSelection.Selected.Contains(e.Id);
-                if (!showAll && !sel && e.Hp >= e.MaxHp - 0.5f && !e.IsHero && !(e.IsBuilding && e.UnderConstruction)) continue;
+                if (!showAll && !sel && e.Hp >= e.MaxHp - 0.5f && !e.IsHero) continue;
                 if (!Sim.IsVisibleTo(Human, e) || !_views.TryGetValue(e.Id, out var v)) continue;
-                var sp = _cam.Cam.WorldToScreenPoint(v.TopPosition);
+                Vector3 barWorldPos = e.IsBuilding && e.Upgrading
+                    ? v.VisualBasePosition + Vector3.up * (Mathf.Max(2.8f, v.VisualHeight + 1.1f) + 1.05f)
+                    : v.TopPosition;
+                var sp = _cam.Cam.WorldToScreenPoint(barWorldPos);
                 if (sp.z < 0f || sp.x < -50 || sp.x > Screen.width + 50 || sp.y < -50 || sp.y > Screen.height + 50) continue;
                 var col = e.Faction == Human ? Color.Lerp(new Color(1f, 0.3f, 0.2f), new Color(0.3f, 0.95f, 0.4f), e.Hp01) : e.Faction == SquadFaction.Neutral ? new Color(1f, 0.8f, 0.25f) : new Color(1f, 0.25f, 0.35f);
-                if (e.IsBuilding && e.UnderConstruction) col = new Color(0.5f, 0.75f, 1f);
-                else if (e.ShieldHp > 0f) col = Color.Lerp(col, new Color(0.28f, 0.92f, 1f), 0.55f);
+                if (e.ShieldHp > 0f) col = Color.Lerp(col, new Color(0.28f, 0.92f, 1f), 0.55f);
                 float w = e.IsBuilding ? 40f + e.Footprint * 18f : e.IsHero ? 70f : 44f;
-                _hud.DrawBar(new Vector2(sp.x, sp.y), w, e.IsBuilding && e.UnderConstruction ? e.BuildProgress : e.Hp01, col);
+                _hud.DrawBar(new Vector2(sp.x, sp.y), w, e.Hp01, col);
             }
             _hud.EndBars();
 
@@ -4587,7 +4614,11 @@ namespace PlanetDiscover.Presentation.SquadBattle
 
             string pName = !string.IsNullOrEmpty(report.PlanetNamePt)
                 ? report.PlanetNamePt
-                : (string.IsNullOrEmpty(Sim.TargetPlanetName) ? "Fenda de Aurora" : Sim.TargetPlanetName);
+                : (!string.IsNullOrEmpty(Sim.TargetPlanetName)
+                    ? Sim.TargetPlanetName
+                    : (!string.IsNullOrEmpty(_launchPlanetName)
+                        ? _launchPlanetName
+                        : ConquestLocalization.T("conquest.planet_fallback", "Planeta", "Planet")));
 
             string modalTitle;
             string subtitle;
@@ -5838,8 +5869,10 @@ namespace PlanetDiscover.Presentation.SquadBattle
             string audioLabel = _audioMuted
                 ? ConquestLocalization.T("ctrl.audio_off", "Áudio: OFF", "Audio: OFF")
                 : ConquestLocalization.T("modal.audio_on", "Áudio: ON", "Audio: ON");
+            string onLabel = T7("modal.state_on", "ON", "LIGADO", "LIGADO", "开", "ACT.", "AN", "تشغيل");
+            string offLabel = T7("modal.state_off", "OFF", "DESLIGADO", "DESLIGADO", "关", "DÉSACT.", "AUS", "إيقاف");
             string edgeLabel = ConquestLocalization.T("modal.edge_pan", "Deslize nas Bordas", "Edge Pan")
-                + ": " + (_edgePanEnabled ? "ON" : "OFF");
+                + ": " + (_edgePanEnabled ? onLabel : offLabel);
             string speedLabel = ConquestLocalization.T("modal.cam_speed", "Velocidade da Câmera", "Camera Speed")
                 + ": " + _camSpeedMultiplier.ToString("0.00") + "x";
             string confineLabel = T7(
@@ -5851,7 +5884,7 @@ namespace PlanetDiscover.Presentation.SquadBattle
                 "Confiner le curseur",
                 "Cursor binden",
                 "حصر المؤشر")
-                + ": " + (_confineCursorWhenFocused ? "ON" : "OFF");
+                + ": " + (_confineCursorWhenFocused ? onLabel : offLabel);
             string body = ConquestLocalization.T("ctrl.settings_body",
                 "Ajuste áudio e controles de câmera para esta partida.",
                 "Adjust audio and camera controls for this match.");

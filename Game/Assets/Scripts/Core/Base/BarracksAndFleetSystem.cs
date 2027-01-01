@@ -487,6 +487,9 @@ namespace PlanetDiscover.Core.Base
                     continue;
                 }
 
+                if (float.IsNaN(current.RemainingSeconds) || float.IsInfinity(current.RemainingSeconds) || current.RemainingSeconds < 0f)
+                    current.RemainingSeconds = 0f;
+
                 if (current.RemainingSeconds > remainingDelta)
                 {
                     current.RemainingSeconds -= remainingDelta;
@@ -529,7 +532,7 @@ namespace PlanetDiscover.Core.Base
                 unit.AssignedPlanetId = originPlanet;
                 playerSquad.Add(unit);
                 var originGarrison = GetOrCreateGarrison(originPlanet);
-                if (!originGarrison.DeployedUnitIds.Contains(unit.UnitId))
+                if (!ContainsUnitId(originGarrison.DeployedUnitIds, unit.UnitId))
                     originGarrison.DeployedUnitIds.Add(unit.UnitId);
 
                 spawned.Add(unit);
@@ -548,6 +551,29 @@ namespace PlanetDiscover.Core.Base
             }
 
             return spawned;
+        }
+
+        private static bool IsFinite(float v) => !float.IsNaN(v) && !float.IsInfinity(v);
+
+        private static bool ContainsUnitId(List<string> ids, string unitId)
+        {
+            if (ids == null || string.IsNullOrWhiteSpace(unitId)) return false;
+            for (int i = 0; i < ids.Count; i++)
+            {
+                if (string.Equals(ids[i], unitId, StringComparison.OrdinalIgnoreCase))
+                    return true;
+            }
+            return false;
+        }
+
+        private static void RemoveUnitIdIgnoreCase(List<string> ids, string unitId)
+        {
+            if (ids == null || string.IsNullOrWhiteSpace(unitId)) return;
+            for (int i = ids.Count - 1; i >= 0; i--)
+            {
+                if (string.Equals(ids[i], unitId, StringComparison.OrdinalIgnoreCase))
+                    ids.RemoveAt(i);
+            }
         }
 
         public static CombatUnitState CreateEqualBaseTroop(TroopProductionOrder order, int squadIndex)
@@ -611,7 +637,7 @@ namespace PlanetDiscover.Core.Base
             int aliveCount = 0;
             foreach (var u in squad)
             {
-                if (u != null && !u.IsPermanentlyDead) aliveCount++;
+                if (u != null && u.IsAlive && !u.IsPermanentlyDead) aliveCount++;
             }
             return aliveCount; // 1 unidade de alimento/matéria orgânica por tropa viva por dia (0 se não houver tropas vivas)
         }
@@ -667,22 +693,19 @@ namespace PlanetDiscover.Core.Base
 
             if (remaining > 0)
             {
-                // Falta de comida enfraquece temporariamente apenas as tropas afetadas/sem ração
+                // Falta de comida enfraquece temporariamente apenas as tropas vivas afetadas/sem ração
                 int fedRemaining = needed - remaining;
                 int penalized = 0;
                 foreach (var u in squad)
                 {
-                    if (u == null || u.IsPermanentlyDead) continue;
+                    if (u == null || !u.IsAlive || u.IsPermanentlyDead) continue;
                     if (fedRemaining > 0)
                     {
                         fedRemaining--;
                         continue;
                     }
-                    if (u.IsAlive)
-                    {
-                        u.CurrentHp = Math.Max(1, (int)(u.CurrentHp * 0.8f));
-                        penalized++;
-                    }
+                    u.CurrentHp = Math.Max(1, (int)(u.CurrentHp * 0.8f));
+                    penalized++;
                 }
                 return Pick7(
                     $"SUPPLY ALERT: Short on food for {remaining} troop(s) (Daily consumption: {needed})! {penalized} unfed troop(s) lost 20% vigor.",
@@ -865,6 +888,9 @@ namespace PlanetDiscover.Core.Base
                     continue;
                 }
 
+                if (!IsFinite(current.RemainingSeconds) || current.RemainingSeconds < 0f)
+                    current.RemainingSeconds = 0f;
+
                 if (current.RemainingSeconds > remainingDelta)
                 {
                     current.RemainingSeconds -= remainingDelta;
@@ -953,9 +979,13 @@ namespace PlanetDiscover.Core.Base
                 return false;
             }
 
-            var mothership = Fleet.Find(s => s != null && s.Class == StarshipClass.Mothership && s.TravelSecondsRemaining <= 0f
+            var mothership = Fleet.Find(s => s != null && s.Class == StarshipClass.Mothership
+                && IsFinite(s.TravelSecondsRemaining) && s.TravelSecondsRemaining <= 0f
+                && string.IsNullOrWhiteSpace(s.TargetPlanetId)
                 && string.Equals(s.CurrentPlanetId, MainBasePlanetId, StringComparison.OrdinalIgnoreCase))
-                ?? Fleet.Find(s => s != null && s.Class == StarshipClass.Mothership && s.TravelSecondsRemaining <= 0f);
+                ?? Fleet.Find(s => s != null && s.Class == StarshipClass.Mothership
+                && IsFinite(s.TravelSecondsRemaining) && s.TravelSecondsRemaining <= 0f
+                && string.IsNullOrWhiteSpace(s.TargetPlanetId));
             if (mothership == null)
             {
                 reason = Pick7(
@@ -1097,11 +1127,17 @@ namespace PlanetDiscover.Core.Base
             }
 
             string unitOrigin = NormalizePlanetId(unit.AssignedPlanetId);
-            var transport = Fleet.Find(s => s != null && s.Class == StarshipClass.TroopTransport && s.TravelSecondsRemaining <= 0f
+            var transport = Fleet.Find(s => s != null && s.Class == StarshipClass.TroopTransport
+                && IsFinite(s.TravelSecondsRemaining) && s.TravelSecondsRemaining <= 0f
+                && string.IsNullOrWhiteSpace(s.TargetPlanetId)
                 && string.Equals(s.CurrentPlanetId, unitOrigin, StringComparison.OrdinalIgnoreCase))
-                ?? Fleet.Find(s => s != null && s.Class == StarshipClass.TroopTransport && s.TravelSecondsRemaining <= 0f
+                ?? Fleet.Find(s => s != null && s.Class == StarshipClass.TroopTransport
+                && IsFinite(s.TravelSecondsRemaining) && s.TravelSecondsRemaining <= 0f
+                && string.IsNullOrWhiteSpace(s.TargetPlanetId)
                 && string.Equals(s.CurrentPlanetId, MainBasePlanetId, StringComparison.OrdinalIgnoreCase))
-                ?? Fleet.Find(s => s != null && s.Class == StarshipClass.TroopTransport && s.TravelSecondsRemaining <= 0f);
+                ?? Fleet.Find(s => s != null && s.Class == StarshipClass.TroopTransport
+                && IsFinite(s.TravelSecondsRemaining) && s.TravelSecondsRemaining <= 0f
+                && string.IsNullOrWhiteSpace(s.TargetPlanetId));
             if (transport == null)
             {
                 reason = Pick7(
@@ -1115,7 +1151,8 @@ namespace PlanetDiscover.Core.Base
                 return false;
             }
 
-            var from = galaxy.GetPlanetOrSecret(unitOrigin) ?? galaxy.GetCurrentPlanet();
+            string transportOrigin = NormalizePlanetId(transport.CurrentPlanetId);
+            var from = galaxy.GetPlanetOrSecret(transportOrigin) ?? galaxy.GetPlanetOrSecret(unitOrigin) ?? galaxy.GetCurrentPlanet();
             int effectiveWarpDockLevel = Math.Max(1, warpDockLevel);
             int fuelCost = Math.Max(1, galaxy.ComputeFuelCost(from, to, effectiveWarpDockLevel) / 2);
             if (galaxy.Ship.Fuel < fuelCost)
@@ -1133,14 +1170,13 @@ namespace PlanetDiscover.Core.Base
 
             galaxy.Ship.Fuel -= fuelCost;
             if (!string.IsNullOrEmpty(unit.AssignedPlanetId))
-                GetOrCreateGarrison(unitOrigin).DeployedUnitIds.Remove(unit.UnitId);
+                RemoveUnitIdIgnoreCase(GetOrCreateGarrison(unitOrigin).DeployedUnitIds, unit.UnitId);
 
             unit.AssignedPlanetId = cleanTargetId;
             var targetGarrison = GetOrCreateGarrison(cleanTargetId);
-            if (!targetGarrison.DeployedUnitIds.Contains(unit.UnitId))
+            if (!ContainsUnitId(targetGarrison.DeployedUnitIds, unit.UnitId))
                 targetGarrison.DeployedUnitIds.Add(unit.UnitId);
 
-            string transportOrigin = NormalizePlanetId(transport.CurrentPlanetId);
             if (!string.Equals(transportOrigin, cleanTargetId, StringComparison.OrdinalIgnoreCase))
             {
                 AdjustProtectingShips(transportOrigin, -1);
@@ -1159,8 +1195,8 @@ namespace PlanetDiscover.Core.Base
         }
 
         /// <summary>
-        /// Despacha uma Nave de Recursos em viagem real até um posto/mina em outro planeta para coletar carga acumulada
-        /// (Unhauled* ou estoque da mina) e entregá-la na Base Principal via <see cref="TickResourceShipDispatches"/>.
+        /// Despacha uma Nave de Recursos em viagem real até um posto/mina em outro planeta para coletar carga ainda não transportada
+        /// (<c>Unhauled*</c>) e entregá-la na Base Principal via <see cref="TickResourceShipDispatches"/>.
         /// </summary>
         public bool DispatchResourceShipToCollect(
             string targetPlanetId,
@@ -1258,11 +1294,13 @@ namespace PlanetDiscover.Core.Base
             }
 
             var freighter = Fleet.Find(s => s != null && s.Class == StarshipClass.ResourceFreighter
-                && s.TravelSecondsRemaining <= 0f
+                && IsFinite(s.TravelSecondsRemaining) && s.TravelSecondsRemaining <= 0f
+                && string.IsNullOrWhiteSpace(s.TargetPlanetId)
                 && s.CargoMetals <= 0 && s.CargoOrganic <= 0 && s.CargoMinerals <= 0
                 && string.Equals(s.CurrentPlanetId, MainBasePlanetId, StringComparison.OrdinalIgnoreCase))
                 ?? Fleet.Find(s => s != null && s.Class == StarshipClass.ResourceFreighter
-                && s.TravelSecondsRemaining <= 0f
+                && IsFinite(s.TravelSecondsRemaining) && s.TravelSecondsRemaining <= 0f
+                && string.IsNullOrWhiteSpace(s.TargetPlanetId)
                 && s.CargoMetals <= 0 && s.CargoOrganic <= 0 && s.CargoMinerals <= 0);
             if (freighter == null)
             {
@@ -1278,7 +1316,7 @@ namespace PlanetDiscover.Core.Base
             }
 
             string launchOrigin = NormalizePlanetId(freighter.CurrentPlanetId);
-            var from = galaxy.GetPlanetOrSecret(MainBasePlanetId) ?? galaxy.GetCurrentPlanet();
+            var from = galaxy.GetPlanetOrSecret(launchOrigin) ?? galaxy.GetPlanetOrSecret(MainBasePlanetId) ?? galaxy.GetCurrentPlanet();
             int effectiveWarpDockLevel = Math.Max(1, warpDockLevel);
             int fuelCost = Math.Max(1, galaxy.ComputeFuelCost(from, planet, effectiveWarpDockLevel) / 2);
             if (galaxy.Ship.Fuel < fuelCost)
@@ -1300,8 +1338,9 @@ namespace PlanetDiscover.Core.Base
             int cargoOrganic = 0;
             int cargoMinerals = 0;
 
-            // Prioriza carga real ainda não transportada (Unhauled*); se vazia, coleta estoque acumulado da mina (sem geração infinita).
-            // Nota: ResourceMineSystem.TickMining atualmente também credita recursos globais; uma wave seguinte deve redirecionar minas externas para Unhauled*.
+            // Transporta somente carga ainda nao creditada globalmente (Unhauled*).
+            // Stored* em PlanetaryMineState ja foi creditado no ResourceMine/InventorySystem por TickMining/RecordHarvesterDelivery;
+            // re-carrega-lo aqui duplicaria recursos em 2x.
             if (garrison.UnhauledMetals > 0 || garrison.UnhauledOrganic > 0 || garrison.UnhauledMinerals > 0)
             {
                 cargoMetals = Math.Max(0, garrison.UnhauledMetals);
@@ -1310,15 +1349,6 @@ namespace PlanetDiscover.Core.Base
                 garrison.UnhauledMetals = 0;
                 garrison.UnhauledOrganic = 0;
                 garrison.UnhauledMinerals = 0;
-            }
-            else if (existingMine != null && (existingMine.StoredMetals > 0 || existingMine.StoredOrganicMatter > 0 || existingMine.StoredMinerals > 0))
-            {
-                cargoMetals = Math.Max(0, existingMine.StoredMetals);
-                cargoOrganic = Math.Max(0, existingMine.StoredOrganicMatter);
-                cargoMinerals = Math.Max(0, existingMine.StoredMinerals);
-                existingMine.StoredMetals = 0;
-                existingMine.StoredOrganicMatter = 0;
-                existingMine.StoredMinerals = 0;
             }
 
             float dist = from != null ? galaxy.DistanceBetween(from, planet) : 15f;
@@ -1365,13 +1395,16 @@ namespace PlanetDiscover.Core.Base
             logs = new List<string>();
             int totalDelivered = 0;
             if (Fleet == null || Fleet.Count == 0) return 0;
-            if (float.IsNaN(deltaSeconds) || float.IsInfinity(deltaSeconds) || deltaSeconds <= 0f) return 0;
+            if (!IsFinite(deltaSeconds) || deltaSeconds <= 0f) return 0;
 
             for (int i = 0; i < Fleet.Count; i++)
             {
                 var ship = Fleet[i];
                 if (ship == null || ship.Class != StarshipClass.ResourceFreighter)
                     continue;
+
+                if (!IsFinite(ship.TravelSecondsRemaining) || ship.TravelSecondsRemaining < 0f)
+                    ship.TravelSecondsRemaining = 0f;
 
                 int metals = Math.Max(0, ship.CargoMetals);
                 int organic = Math.Max(0, ship.CargoOrganic);
@@ -1502,31 +1535,50 @@ namespace PlanetDiscover.Core.Base
             return null;
         }
 
+        private PlanetGarrisonState FindGarrison(string planetId)
+        {
+            if (Garrisons == null || string.IsNullOrWhiteSpace(planetId)) return null;
+            return Garrisons.Find(x => x != null && string.Equals(x.PlanetId, planetId, StringComparison.OrdinalIgnoreCase));
+        }
+
+        private int CountEligibleGarrisonDefenders(PlanetGarrisonState garrison, IList<CombatUnitState> allTroops)
+        {
+            if (garrison == null || garrison.DeployedUnitIds == null || allTroops == null) return 0;
+            var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            int count = 0;
+            for (int i = 0; i < garrison.DeployedUnitIds.Count; i++)
+            {
+                var uid = garrison.DeployedUnitIds[i];
+                if (string.IsNullOrWhiteSpace(uid) || !seen.Add(uid)) continue;
+                for (int j = 0; j < allTroops.Count; j++)
+                {
+                    var u = allTroops[j];
+                    if (u != null && string.Equals(u.UnitId, uid, StringComparison.OrdinalIgnoreCase))
+                    {
+                        if (u.IsAlive && !u.IsPermanentlyDead && !u.IsCurrentlyStudying)
+                            count++;
+                        break;
+                    }
+                }
+            }
+            return count;
+        }
+
         private int ComputeGarrisonDefensePower(PlanetGarrisonState garrison, IList<CombatUnitState> allTroops)
         {
             if (garrison == null) return 0;
-            int defendersPower = Math.Max(0, garrison.ProtectingShipsCount);
-            if (garrison.DeployedUnitIds == null || allTroops == null) return defendersPower;
-            foreach (var uid in garrison.DeployedUnitIds)
-            {
-                foreach (var u in allTroops)
-                {
-                    if (u != null && u.UnitId == uid && u.IsAlive)
-                        defendersPower += 2;
-                }
-            }
-            return defendersPower;
+            return Math.Max(0, garrison.ProtectingShipsCount) + CountEligibleGarrisonDefenders(garrison, allTroops) * 2;
         }
 
         public int ComputeColonyDefensePower(string planetId, IList<CombatUnitState> allTroops, BaseFootprintGrid footprint = null)
         {
-            var garrison = GetOrCreateGarrison(planetId);
+            var garrison = FindGarrison(planetId);
             return ComputeGarrisonDefensePower(garrison, allTroops) + ComputeFortificationDefensePower(footprint);
         }
 
         public int ComputeColonyDefensePower(string planetId, IList<CombatUnitState> allTroops, WorldGrid3D planetGrid)
         {
-            var garrison = GetOrCreateGarrison(planetId);
+            var garrison = FindGarrison(planetId);
             return ComputeGarrisonDefensePower(garrison, allTroops) + ComputeFortificationDefensePower(planetGrid, BaseBuildZone.Expanded);
         }
 
@@ -1536,19 +1588,10 @@ namespace PlanetDiscover.Core.Base
         /// </summary>
         public float ComputeColonySiegeMitigation(string planetId, IList<CombatUnitState> allTroops, BaseFootprintGrid footprint = null)
         {
-            var garrison = GetOrCreateGarrison(planetId);
-            float mitigation = Math.Max(0, garrison.ProtectingShipsCount) * 0.04f;
-            if (garrison.DeployedUnitIds != null && allTroops != null)
-            {
-                foreach (var uid in garrison.DeployedUnitIds)
-                {
-                    foreach (var u in allTroops)
-                    {
-                        if (u != null && u.UnitId == uid && u.IsAlive)
-                            mitigation += 0.06f;
-                    }
-                }
-            }
+            var garrison = FindGarrison(planetId);
+            float mitigation = garrison != null
+                ? Math.Max(0, garrison.ProtectingShipsCount) * 0.04f + CountEligibleGarrisonDefenders(garrison, allTroops) * 0.06f
+                : 0f;
             mitigation += ComputeFortificationSiegeMitigation(footprint);
             return Math.Max(0f, Math.Min(PlanetConquestManager.MaxDefenseSiegeMitigation, mitigation));
         }

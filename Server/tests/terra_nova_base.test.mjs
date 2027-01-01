@@ -11,6 +11,8 @@ import {
   EXPANDED_BUILD_ZONE,
   HEADQUARTERS_ID,
   MAX_BRIDGE_CHAIN_TILES,
+  MAX_BUILDINGS_COUNT,
+  MAX_TILE_LIST_LENGTH,
   canAffordCost,
   computeDemolishRefund,
   evaluateBaseAction,
@@ -1405,5 +1407,139 @@ test('Wave 5: custo organic === 0 em todos os 14 prédios (JS/HTTP/C#) e nos 6 m
   assert.equal(moduleOrganicMatches.length, expectedModules.length, 'Esperados 6 BaseOrganicCost em BaseUpgradeSystem.cs');
   for (const m of moduleOrganicMatches) {
     assert.equal(Number(m[1]), 0, `Módulo com BaseOrganicCost != 0: ${m[0]}`);
+  }
+});
+
+test('Hardening P1 #19: wallet obrigatório/não-negativo/finito em simulateBaseAction, caps de arrays e rotação finita', async () => {
+  assert.equal(MAX_TILE_LIST_LENGTH, 2500);
+  assert.equal(MAX_BUILDINGS_COUNT, 128);
+
+  // place sem wallet ou com wallet null -> CannotAfford, nunca ok:true com saldo negativo
+  for (const missingWallet of [undefined, null]) {
+    const res = simulateBaseAction({
+      action: 'place',
+      buildingId: 'barracks_factory',
+      originX: 9,
+      originZ: -6,
+      buildings: HQ_STATE(),
+      wallet: missingWallet,
+    });
+    assert.equal(res.ok, false);
+    assert.equal(res.code, 'CannotAfford');
+    assert.ok(res.wallet.sovereigns >= 0 && res.wallet.metals >= 0 && res.wallet.minerals >= 0 && res.wallet.organic >= 0);
+  }
+
+  // place/evaluate com wallet negativo ou não-finito -> InvalidWallet (e canAffordCost false)
+  for (const badWallet of [
+    { sovereigns: -1, metals: 100, minerals: 100 },
+    { sovereigns: NaN, metals: 100, minerals: 100 },
+    { sovereigns: Infinity, metals: 100, minerals: 100 },
+    { sovereigns: 5000, metals: -5, minerals: 100 },
+    { sovereigns: 5000, metals: 100, minerals: Infinity },
+    { sovereigns: 5000, metals: 100, minerals: 100, organic: -1 },
+    { sovereigns: '5000', metals: 100, minerals: 100 },
+    [5000, 100, 100],
+  ]) {
+    assert.equal(canAffordCost(badWallet, { sovereigns: 10, metals: 1, minerals: 1 }), false);
+    const ev = evaluateBaseAction({
+      action: 'place',
+      buildingId: 'barracks_factory',
+      originX: 9,
+      originZ: -6,
+      buildings: HQ_STATE(),
+      wallet: badWallet,
+    });
+    assert.equal(ev.ok, false, `eval wallet=${String(JSON.stringify(badWallet))}`);
+    assert.equal(ev.code, 'InvalidWallet');
+
+    const sim = simulateBaseAction({
+      action: 'place',
+      buildingId: 'barracks_factory',
+      originX: 9,
+      originZ: -6,
+      buildings: HQ_STATE(),
+      wallet: badWallet,
+    });
+    assert.equal(sim.ok, false, `sim wallet=${String(JSON.stringify(badWallet))}`);
+    assert.equal(sim.code, 'InvalidWallet');
+    assert.ok(sim.wallet.sovereigns >= 0 && sim.wallet.metals >= 0 && sim.wallet.minerals >= 0 && sim.wallet.organic >= 0);
+  }
+
+  // rotationQuarterTurns não-finito -> InvalidRotation
+  for (const badRot of [NaN, Infinity, -Infinity, 'abc', true, {}]) {
+    const ev = evaluateBaseAction({
+      action: 'place',
+      buildingId: 'barracks_factory',
+      originX: 9,
+      originZ: -6,
+      rotationQuarterTurns: badRot,
+      buildings: HQ_STATE(),
+      wallet: RICH_WALLET(),
+    });
+    assert.equal(ev.ok, false, `rot=${String(badRot)}`);
+    assert.equal(ev.code, 'InvalidRotation');
+  }
+
+  // Caps de blockedTiles (<= 2500), waterTiles (<= 2500) e buildings (<= 128)
+  const tooManyTiles = Array.from({ length: MAX_TILE_LIST_LENGTH + 1 }, (_, i) => ({ x: i, z: 0 }));
+  const tooManyBuildings = Array.from({ length: MAX_BUILDINGS_COUNT + 1 }, () => ({
+    buildingId: 'anu_wall_straight',
+    originX: 0,
+    originZ: 0,
+    rotationQuarterTurns: 0,
+  }));
+
+  assert.equal(evaluateBaseAction({
+    action: 'place',
+    buildingId: 'barracks_factory',
+    originX: 9,
+    originZ: -6,
+    buildings: HQ_STATE(),
+    blockedTiles: tooManyTiles,
+    wallet: RICH_WALLET(),
+  }).code, 'TooManyTiles');
+
+  assert.equal(evaluateBaseAction({
+    action: 'place',
+    buildingId: 'barracks_factory',
+    originX: 9,
+    originZ: -6,
+    buildings: HQ_STATE(),
+    waterTiles: tooManyTiles,
+    wallet: RICH_WALLET(),
+  }).code, 'TooManyTiles');
+
+  assert.equal(simulateBaseAction({
+    action: 'place',
+    buildingId: 'barracks_factory',
+    originX: 9,
+    originZ: -6,
+    buildings: tooManyBuildings,
+    wallet: RICH_WALLET(),
+  }).code, 'TooManyBuildings');
+
+  // Via HTTP: POST /api/base/simulate sem wallet retorna 422 CannotAfford (nunca saldo negativo)
+  const app = createMatchApp(createPvPServerState(), async () => {});
+  await new Promise((resolve) => app.listen(0, '127.0.0.1', resolve));
+  try {
+    const port = app.address().port;
+    const res = await fetch(`http://127.0.0.1:${port}/api/base/simulate`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        action: 'place',
+        buildingId: 'barracks_factory',
+        originX: 9,
+        originZ: -6,
+        buildings: HQ_STATE(),
+      }),
+    });
+    assert.equal(res.status, 422);
+    const body = await res.json();
+    assert.equal(body.ok, false);
+    assert.equal(body.code, 'CannotAfford');
+    assert.equal(body.wallet.sovereigns, 0);
+  } finally {
+    await new Promise((resolve) => app.close(resolve));
   }
 });

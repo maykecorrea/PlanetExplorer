@@ -38,7 +38,7 @@ namespace PlanetDiscover.Core.Base
             && !float.IsNaN(RemainingSeconds)
             && !float.IsInfinity(RemainingSeconds)
                 ? Math.Max(0f, Math.Min(1f, 1f - RemainingSeconds / TotalSeconds))
-                : 1f;
+                : 0f;
     }
 
     /// <summary>Snapshot serializável dos níveis e timers ativos dos módulos da base.</summary>
@@ -128,7 +128,7 @@ namespace PlanetDiscover.Core.Base
 
     /// <summary>
     /// Gerencia upgrades da Base Planetária e da Nave Espacial (Silo, Celeiro, Estufa,
-    /// Forja Tática, Doca Espacial e Embaixada) usando Metais e Minerais
+    /// Forja Tática, Doca Espacial e Escudo Térmico da Nave-Mãe / Embaixada legada) usando Metais e Minerais
     /// (economia HARDCORE).
     /// </summary>
     [Serializable]
@@ -223,10 +223,10 @@ namespace PlanetDiscover.Core.Base
                 [BaseModuleType.PlanetaryShield] = new BaseModuleDefinition
                 {
                     Module = BaseModuleType.PlanetaryShield,
-                    Name = "Embaixada & Radar Galáctico",
-                    Summary = "Diplomacia contínua com facções (+Reputação diária) e alerta de invasões nos planetas.",
-                    NameEn = "Embassy & Galactic Radar",
-                    SummaryEn = "Ongoing faction diplomacy (+daily Reputation) and planetary invasion alerts.",
+                    Name = "Escudo Planetário da Nave-Mãe",
+                    Summary = "Subsistema térmico/orbital exclusivo da Nave-Mãe (protege contra chuva de meteoros e calor extremo; desacoplado da colônia).",
+                    NameEn = "Mothership Planetary Shield",
+                    SummaryEn = "Mothership-only thermal and orbital shield subsystem (decoupled from colony buildings).",
                     NameLocKey = "base_build.mod.planetary_shield.name",
                     SummaryLocKey = "base_build.mod.planetary_shield.summary",
                     BaseGoldCost = 450,
@@ -503,6 +503,32 @@ namespace PlanetDiscover.Core.Base
             }
         }
 
+        private static bool IsFinite(float v) => !float.IsNaN(v) && !float.IsInfinity(v);
+
+        private static DateTime NormalizeUtc(DateTime d)
+        {
+            if (d == default) return DateTime.UtcNow;
+            return d.Kind == DateTimeKind.Unspecified
+                ? DateTime.SpecifyKind(d, DateTimeKind.Utc)
+                : d.ToUniversalTime();
+        }
+
+        private static string FormatUpgradeInProgressMessage(BaseModuleType module, GameLanguage lang)
+        {
+            string busyName = GetModuleDisplayName(module, lang);
+            return string.Format(
+                PickText(
+                    lang,
+                    "{0} upgrade is already in progress.",
+                    "Evolução de {0} já está em andamento.",
+                    "Melhoria de {0} já está em curso.",
+                    "{0} 正在升级中。",
+                    "Amélioration de {0} déjà en cours.",
+                    "Verbesserung von {0} läuft bereits.",
+                    "ترقية {0} قيد التنفيذ بالفعل."),
+                busyName);
+        }
+
         public bool TryUpgrade(BaseModuleType module, InventorySystem inv, out string reason)
         {
             return TryUpgrade(module, inv, null, out reason);
@@ -510,6 +536,13 @@ namespace PlanetDiscover.Core.Base
 
         public bool TryUpgrade(BaseModuleType module, InventorySystem inv, ResourceMineSystem resourceMine, out string reason)
         {
+            GameLanguage activeLang = LocalizationCatalog.ActiveLanguage;
+            if (Catalog.TryGetValue(module, out _) && IsModuleUpgrading(module))
+            {
+                reason = FormatUpgradeInProgressMessage(module, activeLang);
+                return false;
+            }
+
             if (!ValidateAndCheckCost(
                 module, inv, resourceMine,
                 out _, out string modName, out int curr,
@@ -542,6 +575,7 @@ namespace PlanetDiscover.Core.Base
                     "تمت ترقية {0} إلى المستوى {1}!"),
                 modName,
                 nextLevel);
+            OnModuleUpgradeCompleted?.Invoke(module, nextLevel);
             return true;
         }
 
@@ -568,18 +602,7 @@ namespace PlanetDiscover.Core.Base
             GameLanguage lang = LocalizationCatalog.ActiveLanguage;
             if (Catalog.TryGetValue(module, out _) && IsModuleUpgrading(module))
             {
-                string busyName = GetModuleDisplayName(module, lang);
-                reason = string.Format(
-                    PickText(
-                        lang,
-                        "{0} upgrade is already in progress.",
-                        "Evolução de {0} já está em andamento.",
-                        "Melhoria de {0} já está em curso.",
-                        "{0} 正在升级中。",
-                        "Amélioration de {0} déjà en cours.",
-                        "Verbesserung von {0} läuft bereits.",
-                        "ترقية {0} قيد التنفيذ بالفعل."),
-                    busyName);
+                reason = FormatUpgradeInProgressMessage(module, lang);
                 return false;
             }
 
@@ -596,7 +619,7 @@ namespace PlanetDiscover.Core.Base
 
             int nextLevel = curr + 1;
             float duration = GetUpgradeDurationSeconds(nextLevel);
-            DateTime nowUtc = utcNow == default ? DateTime.UtcNow : utcNow.ToUniversalTime();
+            DateTime nowUtc = NormalizeUtc(utcNow);
 
             EnsureActiveUpgradesList();
             startedOrder = new BaseModuleUpgradeOrder
@@ -637,6 +660,27 @@ namespace PlanetDiscover.Core.Base
             out int refundMetals,
             out int refundOrganic,
             out int refundMinerals)
+            => TryCancelUpgradeCore(module, checkCompletesIso: false, default, out canceled, out refundGold, out refundMetals, out refundOrganic, out refundMinerals);
+
+        public bool TryCancelUpgrade(
+            BaseModuleType module,
+            DateTime utcNow,
+            out BaseModuleUpgradeOrder canceled,
+            out int refundGold,
+            out int refundMetals,
+            out int refundOrganic,
+            out int refundMinerals)
+            => TryCancelUpgradeCore(module, checkCompletesIso: true, NormalizeUtc(utcNow), out canceled, out refundGold, out refundMetals, out refundOrganic, out refundMinerals);
+
+        private bool TryCancelUpgradeCore(
+            BaseModuleType module,
+            bool checkCompletesIso,
+            DateTime nowUtc,
+            out BaseModuleUpgradeOrder canceled,
+            out int refundGold,
+            out int refundMetals,
+            out int refundOrganic,
+            out int refundMinerals)
         {
             canceled = null;
             refundGold = 0;
@@ -645,20 +689,35 @@ namespace PlanetDiscover.Core.Base
             refundMinerals = 0;
             if (ActiveUpgrades == null || ActiveUpgrades.Count == 0) return false;
 
+            BaseModuleUpgradeOrder primary = null;
             for (int i = 0; i < ActiveUpgrades.Count; i++)
             {
                 var order = ActiveUpgrades[i];
                 if (order == null || order.Module != module) continue;
 
-                canceled = order;
-                ActiveUpgrades.RemoveAt(i);
-                refundGold = (int)Math.Floor(Math.Max(0, order.PaidGold) * (double)CancelRefundRatio);
-                refundMetals = (int)Math.Floor(Math.Max(0, order.PaidMetals) * (double)CancelRefundRatio);
-                refundOrganic = (int)Math.Floor(Math.Max(0, order.PaidOrganic) * (double)CancelRefundRatio);
-                refundMinerals = (int)Math.Floor(Math.Max(0, order.PaidMinerals) * (double)CancelRefundRatio);
-                return true;
+                // Impede reembolso de 75% sobre upgrades ja concluidos/vencidos.
+                if (!IsFinite(order.RemainingSeconds) || order.RemainingSeconds <= 0f)
+                    return false;
+                if (checkCompletesIso
+                    && TryParseUtcIso(order.CompletesAtUtcIso, out var completesUtc)
+                    && nowUtc >= completesUtc)
+                {
+                    return false;
+                }
+
+                if (primary == null)
+                    primary = order;
             }
-            return false;
+
+            if (primary == null) return false;
+
+            canceled = primary;
+            RemoveActiveUpgrade(module);
+            refundGold = (int)Math.Floor(Math.Max(0, primary.PaidGold) * (double)CancelRefundRatio);
+            refundMetals = (int)Math.Floor(Math.Max(0, primary.PaidMetals) * (double)CancelRefundRatio);
+            refundOrganic = (int)Math.Floor(Math.Max(0, primary.PaidOrganic) * (double)CancelRefundRatio);
+            refundMinerals = (int)Math.Floor(Math.Max(0, primary.PaidMinerals) * (double)CancelRefundRatio);
+            return true;
         }
 
         public bool TickUpgrades(float dt, out List<BaseModuleType> completedModules)
@@ -672,7 +731,7 @@ namespace PlanetDiscover.Core.Base
 
         public bool CatchUpOfflineUpgrades(DateTime utcNow, InventorySystem inv, out List<BaseModuleType> completedModules)
         {
-            DateTime nowUtc = utcNow == default ? DateTime.UtcNow : utcNow.ToUniversalTime();
+            DateTime nowUtc = NormalizeUtc(utcNow);
             return ProcessActiveUpgrades(nowUtc, dt: 0f, refreshFromUtc: true, inv, out completedModules);
         }
 
@@ -686,23 +745,32 @@ namespace PlanetDiscover.Core.Base
             completedModules = new List<BaseModuleType>();
             if (ActiveUpgrades == null || ActiveUpgrades.Count == 0) return false;
 
-            float safeDt = dt > 0f && !float.IsNaN(dt) && !float.IsInfinity(dt) ? dt : 0f;
+            float safeDt = dt > 0f && IsFinite(dt) ? dt : 0f;
+            List<(BaseModuleType module, int level)> completedEvents = null;
+
             for (int i = ActiveUpgrades.Count - 1; i >= 0; i--)
             {
                 var order = ActiveUpgrades[i];
-                if (order == null)
+                if (order == null || !Enum.IsDefined(typeof(BaseModuleType), order.Module) || !Catalog.TryGetValue(order.Module, out var def))
                 {
                     ActiveUpgrades.RemoveAt(i);
                     continue;
                 }
 
-                if (float.IsNaN(order.TotalSeconds) || float.IsInfinity(order.TotalSeconds) || order.TotalSeconds <= 0f)
+                if (!IsFinite(order.TotalSeconds) || order.TotalSeconds <= 0f)
                     order.TotalSeconds = GetUpgradeDurationSeconds(order.TargetLevel);
 
-                if (float.IsNaN(order.RemainingSeconds) || float.IsInfinity(order.RemainingSeconds) || order.RemainingSeconds < 0f)
+                if (!IsFinite(order.RemainingSeconds) || order.RemainingSeconds < 0f)
                     order.RemainingSeconds = 0f;
 
                 bool hasIso = TryParseUtcIso(order.CompletesAtUtcIso, out var completesUtc);
+                if (!hasIso && TryParseUtcIso(order.StartedAtUtcIso, out var startedUtc))
+                {
+                    completesUtc = startedUtc.AddSeconds(order.TotalSeconds);
+                    order.CompletesAtUtcIso = completesUtc.ToString("O");
+                    hasIso = true;
+                }
+
                 if (refreshFromUtc)
                 {
                     if (hasIso)
@@ -711,6 +779,11 @@ namespace PlanetDiscover.Core.Base
                         order.RemainingSeconds = utcRem <= 0d
                             ? 0f
                             : (float)Math.Min(order.TotalSeconds, utcRem);
+                    }
+                    else if (order.RemainingSeconds > 0f)
+                    {
+                        order.RemainingSeconds = Math.Min(order.TotalSeconds, order.RemainingSeconds);
+                        order.CompletesAtUtcIso = nowUtc.AddSeconds(order.RemainingSeconds).ToString("O");
                     }
                 }
                 else
@@ -726,7 +799,7 @@ namespace PlanetDiscover.Core.Base
 
                 if (order.RemainingSeconds > 0f) continue;
 
-                int maxLv = Catalog.TryGetValue(order.Module, out var def) ? def.MaxLevel : 5;
+                int maxLv = def.MaxLevel;
                 int clampedTarget = Math.Max(GetLevel(order.Module), Math.Min(maxLv, order.TargetLevel));
                 SetLevel(order.Module, clampedTarget);
                 if (order.Module == BaseModuleType.Silo)
@@ -734,11 +807,18 @@ namespace PlanetDiscover.Core.Base
 
                 ActiveUpgrades.RemoveAt(i);
                 completedModules.Add(order.Module);
-                OnModuleUpgradeCompleted?.Invoke(order.Module, clampedTarget);
+                if (completedEvents == null) completedEvents = new List<(BaseModuleType, int)>();
+                completedEvents.Add((order.Module, clampedTarget));
             }
 
             if (completedModules.Count > 1)
                 completedModules.Reverse();
+
+            if (completedEvents != null)
+            {
+                for (int i = completedEvents.Count - 1; i >= 0; i--)
+                    OnModuleUpgradeCompleted?.Invoke(completedEvents[i].module, completedEvents[i].level);
+            }
 
             return completedModules.Count > 0;
         }
@@ -783,11 +863,11 @@ namespace PlanetDiscover.Core.Base
         public void ApplySnapshot(BaseUpgradeSnapshot snapshot)
         {
             if (snapshot == null) return;
-            SiloLevel = Math.Max(0, snapshot.SiloLevel);
-            BarnLevel = Math.Max(0, snapshot.BarnLevel);
+            SiloLevel = Math.Max(1, snapshot.SiloLevel);
+            BarnLevel = Math.Max(1, snapshot.BarnLevel);
             GreenhouseLevel = Math.Max(0, snapshot.GreenhouseLevel);
-            ArmoryLabLevel = Math.Max(0, snapshot.ArmoryLabLevel);
-            WarpDockLevel = Math.Max(0, snapshot.WarpDockLevel);
+            ArmoryLabLevel = Math.Max(1, snapshot.ArmoryLabLevel);
+            WarpDockLevel = Math.Max(1, snapshot.WarpDockLevel);
             PlanetaryShieldLevel = Math.Max(0, snapshot.PlanetaryShieldLevel);
 
             EnsureActiveUpgradesList();
@@ -798,15 +878,17 @@ namespace PlanetDiscover.Core.Base
             {
                 var o = snapshot.ActiveUpgrades[i];
                 if (o == null) continue;
-                int maxLv = Catalog.TryGetValue(o.Module, out var def) ? def.MaxLevel : 5;
+                if (!Enum.IsDefined(typeof(BaseModuleType), o.Module) || !Catalog.TryGetValue(o.Module, out var def))
+                    continue;
+                int maxLv = def.MaxLevel;
                 int currentLv = Math.Max(0, GetLevel(o.Module));
                 if (o.TargetLevel <= currentLv || o.TargetLevel > maxLv) continue;
                 if (IsModuleUpgrading(o.Module)) continue;
 
-                float total = o.TotalSeconds > 0f && !float.IsNaN(o.TotalSeconds) && !float.IsInfinity(o.TotalSeconds)
+                float total = o.TotalSeconds > 0f && IsFinite(o.TotalSeconds)
                     ? o.TotalSeconds
                     : GetUpgradeDurationSeconds(o.TargetLevel);
-                float rem = o.RemainingSeconds >= 0f && !float.IsNaN(o.RemainingSeconds) && !float.IsInfinity(o.RemainingSeconds)
+                float rem = o.RemainingSeconds >= 0f && IsFinite(o.RemainingSeconds)
                     ? Math.Min(total, o.RemainingSeconds)
                     : total;
 
@@ -826,47 +908,15 @@ namespace PlanetDiscover.Core.Base
             }
         }
 
-        /// <summary>Mapeia um predio do <see cref="BaseBuildingCatalog"/> para seu modulo de upgrade correspondente.</summary>
+        /// <summary>Mapeia um prédio do <see cref="BaseBuildingCatalog"/> para seu módulo de upgrade (fonte única de verdade).</summary>
         public static BaseModuleType? GetUpgradeModuleForBuilding(string buildingId)
         {
-            return TryGetUpgradeModuleForBuilding(buildingId, out var module) ? module : (BaseModuleType?)null;
+            return BaseBuildingCatalog.GetUpgradeModuleForBuilding(buildingId);
         }
 
         public static bool TryGetUpgradeModuleForBuilding(string buildingId, out BaseModuleType module)
         {
-            module = BaseModuleType.Silo;
-            if (string.IsNullOrWhiteSpace(buildingId)) return false;
-            switch (buildingId.Trim().ToLowerInvariant())
-            {
-                case "base_hub":
-                case "planetary_mine":
-                case "anu_bridge":
-                    module = BaseModuleType.Silo;
-                    return true;
-                case "barn_building":
-                    module = BaseModuleType.Barn;
-                    return true;
-                case "anu_astral_shrine":
-                    module = BaseModuleType.Greenhouse;
-                    return true;
-                case "barracks_factory":
-                case "anu_spire_tower":
-                    module = BaseModuleType.ArmoryLab;
-                    return true;
-                case "hangar_building":
-                case "starship_pad":
-                case "anu_relay_beacon":
-                    module = BaseModuleType.WarpDock;
-                    return true;
-                case "embassy_comms":
-                case "anu_defense_turret":
-                case "anu_wall_straight":
-                case "anu_gatehouse":
-                    module = BaseModuleType.PlanetaryShield;
-                    return true;
-                default:
-                    return false;
-            }
+            return BaseBuildingCatalog.TryGetUpgradeModuleForBuilding(buildingId, out module);
         }
 
         public static string GetModuleNameLocKey(BaseModuleType module)
@@ -945,18 +995,10 @@ namespace PlanetDiscover.Core.Base
             return BaseBuildingCatalog.ComputeColonyBuildProgress(footprint);
         }
 
+        /// <summary>Delega para <see cref="BaseBuildingCatalog.GetPrimaryBuildingIdForModule"/> (fonte única de verdade).</summary>
         public static string GetPrimaryBuildingIdForModule(BaseModuleType module)
         {
-            switch (module)
-            {
-                case BaseModuleType.Silo: return BaseBuildingCatalog.HeadquartersId;
-                case BaseModuleType.Barn: return "barn_building";
-                case BaseModuleType.Greenhouse: return "anu_astral_shrine";
-                case BaseModuleType.ArmoryLab: return "barracks_factory";
-                case BaseModuleType.WarpDock: return "hangar_building";
-                case BaseModuleType.PlanetaryShield: return "embassy_comms";
-                default: return BaseBuildingCatalog.HeadquartersId;
-            }
+            return BaseBuildingCatalog.GetPrimaryBuildingIdForModule(module);
         }
     }
 }

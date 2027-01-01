@@ -1413,3 +1413,12 @@ Pasta: `Game/Assets/Scripts/Core/` e `Core/Story/`
 | Arquivo / Pasta | Papel |
 | :--- | :--- |
 | `Game/Assets/Tests/EditMode/StartupBootDeferralTests.cs` (`+ .meta`, GUID `c16a8ce00f1149f4bd4a112301b94038`) | Suíte EditMode (guardas estáticas + testes runtime com cleanup `DestroyImmediate`) validando parênteses em todas as chamadas `TRANSFORM_TEX(...)` de `VFX_HangarJetTurbineIdle.shader` (DX11), `deferHeavyBoot` + `RegisterLazyPanel` (`MountShowcase`, `GlobalMarket`, `BestiaryCodex`, `DwarfMerchantAndBlacksmith`, `TreasureChestLootModal`), logs `[Boot]` em `GameBootstrapController`, skip de vídeo em `LoginAndMainMenuPanel` e construção sob demanda de `CosmicWorld3DPlatformController`, `SpaceFlightHudOverlay` e `PlanetConquestHudOverlay`. |
+
+### Assets Drive Conquista RTS (17 FBXs) & Pente Fino Backend/Frontend (2027-01-01)
+
+| Arquivo / Pasta | Papel |
+| :--- | :--- |
+| `Game/Assets/Resources/Models/ArchonBase/archon_war_table.fbx` (`+ .meta`, GUID `1d8de2b70f144fd8b3bbb0c6fff3854f`) | Mesa de guerra Archon do pacote Drive (`p1/archon_war_table.zip`, 4.93 MB, 27.000 tris, PBR 1024px + emissivo, FBX v7400, `UnitScaleFactor = 100.0`). Completa **24/24** modelos primários da Conquista. |
+| `Game/Assets/Resources/Models/SquadBattle/Base/` (`16` novos `anu_*_t3.fbx` / `anu_*_t5.fbx` + `.meta`) | Tiers evolutivos ANU exportados em FBX v7400 (`UnitScaleFactor = 100.0`, `min_y = 0`): `anu_astral_lyceum_{t3,t5}` (`t3` veio rotulado erroneamente como `p2_extra/archon_war_table.zip`), `anu_barracks_{t3,t5}`, `anu_citadel_{t3,t5}`, `anu_forge_{t3,t5}`, `anu_mine_refinery_{t3,t5}`, `anu_monster_sanctuary_{t3,t5}`, `anu_ship_hangar_{t3,t5}` e `anu_supply_pylon_{t3,t5}`. `anu_defense_turret_t5` (`p1/2.glb`, 2.584 tris blockout) foi descartado propositalmente para não degradar o visual de `anu_spire_tower.fbx` (24k tris PBR). |
+| `Server/migrations/20270101_conquest_timers_and_idempotency.sql` | Migração idempotente SQLite da Conquista: colunas de timer em `player_planet_conquests`, `CHECK (>= 0)` em `conquest_wallet_ledger`, tabela `conquest_idempotency_keys` (replay de POSTs mutáveis com TTL 24h) e paridade do trigger `trg_accounts_cascade_campaign_data`. |
+| `Game/Assets/Scripts/Backend/PlanetConquestUpgradeTimerApi.cs` (delegação) | Shim fino preservando compatibilidade que delega diretamente ao cliente unificado `PlanetConquestApiClient.cs` (agora com todos os 7 campos de timer, `CancelColonyUpgrade` e guarda `ApplyServerNullFlags`). |

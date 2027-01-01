@@ -578,6 +578,7 @@ namespace PlanetDiscover.Core.SquadBattle
 
             var sim = session.Sim;
             if (!sim.ValidateSnapshotCompatibility(session.Map, snapshot)) return false;
+            if (snapshot.HumanFaction != session.Human) return false;
             if (!sim.ImportFromSnapshot(snapshot)) return false;
 
             session.TimeScale = NormalizeTimeScale(snapshot.TimeScale);
@@ -661,23 +662,32 @@ namespace PlanetDiscover.Core.SquadBattle
 
         internal static bool IsFinite(float v) => !float.IsNaN(v) && !float.IsInfinity(v);
         internal static bool IsFinite(Vec2 v) => IsFinite(v.X) && IsFinite(v.Z);
+        internal static float SanitizeFloat(float v, float fallback, float min = float.MinValue, float max = float.MaxValue)
+        {
+            if (!IsFinite(v)) return fallback;
+            return Math.Max(min, Math.Min(max, v));
+        }
+        internal static float SanitizeNonNeg(float v, float fallback = 0f) => SanitizeFloat(v, fallback, 0f, float.MaxValue);
+        internal static float SanitizeUnit01(float v, float fallback = 0f) => SanitizeFloat(v, fallback, 0f, 1f);
+        internal static Vec2 SanitizeVec(Vec2 v) => IsFinite(v) ? v : Vec2.Zero;
+        internal static SquadFaction SanitizeFaction(SquadFaction f) => IsValidFaction(f) ? f : SquadFaction.Neutral;
 
         internal static SquadControlRelay CloneRelay(SquadControlRelay src)
         {
             if (src == null) return null;
             return new SquadControlRelay
             {
-                Id = src.Id,
+                Id = Math.Max(0, src.Id),
                 NamePt = src.NamePt ?? "Rele Tatico",
-                Pos = src.Pos,
-                Owner = src.Owner,
-                CaptureProgress01 = src.CaptureProgress01,
-                CapturingFaction = src.CapturingFaction,
-                CaptureRadius = src.CaptureRadius,
+                Pos = SanitizeVec(src.Pos),
+                Owner = SanitizeFaction(src.Owner),
+                CaptureProgress01 = SanitizeUnit01(src.CaptureProgress01),
+                CapturingFaction = SanitizeFaction(src.CapturingFaction),
+                CaptureRadius = SanitizeFloat(src.CaptureRadius, 8.5f, 4f, 100f),
                 Contested = src.Contested,
                 EverCapturedByExpedition = src.EverCapturedByExpedition,
                 EverCapturedByVoid = src.EverCapturedByVoid,
-                TimesCaptured = src.TimesCaptured
+                TimesCaptured = Math.Max(0, src.TimesCaptured)
             };
         }
 
@@ -797,45 +807,45 @@ namespace PlanetDiscover.Core.SquadBattle
                 Id = string.IsNullOrEmpty(snap.BodyId) ? "hero_" + snap.HeroId : snap.BodyId,
                 NamePt = snap.BodyNamePt ?? snap.NamePt,
                 DescriptionPt = snap.BodyDescriptionPt,
-                Faction = snap.Faction,
-                Role = snap.Role,
-                Branch = snap.Branch,
+                Faction = SanitizeFaction(snap.Faction),
+                Role = Enum.IsDefined(typeof(SquadUnitRole), snap.Role) ? snap.Role : SquadUnitRole.Hero,
+                Branch = Enum.IsDefined(typeof(SquadTroopBranch), snap.Branch) ? snap.Branch : SquadTroopBranch.General,
                 MaxHp = Math.Max(1, snap.MaxHp),
                 MaxMana = Math.Max(0, snap.MaxMana),
-                HpRegen = snap.HpRegen,
-                ManaRegen = snap.ManaRegen,
+                HpRegen = SanitizeNonNeg(snap.HpRegen),
+                ManaRegen = SanitizeNonNeg(snap.ManaRegen),
                 Armor = snap.Armor,
-                ArmorType = snap.ArmorType,
-                Damage = snap.Damage,
-                DamageSpread = snap.DamageSpread,
-                AttackType = snap.AttackType,
-                AttackRange = snap.AttackRange,
-                AttackCooldown = Math.Max(0.1f, snap.AttackCooldown),
-                SplashRadius = snap.SplashRadius,
-                MoveSpeed = snap.MoveSpeed,
-                SightRange = snap.SightRange,
-                Radius = snap.Radius > 0f ? snap.Radius : 0.6f,
+                ArmorType = Enum.IsDefined(typeof(SquadArmorType), snap.ArmorType) ? snap.ArmorType : SquadArmorType.Hero,
+                Damage = Math.Max(0, snap.Damage),
+                DamageSpread = Math.Max(0, snap.DamageSpread),
+                AttackType = Enum.IsDefined(typeof(SquadAttackType), snap.AttackType) ? snap.AttackType : SquadAttackType.Hero,
+                AttackRange = SanitizeNonNeg(snap.AttackRange, 1.6f),
+                AttackCooldown = SanitizeFloat(snap.AttackCooldown, 1.25f, 0.1f, 30f),
+                SplashRadius = SanitizeNonNeg(snap.SplashRadius),
+                MoveSpeed = SanitizeNonNeg(snap.MoveSpeed, 4.2f),
+                SightRange = SanitizeNonNeg(snap.SightRange, 12f),
+                Radius = SanitizeFloat(snap.Radius, 0.6f, 0.1f, 20f),
                 Supply = Math.Max(0, snap.Supply),
                 ModelPath = snap.ModelPath,
                 FallbackModelPath = snap.FallbackModelPath,
-                ModelHeight = snap.ModelHeight > 0f ? snap.ModelHeight : 1.85f,
+                ModelHeight = SanitizeFloat(snap.ModelHeight, 1.85f, 0.1f, 40f),
                 IconKey = snap.IconKey,
                 PortraitPath = snap.BodyPortraitPath ?? snap.PortraitPath,
                 IsFlying = snap.IsFlying,
-                FlightAltitude = snap.FlightAltitude,
-                AltitudeLayer = snap.AltitudeLayer,
+                FlightAltitude = SanitizeNonNeg(snap.FlightAltitude),
+                AltitudeLayer = Enum.IsDefined(typeof(SquadAltitudeLayer), snap.AltitudeLayer) ? snap.AltitudeLayer : SquadAltitudeLayer.Ground,
                 TargetLayers = snap.TargetLayers,
                 CanTargetAir = snap.CanTargetAir,
                 CanTargetGround = snap.CanTargetGround,
-                XpValue = snap.XpValue,
-                BountyMinerals = snap.BountyMinerals,
+                XpValue = Math.Max(0, snap.XpValue),
+                BountyMinerals = Math.Max(0, snap.BountyMinerals),
                 Tags = snap.Tags,
-                BonusDamageAmount = snap.BonusDamageAmount,
+                BonusDamageAmount = Math.Max(0, snap.BonusDamageAmount),
                 BonusVsTags = snap.BonusVsTags,
                 IsDetector = snap.IsDetector,
-                DetectionRadius = snap.DetectionRadius,
+                DetectionRadius = SanitizeNonNeg(snap.DetectionRadius),
                 StartsCloaked = snap.StartsCloaked,
-                SpellResistanceFactor = snap.SpellResistanceFactor,
+                SpellResistanceFactor = SanitizeFloat(snap.SpellResistanceFactor, 1f, 0f, 5f),
                 PreferredTargetTags = snap.PreferredTargetTags
             };
             var hero = new SquadHeroDef
@@ -845,7 +855,7 @@ namespace PlanetDiscover.Core.SquadBattle
                 TitlePt = snap.TitlePt,
                 ClassId = snap.ClassId,
                 PortraitPath = snap.PortraitPath,
-                Faction = snap.Faction,
+                Faction = SanitizeFaction(snap.Faction),
                 Body = body
             };
             if (snap.Abilities != null)
@@ -854,31 +864,33 @@ namespace PlanetDiscover.Core.SquadBattle
                 {
                     var ab = snap.Abilities[i];
                     if (ab == null) continue;
-                    float dur = ab.DurationSeconds > 0f ? ab.DurationSeconds : ab.Duration;
+                    if (!Enum.IsDefined(typeof(SquadAbilityKind), ab.Kind)) continue;
+                    float rawDur = IsFinite(ab.DurationSeconds) && ab.DurationSeconds > 0f ? ab.DurationSeconds : (IsFinite(ab.Duration) && ab.Duration > 0f ? ab.Duration : 0f);
+                    float dur = SanitizeNonNeg(rawDur);
                     hero.Abilities.Add(new SquadAbilityDef
                     {
                         SkillId = ab.SkillId,
                         NamePt = ab.NamePt,
                         IconKey = ab.IconKey,
                         Kind = ab.Kind,
-                        ManaCost = ab.ManaCost,
-                        Cooldown = ab.Cooldown,
-                        Range = ab.Range,
-                        Radius = ab.Radius,
-                        Power = ab.Power,
-                        Duration = ab.Duration > 0f ? ab.Duration : dur,
-                        DurationSeconds = ab.DurationSeconds > 0f ? ab.DurationSeconds : dur,
-                        EffectValue = ab.EffectValue,
-                        RequiredHeroLevel = ab.RequiredHeroLevel,
+                        ManaCost = Math.Max(0, ab.ManaCost),
+                        Cooldown = SanitizeNonNeg(ab.Cooldown),
+                        Range = SanitizeNonNeg(ab.Range),
+                        Radius = SanitizeNonNeg(ab.Radius),
+                        Power = Math.Max(0, ab.Power),
+                        Duration = IsFinite(ab.Duration) && ab.Duration > 0f ? ab.Duration : dur,
+                        DurationSeconds = IsFinite(ab.DurationSeconds) && ab.DurationSeconds > 0f ? ab.DurationSeconds : dur,
+                        EffectValue = SanitizeFloat(ab.EffectValue, 0f, -10000f, 10000f),
+                        RequiredHeroLevel = Math.Max(1, ab.RequiredHeroLevel),
                         IsUltimate = ab.IsUltimate,
                         AutocastEnabled = ab.AutocastEnabled,
-                        AutocastMinEnemies = ab.AutocastMinEnemies,
-                        AutocastHpThreshold = ab.AutocastHpThreshold,
-                        AutocastManaReserve = ab.AutocastManaReserve,
+                        AutocastMinEnemies = Math.Max(1, ab.AutocastMinEnemies),
+                        AutocastHpThreshold = SanitizeUnit01(ab.AutocastHpThreshold, 0.68f),
+                        AutocastManaReserve = SanitizeNonNeg(ab.AutocastManaReserve),
                         AutocastPriority = ab.AutocastPriority,
                         TargetTags = ab.TargetTags,
                         SummonUnitId = ab.SummonUnitId,
-                        SummonCount = ab.SummonCount,
+                        SummonCount = Math.Max(1, ab.SummonCount),
                         IsAura = ab.IsAura,
                         BonusVsTags = ab.BonusVsTags,
                         SuicideEffects = ab.SuicideEffects
@@ -922,7 +934,10 @@ namespace PlanetDiscover.Core.SquadBattle
         internal static void ImportTutorial(TerraNovaTutorialSnapshot snap, TerraNovaRtsTutorialState tutorial)
         {
             if (snap == null || tutorial == null || !snap.HasTutorial) return;
-            SetPrivateProp(tutorial, "Step", snap.Step);
+            var safeStep = Enum.IsDefined(typeof(TerraNovaTutorialStep), snap.Step)
+                ? snap.Step
+                : TerraNovaTutorialStep.Step1_BuildBase;
+            SetPrivateProp(tutorial, "Step", safeStep);
             SetPrivateProp(tutorial, "Skipped", snap.Skipped);
             SetPrivateProp(tutorial, "WasSkipped", snap.WasSkipped);
             SetPrivateProp(tutorial, "BaseEstablished", snap.BaseEstablished);
@@ -976,6 +991,10 @@ namespace PlanetDiscover.Core.SquadBattle
                 || !SquadBattleSnapshot.IsValidFaction(snap.Winner)
                 || !SquadBattleSnapshot.IsValidFaction(snap.EnemyFaction))
                 return false;
+            if (snap.HumanFaction == SquadFaction.Neutral
+                || snap.EnemyFaction == SquadFaction.Neutral
+                || snap.HumanFaction == snap.EnemyFaction)
+                return false;
             if (!SquadBattleSnapshot.IsFinite(snap.ElapsedSeconds) || snap.ElapsedSeconds < 0f) return false;
 
             if (snap.FogRaw != null)
@@ -986,6 +1005,8 @@ namespace PlanetDiscover.Core.SquadBattle
                     var fg = snap.FogRaw[i];
                     if (fg == null) continue;
                     if (!SquadBattleSnapshot.IsValidFaction(fg.Faction)) return false;
+                    if (fg.Width != 0 && fg.Width != Fog.Width) return false;
+                    if (fg.Height != 0 && fg.Height != Fog.Height) return false;
                     if (fg.Data != null && fg.Data.Length > 0 && fg.Data.Length != expected) return false;
                 }
             }
@@ -995,6 +1016,7 @@ namespace PlanetDiscover.Core.SquadBattle
             {
                 var es = snap.Entities[i];
                 if (es == null || es.Id <= 0 || !seenIds.Add(es.Id)) return false;
+                if (!Enum.IsDefined(typeof(SquadEntityKind), es.Kind)) return false;
                 if (!SquadBattleSnapshot.IsValidFaction(es.Faction)) return false;
                 if (!SquadBattleSnapshot.IsFinite(es.Pos) || !SquadBattleSnapshot.IsFinite(es.Hp) || !SquadBattleSnapshot.IsFinite(es.MaxHp))
                     return false;
@@ -1510,7 +1532,10 @@ namespace PlanetDiscover.Core.SquadBattle
             FogEnabled = snap.FogEnabled;
             InitialBonusSupplyExpedition = snap.InitialBonusSupplyExpedition;
 
-            _nextId = Math.Max(1, Math.Max(snap.NextEntityId, maxEntityId + 1));
+            _nextEventSeq = 0;
+            _nextTacticalEventSeq = 0;
+            int safeNextId = maxEntityId == int.MaxValue ? int.MaxValue : maxEntityId + 1;
+            _nextId = Math.Max(1, Math.Max(snap.NextEntityId, safeNextId));
             CopyInt3(snap.TroopsTrained, TroopsTrained);
             CopyInt3(snap.CreepsKilled, CreepsKilled);
             CopyInt3(snap.GeneralsDefeated, GeneralsDefeated);
@@ -1527,19 +1552,29 @@ namespace PlanetDiscover.Core.SquadBattle
             CopyBool3(snap.EverHadPrimaryCitadel, _everHadPrimaryCitadel);
             CopyBool3(snap.EverCompletedPrimaryCitadel, _everCompletedPrimaryCitadel);
             CopyFloat3(snap.LastUnderAttackAlert, _lastUnderAttackAlert);
+            for (int i = 0; i < 3; i++)
+                _lastUnderAttackAlert[i] = SquadBattleSnapshot.SanitizeFloat(_lastUnderAttackAlert[i], -99f, -999f, 1e7f);
             CopyFloat3(snap.RelayMineralsAccum, _relayMineralsAccum);
             CopyFloat3(snap.RelayMetalsAccum, _relayMetalsAccum);
             CopyFloat3(snap.RelayOrganicAccum, _relayOrganicAccum);
+            for (int i = 0; i < 3; i++)
+            {
+                _relayMineralsAccum[i] = SquadBattleSnapshot.SanitizeNonNeg(_relayMineralsAccum[i]);
+                _relayMetalsAccum[i] = SquadBattleSnapshot.SanitizeNonNeg(_relayMetalsAccum[i]);
+                _relayOrganicAccum[i] = SquadBattleSnapshot.SanitizeNonNeg(_relayOrganicAccum[i]);
+            }
 
-            _fogTimer = snap.FogTimer;
-            _fogElapsed = snap.FogElapsed;
-            _victoryTimer = snap.VictoryTimer;
-            _supplyTimer = snap.SupplyTimer;
+            _fogTimer = SquadBattleSnapshot.SanitizeNonNeg(snap.FogTimer);
+            _fogElapsed = SquadBattleSnapshot.SanitizeNonNeg(snap.FogElapsed);
+            _victoryTimer = SquadBattleSnapshot.SanitizeNonNeg(snap.VictoryTimer);
+            _supplyTimer = SquadBattleSnapshot.SanitizeNonNeg(snap.SupplyTimer);
             _fogInitialized = snap.FogInitialized;
 
             CopyFloat3(snap.OrbitalStrikeCooldowns, OrbitalStrikeCooldowns);
-            OrbitalStrikeCostMinerals = snap.OrbitalStrikeCostMinerals;
-            OrbitalStrikeCostMetals = snap.OrbitalStrikeCostMetals;
+            for (int i = 0; i < 3; i++)
+                OrbitalStrikeCooldowns[i] = SquadBattleSnapshot.SanitizeNonNeg(OrbitalStrikeCooldowns[i]);
+            OrbitalStrikeCostMinerals = Math.Max(0, snap.OrbitalStrikeCostMinerals);
+            OrbitalStrikeCostMetals = Math.Max(0, snap.OrbitalStrikeCostMetals);
             OrbitalStrikeRequiresVisible = snap.OrbitalStrikeRequiresVisible;
             _conquestOrbitalInitialized = snap.ConquestOrbitalInitialized;
 
@@ -1563,24 +1598,24 @@ namespace PlanetDiscover.Core.SquadBattle
                     var ps = snap.PlayerStates[i];
                     if (ps == null || !SquadBattleSnapshot.IsValidFaction(ps.Faction)) continue;
                     var p = Players[(int)ps.Faction];
-                    p.Minerals = ps.Minerals;
-                    p.Metals = ps.Metals;
-                    p.Organic = ps.Organic;
-                    p.SupplyUsed = ps.SupplyUsed;
-                    p.SupplyCap = ps.SupplyCap;
+                    p.Minerals = Math.Max(0, ps.Minerals);
+                    p.Metals = Math.Max(0, ps.Metals);
+                    p.Organic = Math.Max(0, ps.Organic);
+                    p.SupplyUsed = Math.Max(0, ps.SupplyUsed);
+                    p.SupplyCap = Math.Max(0, ps.SupplyCap);
                     p.Defeated = ps.Defeated;
-                    p.Kills = ps.Kills;
-                    p.Losses = ps.Losses;
-                    p.MineralsGathered = ps.MineralsGathered;
-                    p.MetalsGathered = ps.MetalsGathered;
-                    p.OrganicGathered = ps.OrganicGathered;
-                    p.IncomeMultiplier = ps.IncomeMultiplier > 0f && SquadBattleSnapshot.IsFinite(ps.IncomeMultiplier) ? ps.IncomeMultiplier : 1f;
+                    p.Kills = Math.Max(0, ps.Kills);
+                    p.Losses = Math.Max(0, ps.Losses);
+                    p.MineralsGathered = Math.Max(0, ps.MineralsGathered);
+                    p.MetalsGathered = Math.Max(0, ps.MetalsGathered);
+                    p.OrganicGathered = Math.Max(0, ps.OrganicGathered);
+                    p.IncomeMultiplier = ps.IncomeMultiplier > 0f && SquadBattleSnapshot.IsFinite(ps.IncomeMultiplier) ? Math.Min(100f, ps.IncomeMultiplier) : 1f;
                     if (ps.UpgradeLevels != null)
                     {
                         for (int k = 0; k < ps.UpgradeLevels.Count; k++)
                         {
                             var u = ps.UpgradeLevels[k];
-                            if (!string.IsNullOrEmpty(u.Key)) p.UpgradeLevels[u.Key] = u.Value;
+                            if (!string.IsNullOrEmpty(u.Key)) p.UpgradeLevels[u.Key] = Math.Max(0, u.Value);
                         }
                     }
                     if (ps.ResearchInProgress != null)
@@ -1596,7 +1631,8 @@ namespace PlanetDiscover.Core.SquadBattle
                         for (int k = 0; k < ps.StructureLevels.Count; k++)
                         {
                             var b = ps.StructureLevels[k];
-                            p.SetStructureLevel(b.Branch, b.Level);
+                            if (!Enum.IsDefined(typeof(SquadStructureBranch), b.Branch) || b.Branch == SquadStructureBranch.None) continue;
+                            p.SetStructureLevel(b.Branch, Math.Max(1, Math.Min(SquadStructureUpgradeRules.MaxLevel, b.Level)));
                         }
                     }
                     if (ps.ActiveStructureUpgrades != null)
@@ -1604,7 +1640,7 @@ namespace PlanetDiscover.Core.SquadBattle
                         for (int k = 0; k < ps.ActiveStructureUpgrades.Count; k++)
                         {
                             var ord = ps.ActiveStructureUpgrades[k];
-                            if (ord == null || ord.Branch == SquadStructureBranch.None) continue;
+                            if (ord == null || ord.Branch == SquadStructureBranch.None || !Enum.IsDefined(typeof(SquadStructureBranch), ord.Branch)) continue;
                             int curLv = p.GetStructureLevel(ord.Branch);
                             int targetLv = Math.Max(2, Math.Min(SquadStructureUpgradeRules.MaxLevel, ord.TargetLevel));
                             if (targetLv <= curLv) continue;
@@ -1631,11 +1667,11 @@ namespace PlanetDiscover.Core.SquadBattle
                     if (ps.WaveConfig != null)
                     {
                         p.WaveConfig.AutoWavesEnabled = ps.WaveConfig.AutoWavesEnabled;
-                        p.WaveConfig.FocusLane = ps.WaveConfig.FocusLane;
-                        p.WaveConfig.Preset = ps.WaveConfig.Preset;
-                        p.WaveConfig.WaveIntervalSeconds = ps.WaveConfig.WaveIntervalSeconds;
-                        p.WaveConfig.WaveTimer = ps.WaveConfig.WaveTimer;
-                        p.WaveConfig.WavesDispatched = ps.WaveConfig.WavesDispatched;
+                        p.WaveConfig.FocusLane = Enum.IsDefined(typeof(SquadLaneId), ps.WaveConfig.FocusLane) ? ps.WaveConfig.FocusLane : SquadLaneId.All;
+                        p.WaveConfig.Preset = Enum.IsDefined(typeof(SquadWavePreset), ps.WaveConfig.Preset) ? ps.WaveConfig.Preset : SquadWavePreset.Balanced;
+                        p.WaveConfig.WaveIntervalSeconds = SquadBattleSnapshot.SanitizeFloat(ps.WaveConfig.WaveIntervalSeconds, 26f, 1f, 600f);
+                        p.WaveConfig.WaveTimer = SquadBattleSnapshot.SanitizeFloat(ps.WaveConfig.WaveTimer, 8f, 0f, 600f);
+                        p.WaveConfig.WavesDispatched = Math.Max(0, ps.WaveConfig.WavesDispatched);
                         if (ps.WaveConfig.GroundLineup != null) p.WaveConfig.GroundLineup.AddRange(ps.WaveConfig.GroundLineup);
                         if (ps.WaveConfig.MonsterLineup != null) p.WaveConfig.MonsterLineup.AddRange(ps.WaveConfig.MonsterLineup);
                         if (ps.WaveConfig.ShipLineup != null) p.WaveConfig.ShipLineup.AddRange(ps.WaveConfig.ShipLineup);
@@ -1649,23 +1685,30 @@ namespace PlanetDiscover.Core.SquadBattle
                 var es = snap.Entities[i];
                 Entities.Add(e);
                 _byId[e.Id] = e;
-                if (e.IsBuilding && e.Alive)
+                if (e.IsBuilding)
                 {
-                    Grid.Occupy(e.Pos, e.Footprint, e.Id);
-                    SquadStructureUpgradeTimerRules.SyncEntityUpgradeVisualState(Player(e.Faction), e);
+                    if (e.Alive)
+                    {
+                        Grid.Occupy(e.Pos, e.Footprint, e.Id);
+                        SquadStructureUpgradeTimerRules.SyncEntityUpgradeVisualState(Player(e.Faction), e);
+                    }
+                    else
+                    {
+                        SquadStructureUpgradeTimerRules.ClearEntityUpgradeVisualState(e);
+                    }
                 }
                 else if (e.IsResource && e.ResourceAmount > 0)
                     Grid.Occupy(e.Pos, 1, e.Id);
 
-                if (es.HasPoisonAccum) _poisonAccum[e.Id] = es.PoisonAccum;
-                if (es.HasSiegeDeployTimer) _siegeDeployTimer[e.Id] = es.SiegeDeployTimer;
-                if (es.HasBuildProgressAnchor) _buildProgressAnchor[e.Id] = es.BuildProgressAnchor;
-                if (es.HasBuildProgressTime) _buildProgressTime[e.Id] = es.BuildProgressTime;
-                if (es.HasRepairMinAccum) _repairMinAccumByEntity[e.Id] = es.RepairMinAccum;
-                if (es.HasRepairMetAccum) _repairMetAccumByEntity[e.Id] = es.RepairMetAccum;
-                if (es.HasIdleLeashAnchor) _idleLeashAnchor[e.Id] = es.IdleLeashAnchor;
-                if (es.HasUnreachableGoalRetries) _unreachableGoalRetries[e.Id] = es.UnreachableGoalRetries;
-                if (es.HasLastUnreachableGoal) _lastUnreachableGoal[e.Id] = es.LastUnreachableGoal;
+                if (es.HasPoisonAccum && SquadBattleSnapshot.IsFinite(es.PoisonAccum) && es.PoisonAccum >= 0f) _poisonAccum[e.Id] = es.PoisonAccum;
+                if (es.HasSiegeDeployTimer && SquadBattleSnapshot.IsFinite(es.SiegeDeployTimer) && es.SiegeDeployTimer >= 0f) _siegeDeployTimer[e.Id] = es.SiegeDeployTimer;
+                if (es.HasBuildProgressAnchor && SquadBattleSnapshot.IsFinite(es.BuildProgressAnchor)) _buildProgressAnchor[e.Id] = es.BuildProgressAnchor;
+                if (es.HasBuildProgressTime && SquadBattleSnapshot.IsFinite(es.BuildProgressTime) && es.BuildProgressTime >= 0f) _buildProgressTime[e.Id] = es.BuildProgressTime;
+                if (es.HasRepairMinAccum && SquadBattleSnapshot.IsFinite(es.RepairMinAccum) && es.RepairMinAccum >= 0f) _repairMinAccumByEntity[e.Id] = es.RepairMinAccum;
+                if (es.HasRepairMetAccum && SquadBattleSnapshot.IsFinite(es.RepairMetAccum) && es.RepairMetAccum >= 0f) _repairMetAccumByEntity[e.Id] = es.RepairMetAccum;
+                if (es.HasIdleLeashAnchor && SquadBattleSnapshot.IsFinite(es.IdleLeashAnchor)) _idleLeashAnchor[e.Id] = es.IdleLeashAnchor;
+                if (es.HasUnreachableGoalRetries && es.UnreachableGoalRetries >= 0) _unreachableGoalRetries[e.Id] = es.UnreachableGoalRetries;
+                if (es.HasLastUnreachableGoal && SquadBattleSnapshot.IsFinite(es.LastUnreachableGoal)) _lastUnreachableGoal[e.Id] = es.LastUnreachableGoal;
                 if (es.HasMoveStuckState && SquadBattleSnapshot.IsFinite(es.MoveStuckAnchor) && SquadBattleSnapshot.IsFinite(es.MoveStuckGoal))
                     _moveStuckState[e.Id] = (es.MoveStuckAnchor, es.MoveStuckGoal);
                 if (es.HasPoisonSourceFaction && SquadBattleSnapshot.IsValidFaction(es.PoisonSourceFaction))
@@ -1676,19 +1719,29 @@ namespace PlanetDiscover.Core.SquadBattle
 
             if (snap.Camps != null)
             {
+                var seenCampIds = new HashSet<int>();
                 for (int i = 0; i < snap.Camps.Count; i++)
                 {
                     var cs = snap.Camps[i];
-                    if (cs == null) continue;
+                    if (cs == null || cs.Id <= 0 || !seenCampIds.Add(cs.Id)) continue;
+                    if (!SquadBattleSnapshot.IsFinite(cs.Center)) continue;
                     var camp = new SquadCreepCamp
                     {
                         Id = cs.Id,
                         NamePt = cs.NamePt,
                         Center = cs.Center,
-                        Level = cs.Level,
+                        Level = Math.Max(1, cs.Level),
                         Cleared = cs.Cleared
                     };
-                    if (cs.Members != null) camp.Members.AddRange(cs.Members);
+                    if (cs.Members != null)
+                    {
+                        for (int m = 0; m < cs.Members.Count; m++)
+                        {
+                            int mid = cs.Members[m];
+                            if (mid > 0 && !camp.Members.Contains(mid) && _byId.ContainsKey(mid))
+                                camp.Members.Add(mid);
+                        }
+                    }
                     Camps.Add(camp);
                 }
             }
@@ -1699,12 +1752,13 @@ namespace PlanetDiscover.Core.SquadBattle
                 var dst = Fog.Raw((SquadFaction)f);
                 Array.Clear(dst, 0, dst.Length);
             }
-            if (snap.FogRaw != null)
+            bool anyFogLoaded = false;
+            if (snap.FogRaw != null && snap.FogRaw.Count > 0)
             {
                 for (int i = 0; i < snap.FogRaw.Count; i++)
                 {
                     var fg = snap.FogRaw[i];
-                    if (fg == null || fg.Data == null || fg.Data.Length != fogLen) continue;
+                    if (fg == null || !SquadBattleSnapshot.IsValidFaction(fg.Faction) || fg.Data == null || fg.Data.Length != fogLen) continue;
                     var dst = Fog.Raw(fg.Faction);
                     if (dst.Length != fogLen) continue;
                     for (int k = 0; k < fogLen; k++)
@@ -1712,8 +1766,11 @@ namespace PlanetDiscover.Core.SquadBattle
                         byte v = fg.Data[k];
                         dst[k] = v > SquadFog.Visible ? SquadFog.Visible : v;
                     }
+                    anyFogLoaded = true;
                 }
             }
+            if (!anyFogLoaded && _fogInitialized)
+                _fogInitialized = false;
 
             if (snap.LastKnownBuildings != null)
             {
@@ -1725,6 +1782,11 @@ namespace PlanetDiscover.Core.SquadBattle
                     for (int k = 0; k < lkb.Buildings.Count; k++)
                     {
                         var b = lkb.Buildings[k];
+                        if (!SquadBattleSnapshot.IsValidFaction(b.Faction) || !SquadBattleSnapshot.IsFinite(b.Pos)) continue;
+                        b.Hp = SquadBattleSnapshot.SanitizeNonNeg(b.Hp);
+                        b.MaxHp = SquadBattleSnapshot.SanitizeNonNeg(b.MaxHp, 1f);
+                        b.BuildProgress = SquadBattleSnapshot.SanitizeUnit01(b.BuildProgress, 1f);
+                        b.StructureLevel = Math.Max(1, Math.Min(SquadStructureUpgradeRules.MaxLevel, b.StructureLevel));
                         dict[b.Id] = b;
                     }
                 }
@@ -1735,6 +1797,11 @@ namespace PlanetDiscover.Core.SquadBattle
                 for (int i = 0; i < snap.RevealZones.Count; i++)
                 {
                     var rz = snap.RevealZones[i];
+                    if (!SquadBattleSnapshot.IsValidFaction(rz.Viewer) || rz.Viewer == SquadFaction.Neutral) continue;
+                    if (!SquadBattleSnapshot.IsFinite(rz.X) || !SquadBattleSnapshot.IsFinite(rz.Z)
+                        || !SquadBattleSnapshot.IsFinite(rz.Radius) || rz.Radius <= 0f
+                        || !SquadBattleSnapshot.IsFinite(rz.Timer) || rz.Timer <= 0f)
+                        continue;
                     _revealZones.Add((rz.X, rz.Z, rz.Radius, rz.Timer, rz.Viewer));
                 }
             }
@@ -1761,52 +1828,68 @@ namespace PlanetDiscover.Core.SquadBattle
             if (snap.PendingOrbitalStrikes != null)
             {
                 for (int i = 0; i < snap.PendingOrbitalStrikes.Count; i++)
-                    PendingOrbitalStrikes.Add(snap.PendingOrbitalStrikes[i]);
+                {
+                    var os = snap.PendingOrbitalStrikes[i];
+                    if (!SquadBattleSnapshot.IsValidFaction(os.Faction) || os.Faction == SquadFaction.Neutral) continue;
+                    if (!SquadBattleSnapshot.IsFinite(os.TargetPos)) continue;
+                    if (!SquadBattleSnapshot.IsFinite(os.Radius) || os.Radius <= 0f) continue;
+                    if (!SquadBattleSnapshot.IsFinite(os.TimeRemaining) || os.TimeRemaining < 0f) continue;
+                    if (!SquadBattleSnapshot.IsFinite(os.TotalTelegraph) || os.TotalTelegraph < 0f) continue;
+                    os.Damage = Math.Max(0, os.Damage);
+                    PendingOrbitalStrikes.Add(os);
+                }
             }
 
             ClearActiveHazardTelegraphs();
             if (snap.BiomeHazards != null)
             {
-                ActiveHazardKind = snap.BiomeHazards.ActiveKind;
-                ActiveHazardIntervalSeconds = snap.BiomeHazards.IntervalSeconds;
-                ActiveHazardRadius = snap.BiomeHazards.Radius;
-                ActiveHazardDamage = snap.BiomeHazards.Damage;
-                BiomeHazardTimer = snap.BiomeHazards.Timer;
+                ActiveHazardKind = Enum.IsDefined(typeof(SquadBiomeHazardKind), snap.BiomeHazards.ActiveKind)
+                    ? snap.BiomeHazards.ActiveKind
+                    : SquadBiomeHazardKind.None;
+                ActiveHazardIntervalSeconds = SquadBattleSnapshot.SanitizeFloat(snap.BiomeHazards.IntervalSeconds, 22f, 1f, 600f);
+                ActiveHazardRadius = SquadBattleSnapshot.SanitizeFloat(snap.BiomeHazards.Radius, 8.5f, 1f, 100f);
+                ActiveHazardDamage = Math.Max(0, snap.BiomeHazards.Damage);
+                BiomeHazardTimer = SquadBattleSnapshot.SanitizeNonNeg(snap.BiomeHazards.Timer, 14f);
                 if (snap.BiomeHazards.ActiveTelegraphs != null && snap.BiomeHazards.ActiveTelegraphs.Count > 0)
                 {
                     for (int i = 0; i < snap.BiomeHazards.ActiveTelegraphs.Count; i++)
                     {
                         var ht = snap.BiomeHazards.ActiveTelegraphs[i];
+                        if (!Enum.IsDefined(typeof(SquadBiomeHazardKind), ht.Kind)) continue;
+                        if (!SquadBattleSnapshot.IsFinite(ht.Pos)) continue;
+                        float total = SquadBattleSnapshot.SanitizeFloat(ht.Total, 2.0f, 0.05f, 60f);
+                        float rem = SquadBattleSnapshot.SanitizeFloat(ht.Remaining, total, 0f, total);
                         ActiveBiomeHazardTelegraphs.Add(new SquadBiomeHazardTelegraph
                         {
                             Kind = ht.Kind,
                             Pos = ht.Pos,
-                            Radius = ht.Radius,
-                            Damage = ht.Damage,
-                            Remaining = ht.Remaining,
-                            Total = ht.Total
+                            Radius = SquadBattleSnapshot.SanitizeFloat(ht.Radius, ActiveHazardRadius, 0.5f, 100f),
+                            Damage = Math.Max(0, ht.Damage),
+                            Remaining = rem,
+                            Total = total
                         });
                     }
                     SyncLegacyBiomeHazardTelegraph();
                 }
-                else if (snap.BiomeHazards.TelegraphActive)
+                else if (snap.BiomeHazards.TelegraphActive && SquadBattleSnapshot.IsFinite(snap.BiomeHazards.TelegraphPos))
                 {
-                    float total = snap.BiomeHazards.TelegraphTotal > 0.01f ? snap.BiomeHazards.TelegraphTotal : 2.0f;
+                    float total = SquadBattleSnapshot.SanitizeFloat(snap.BiomeHazards.TelegraphTotal, 2.0f, 0.05f, 60f);
+                    float rem = SquadBattleSnapshot.SanitizeFloat(snap.BiomeHazards.TelegraphRemaining, total, 0f, total);
                     ActiveBiomeHazardTelegraphs.Add(new SquadBiomeHazardTelegraph
                     {
-                        Kind = snap.BiomeHazards.ActiveKind,
+                        Kind = ActiveHazardKind,
                         Pos = snap.BiomeHazards.TelegraphPos,
-                        Radius = snap.BiomeHazards.Radius,
-                        Damage = snap.BiomeHazards.Damage,
-                        Remaining = snap.BiomeHazards.TelegraphRemaining > 0f ? snap.BiomeHazards.TelegraphRemaining : total,
+                        Radius = ActiveHazardRadius,
+                        Damage = ActiveHazardDamage,
+                        Remaining = rem > 0f ? rem : total,
                         Total = total
                     });
                     SyncLegacyBiomeHazardTelegraph();
                 }
                 else
                 {
-                    BiomeHazardTelegraphPos = snap.BiomeHazards.TelegraphPos;
-                    BiomeHazardTelegraphTotal = snap.BiomeHazards.TelegraphTotal;
+                    BiomeHazardTelegraphPos = SquadBattleSnapshot.SanitizeVec(snap.BiomeHazards.TelegraphPos);
+                    BiomeHazardTelegraphTotal = SquadBattleSnapshot.SanitizeFloat(snap.BiomeHazards.TelegraphTotal, 2.0f, 0.05f, 60f);
                 }
             }
 
@@ -1825,6 +1908,7 @@ namespace PlanetDiscover.Core.SquadBattle
                 for (int i = 0; i < snap.UnderAttackAlerts.Count; i++)
                 {
                     var a = snap.UnderAttackAlerts[i];
+                    if (!SquadBattleSnapshot.IsFinite(a.Pos) || !SquadBattleSnapshot.IsFinite(a.Time)) continue;
                     UnderAttackAlerts.Add((a.Pos, a.Time, a.Text));
                 }
             }
@@ -1832,7 +1916,11 @@ namespace PlanetDiscover.Core.SquadBattle
             if (snap.TacticalEvents != null)
             {
                 for (int i = 0; i < snap.TacticalEvents.Count; i++)
-                    TacticalEvents.Add(snap.TacticalEvents[i]);
+                {
+                    var te = snap.TacticalEvents[i];
+                    te.Seq = 0;
+                    TacticalEvents.Add(te);
+                }
             }
 
             if (snap.PendingEvents != null)
@@ -1845,11 +1933,12 @@ namespace PlanetDiscover.Core.SquadBattle
                         Type = ev.Type,
                         SourceId = ev.SourceId,
                         TargetId = ev.TargetId,
-                        Point = ev.Point,
+                        Point = SquadBattleSnapshot.SanitizeVec(ev.Point),
                         Text = ev.Text,
                         Amount = ev.Amount,
-                        Faction = ev.Faction,
-                        AbilityKind = ev.AbilityKind
+                        Faction = SquadBattleSnapshot.SanitizeFaction(ev.Faction),
+                        AbilityKind = ev.AbilityKind,
+                        Seq = 0
                     });
                 }
             }
@@ -1857,6 +1946,18 @@ namespace PlanetDiscover.Core.SquadBattle
             _detectorCacheDirty = true;
             RecomputeSupply();
             return true;
+        }
+
+        private static SquadOrder SanitizeOrder(SquadOrder src)
+        {
+            var ord = SquadBattleSnapshot.CloneOrder(src);
+            if (!Enum.IsDefined(typeof(SquadOrderType), ord.Type))
+                ord.Type = SquadOrderType.None;
+            ord.Point = SquadBattleSnapshot.SanitizeVec(ord.Point);
+            ord.PatrolOrigin = SquadBattleSnapshot.SanitizeVec(ord.PatrolOrigin);
+            if (!Enum.IsDefined(typeof(SquadLaneId), ord.Lane))
+                ord.Lane = SquadLaneId.Mid;
+            return ord;
         }
 
         private SquadEntity BuildEntityFromSnapshot(
@@ -1886,6 +1987,8 @@ namespace PlanetDiscover.Core.SquadBattle
             }
 
             var faction = es.Faction;
+            float maxHp = SquadBattleSnapshot.SanitizeNonNeg(es.MaxHp, 1f);
+            float maxMana = SquadBattleSnapshot.SanitizeNonNeg(es.MaxMana);
             var e = new SquadEntity
             {
                 Id = es.Id,
@@ -1897,96 +2000,96 @@ namespace PlanetDiscover.Core.SquadBattle
                 Building = buildingDef,
                 Hero = heroDef,
 
-                Pos = es.Pos,
-                Velocity = es.Velocity,
-                FacingDeg = es.FacingDeg,
-                Radius = es.Radius,
-                Hp = es.Hp,
-                MaxHp = es.MaxHp,
-                Mana = es.Mana,
-                MaxMana = es.MaxMana,
+                Pos = SquadBattleSnapshot.SanitizeVec(es.Pos),
+                Velocity = SquadBattleSnapshot.SanitizeVec(es.Velocity),
+                FacingDeg = SquadBattleSnapshot.SanitizeFloat(es.FacingDeg, 0f, -3600f, 3600f),
+                Radius = SquadBattleSnapshot.SanitizeFloat(es.Radius, 0.55f, 0.05f, 30f),
+                Hp = SquadBattleSnapshot.SanitizeFloat(es.Hp, maxHp, 0f, Math.Max(0f, maxHp)),
+                MaxHp = maxHp,
+                Mana = SquadBattleSnapshot.SanitizeFloat(es.Mana, 0f, 0f, Math.Max(0f, maxMana)),
+                MaxMana = maxMana,
 
                 ResourceType = es.ResourceType,
-                ResourceAmount = es.ResourceAmount,
-                ResourceMax = es.ResourceMax,
+                ResourceAmount = Math.Max(0, es.ResourceAmount),
+                ResourceMax = Math.Max(0, es.ResourceMax),
 
-                Order = SquadBattleSnapshot.CloneOrder(es.Order),
-                PathIndex = es.PathIndex,
-                PathGoal = es.PathGoal,
-                RepathTimer = es.RepathTimer,
-                StuckTimer = es.StuckTimer,
-                BuildStuckTimer = es.BuildStuckTimer,
+                Order = SanitizeOrder(es.Order),
+                PathIndex = Math.Max(0, es.PathIndex),
+                PathGoal = SquadBattleSnapshot.SanitizeVec(es.PathGoal),
+                RepathTimer = SquadBattleSnapshot.SanitizeNonNeg(es.RepathTimer),
+                StuckTimer = SquadBattleSnapshot.SanitizeNonNeg(es.StuckTimer),
+                BuildStuckTimer = SquadBattleSnapshot.SanitizeNonNeg(es.BuildStuckTimer),
                 TargetId = es.TargetId,
-                AttackTimer = es.AttackTimer,
-                AttackAnimTimer = es.AttackAnimTimer,
+                AttackTimer = SquadBattleSnapshot.SanitizeNonNeg(es.AttackTimer),
+                AttackAnimTimer = SquadBattleSnapshot.SanitizeNonNeg(es.AttackAnimTimer),
 
-                AssignedLane = es.AssignedLane,
-                LaneWaypointIndex = es.LaneWaypointIndex,
+                AssignedLane = Enum.IsDefined(typeof(SquadLaneId), es.AssignedLane) ? es.AssignedLane : SquadLaneId.Mid,
+                LaneWaypointIndex = Math.Max(0, es.LaneWaypointIndex),
                 IsWaveUnit = es.IsWaveUnit,
 
                 GatherNodeId = es.GatherNodeId,
                 LastGatherNodeId = es.LastGatherNodeId,
                 LastGatherResourceId = es.LastGatherResourceId,
-                LastGatherPos = es.LastGatherPos,
+                LastGatherPos = SquadBattleSnapshot.SanitizeVec(es.LastGatherPos),
                 LastGatherType = es.LastGatherType,
                 HasLastGatherPos = es.HasLastGatherPos,
-                Carry = es.Carry,
+                Carry = Math.Max(0, es.Carry),
                 CarryType = es.CarryType,
-                GatherTimer = es.GatherTimer,
+                GatherTimer = SquadBattleSnapshot.SanitizeNonNeg(es.GatherTimer),
 
                 UnderConstruction = es.UnderConstruction,
                 IsPrimaryCitadel = es.IsPrimaryCitadel,
-                BuildProgress = es.BuildProgress,
-                StructureLevel = Math.Max(1, es.StructureLevel),
+                BuildProgress = SquadBattleSnapshot.SanitizeUnit01(es.BuildProgress, 1f),
+                StructureLevel = Math.Max(1, Math.Min(SquadStructureUpgradeRules.MaxLevel, es.StructureLevel)),
                 Upgrading = es.Upgrading,
-                UpgradeTargetLevel = es.UpgradeTargetLevel,
-                UpgradeProgress = es.UpgradeProgress,
-                UpgradeRemainingSeconds = es.UpgradeRemainingSeconds,
-                UpgradeTotalSeconds = es.UpgradeTotalSeconds,
+                UpgradeTargetLevel = Math.Max(0, Math.Min(SquadStructureUpgradeRules.MaxLevel, es.UpgradeTargetLevel)),
+                UpgradeProgress = SquadBattleSnapshot.SanitizeUnit01(es.UpgradeProgress),
+                UpgradeRemainingSeconds = SquadBattleSnapshot.SanitizeNonNeg(es.UpgradeRemainingSeconds),
+                UpgradeTotalSeconds = SquadBattleSnapshot.SanitizeNonNeg(es.UpgradeTotalSeconds),
                 HasRally = es.HasRally,
-                RallyPoint = es.RallyPoint,
+                RallyPoint = SquadBattleSnapshot.SanitizeVec(es.RallyPoint),
                 RallyTargetId = es.RallyTargetId,
 
                 Level = Math.Max(1, es.Level),
-                Xp = es.Xp,
-                UnitSkillCheckTimer = es.UnitSkillCheckTimer,
+                Xp = Math.Max(0, es.Xp),
+                UnitSkillCheckTimer = SquadBattleSnapshot.SanitizeNonNeg(es.UnitSkillCheckTimer),
                 HeroDead = es.HeroDead,
-                ReviveTimer = es.ReviveTimer,
+                ReviveTimer = SquadBattleSnapshot.SanitizeNonNeg(es.ReviveTimer),
 
-                StunTimer = es.StunTimer,
-                RallyBuffTimer = es.RallyBuffTimer,
-                HealTimer = es.HealTimer,
-                SlowTimer = es.SlowTimer,
-                SlowFactor = es.SlowFactor,
-                AttackSlowTimer = es.AttackSlowTimer,
-                AttackSlowFactor = es.AttackSlowFactor,
-                PoisonTimer = es.PoisonTimer,
-                PoisonDps = es.PoisonDps,
+                StunTimer = SquadBattleSnapshot.SanitizeNonNeg(es.StunTimer),
+                RallyBuffTimer = SquadBattleSnapshot.SanitizeNonNeg(es.RallyBuffTimer),
+                HealTimer = SquadBattleSnapshot.SanitizeNonNeg(es.HealTimer),
+                SlowTimer = SquadBattleSnapshot.SanitizeNonNeg(es.SlowTimer),
+                SlowFactor = SquadBattleSnapshot.SanitizeFloat(es.SlowFactor, 0f, 0f, 0.80f),
+                AttackSlowTimer = SquadBattleSnapshot.SanitizeNonNeg(es.AttackSlowTimer),
+                AttackSlowFactor = SquadBattleSnapshot.SanitizeFloat(es.AttackSlowFactor, 0f, 0f, 0.75f),
+                PoisonTimer = SquadBattleSnapshot.SanitizeNonNeg(es.PoisonTimer),
+                PoisonDps = SquadBattleSnapshot.SanitizeNonNeg(es.PoisonDps),
                 PoisonSourceId = es.PoisonSourceId,
-                ArmorShredTimer = es.ArmorShredTimer,
-                ArmorShredAmount = es.ArmorShredAmount,
-                SilenceTimer = es.SilenceTimer,
-                ShieldHp = es.ShieldHp,
-                ShieldTimer = es.ShieldTimer,
-                TauntTimer = es.TauntTimer,
+                ArmorShredTimer = SquadBattleSnapshot.SanitizeNonNeg(es.ArmorShredTimer),
+                ArmorShredAmount = SquadBattleSnapshot.SanitizeNonNeg(es.ArmorShredAmount),
+                SilenceTimer = SquadBattleSnapshot.SanitizeNonNeg(es.SilenceTimer),
+                ShieldHp = SquadBattleSnapshot.SanitizeNonNeg(es.ShieldHp),
+                ShieldTimer = SquadBattleSnapshot.SanitizeNonNeg(es.ShieldTimer),
+                TauntTimer = SquadBattleSnapshot.SanitizeNonNeg(es.TauntTimer),
                 TauntTargetId = es.TauntTargetId,
-                EnsnareTimer = es.EnsnareTimer,
-                GravityPulledTimer = es.GravityPulledTimer,
-                RevealedTimer = es.RevealedTimer,
-                CloakDelayTimer = es.CloakDelayTimer,
+                EnsnareTimer = SquadBattleSnapshot.SanitizeNonNeg(es.EnsnareTimer),
+                GravityPulledTimer = SquadBattleSnapshot.SanitizeNonNeg(es.GravityPulledTimer),
+                RevealedTimer = SquadBattleSnapshot.SanitizeNonNeg(es.RevealedTimer),
+                CloakDelayTimer = SquadBattleSnapshot.SanitizeNonNeg(es.CloakDelayTimer),
                 SiegeModeActive = es.SiegeModeActive,
                 IsDefendingStance = es.IsDefendingStance,
-                ManualMoveGraceTimer = es.ManualMoveGraceTimer,
-                StimpackTimer = es.StimpackTimer,
+                ManualMoveGraceTimer = SquadBattleSnapshot.SanitizeNonNeg(es.ManualMoveGraceTimer),
+                StimpackTimer = SquadBattleSnapshot.SanitizeNonNeg(es.StimpackTimer),
                 IsSummoned = es.IsSummoned,
-                SummonLifeTimer = es.SummonLifeTimer,
-                CreepLastSwitchTimer = es.CreepLastSwitchTimer,
-                AutocastTickCooldown = es.AutocastTickCooldown,
-                LastDamagedAt = es.LastDamagedAt,
+                SummonLifeTimer = SquadBattleSnapshot.SanitizeNonNeg(es.SummonLifeTimer),
+                CreepLastSwitchTimer = SquadBattleSnapshot.SanitizeNonNeg(es.CreepLastSwitchTimer),
+                AutocastTickCooldown = SquadBattleSnapshot.SanitizeNonNeg(es.AutocastTickCooldown),
+                LastDamagedAt = SquadBattleSnapshot.SanitizeFloat(es.LastDamagedAt, -999f, -999f, 1e7f),
                 LastAttackerId = es.LastAttackerId,
 
                 CampId = es.CampId,
-                HomePos = es.HomePos,
+                HomePos = SquadBattleSnapshot.SanitizeVec(es.HomePos),
                 Leashing = es.Leashing
             };
 
@@ -1996,10 +2099,13 @@ namespace PlanetDiscover.Core.SquadBattle
             if (es.Queue != null)
             {
                 for (int k = 0; k < es.Queue.Count; k++)
-                    e.Queue.Add(SquadBattleSnapshot.CloneOrder(es.Queue[k]));
+                    e.Queue.Add(SanitizeOrder(es.Queue[k]));
             }
             if (es.Path != null)
-                e.Path.AddRange(es.Path);
+            {
+                for (int k = 0; k < es.Path.Count; k++)
+                    if (SquadBattleSnapshot.IsFinite(es.Path[k])) e.Path.Add(es.Path[k]);
+            }
             if (es.Production != null)
             {
                 for (int k = 0; k < es.Production.Count; k++)
@@ -2010,16 +2116,17 @@ namespace PlanetDiscover.Core.SquadBattle
                     {
                         Id = p.Id,
                         IsUpgrade = p.IsUpgrade,
-                        Total = p.Total,
-                        Remaining = p.Remaining,
-                        CostMinerals = p.CostMinerals,
-                        CostMetals = p.CostMetals
+                        Total = SquadBattleSnapshot.SanitizeNonNeg(p.Total),
+                        Remaining = SquadBattleSnapshot.SanitizeNonNeg(p.Remaining),
+                        CostMinerals = Math.Max(0, p.CostMinerals),
+                        CostMetals = Math.Max(0, p.CostMetals)
                     });
                 }
             }
             for (int k = 0; k < 4; k++)
             {
-                e.AbilityCooldowns[k] = (es.AbilityCooldowns != null && k < es.AbilityCooldowns.Length) ? es.AbilityCooldowns[k] : 0f;
+                float cd = (es.AbilityCooldowns != null && k < es.AbilityCooldowns.Length) ? es.AbilityCooldowns[k] : 0f;
+                e.AbilityCooldowns[k] = SquadBattleSnapshot.SanitizeNonNeg(cd);
                 e.AbilityAutocast[k] = (es.AbilityAutocast != null && k < es.AbilityAutocast.Length) ? es.AbilityAutocast[k] : true;
             }
             return e;

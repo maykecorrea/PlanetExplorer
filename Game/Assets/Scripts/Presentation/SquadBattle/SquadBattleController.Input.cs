@@ -619,6 +619,21 @@ namespace PlanetDiscover.Presentation.SquadBattle
                         break;
                     }
                 }
+                if (!handledCommand && buildingSelected && KeyDown(Key.Z))
+                {
+                    foreach (var c in _currentCommands)
+                    {
+                        if (c == null || c.Hotkey != "Z" || c.IconKey != PcIconPrefix + "icon_pc_cancel") continue;
+                        if (c.Enabled) c.OnClick?.Invoke();
+                        else
+                        {
+                            _audio?.PlayError();
+                            if (!string.IsNullOrEmpty(c.Tooltip)) _hud?.SetCenterHint(FirstLine(c.Tooltip));
+                        }
+                        handledCommand = true;
+                        break;
+                    }
+                }
                 if (!handledCommand)
                 {
                     foreach (var c in _currentCommands)
@@ -1338,12 +1353,7 @@ namespace PlanetDiscover.Presentation.SquadBattle
                 case SquadCommandResult.NotReady:
                     return ConquestLocalization.T("err.cooldown_active", "Ainda não está pronto.", "Not ready yet.");
                 case SquadCommandResult.QueueFull:
-                {
-                    var lang = LocalizationCatalog.ActiveLanguage;
-                    return lang == GameLanguage.BR || lang == GameLanguage.PT
-                        ? "Fila de produção cheia."
-                        : "Production queue is full.";
-                }
+                    return ConquestLocalization.T("hud.queue_full", "Fila de produção cheia.", "Production queue is full.");
                 case SquadCommandResult.Invalid:
                     return ConquestLocalization.T("err.invalid_target", "Comando inválido.", "Invalid command.");
                 default:
@@ -1760,11 +1770,21 @@ namespace PlanetDiscover.Presentation.SquadBattle
             _panelTimer = 0f;
         }
 
+        private static int StructureCancelRefundPercent =>
+            (int)Math.Round(SquadStructureUpgradeTimerRules.CancelRefundRatio * 100f);
+
+        private static string ApplyRefundPercent(string text, int pct)
+        {
+            if (string.IsNullOrEmpty(text) || pct == 75) return text;
+            return text.Replace("75 %", pct + "%").Replace("75%", pct + "%");
+        }
+
         private void ExecuteCancelStructureUpgrade(SquadStructureBranch branch, string branchLabel)
         {
             var res = Sim.TryCancelStructureUpgrade(Human, branch, out int crRef, out int mtRef);
             if (res == SquadCommandResult.Ok)
             {
+                int refundPct = StructureCancelRefundPercent;
                 _audio?.PlayStructureUpgradeCanceled();
                 string refundDetail = crRef > 0 || mtRef > 0
                     ? $" (+{crRef} {ConquestLocalization.T("res.minerals", "Minerais", "Minerals")}"
@@ -1772,11 +1792,11 @@ namespace PlanetDiscover.Presentation.SquadBattle
                         + ")"
                     : "";
                 _hud?.PushAlert(
-                    ConquestLocalization.Format(
+                    ApplyRefundPercent(ConquestLocalization.Format(
                         "pc.upgrade_canceled_fmt",
-                        "Evolução cancelada: {0} (reembolso +75%)",
-                        "Upgrade canceled: {0} (+75% refund)",
-                        branchLabel) + refundDetail,
+                        $"Evolução cancelada: {{0}} (reembolso +{refundPct}%)",
+                        $"Upgrade canceled: {{0}} (+{refundPct}% refund)",
+                        branchLabel), refundPct) + refundDetail,
                     new Color(1f, 0.72f, 0.42f));
             }
             else
@@ -1808,24 +1828,25 @@ namespace PlanetDiscover.Presentation.SquadBattle
                 _buildMenu = false;
                 if (prim.UnderConstruction)
                 {
+                    int buildRefundPct = StructureCancelRefundPercent;
                     string cancelLbl = ConquestLocalization.T("cmd.cancel_build", "Cancelar Obra", "Cancel Build");
                     cmds.Add(Btn(
                         cancelLbl,
                         "X",
                         PcIconPrefix + "icon_pc_cancel",
-                        ConquestLocalization.T("ctrl.cancel_build_tip",
-                            "Cancelar Obra (75%)\nInterrompe a construção atual e reembolsa 75% dos Minerais e Metais gastos.",
-                            "Cancel Build (75%)\nStops construction and refunds 75% of spent Minerals and Metals."),
+                        ApplyRefundPercent(ConquestLocalization.T("ctrl.cancel_build_tip",
+                            $"Cancelar Obra ({buildRefundPct}%)\nInterrompe a construção atual e reembolsa {buildRefundPct}% dos Minerais e Metais gastos.",
+                            $"Cancel Build ({buildRefundPct}%)\nStops construction and refunds {buildRefundPct}% of spent Minerals and Metals."), buildRefundPct),
                         true,
                         () =>
                         {
-                            var cr = Sim.CancelConstruction(prim, 0.75f);
+                            var cr = Sim.CancelConstruction(prim, SquadStructureUpgradeTimerRules.CancelRefundRatio);
                             if (cr == SquadCommandResult.Ok) _audio?.PlayUiClick();
                             else _audio?.PlayError();
                             _hud.SetCenterHint(cr == SquadCommandResult.Ok
-                                ? ConquestLocalization.T("ctrl.build_cancelled_refund",
-                                    "Obra cancelada (75% reembolsado).",
-                                    "Construction cancelled (75% refunded).")
+                                ? ApplyRefundPercent(ConquestLocalization.T("ctrl.build_cancelled_refund",
+                                    $"Obra cancelada ({buildRefundPct}% reembolsado).",
+                                    $"Construction cancelled ({buildRefundPct}% refunded)."), buildRefundPct)
                                 : LocalizedCommandResult(cr));
                             _panelTimer = 0f;
                         }));
@@ -1890,6 +1911,7 @@ namespace PlanetDiscover.Presentation.SquadBattle
                         float remSec = activeOrder != null ? activeOrder.RemainingSeconds : prim.UpgradeRemainingSeconds;
                         float progress01 = activeOrder != null ? activeOrder.Progress01 : Mathf.Clamp01(prim.UpgradeProgress);
                         int pct = Mathf.RoundToInt(progress01 * 100f);
+                        int cancelRefundPct = StructureCancelRefundPercent;
                         string remText = FormatUpgradeDuration(remSec);
                         int refCr = activeOrder != null
                             ? (int)Math.Floor(Math.Max(0, activeOrder.PaidCrystals) * (double)SquadStructureUpgradeTimerRules.CancelRefundRatio)
@@ -1907,12 +1929,14 @@ namespace PlanetDiscover.Presentation.SquadBattle
                             "Cancelar evolução de {0} (reembolsa {1} cristais, {2} metais)",
                             "Cancel upgrade of {0} (refunds {1} crystals, {2} metals)",
                             branchLabel, refCr, refMt);
-                        string cancelTip = statusLine + "\n" + cancelTipLine;
+                        string cancelTip = statusLine + "\n" + cancelTipLine + " [Z]";
                         var capturedBranch = branch;
                         string capturedLabel = branchLabel;
                         var cancelBtn = Btn(
-                            ConquestLocalization.T("cmd.cancel_upgrade", "Cancelar Evolução (75%)", "Cancel Upgrade (75%)"),
-                            "X",
+                            ApplyRefundPercent(ConquestLocalization.T("cmd.cancel_upgrade",
+                                $"Cancelar Evolução ({cancelRefundPct}%)",
+                                $"Cancel Upgrade ({cancelRefundPct}%)"), cancelRefundPct),
+                            "Z",
                             PcIconPrefix + "icon_pc_cancel",
                             cancelTip,
                             true,
@@ -1955,11 +1979,12 @@ namespace PlanetDiscover.Presentation.SquadBattle
                         if (branch != SquadStructureBranch.Citadel && p.GetStructureLevel(SquadStructureBranch.Citadel) < upgSpec.RequiredCitadelLevel)
                         {
                             string citadelLabel = SquadStructureUpgradeRules.BranchNamePt(SquadStructureBranch.Citadel, Human);
+                            string reqLvLabel = ConquestLocalization.Format("hud.level_fmt", "Nv.{0}", "Lv.{0}", upgSpec.RequiredCitadelLevel);
                             reqLine = "\n<color=#ff8080>" + ConquestLocalization.Format(
                                 "ctrl.requires_fmt",
                                 "Requer: {0}",
                                 "Requires: {0}",
-                                $"{citadelLabel} Nv.{upgSpec.RequiredCitadelLevel}") + "</color>";
+                                $"{citadelLabel} {reqLvLabel}") + "</color>";
                         }
                         string errLine = "";
                         if (ur == SquadCommandResult.NotReady)

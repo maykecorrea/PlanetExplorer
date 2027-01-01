@@ -171,17 +171,17 @@ namespace PlanetDiscover.Core.SquadBattle
             };
         }
 
-        public static float BuildingHpMultiplier(int level) => 1f + Math.Max(0, level - 1) * 0.35f;
-        public static int BuildingArmorBonus(int level) => Math.Max(0, level - 1) * 2;
+        public static float BuildingHpMultiplier(int level) => 1f + (ClampLevel(level) - 1) * 0.35f;
+        public static int BuildingArmorBonus(int level) => (ClampLevel(level) - 1) * 2;
         public static float BuildingSightBonus(int level) => (ClampLevel(level) - 1) * 1.0f;
-        public static float TowerDamageMultiplier(int level) => 1f + Math.Max(0, level - 1) * 0.42f;
-        public static float TowerRangeBonus(int level) => Math.Max(0, level - 1) * 1.4f;
-        public static float TowerCooldownMultiplier(int level) => Math.Max(0.55f, 1f - Math.Max(0, level - 1) * 0.09f);
-        public static float TowerSplashRadius(int level) => level >= 5 ? 3.2f : level >= 3 ? 2.0f : 0f;
-        public static float TroopWaveStatScale(int level) => 1f + Math.Max(0, level - 1) * 0.12f;
-        public static int HarvesterCarryBonus(int mineLevel) => Math.Max(0, mineLevel - 1) * 3;
-        public static float HarvesterSpeedMultiplier(int mineLevel) => 1f + Math.Max(0, mineLevel - 1) * 0.14f;
-        public static int CitadelSupplyBonus(int citadelLevel) => Math.Max(0, citadelLevel - 1) * 10;
+        public static float TowerDamageMultiplier(int level) => 1f + (ClampLevel(level) - 1) * 0.42f;
+        public static float TowerRangeBonus(int level) => (ClampLevel(level) - 1) * 1.4f;
+        public static float TowerCooldownMultiplier(int level) => Math.Max(0.55f, 1f - (ClampLevel(level) - 1) * 0.09f);
+        public static float TowerSplashRadius(int level) { int lv = ClampLevel(level); return lv >= 5 ? 3.2f : lv >= 3 ? 2.0f : 0f; }
+        public static float TroopWaveStatScale(int level) => 1f + (ClampLevel(level) - 1) * 0.12f;
+        public static int HarvesterCarryBonus(int mineLevel) => (ClampLevel(mineLevel) - 1) * 3;
+        public static float HarvesterSpeedMultiplier(int mineLevel) => 1f + (ClampLevel(mineLevel) - 1) * 0.14f;
+        public static int CitadelSupplyBonus(int citadelLevel) => (ClampLevel(citadelLevel) - 1) * 10;
 
         /// <summary>Suprimento extra por Obelisco/Pilar de Suprimento evoluido: +0/+4/+8/+12/+16.</summary>
         public static int SupplyPylonSupplyBonus(int level) => (ClampLevel(level) - 1) * 4;
@@ -203,9 +203,11 @@ namespace PlanetDiscover.Core.SquadBattle
 
         public static SquadCommandResult CanUpgrade(SquadBattleSim sim, SquadFaction faction, SquadStructureBranch branch)
         {
-            if (sim == null || branch == SquadStructureBranch.None) return SquadCommandResult.Invalid;
+            if (sim == null || sim.IsOver) return SquadCommandResult.Invalid;
+            if (faction == SquadFaction.Neutral || !Enum.IsDefined(typeof(SquadFaction), faction)) return SquadCommandResult.Invalid;
+            if (branch == SquadStructureBranch.None || !Enum.IsDefined(typeof(SquadStructureBranch), branch)) return SquadCommandResult.Invalid;
             var p = sim.Player(faction);
-            if (p == null) return SquadCommandResult.Invalid;
+            if (p == null || p.Defeated) return SquadCommandResult.Invalid;
             var spec = GetUpgradeSpec(p, branch, faction);
             if (spec.IsMaxed) return SquadCommandResult.Invalid;
             if (p.ActiveStructureUpgrades.ContainsKey(branch)) return SquadCommandResult.NotReady;
@@ -229,6 +231,7 @@ namespace PlanetDiscover.Core.SquadBattle
             if (check != SquadCommandResult.Ok) return check;
 
             var p = sim.Player(faction);
+            if (p == null) return SquadCommandResult.Invalid;
             var spec = GetUpgradeSpec(p, branch, faction);
             p.Minerals -= spec.CostMinerals;
             p.Metals -= spec.CostMetals;
@@ -247,11 +250,12 @@ namespace PlanetDiscover.Core.SquadBattle
         {
             fxSource = 0;
             fxPoint = Vec2.Zero;
-            if (sim == null || branch == SquadStructureBranch.None) return;
+            if (sim == null || faction == SquadFaction.Neutral || !Enum.IsDefined(typeof(SquadFaction), faction)) return;
+            if (branch == SquadStructureBranch.None || !Enum.IsDefined(typeof(SquadStructureBranch), branch)) return;
             var p = sim.Player(faction);
             if (p == null) return;
 
-            int level = ClampLevel(targetLevel);
+            int level = Math.Max(p.GetStructureLevel(branch), ClampLevel(targetLevel));
             p.SetStructureLevel(branch, level);
 
             // Aplica imediatamente em TODAS as estruturas ativas daquele ramo
@@ -275,6 +279,16 @@ namespace PlanetDiscover.Core.SquadBattle
                 }
             }
 
+            if (branch == SquadStructureBranch.GeneralAltar && faction == SquadFaction.Void)
+            {
+                for (int i = 0; i < sim.Entities.Count; i++)
+                {
+                    var h = sim.Entities[i];
+                    if (h != null && h.Alive && h.IsHero && h.Faction == SquadFaction.Void)
+                        sim.RefreshHeroStats(h, fill: false);
+                }
+            }
+
             sim.RecomputeSupply();
             string titlePt = BranchNamePt(branch, faction);
             sim.Emit(new SquadEvent
@@ -286,6 +300,9 @@ namespace PlanetDiscover.Core.SquadBattle
                 Amount = level,
                 Text = $"{titlePt} Nv.{level}"
             });
+
+            if (faction == sim.HumanFaction && (branch == SquadStructureBranch.Citadel || branch == SquadStructureBranch.GroundBarracks))
+                sim.TerraNovaTutorial?.NotifyBaseEstablished();
         }
 
         public static void ApplyLevelToBuildingEntity(SquadEntity b, int level)
@@ -401,8 +418,8 @@ namespace PlanetDiscover.Core.SquadBattle
                     {
                         2 => "Libera 9 Classes T2 (Vanguarda, Luminar, Cibermonge, Atirador, Psiônico...)",
                         3 => "Libera 6 Classes T3 (Ronin, Cronomante, Lançador, Arcanista, Espectro, Tecelã)",
-                        4 => "Libera Classes T4 + 7 Heróis Únicos (Kael, Aelira, Aurelia, Dante, Lucien, Rhea, Darian)",
-                        5 => "Libera Classes T5 (Cavaleiro do Vazio, Núcleo Primordial) + Valerius, Nyra, Kieran, Gêmeos e Arconte do Éter",
+                        4 => "Libera Classes T4 (Oráculo Quântico, Invocador Cósmico, Holográfico)",
+                        5 => "Libera Cavaleiro do Vazio (T5) e poder máximo nas ondas terrenas",
                         _ => "Classes T1 (Sucateiro, Bio-Alquimista)"
                     };
                 case SquadStructureBranch.MonsterDen:
@@ -507,10 +524,12 @@ namespace PlanetDiscover.Core.SquadBattle
                     {
                         2 => "Aura de cura e conjuradores +15% mais potentes (+1m Visão)",
                         3 => "Aura de cura e conjuradores +30% mais potentes (+2m Visão)",
-                        4 => "Aura de cura e conjuradores +45% mais potentes (+3m Visão)",
+                        4 => archon
+                            ? "Aura de cura e conjuradores +45% mais potentes (+3m Visão)"
+                            : "Aura +45% (+3m Visão) e libera 7 Heróis Únicos (Kael, Aelira, Aurelia, Dante, Lucien, Rhea, Darian)",
                         5 => archon
                             ? "Obelisco de Guerra Supremo (+60% cura/conjuradores, +4m Visão)"
-                            : "Liceu Astral Supremo (+60% cura/conjuradores, +4m Visão)",
+                            : "Liceu Astral Supremo (+60% cura/conjuradores, +4m Visão): libera Núcleo Primordial (T5) + Valerius, Nyra, Kieran, Gêmeos e Arconte do Éter",
                         _ => archon ? "Aura restauradora Arconde ativa" : "Aura restauradora ANU ativa"
                     };
                 case SquadStructureBranch.Citadel:

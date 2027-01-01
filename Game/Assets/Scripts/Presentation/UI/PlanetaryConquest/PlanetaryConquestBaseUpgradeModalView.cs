@@ -132,6 +132,36 @@ namespace PlanetDiscover.Presentation.UI.PlanetaryConquest
             return LocalizationCatalog.TranslateText(pt, lang);
         }
 
+        private static string LocOr7(string key, string en, string br, string pt, string ch, string fr, string al, string ar)
+        {
+            var lang = ActiveLang;
+            if (!string.IsNullOrEmpty(key))
+            {
+                string fromCat = ConquestLocalization.Get(lang, key, null, null);
+                if (!string.Equals(fromCat, key, StringComparison.Ordinal))
+                    return fromCat;
+            }
+            switch (lang)
+            {
+                case GameLanguage.BR: return br;
+                case GameLanguage.PT: return pt;
+                case GameLanguage.CH: return ch;
+                case GameLanguage.FR: return fr;
+                case GameLanguage.AL: return al;
+                case GameLanguage.AR: return ar;
+                default: return en;
+            }
+        }
+
+        private static int StructureCancelRefundPercent =>
+            (int)Math.Round(SquadStructureUpgradeTimerRules.CancelRefundRatio * 100f);
+
+        private static string ApplyRefundPercent(string text, int pct)
+        {
+            if (string.IsNullOrEmpty(text) || pct == 75) return text;
+            return text.Replace("75 %", pct + "%").Replace("75%", pct + "%");
+        }
+
         private static string SafeFormat(string pattern, params object[] args)
         {
             if (string.IsNullOrEmpty(pattern) || args == null || args.Length == 0)
@@ -175,6 +205,16 @@ namespace PlanetDiscover.Presentation.UI.PlanetaryConquest
 
         private static PanelSettings s_sharedPanelSettings;
 
+        private readonly Dictionary<string, Texture2D> _thumbCache = new Dictionary<string, Texture2D>(StringComparer.Ordinal);
+        private Texture2D LoadTextureCached(string resourcePath)
+        {
+            if (string.IsNullOrEmpty(resourcePath)) return null;
+            if (_thumbCache.TryGetValue(resourcePath, out var cached)) return cached;
+            var loaded = Resources.Load<Texture2D>(resourcePath);
+            _thumbCache[resourcePath] = loaded;
+            return loaded;
+        }
+
         private Texture2D _texBuildTimer;
         private Texture2D _texBuildUpgrading;
         private Texture2D _texProgressFrameAnu;
@@ -187,6 +227,7 @@ namespace PlanetDiscover.Presentation.UI.PlanetaryConquest
         private SquadBattleSim _sim;
         private SquadFaction _human = SquadFaction.Expedition;
         private ConquestCommandModalTab _activeTab = ConquestCommandModalTab.BaseUpgrades;
+        private ConquestCommandModalTab _lastBuiltTab = (ConquestCommandModalTab)(-1);
         private string _classFilter = "ALL"; // ALL, ORDEM, EQUILIBRIO, CAOS, UNICOS, TACTICAL, UNLOCKED
         private string _creepTierFilter = "ALL"; // ALL, GREEN, ORANGE, RED, BOSS
         private string _classSearchQuery = "";
@@ -466,24 +507,19 @@ namespace PlanetDiscover.Presentation.UI.PlanetaryConquest
         {
             if (_document != null && _root != null) return;
             _document = gameObject.GetComponent<UIDocument>() ?? gameObject.AddComponent<UIDocument>();
-            var ps = Resources.Load<PanelSettings>("UI/RuntimePanelSettings");
-            if (ps == null)
+            if (s_sharedPanelSettings == null)
             {
-                if (s_sharedPanelSettings == null)
-                {
-                    s_sharedPanelSettings = ScriptableObject.CreateInstance<PanelSettings>();
-                    s_sharedPanelSettings.name = "PCBaseUpgradeFallbackPanelSettings";
-                    var defaultTheme = Resources.Load<ThemeStyleSheet>("UI/UnityDefaultRuntimeTheme");
-                    if (defaultTheme != null)
-                        s_sharedPanelSettings.themeStyleSheet = defaultTheme;
-                    s_sharedPanelSettings.scaleMode = PanelScaleMode.ScaleWithScreenSize;
-                    s_sharedPanelSettings.referenceResolution = new Vector2Int(1920, 1080);
-                    s_sharedPanelSettings.screenMatchMode = PanelScreenMatchMode.MatchWidthOrHeight;
-                    s_sharedPanelSettings.match = 0.5f;
-                }
-                ps = s_sharedPanelSettings;
+                s_sharedPanelSettings = ScriptableObject.CreateInstance<PanelSettings>();
+                s_sharedPanelSettings.name = "PCBaseUpgradeFallbackPanelSettings";
+                var defaultTheme = Resources.Load<ThemeStyleSheet>("UI/UnityDefaultRuntimeTheme");
+                if (defaultTheme != null)
+                    s_sharedPanelSettings.themeStyleSheet = defaultTheme;
+                s_sharedPanelSettings.scaleMode = PanelScaleMode.ScaleWithScreenSize;
+                s_sharedPanelSettings.referenceResolution = new Vector2Int(1920, 1080);
+                s_sharedPanelSettings.screenMatchMode = PanelScreenMatchMode.MatchWidthOrHeight;
+                s_sharedPanelSettings.match = 0.5f;
             }
-            _document.panelSettings = ps;
+            _document.panelSettings = s_sharedPanelSettings;
             _document.sortingOrder = 430;
             _root = _document.rootVisualElement;
             _root.AddToClassList("pd-cosmic-skip");
@@ -583,7 +619,7 @@ namespace PlanetDiscover.Presentation.UI.PlanetaryConquest
             if (_liveUpkeepIcon != null)
             {
                 string upIcon = mult >= 0.99f ? IconUpkeepNone : mult >= 0.65f ? IconUpkeepLow : IconUpkeepHigh;
-                var tex = Resources.Load<Texture2D>(upIcon);
+                var tex = LoadTextureCached(upIcon);
                 if (tex != null) _liveUpkeepIcon.style.backgroundImage = new StyleBackground(tex);
             }
         }
@@ -594,7 +630,9 @@ namespace PlanetDiscover.Presentation.UI.PlanetaryConquest
             _lastStructuralOnlySignature = ComputeStructuralOnlySignature();
             _lastStructQueueSignature = ComputeStructureAndQueueSignature();
             _refreshTimer = HasAnyActiveStructureUpgrade() ? 0.25f : 0.5f;
-            float savedScrollY = _mainScroll != null ? _mainScroll.scrollOffset.y : 0f;
+            bool sameTab = _lastBuiltTab == _activeTab;
+            Vector2 savedScroll = sameTab && _mainScroll != null ? _mainScroll.scrollOffset : Vector2.zero;
+            _lastBuiltTab = _activeTab;
             _liveUpgradeBtns.Clear();
             _liveTrainBtns.Clear();
             _liveBuildBtns.Clear();
@@ -801,10 +839,29 @@ namespace PlanetDiscover.Presentation.UI.PlanetaryConquest
                 _pendingFocusBuildId = "";
                 scrollRef.schedule.Execute(() => { scrollRef.ScrollTo(cardRef); });
             }
-            else if (savedScrollY > 0.1f)
+            else if (sameTab && savedScroll.y > 0.1f)
             {
                 var scrollRef = _mainScroll;
-                scrollRef.schedule.Execute(() => { scrollRef.scrollOffset = new Vector2(0f, savedScrollY); });
+                var targetScroll = savedScroll;
+                bool restored = false;
+                EventCallback<GeometryChangedEvent> onGeo = null;
+                onGeo = _ =>
+                {
+                    if (restored || scrollRef == null || scrollRef.contentContainer.layout.height <= 0f) return;
+                    restored = true;
+                    scrollRef.contentContainer.UnregisterCallback(onGeo);
+                    scrollRef.scrollOffset = targetScroll;
+                };
+                scrollRef.contentContainer.RegisterCallback(onGeo);
+                scrollRef.schedule.Execute(() =>
+                {
+                    if (!restored && scrollRef != null && scrollRef.contentContainer.layout.height > 0f)
+                    {
+                        restored = true;
+                        scrollRef.contentContainer.UnregisterCallback(onGeo);
+                        scrollRef.scrollOffset = targetScroll;
+                    }
+                });
             }
 
             BuildGlobalQueueStrip(shell);
@@ -1044,7 +1101,7 @@ namespace PlanetDiscover.Presentation.UI.PlanetaryConquest
                 if (isVoid) tw.AddToClassList("pc-card-thumb-wrap--archon");
                 var img = new VisualElement();
                 img.AddToClassList("pc-card-thumb");
-                var tex = Resources.Load<Texture2D>(thumbPath);
+                var tex = LoadTextureCached(thumbPath);
                 if (tex != null) img.style.backgroundImage = new StyleBackground(tex);
                 tw.Add(img);
                 card.Add(tw);
@@ -1053,10 +1110,38 @@ namespace PlanetDiscover.Presentation.UI.PlanetaryConquest
                 body.AddToClassList("pc-card-body");
                 card.Add(body);
 
-                var lbl = new Label($"{branchTitle}  [{SafeFormat(lvShort, lv)}/{SquadStructureUpgradeRules.MaxLevel}]");
+                var titleRow = new VisualElement();
+                titleRow.AddToClassList("pc-card-title-row");
+                var lbl = new Label(branchTitle);
                 lbl.AddToClassList("pc-card-title");
                 if (isVoid) lbl.AddToClassList("pc-card-title--archon");
-                body.Add(lbl);
+                titleRow.Add(lbl);
+
+                var lvBadge = new Label($"{SafeFormat(lvShort, lv)}/{SquadStructureUpgradeRules.MaxLevel}");
+                lvBadge.style.fontSize = 11f;
+                lvBadge.style.unityFontStyleAndWeight = FontStyle.Bold;
+                lvBadge.style.marginLeft = 8f;
+                lvBadge.style.paddingLeft = 6f;
+                lvBadge.style.paddingRight = 6f;
+                lvBadge.style.paddingTop = 1f;
+                lvBadge.style.paddingBottom = 1f;
+                lvBadge.style.borderTopLeftRadius = 4f;
+                lvBadge.style.borderTopRightRadius = 4f;
+                lvBadge.style.borderBottomLeftRadius = 4f;
+                lvBadge.style.borderBottomRightRadius = 4f;
+                lvBadge.style.borderTopWidth = 1f;
+                lvBadge.style.borderRightWidth = 1f;
+                lvBadge.style.borderBottomWidth = 1f;
+                lvBadge.style.borderLeftWidth = 1f;
+                lvBadge.style.backgroundColor = new Color(0.08f, 0.07f, 0.05f, 0.92f);
+                var badgeBorder = isVoid ? new Color(0.85f, 0.36f, 0.48f, 0.72f) : new Color(0.847f, 0.706f, 0.424f, 0.72f);
+                lvBadge.style.borderTopColor = badgeBorder;
+                lvBadge.style.borderRightColor = badgeBorder;
+                lvBadge.style.borderBottomColor = badgeBorder;
+                lvBadge.style.borderLeftColor = badgeBorder;
+                lvBadge.style.color = isVoid ? new Color(1.0f, 0.70f, 0.78f, 1f) : new Color(0.95f, 0.85f, 0.56f, 1f);
+                titleRow.Add(lvBadge);
+                body.Add(titleRow);
 
                 var pips = new VisualElement();
                 pips.AddToClassList("pc-pips-row");
@@ -1181,7 +1266,10 @@ namespace PlanetDiscover.Presentation.UI.PlanetaryConquest
                     cancelUpgradeBtn = new Button(() => CancelStructureUpgradeAction(branchLocal, titleLocal));
                     cancelUpgradeBtn.AddToClassList("pc-btn");
                     cancelUpgradeBtn.AddToClassList("pc-btn--cancel-upgrade");
-                    string cancelText = Loc("pc.upgrade_cancel_btn", "Cancelar (75%)", "Cancel (75%)");
+                    int cancelRefundPct = StructureCancelRefundPercent;
+                    string cancelText = ApplyRefundPercent(
+                        Loc("pc.upgrade_cancel_btn", $"Cancelar ({cancelRefundPct}%)", $"Cancel ({cancelRefundPct}%)"),
+                        cancelRefundPct);
                     CosmicUi.SetButtonIconAndText(cancelUpgradeBtn, IconCancel, cancelText, 14f, 5f);
                     cancelUpgradeBtn.tooltip = LocFmt("pc.upgrade_cancel_tip_fmt",
                         "Cancelar evolução de {0} (reembolsa {1} cristais, {2} metais)",
@@ -1810,7 +1898,10 @@ namespace PlanetDiscover.Presentation.UI.PlanetaryConquest
                 });
                 waveBtn.AddToClassList("pc-btn");
                 waveBtn.AddToClassList(!unlocked ? "pc-btn--disabled" : (inWave ? "pc-btn--emerald" : "pc-btn--gold"));
-                CosmicUi.SetButtonIconAndText(waveBtn, inWave ? IconCheck : IconWave, inWave ? "AUTO" : "+ AUTO", 12f, 4f);
+                string autoLabel = inWave
+                    ? LocOr7("pc.auto_on", "AUTO", "AUTO", "AUTO", "自动", "AUTO", "AUTO", "تلقائي")
+                    : LocOr7("pc.auto_add", "+ AUTO", "+ AUTO", "+ AUTO", "+ 自动", "+ AUTO", "+ AUTO", "+ تلقائي");
+                CosmicUi.SetButtonIconAndText(waveBtn, inWave ? IconCheck : IconWave, autoLabel, 12f, 4f);
                 waveBtn.SetEnabled(unlocked);
                 if (!unlocked)
                     waveBtn.tooltip = trainTip;
@@ -2083,7 +2174,9 @@ namespace PlanetDiscover.Presentation.UI.PlanetaryConquest
 
                         if (!string.IsNullOrEmpty(node.RequiresTextPt) && !node.IsCompleted)
                         {
-                            var req = new Label($"Req: {LocPt(node.RequiresTextPt)}");
+                            var req = new Label(SafeFormat(
+                                LocOr7("pc.req_prefix_fmt", "Req: {0}", "Req.: {0}", "Req.: {0}", "需求：{0}", "Req. : {0}", "Vorauss.: {0}", "المتطلب: {0}"),
+                                LocPt(node.RequiresTextPt)));
                             req.AddToClassList("pc-tech-node-req");
                             card.Add(req);
                         }
@@ -2722,9 +2815,16 @@ namespace PlanetDiscover.Presentation.UI.PlanetaryConquest
             var head = new VisualElement();
             head.AddToClassList("pc-global-queue-head");
             AddPngIcon(head, IconWave, 16f);
-            var hLbl = new Label(Loc("pc.global_queue_head",
-                "FILA GLOBAL\n(CLIQUE CANCELA 100%)",
-                "GLOBAL QUEUE\n(CLICK CANCELS 100%)"));
+            int cancelRefundPct = StructureCancelRefundPercent;
+            var hLbl = new Label(ApplyRefundPercent(LocOr7(
+                "pc.queue_header_mixed",
+                $"GLOBAL QUEUE\n(UNIT: 100% \u00B7 UPG: {cancelRefundPct}%)",
+                $"FILA GLOBAL\n(UNIDADE: 100% \u00B7 EVO: {cancelRefundPct}%)",
+                $"FILA GLOBAL\n(UNIDADE: 100% \u00B7 MEL: {cancelRefundPct}%)",
+                $"全局队列\n（单位: 100% \u00B7 升级: {cancelRefundPct}%）",
+                $"FILE GLOBALE\n(UNITÉ : 100 % \u00B7 AMÉ : {cancelRefundPct} %)",
+                $"GLOB. SCHLANGE\n(EINH.: 100 % \u00B7 AUSB.: {cancelRefundPct} %)",
+                $"القائمة العامة\n(وحدة: 100% \u00B7 ترقية: {cancelRefundPct}%)"), cancelRefundPct));
             hLbl.AddToClassList("pc-global-queue-title");
             head.Add(hLbl);
             strip.Add(head);
@@ -3512,10 +3612,11 @@ namespace PlanetDiscover.Presentation.UI.PlanetaryConquest
             var res = _sim.TryCancelStructureUpgrade(_human, branch, out _, out _);
             if (res == SquadCommandResult.Ok)
             {
-                SetFeedback(LocFmt("pc.upgrade_canceled_fmt",
-                    "Evolução cancelada: {0} (reembolso +75%)",
-                    "Upgrade canceled: {0} (+75% refund)",
-                    branchTitle), false);
+                int cancelRefundPct = StructureCancelRefundPercent;
+                SetFeedback(ApplyRefundPercent(LocFmt("pc.upgrade_canceled_fmt",
+                    $"Evolução cancelada: {{0}} (reembolso +{cancelRefundPct}%)",
+                    $"Upgrade canceled: {{0}} (+{cancelRefundPct}% refund)",
+                    branchTitle), cancelRefundPct), false);
                 PlayUpgradeCancelSfx();
             }
             else

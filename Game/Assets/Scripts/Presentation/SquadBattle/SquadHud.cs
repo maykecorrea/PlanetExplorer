@@ -206,15 +206,15 @@ namespace PlanetDiscover.Presentation.SquadBattle
         private const string RadioPlayIconPath = "Textures/UI/Radio/radio_icon_play";
         private const string AudioTabIconPath = "Textures/UI/Tabs/tab_settings_audio_icon";
 
-        // Paleta Obsidian-Gold AAA (#080A0F 90% glass + champagne gold #D8B46C + cyan #58D8FF + crimson #FF4D5E)
-        public static readonly Color ObsidianFill = new Color(0.031f, 0.039f, 0.059f, 0.90f);
+        // Paleta Obsidian-Gold AAA (#0E0C09 90% glass + champagne gold #D8B46C + cyan #58D8FF + crimson #FF4D5E)
+        public static readonly Color ObsidianFill = new Color(0.055f, 0.047f, 0.035f, 0.90f);
         public static readonly Color PanelColor = ObsidianFill;
         public static readonly Color FrameColor = new Color(0.847f, 0.706f, 0.424f, 0.78f);
         public static readonly Color GoldText = new Color(0.949f, 0.847f, 0.561f, 1f);
 
-        private static readonly Color ObsidianDeep = new Color(0.020f, 0.024f, 0.039f, 0.96f);
-        private static readonly Color ObsidianSlot = new Color(0.043f, 0.055f, 0.082f, 0.94f);
-        private static readonly Color ObsidianActive = new Color(0.047f, 0.125f, 0.086f, 0.96f);
+        private static readonly Color ObsidianDeep = new Color(0.031f, 0.031f, 0.027f, 0.96f);
+        private static readonly Color ObsidianSlot = new Color(0.078f, 0.071f, 0.055f, 0.94f);
+        private static readonly Color ObsidianActive = new Color(0.078f, 0.125f, 0.075f, 0.96f);
         private static readonly Color ObsidianDanger = new Color(0.165f, 0.039f, 0.055f, 0.96f);
         private static readonly Color ObsidianAmber = new Color(0.141f, 0.098f, 0.031f, 0.96f);
         private static readonly Color GoldBorder = new Color(0.847f, 0.706f, 0.424f, 0.76f);
@@ -226,7 +226,7 @@ namespace PlanetDiscover.Presentation.SquadBattle
         private static readonly Color EmeraldActive = new Color(0.30f, 0.95f, 0.62f, 1f);
         private static readonly Color IvoryText = new Color(0.93f, 0.92f, 0.89f, 1f);
         private static readonly Color MutedSlate = new Color(0.59f, 0.64f, 0.72f, 1f);
-        private static readonly Color ModalScrimColor = new Color(0.008f, 0.016f, 0.031f, 0.72f);
+        private static readonly Color ModalScrimColor = new Color(0.031f, 0.031f, 0.027f, 0.74f);
 
         private const int MaxHeroCards = SquadHudLayoutMetrics.MaxHeroCards;
         private const int ControlGroupCount = 10; // 1..9, 0
@@ -695,24 +695,24 @@ namespace PlanetDiscover.Presentation.SquadBattle
             AddHudIcon(_topBar, "IconCrystal", PcIconsRoot + "icon_pc_crystal", new Vector2(x + 2f, -11f), 22f);
             _minerals = Label(_topBar, "Minerals", "0", 15, TextAnchor.MiddleLeft, new Vector2(x + 28f, -2f), new Vector2(84f, 22f), CyanTelemetry);
             _minerals.fontStyle = FontStyle.Bold;
-            _mineralsRate = Label(_topBar, "MineralsRate", "+0/m", 10, TextAnchor.MiddleLeft, new Vector2(x + 28f, -24f), new Vector2(84f, 16f), new Color(0.45f, 0.86f, 0.96f));
-            SetBestFit(_mineralsRate, 10, 10);
+            _mineralsRate = Label(_topBar, "MineralsRate", "+0/m", 11, TextAnchor.MiddleLeft, new Vector2(x + 28f, -24f), new Vector2(84f, 16f), new Color(0.45f, 0.86f, 0.96f));
+            SetBestFit(_mineralsRate, 10, 11);
             x += 118f;
 
             _metalHoverRect = NewTopZone("MetalZone", _topBar, x, 108f);
             AddHudIcon(_topBar, "IconMetal", PcIconsRoot + "icon_pc_metal", new Vector2(x + 2f, -11f), 22f);
             _metals = Label(_topBar, "Metals", "0", 15, TextAnchor.MiddleLeft, new Vector2(x + 28f, -2f), new Vector2(78f, 22f), new Color(1f, 0.74f, 0.38f));
             _metals.fontStyle = FontStyle.Bold;
-            _metalsRate = Label(_topBar, "MetalsRate", "+0/m", 10, TextAnchor.MiddleLeft, new Vector2(x + 28f, -24f), new Vector2(78f, 16f), new Color(0.95f, 0.68f, 0.34f));
-            SetBestFit(_metalsRate, 10, 10);
+            _metalsRate = Label(_topBar, "MetalsRate", "+0/m", 11, TextAnchor.MiddleLeft, new Vector2(x + 28f, -24f), new Vector2(78f, 16f), new Color(0.95f, 0.68f, 0.34f));
+            SetBestFit(_metalsRate, 10, 11);
             x += 112f;
 
             _organicHoverRect = NewTopZone("OrganicHoverZone", _topBar, x, 112f);
             AddHudIcon(_topBar, "IconOrganic", PcIconsRoot + "icon_pc_organic", new Vector2(x + 2f, -11f), 22f);
             _organic = Label(_topBar, "Organic", "0", 15, TextAnchor.MiddleLeft, new Vector2(x + 28f, -2f), new Vector2(82f, 22f), new Color(0.48f, 0.96f, 0.68f));
             _organic.fontStyle = FontStyle.Bold;
-            _organicRate = Label(_topBar, "OrganicRate", "+0/m", 10, TextAnchor.MiddleLeft, new Vector2(x + 28f, -24f), new Vector2(82f, 16f), new Color(0.38f, 0.88f, 0.58f));
-            SetBestFit(_organicRate, 10, 10);
+            _organicRate = Label(_topBar, "OrganicRate", "+0/m", 11, TextAnchor.MiddleLeft, new Vector2(x + 28f, -24f), new Vector2(82f, 16f), new Color(0.38f, 0.88f, 0.58f));
+            SetBestFit(_organicRate, 10, 11);
             x += 116f;
 
             AddVerticalHairline(_topBar, "DivRes", x + 3f, -9f, 26f);
@@ -791,9 +791,11 @@ namespace PlanetDiscover.Presentation.SquadBattle
             _pauseBtn = MakeButton(_topBar, "PauseToggle", new Vector2(x, -4f), new Vector2(62f, 36f), TogglePauseFromHud);
             _pauseBg = _pauseBtn.GetComponent<Image>();
             _pauseOutline = _pauseBtn.GetComponent<Outline>();
-            _pauseIcon = AddHudIcon((RectTransform)_pauseBtn.transform, "IconPause", IconPausePath, new Vector2(7f, -10f), 16f, preserveAspect: true);
-            _pauseTxt = Label((RectTransform)_pauseBtn.transform, "Txt", "II", 12, TextAnchor.MiddleCenter, new Vector2(24f, 0f), new Vector2(34f, 36f), GoldText);
+            _pauseIcon = AddHudIcon((RectTransform)_pauseBtn.transform, "IconPause", IconPausePath, new Vector2(22f, -9f), 18f, preserveAspect: true);
+            bool hasPauseIcon = _pauseIcon != null && _pauseIcon.enabled;
+            _pauseTxt = Label((RectTransform)_pauseBtn.transform, "Txt", "II", 12, TextAnchor.MiddleCenter, Vector2.zero, new Vector2(62f, 36f), GoldText);
             _pauseTxt.fontStyle = FontStyle.Bold;
+            _pauseTxt.enabled = !hasPauseIcon;
             SetBestFit(_pauseTxt, 10, 12);
             x += 68f;
 
@@ -961,7 +963,7 @@ namespace PlanetDiscover.Presentation.SquadBattle
                 var toastRt = Panel("Alert" + i, Root, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f),
                     new Vector2(0f, -182f - i * 32f), new Vector2(640f, 28f), new Vector2(0.5f, 1f));
                 var bg = toastRt.GetComponent<Image>();
-                bg.color = new Color(0.031f, 0.039f, 0.059f, 0.88f);
+                bg.color = new Color(0.055f, 0.047f, 0.035f, 0.90f);
                 bg.raycastTarget = false;
                 toastRt.gameObject.AddComponent<Outline>().effectColor = GoldBorderDim;
                 var cg = toastRt.gameObject.AddComponent<CanvasGroup>();
@@ -995,7 +997,7 @@ namespace PlanetDiscover.Presentation.SquadBattle
             _centerHintPill = Panel("CenterHintPill", Root, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f),
                 new Vector2(0f, -96f), new Vector2(620f, 32f), new Vector2(0.5f, 1f));
             var chImg = _centerHintPill.GetComponent<Image>();
-            chImg.color = new Color(0.031f, 0.039f, 0.059f, 0.88f);
+            chImg.color = new Color(0.055f, 0.047f, 0.035f, 0.90f);
             chImg.raycastTarget = false;
             _centerHintPill.gameObject.AddComponent<Outline>().effectColor = GoldBorder;
             _centerHintGroup = _centerHintPill.gameObject.AddComponent<CanvasGroup>();
@@ -1217,7 +1219,13 @@ namespace PlanetDiscover.Presentation.SquadBattle
             _telemetryDivider = AddVerticalHairline(_singlePanel, "TelDivider", 554f, -16f, 172f).GetComponent<Image>();
             _telemetryGrid = NewRect("TelemetryGrid", _singlePanel, new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(564f, -190f), new Vector2(748f, -14f));
             string[] telDefaultKeys = { "hud.selection_stats_dmg", "hud.selection_stats_arm", "hud.selection_stats_rng", "hud.selection_stats_spd" };
-            string[] telDefaultEn = { "DMG", "ARM", "RNG", "SPD" };
+            string[][] telDefault7 =
+            {
+                new[] { "DMG", "DANO", "DANO", "伤害", "DÉG.", "SCH.", "ضرر" },
+                new[] { "ARM", "ARM.", "ARM.", "护甲", "ARM.", "RÜST.", "درع" },
+                new[] { "RNG", "ALC.", "ALC.", "射程", "PORT.", "RW.", "مدى" },
+                new[] { "SPD", "VEL.", "VEL.", "速度", "VIT.", "TEMPO", "سرعة" }
+            };
             Color[] telColors = { new Color(1f, 0.72f, 0.44f), new Color(0.76f, 0.86f, 0.98f), CyanTelemetry, EmeraldActive };
             for (int ti = 0; ti < 4; ti++)
             {
@@ -1227,7 +1235,8 @@ namespace PlanetDiscover.Presentation.SquadBattle
                     new Vector2(col * 94f, -row * 86f), new Vector2(88f, 78f), new Vector2(0f, 1f));
                 tile.GetComponent<Image>().color = ObsidianDeep;
                 tile.gameObject.AddComponent<Outline>().effectColor = GoldBorderDim;
-                _telLabel[ti] = Label(tile, "Lbl", LocOr7(telDefaultKeys[ti], telDefaultEn[ti], telDefaultEn[ti], telDefaultEn[ti], telDefaultEn[ti], telDefaultEn[ti], telDefaultEn[ti], telDefaultEn[ti]),
+                var td = telDefault7[ti];
+                _telLabel[ti] = Label(tile, "Lbl", LocOr7(telDefaultKeys[ti], td[0], td[1], td[2], td[3], td[4], td[5], td[6]),
                     10, TextAnchor.MiddleCenter, new Vector2(4f, -10f), new Vector2(80f, 18f), GoldText);
                 _telLabel[ti].fontStyle = FontStyle.Bold;
                 SetBestFit(_telLabel[ti], 10, 11);
@@ -1346,7 +1355,7 @@ namespace PlanetDiscover.Presentation.SquadBattle
                 crt.sizeDelta = new Vector2(42f, 42f);
                 _cmdCd[i] = cdGo.GetComponent<Image>();
                 _cmdCd[i].sprite = WhiteSprite;
-                _cmdCd[i].color = new Color(0.02f, 0.03f, 0.05f, 0.72f);
+                _cmdCd[i].color = new Color(0.031f, 0.031f, 0.027f, 0.72f);
                 _cmdCd[i].raycastTarget = false;
                 _cmdCd[i].type = Image.Type.Filled;
                 _cmdCd[i].fillMethod = Image.FillMethod.Radial360;
@@ -1364,7 +1373,7 @@ namespace PlanetDiscover.Presentation.SquadBattle
                 srt.offsetMin = new Vector2(2f, 2f); srt.offsetMax = new Vector2(-2f, 19f);
                 var scrimImg = scrimGo.GetComponent<Image>();
                 scrimImg.sprite = WhiteSprite;
-                scrimImg.color = new Color(0.02f, 0.024f, 0.038f, 0.92f);
+                scrimImg.color = new Color(0.031f, 0.031f, 0.027f, 0.92f);
                 scrimImg.raycastTarget = false;
 
                 _cmdCdText[i] = Label((RectTransform)b.transform, "CooldownTxt", "", 14, TextAnchor.MiddleCenter, new Vector2(2f, -12f), new Vector2(slotW - 4f, 24f), GoldBorderBright);
@@ -1389,7 +1398,7 @@ namespace PlanetDiscover.Presentation.SquadBattle
                 krt.sizeDelta = new Vector2(17f, 14f);
                 var kbg = keyGo.GetComponent<Image>();
                 kbg.sprite = WhiteSprite;
-                kbg.color = new Color(0.02f, 0.025f, 0.04f, 0.94f);
+                kbg.color = new Color(0.031f, 0.031f, 0.027f, 0.94f);
                 kbg.raycastTarget = false;
                 keyGo.AddComponent<Outline>().effectColor = new Color(0.847f, 0.706f, 0.424f, 0.72f);
                 _cmdKey[i] = Label(keyGo.transform, "Key", "", 10, TextAnchor.MiddleCenter, Vector2.zero, new Vector2(17f, 14f), GoldText);
@@ -1407,7 +1416,7 @@ namespace PlanetDiscover.Presentation.SquadBattle
                 costRt.sizeDelta = new Vector2(46f, 13f);
                 _cmdCostBg[i] = costGo.GetComponent<Image>();
                 _cmdCostBg[i].sprite = WhiteSprite;
-                _cmdCostBg[i].color = new Color(0.02f, 0.024f, 0.04f, 0.95f);
+                _cmdCostBg[i].color = new Color(0.031f, 0.031f, 0.027f, 0.95f);
                 _cmdCostBg[i].raycastTarget = false;
                 costGo.AddComponent<Outline>().effectColor = GoldBorder;
                 _cmdCostTxt[i] = Label(costGo.transform, "Txt", "", 10, TextAnchor.MiddleCenter, Vector2.zero, new Vector2(46f, 13f), GoldText);
@@ -1754,7 +1763,7 @@ namespace PlanetDiscover.Presentation.SquadBattle
             _modalBodyScrollRt.offsetMin = new Vector2(48f, 96f); _modalBodyScrollRt.offsetMax = new Vector2(-48f, -92f);
             var scBg = scrollGo.GetComponent<Image>();
             scBg.sprite = WhiteSprite;
-            scBg.color = new Color(0.015f, 0.02f, 0.03f, 0.42f);
+            scBg.color = new Color(0.031f, 0.031f, 0.027f, 0.44f);
 
             var viewportGo = new GameObject("Viewport", typeof(RectTransform), typeof(RectMask2D));
             viewportGo.transform.SetParent(scrollGo.transform, false);
@@ -1947,7 +1956,7 @@ namespace PlanetDiscover.Presentation.SquadBattle
             bgRt.anchorMin = new Vector2(0f, 0.30f); bgRt.anchorMax = new Vector2(1f, 0.70f);
             bgRt.offsetMin = Vector2.zero; bgRt.offsetMax = Vector2.zero;
             bgGo.GetComponent<Image>().sprite = WhiteSprite;
-            bgGo.GetComponent<Image>().color = new Color(0.11f, 0.14f, 0.20f, 0.96f);
+            bgGo.GetComponent<Image>().color = new Color(0.110f, 0.094f, 0.071f, 0.96f);
 
             var fillArea = NewRect("Fill Area", sliderGo.transform, new Vector2(0f, 0.30f), new Vector2(1f, 0.70f), new Vector2(2f, 0f), new Vector2(-2f, 0f));
             var fillGo = new GameObject("Fill", typeof(RectTransform), typeof(Image));
@@ -2061,10 +2070,14 @@ namespace PlanetDiscover.Presentation.SquadBattle
                     var pTex = LoadTextureCached(iconPath);
                     _pauseIcon.texture = pTex;
                     _pauseIcon.enabled = pTex != null;
+                    var pRt = _pauseIcon.rectTransform;
+                    pRt.anchoredPosition = new Vector2(22f, -9f);
+                    pRt.sizeDelta = new Vector2(18f, 18f);
                 }
                 bool hasIcon = _pauseIcon != null && _pauseIcon.enabled;
-                _pauseTxt.rectTransform.anchoredPosition = new Vector2(hasIcon ? 24f : 0f, 0f);
-                _pauseTxt.rectTransform.sizeDelta = new Vector2(hasIcon ? 34f : 62f, 36f);
+                _pauseTxt.enabled = !hasIcon;
+                _pauseTxt.rectTransform.anchoredPosition = Vector2.zero;
+                _pauseTxt.rectTransform.sizeDelta = new Vector2(62f, 36f);
                 _pauseTxt.text = isPaused ? ">" : "II";
                 _pauseTxt.color = isPaused ? CrimsonDanger : GoldText;
                 if (_pauseBg != null) _pauseBg.color = isPaused ? ObsidianDanger : ObsidianDeep;
@@ -3195,22 +3208,38 @@ namespace PlanetDiscover.Presentation.SquadBattle
                     float pulse = 0.5f + 0.5f * Mathf.Sin(Time.unscaledTime * 10f);
                     bool isCryo = sim.ActiveHazardKind == SquadBiomeHazardKind.CryoStorm;
                     _hazardBannerBorder.color = isCryo
-                        ? Color.Lerp(new Color(0.03f, 0.08f, 0.14f, 0.94f), new Color(0.05f, 0.16f, 0.24f, 0.96f), pulse)
+                        ? Color.Lerp(new Color(0.078f, 0.071f, 0.055f, 0.94f), new Color(0.110f, 0.094f, 0.071f, 0.96f), pulse)
                         : Color.Lerp(new Color(0.14f, 0.04f, 0.03f, 0.94f), new Color(0.26f, 0.07f, 0.03f, 0.96f), pulse);
                     if (_hazardBannerOutline != null)
                         _hazardBannerOutline.effectColor = isCryo ? CyanTelemetry : new Color(1f, 0.48f, 0.18f, 0.95f);
                     _hazardBannerTxt.color = isCryo ? new Color(0.78f, 0.96f, 1f) : GoldText;
-                    _hazardBannerTxt.text = LocFormat7(
+                    string hazardPrefix = LocOr7(
+                        "pc.hazard_banner_prefix",
+                        "BIOME HAZARD",
+                        "PERIGO DE BIOMA",
+                        "PERIGO DE BIOMA",
+                        "生态危机",
+                        "DANGER BIOME",
+                        "BIOM-GEFAHR",
+                        "خطر حيوي");
+                    string hazardBody = LocFormat7(
                         "hazard.banner_fmt",
-                        "[BIOME HAZARD] {0} in {1}s!",
-                        "[PERIGO DE BIOMA] {0} em {1}s!",
-                        "[PERIGO DE BIOMA] {0} em {1}s!",
-                        "[生态危机] {0} 将在 {1}秒后袭来！",
-                        "[DANGER BIOME] {0} dans {1}s !",
-                        "[BIOM-GEFAHR] {0} in {1}s!",
-                        "[خطر حيوي] {0} خلال {1}ث!",
+                        "{0} in {1}s!",
+                        "{0} em {1}s!",
+                        "{0} em {1}s!",
+                        "{0} 将在 {1}秒后袭来！",
+                        "{0} dans {1}s !",
+                        "{0} in {1}s!",
+                        "{0} خلال {1}ث!",
                         HazardNameLoc(sim.ActiveHazardKind),
                         sim.BiomeHazardTelegraphRemaining.ToString("0.0"));
+                    if (!string.IsNullOrEmpty(hazardBody) && hazardBody.StartsWith("["))
+                    {
+                        int closeIdx = hazardBody.IndexOf(']');
+                        if (closeIdx > 0 && closeIdx < hazardBody.Length - 1)
+                            hazardBody = hazardBody.Substring(closeIdx + 1).TrimStart();
+                    }
+                    _hazardBannerTxt.text = hazardPrefix + " \u00B7 " + hazardBody;
                 }
             }
         }
@@ -3405,6 +3434,8 @@ namespace PlanetDiscover.Presentation.SquadBattle
                 first.Icon.color = accent;
             }
             first.Go.SetActive(true);
+            if (IsEndScreenOpen && first.Rt != null)
+                first.Rt.SetAsLastSibling();
         }
 
         public void SetCenterHint(string text)
@@ -3520,7 +3551,7 @@ namespace PlanetDiscover.Presentation.SquadBattle
                 }
                 else
                 {
-                    _cmdBg[i].color = new Color(0.02f, 0.024f, 0.036f, 0.90f);
+                    _cmdBg[i].color = new Color(0.031f, 0.031f, 0.027f, 0.90f);
                     if (_cmdOutline[i] != null) _cmdOutline[i].effectColor = GoldBorderDim;
                 }
 
@@ -3763,7 +3794,11 @@ namespace PlanetDiscover.Presentation.SquadBattle
                 {
                     hc.badgeGo.SetActive(showBadge);
                     if (showBadge && hc.badgeTxt != null)
-                        hc.badgeTxt.text = lvGlow ? "LV+" : (c.HasSkillUnlock ? "SKL+" : $"G{c.EquippedGearCount}");
+                    {
+                        string lvBadge = LocOr7("hud.badge_lv_up", "LV+", "NV+", "NV+", "升+", "NIV+", "ST+", "م+");
+                        string sklBadge = LocOr7("hud.badge_skl_up", "SKL+", "HAB+", "HAB+", "技+", "COMP+", "FÄH+", "مهارة+");
+                        hc.badgeTxt.text = lvGlow ? lvBadge : (c.HasSkillUnlock ? sklBadge : $"G{c.EquippedGearCount}");
+                    }
                 }
 
                 hc.portrait.texture = c.Portrait;
@@ -4242,7 +4277,7 @@ namespace PlanetDiscover.Presentation.SquadBattle
             b.rt.gameObject.SetActive(true);
             float k = Root.rect.width / Mathf.Max(1f, Screen.width);
             b.rt.anchoredPosition = screen * k;
-            b.rt.sizeDelta = new Vector2(width, 7f);
+            b.rt.sizeDelta = new Vector2(width, 9f);
             b.fill.fillAmount = hp01;
             b.fill.color = color;
         }
@@ -4553,21 +4588,39 @@ namespace PlanetDiscover.Presentation.SquadBattle
         private static bool IsDangerButtonLabel(string label)
         {
             string up = (label ?? "").ToUpperInvariant();
+            if (up.Contains("VOLTAR") || up.Contains("RETURN") || up.Contains("MAPA") || up.Contains("STAR MAP"))
+                return false;
             return up.Contains("SAIR") || up.Contains("EXIT") || up.Contains("SURRENDER") || up.Contains("RENDER")
-                || up.Contains("ABANDON") || up.Contains("DESIST") || up.Contains("AUFGEB") || up.Contains("ARCONDE") || up.Contains("ARCHON");
+                || up.Contains("ABANDON") || up.Contains("DESIST") || up.Contains("AUFGEB")
+                || up.Contains("投降") || up.Contains("退出") || up.Contains("放弃") || up.Contains("استسلام") || up.Contains("خروج");
+        }
+
+        private static bool ContainsWholeWord(string upperText, string word)
+        {
+            if (string.IsNullOrEmpty(upperText) || string.IsNullOrEmpty(word)) return false;
+            int idx = 0;
+            while ((idx = upperText.IndexOf(word, idx, StringComparison.Ordinal)) >= 0)
+            {
+                bool leftOk = idx == 0 || !char.IsLetterOrDigit(upperText[idx - 1]);
+                int end = idx + word.Length;
+                bool rightOk = end >= upperText.Length || !char.IsLetterOrDigit(upperText[end]);
+                if (leftOk && rightOk) return true;
+                idx = end;
+            }
+            return false;
         }
 
         private static string PickModalButtonIcon(string label)
         {
             string up = (label ?? "").ToUpperInvariant();
-            if (up.Contains("SAIR") || up.Contains("FECHAR") || up.Contains("CANCEL") || up.Contains("CLOSE") || up.Contains("VOLTAR") || up.Contains("EXIT")
+            if (up.Contains("SAIR") || up.Contains("FECHAR") || up.Contains("CANCEL") || up.Contains("CLOSE") || up.Contains("EXIT")
                 || up.Contains("RENDER") || up.Contains("SURRENDER") || up.Contains("ABANDON") || up.Contains("AUFGEB") || up.Contains("SCHLIESS") || up.Contains("FERMER") || up.Contains("关闭") || up.Contains("取消") || up.Contains("إغلاق") || up.Contains("إلغاء"))
                 return IconCloseXPath;
             if (up.Contains("ARCONDE") || up.Contains("ARCHON") || up.Contains("执政官") || up.Contains("الأركون"))
                 return PcIconsRoot + "icon_pc_archon_gate";
             if (up.Contains("CONFIG") || up.Contains("SETTING") || up.Contains("OPÇ") || up.Contains("AJUST") || up.Contains("设置") || up.Contains("EINSTELL") || up.Contains("إعداد"))
                 return IconSettingsPath;
-            if (up.Contains("CONTINU") || up.Contains("CONFIR") || up.Contains("RETOM") || up.Contains("OK") || up.Contains("RESUME") || up.Contains("YES")
+            if (up.Contains("CONTINU") || up.Contains("CONFIR") || up.Contains("RETOM") || ContainsWholeWord(up, "OK") || up.Contains("RESUME") || ContainsWholeWord(up, "YES")
                 || up.Contains("RETRY") || up.Contains("REMATCH") || up.Contains("REVANCH") || up.Contains("DESFORRA") || up.Contains("继续") || up.Contains("确认") || up.Contains("重试") || up.Contains("متابعة") || up.Contains("تأكيد"))
                 return PcIconsRoot + "icon_pc_check";
             return PcIconsRoot + "icon_pc_star";
@@ -4594,7 +4647,7 @@ namespace PlanetDiscover.Presentation.SquadBattle
 
         public void HideEndScreen() => _endScreen?.Hide();
 
-        public bool HandleEndScreenEscape() => _endScreen != null && _endScreen.HandleEscape();
+        public void UnlockEndScreenActions() => _endScreen?.UnlockActions();
 
         // ── Integracao TerraNova Overlay & Telemetria ────────────────────
 

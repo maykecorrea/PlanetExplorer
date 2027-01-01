@@ -497,6 +497,30 @@ namespace PlanetDiscover.Presentation.SquadBattle
             gameObject.SetActive(false);
         }
 
+        /// <summary>
+        /// Re-enables End Screen buttons and keyboard shortcuts when a single-shot action
+        /// (such as rematch or exit) fails and keeps the modal open.
+        /// </summary>
+        public void UnlockActions()
+        {
+            _actionTriggered = false;
+            if (!IsOpen) return;
+            if (_canvasGroup != null)
+            {
+                _canvasGroup.interactable = true;
+                _canvasGroup.blocksRaycasts = true;
+            }
+            if (_footerBtnRowRt != null)
+            {
+                var buttons = _footerBtnRowRt.GetComponentsInChildren<Button>(true);
+                for (int i = 0; i < buttons.Length; i++)
+                {
+                    if (buttons[i] != null)
+                        buttons[i].interactable = true;
+                }
+            }
+        }
+
         public bool HandleEscape()
         {
             if (!IsOpen || _actionTriggered) return false;
@@ -645,6 +669,15 @@ namespace PlanetDiscover.Presentation.SquadBattle
         {
             if (_actionTriggered || action == null) return;
             _actionTriggered = true;
+            if (_footerBtnRowRt != null)
+            {
+                var buttons = _footerBtnRowRt.GetComponentsInChildren<Button>(true);
+                for (int i = 0; i < buttons.Length; i++)
+                {
+                    if (buttons[i] != null)
+                        buttons[i].interactable = false;
+                }
+            }
             HideTooltip();
             PlayUiSound("ui_confirm_chime", 0.65f);
             action.Invoke();
@@ -830,18 +863,41 @@ namespace PlanetDiscover.Presentation.SquadBattle
             _rankEmblemImg.preserveAspect = true;
             _rankEmblemImg.raycastTarget = false;
 
-            var rHeadRt = Place(CreateRect(_rankBlockRt, "RankHeading"), new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(0f, 1f), new Vector2(80f, -8f), new Vector2(-88f, 16f));
-            _rankHeadingTxt = MakeText(rHeadRt, "", _bodyFont, 10, MutedText, TextAnchor.MiddleLeft, FontStyle.Normal, HorizontalWrapMode.Overflow, true, 8, 11, true);
+            var rankTextColRt = CreateRect(_rankBlockRt, "RankTextCol");
+            Stretch(rankTextColRt, 80f, 5f, 8f, 5f);
+            rankTextColRt.gameObject.AddComponent<RectMask2D>();
+            var rankVlg = rankTextColRt.gameObject.AddComponent<VerticalLayoutGroup>();
+            rankVlg.spacing = 1f;
+            rankVlg.childAlignment = TextAnchor.MiddleLeft;
+            rankVlg.childControlWidth = true;
+            rankVlg.childControlHeight = false;
+            rankVlg.childForceExpandWidth = true;
+            rankVlg.childForceExpandHeight = false;
 
-            var rLetRt = Place(CreateRect(_rankBlockRt, "RankLetter"), new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(0f, 1f), new Vector2(80f, -24f), new Vector2(-88f, 28f));
-            _rankLetterTxt = MakeText(rLetRt, "S", _titleFont, 26, GoldCream, TextAnchor.MiddleLeft, FontStyle.Bold, HorizontalWrapMode.Overflow, true, 16, 26, true);
+            var rHeadRt = CreateRect(rankTextColRt, "RankHeading");
+            rHeadRt.sizeDelta = new Vector2(0f, 13f);
+            var rHeadLe = rHeadRt.gameObject.AddComponent<LayoutElement>();
+            rHeadLe.preferredHeight = 13f;
+            _rankHeadingTxt = MakeText(rHeadRt, "", _bodyFont, 11, MutedText, TextAnchor.MiddleLeft, FontStyle.Normal, HorizontalWrapMode.Wrap, true, 11, 11, true);
 
-            var rDescRt = Place(CreateRect(_rankBlockRt, "RankDesc"), new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(0f, 1f), new Vector2(80f, -52f), new Vector2(-88f, 18f));
-            _rankDescTxt = MakeText(rDescRt, "", _bodyFont, 10, ParchmentText, TextAnchor.MiddleLeft, FontStyle.Normal, HorizontalWrapMode.Overflow, true, 8, 11, true);
+            var rLetRt = CreateRect(rankTextColRt, "RankLetter");
+            rLetRt.sizeDelta = new Vector2(0f, 23f);
+            var rLetLe = rLetRt.gameObject.AddComponent<LayoutElement>();
+            rLetLe.preferredHeight = 23f;
+            _rankLetterTxt = MakeText(rLetRt, "S", _titleFont, 24, GoldCream, TextAnchor.MiddleLeft, FontStyle.Bold, HorizontalWrapMode.Overflow, true, 16, 26, true);
 
-            _rankScorePillGo = new GameObject("RankScorePill", typeof(RectTransform), typeof(Image), typeof(Outline));
-            _rankScorePillGo.transform.SetParent(_rankBlockRt, false);
-            var rspRt = Place((RectTransform)_rankScorePillGo.transform, new Vector2(0f, 0f), new Vector2(0f, 0f), new Vector2(0f, 0f), new Vector2(80f, 8f), new Vector2(96f, 20f));
+            var rDescRt = CreateRect(rankTextColRt, "RankDesc");
+            rDescRt.sizeDelta = new Vector2(0f, 15f);
+            var rDescLe = rDescRt.gameObject.AddComponent<LayoutElement>();
+            rDescLe.preferredHeight = 15f;
+            _rankDescTxt = MakeText(rDescRt, "", _bodyFont, 11, ParchmentText, TextAnchor.MiddleLeft, FontStyle.Normal, HorizontalWrapMode.Wrap, true, 11, 11, true);
+
+            _rankScorePillGo = new GameObject("RankScorePill", typeof(RectTransform), typeof(Image), typeof(Outline), typeof(LayoutElement));
+            _rankScorePillGo.transform.SetParent(rankTextColRt, false);
+            var rspRt = (RectTransform)_rankScorePillGo.transform;
+            rspRt.sizeDelta = new Vector2(96f, 19f);
+            var rspLe = _rankScorePillGo.GetComponent<LayoutElement>();
+            rspLe.preferredHeight = 19f;
             var rspBg = _rankScorePillGo.GetComponent<Image>();
             rspBg.sprite = GetWhiteSprite();
             rspBg.color = ObsidianTileAlt;
@@ -850,7 +906,7 @@ namespace PlanetDiscover.Presentation.SquadBattle
             rspOl.effectColor = GoldBorderTint(0.65f);
             rspOl.effectDistance = new Vector2(1f, -1f);
             var rspTxtRt = Stretch(CreateRect(rspRt, "Txt"), 4f, 0f, 4f, 0f);
-            _rankScoreTxt = MakeText(rspTxtRt, "0 pts", _titleFont, 11, GoldBright, TextAnchor.MiddleCenter, FontStyle.Bold, HorizontalWrapMode.Overflow, true, 9, 11, false);
+            _rankScoreTxt = MakeText(rspTxtRt, "0 pts", _titleFont, 11, GoldBright, TextAnchor.MiddleCenter, FontStyle.Bold, HorizontalWrapMode.Wrap, true, 11, 11, false);
         }
 
         private void BuildDividers()
@@ -933,6 +989,7 @@ namespace PlanetDiscover.Presentation.SquadBattle
             for (int i = 0; i < 6; i++)
             {
                 var cellRt = CreateRect(_telGridRt, "TelCell" + i);
+                cellRt.gameObject.AddComponent<RectMask2D>();
                 var cbg = cellRt.gameObject.AddComponent<Image>();
                 cbg.sprite = GetWhiteSprite();
                 cbg.color = ObsidianPanel;
@@ -941,11 +998,21 @@ namespace PlanetDiscover.Presentation.SquadBattle
                 col.effectColor = ObsidianHairline;
                 col.effectDistance = new Vector2(1f, -1f);
 
-                var lblRt = Stretch(CreateRect(cellRt, "Lbl"), 8f, 0f, 68f, 0f);
-                var lbl = MakeText(lblRt, "", _bodyFont, 10, MutedText, TextAnchor.MiddleLeft, FontStyle.Normal, HorizontalWrapMode.Overflow, true, 8, 11, false);
+                var lblRt = CreateRect(cellRt, "Lbl");
+                lblRt.anchorMin = new Vector2(0f, 0f);
+                lblRt.anchorMax = new Vector2(1f, 1f);
+                lblRt.pivot = new Vector2(0f, 0.5f);
+                lblRt.offsetMin = new Vector2(8f, 2f);
+                lblRt.offsetMax = new Vector2(-76f, -2f);
+                var lbl = MakeText(lblRt, "", _bodyFont, 11, MutedText, TextAnchor.MiddleLeft, FontStyle.Normal, HorizontalWrapMode.Wrap, true, 11, 11, false);
 
-                var valRt = Place(CreateRect(cellRt, "Val"), new Vector2(1f, 0f), new Vector2(1f, 1f), new Vector2(1f, 0.5f), new Vector2(-8f, 0f), new Vector2(66f, 0f));
-                var val = MakeText(valRt, "0", _titleFont, 12, GoldBright, TextAnchor.MiddleRight, FontStyle.Bold, HorizontalWrapMode.Overflow, true, 9, 13, false);
+                var valRt = CreateRect(cellRt, "Val");
+                valRt.anchorMin = new Vector2(1f, 0f);
+                valRt.anchorMax = new Vector2(1f, 1f);
+                valRt.pivot = new Vector2(1f, 0.5f);
+                valRt.offsetMin = new Vector2(-72f, 2f);
+                valRt.offsetMax = new Vector2(-8f, -2f);
+                var val = MakeText(valRt, "0", _titleFont, 12, GoldBright, TextAnchor.MiddleRight, FontStyle.Bold, HorizontalWrapMode.Wrap, true, 11, 13, false);
 
                 _telCells[i] = cellRt;
                 _telLabels[i] = lbl;
@@ -963,7 +1030,8 @@ namespace PlanetDiscover.Presentation.SquadBattle
             pOl.effectDistance = new Vector2(1f, -1f);
 
             var pHdrRt = Place(CreateRect(_progPanelRt, "Hdr"), new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(0f, 1f), new Vector2(10f, -6f), new Vector2(-20f, 16f));
-            _progTitleTxt = MakeText(pHdrRt, "", _titleFont, 11, GoldChampagne, TextAnchor.MiddleLeft, FontStyle.Bold, HorizontalWrapMode.Overflow, true, 8, 11, true);
+            pHdrRt.gameObject.AddComponent<RectMask2D>();
+            _progTitleTxt = MakeText(pHdrRt, "", _titleFont, 11, GoldChampagne, TextAnchor.MiddleLeft, FontStyle.Bold, HorizontalWrapMode.Wrap, true, 11, 11, true);
 
             var pIconRt = Place(CreateRect(_progPanelRt, "XpIcon"), new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(30f, -1f), new Vector2(38f, 38f));
             _progIconImg = pIconRt.gameObject.AddComponent<Image>();
@@ -971,15 +1039,43 @@ namespace PlanetDiscover.Presentation.SquadBattle
             _progIconImg.raycastTarget = false;
             SetImageSprite(_progIconImg, IconXpPath);
 
-            var xpRt = Place(CreateRect(_progPanelRt, "XpText"), new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), new Vector2(56f, 6f), new Vector2(126f, 22f));
-            _progXpTxt = MakeText(xpRt, "+0 XP", _titleFont, 15, GoldCream, TextAnchor.MiddleLeft, FontStyle.Bold, HorizontalWrapMode.Overflow, true, 11, 16, true);
+            var progRowRt = CreateRect(_progPanelRt, "ProgRewardsRow");
+            progRowRt.anchorMin = new Vector2(0f, 0.5f);
+            progRowRt.anchorMax = new Vector2(1f, 0.5f);
+            progRowRt.pivot = new Vector2(0.5f, 0.5f);
+            progRowRt.offsetMin = new Vector2(56f, -5f);
+            progRowRt.offsetMax = new Vector2(-10f, 17f);
+            progRowRt.gameObject.AddComponent<RectMask2D>();
+            var progHlg = progRowRt.gameObject.AddComponent<HorizontalLayoutGroup>();
+            progHlg.spacing = 8f;
+            progHlg.childAlignment = TextAnchor.MiddleLeft;
+            progHlg.childControlWidth = true;
+            progHlg.childControlHeight = true;
+            progHlg.childForceExpandWidth = false;
+            progHlg.childForceExpandHeight = false;
 
-            var jpRt = Place(CreateRect(_progPanelRt, "JpText"), new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), new Vector2(182f, 6f), new Vector2(118f, 22f));
-            _progJpTxt = MakeText(jpRt, "+0 JP", _titleFont, 15, ParchmentText, TextAnchor.MiddleLeft, FontStyle.Bold, HorizontalWrapMode.Overflow, true, 11, 16, true);
+            var xpRt = CreateRect(progRowRt, "XpText");
+            var xpLe = xpRt.gameObject.AddComponent<LayoutElement>();
+            xpLe.minWidth = 54f;
+            xpLe.flexibleWidth = 1f;
+            xpLe.preferredHeight = 22f;
+            _progXpTxt = MakeText(xpRt, "+0 XP", _titleFont, 15, GoldCream, TextAnchor.MiddleLeft, FontStyle.Bold, HorizontalWrapMode.Wrap, true, 11, 16, true);
 
-            _progLevelBadgeGo = new GameObject("LevelUpBadge", typeof(RectTransform), typeof(Image), typeof(Outline));
-            _progLevelBadgeGo.transform.SetParent(_progPanelRt, false);
-            var lvRt = Place((RectTransform)_progLevelBadgeGo.transform, new Vector2(1f, 0.5f), new Vector2(1f, 0.5f), new Vector2(1f, 0.5f), new Vector2(-10f, 6f), new Vector2(106f, 22f));
+            var jpRt = CreateRect(progRowRt, "JpText");
+            var jpLe = jpRt.gameObject.AddComponent<LayoutElement>();
+            jpLe.minWidth = 54f;
+            jpLe.flexibleWidth = 1f;
+            jpLe.preferredHeight = 22f;
+            _progJpTxt = MakeText(jpRt, "+0 JP", _titleFont, 15, ParchmentText, TextAnchor.MiddleLeft, FontStyle.Bold, HorizontalWrapMode.Wrap, true, 11, 16, true);
+
+            _progLevelBadgeGo = new GameObject("LevelUpBadge", typeof(RectTransform), typeof(Image), typeof(Outline), typeof(LayoutElement));
+            _progLevelBadgeGo.transform.SetParent(progRowRt, false);
+            var lvRt = (RectTransform)_progLevelBadgeGo.transform;
+            var lvLe = _progLevelBadgeGo.GetComponent<LayoutElement>();
+            lvLe.minWidth = 78f;
+            lvLe.preferredWidth = 104f;
+            lvLe.flexibleWidth = 0f;
+            lvLe.preferredHeight = 22f;
             var lvBg = _progLevelBadgeGo.GetComponent<Image>();
             lvBg.sprite = GetWhiteSprite();
             lvBg.color = EmeraldWell;
@@ -988,10 +1084,11 @@ namespace PlanetDiscover.Presentation.SquadBattle
             lvOl.effectColor = EmeraldBorder;
             lvOl.effectDistance = new Vector2(1f, -1f);
             var lvTxtRt = Stretch(CreateRect(lvRt, "Txt"), 4f, 0f, 4f, 0f);
-            _progLevelBadgeTxt = MakeText(lvTxtRt, "", _titleFont, 10, EmeraldText, TextAnchor.MiddleCenter, FontStyle.Bold, HorizontalWrapMode.Overflow, true, 8, 11, false);
+            _progLevelBadgeTxt = MakeText(lvTxtRt, "", _titleFont, 11, EmeraldText, TextAnchor.MiddleCenter, FontStyle.Bold, HorizontalWrapMode.Wrap, true, 11, 11, false);
 
-            var pNoteRt = Place(CreateRect(_progPanelRt, "Note"), new Vector2(0f, 0f), new Vector2(1f, 0f), new Vector2(0f, 0f), new Vector2(56f, 6f), new Vector2(-66f, 22f));
-            _progNoteTxt = MakeText(pNoteRt, "", _bodyFont, 10, SubtleText, TextAnchor.MiddleLeft, FontStyle.Normal, HorizontalWrapMode.Wrap, true, 8, 10, false);
+            var pNoteRt = Place(CreateRect(_progPanelRt, "Note"), new Vector2(0f, 0f), new Vector2(1f, 0f), new Vector2(0f, 0f), new Vector2(56f, 5f), new Vector2(-66f, 26f));
+            pNoteRt.gameObject.AddComponent<RectMask2D>();
+            _progNoteTxt = MakeText(pNoteRt, "", _bodyFont, 11, SubtleText, TextAnchor.MiddleLeft, FontStyle.Normal, HorizontalWrapMode.Wrap, true, 11, 11, false);
         }
 
         private void BuildRightColumn()
@@ -1008,12 +1105,37 @@ namespace PlanetDiscover.Presentation.SquadBattle
             resOl.effectColor = ObsidianBorderSoft;
             resOl.effectDistance = new Vector2(1f, -1f);
 
-            var rHdrRt = Place(CreateRect(_resPanelRt, "Hdr"), new Vector2(0f, 1f), new Vector2(0.55f, 1f), new Vector2(0f, 1f), new Vector2(12f, -6f), new Vector2(0f, 18f));
-            _resSectionTitleTxt = MakeText(rHdrRt, "", _titleFont, 12, GoldChampagne, TextAnchor.MiddleLeft, FontStyle.Bold, HorizontalWrapMode.Overflow, true, 9, 12, true);
+            var resHdrRowRt = CreateRect(_resPanelRt, "ResHeaderRow");
+            resHdrRowRt.anchorMin = new Vector2(0f, 1f);
+            resHdrRowRt.anchorMax = new Vector2(1f, 1f);
+            resHdrRowRt.pivot = new Vector2(0.5f, 1f);
+            resHdrRowRt.offsetMin = new Vector2(12f, -25f);
+            resHdrRowRt.offsetMax = new Vector2(-10f, -5f);
+            resHdrRowRt.gameObject.AddComponent<RectMask2D>();
+            var resHdrHlg = resHdrRowRt.gameObject.AddComponent<HorizontalLayoutGroup>();
+            resHdrHlg.spacing = 8f;
+            resHdrHlg.childAlignment = TextAnchor.MiddleLeft;
+            resHdrHlg.childControlWidth = true;
+            resHdrHlg.childControlHeight = true;
+            resHdrHlg.childForceExpandWidth = false;
+            resHdrHlg.childForceExpandHeight = false;
 
-            _passivePillGo = new GameObject("PassivePill", typeof(RectTransform), typeof(Image), typeof(Outline));
-            _passivePillGo.transform.SetParent(_resPanelRt, false);
-            var ppRt = Place((RectTransform)_passivePillGo.transform, new Vector2(1f, 1f), new Vector2(1f, 1f), new Vector2(1f, 1f), new Vector2(-10f, -5f), new Vector2(210f, 20f));
+            var rHdrRt = CreateRect(resHdrRowRt, "Hdr");
+            var rHdrLe = rHdrRt.gameObject.AddComponent<LayoutElement>();
+            rHdrLe.minWidth = 96f;
+            rHdrLe.flexibleWidth = 1f;
+            rHdrLe.preferredHeight = 20f;
+            _resSectionTitleTxt = MakeText(rHdrRt, "", _titleFont, 12, GoldChampagne, TextAnchor.MiddleLeft, FontStyle.Bold, HorizontalWrapMode.Wrap, true, 11, 12, true);
+
+            _passivePillGo = new GameObject("PassivePill", typeof(RectTransform), typeof(Image), typeof(Outline), typeof(LayoutElement));
+            _passivePillGo.transform.SetParent(resHdrRowRt, false);
+            var ppRt = (RectTransform)_passivePillGo.transform;
+            ppRt.sizeDelta = new Vector2(180f, 20f);
+            var ppLe = _passivePillGo.GetComponent<LayoutElement>();
+            ppLe.minWidth = 96f;
+            ppLe.preferredWidth = 180f;
+            ppLe.flexibleWidth = 0f;
+            ppLe.preferredHeight = 20f;
             var ppBg = _passivePillGo.GetComponent<Image>();
             ppBg.sprite = GetWhiteSprite();
             ppBg.color = EmeraldWell;
@@ -1022,7 +1144,7 @@ namespace PlanetDiscover.Presentation.SquadBattle
             ppOl.effectColor = EmeraldBorder;
             ppOl.effectDistance = new Vector2(1f, -1f);
             var ppTxtRt = Stretch(CreateRect(ppRt, "Txt"), 6f, 0f, 6f, 0f);
-            _passivePillTxt = MakeText(ppTxtRt, "", _bodyFont, 10, EmeraldText, TextAnchor.MiddleCenter, FontStyle.Bold, HorizontalWrapMode.Overflow, true, 8, 10, false);
+            _passivePillTxt = MakeText(ppTxtRt, "", _bodyFont, 11, EmeraldText, TextAnchor.MiddleCenter, FontStyle.Bold, HorizontalWrapMode.Wrap, true, 11, 11, false);
 
             // Currency Tiles Row (Hero SOB left + 2x2 sub-resources right)
             _resTilesRowRt = CreateRect(_resPanelRt, "CurrencyTilesRow");
@@ -1049,7 +1171,8 @@ namespace PlanetDiscover.Presentation.SquadBattle
             SetImageSprite(_sobTileIcon, IconSovereignPath);
 
             var sobLblRt = Place(CreateRect(_sobTileRt, "Label"), new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(0f, 1f), new Vector2(58f, -14f), new Vector2(-64f, 16f));
-            _sobTileLabel = MakeText(sobLblRt, "", _bodyFont, 10, GoldChampagne, TextAnchor.MiddleLeft, FontStyle.Normal, HorizontalWrapMode.Overflow, true, 8, 11, false);
+            sobLblRt.gameObject.AddComponent<RectMask2D>();
+            _sobTileLabel = MakeText(sobLblRt, "", _bodyFont, 11, GoldChampagne, TextAnchor.MiddleLeft, FontStyle.Normal, HorizontalWrapMode.Wrap, true, 11, 11, false);
 
             var sobValRt = Place(CreateRect(_sobTileRt, "Value"), new Vector2(0f, 0f), new Vector2(1f, 1f), new Vector2(0f, 0.5f), new Vector2(58f, -8f), new Vector2(-64f, -24f));
             _sobTileValue = MakeText(sobValRt, "+0", _titleFont, 22, GoldCream, TextAnchor.MiddleLeft, FontStyle.Bold, HorizontalWrapMode.Overflow, true, 12, 24, true);
@@ -1073,11 +1196,23 @@ namespace PlanetDiscover.Presentation.SquadBattle
                 img.raycastTarget = false;
                 SetImageSprite(img, subIcons[i]);
 
-                var lr = Place(CreateRect(rt, "Label"), new Vector2(0f, 0.5f), new Vector2(0.55f, 0.5f), new Vector2(0f, 0.5f), new Vector2(34f, 0f), new Vector2(-10f, 20f));
-                var lbl = MakeText(lr, "", _bodyFont, 10, MutedText, TextAnchor.MiddleLeft, FontStyle.Normal, HorizontalWrapMode.Overflow, true, 8, 10, false);
+                var lr = CreateRect(rt, "Label");
+                lr.anchorMin = new Vector2(0f, 0f);
+                lr.anchorMax = new Vector2(0.54f, 1f);
+                lr.pivot = new Vector2(0f, 0.5f);
+                lr.offsetMin = new Vector2(34f, 2f);
+                lr.offsetMax = new Vector2(-2f, -2f);
+                lr.gameObject.AddComponent<RectMask2D>();
+                var lbl = MakeText(lr, "", _bodyFont, 11, MutedText, TextAnchor.MiddleLeft, FontStyle.Normal, HorizontalWrapMode.Wrap, true, 11, 11, false);
 
-                var vr = Place(CreateRect(rt, "Value"), new Vector2(0.52f, 0.5f), new Vector2(1f, 0.5f), new Vector2(1f, 0.5f), new Vector2(-8f, 0f), new Vector2(0f, 22f));
-                var val = MakeText(vr, "+0", _titleFont, 13, IvoryText, TextAnchor.MiddleRight, FontStyle.Bold, HorizontalWrapMode.Overflow, true, 9, 13, false);
+                var vr = CreateRect(rt, "Value");
+                vr.anchorMin = new Vector2(0.56f, 0f);
+                vr.anchorMax = new Vector2(1f, 1f);
+                vr.pivot = new Vector2(1f, 0.5f);
+                vr.offsetMin = new Vector2(0f, 2f);
+                vr.offsetMax = new Vector2(-8f, -2f);
+                vr.gameObject.AddComponent<RectMask2D>();
+                var val = MakeText(vr, "+0", _titleFont, 13, IvoryText, TextAnchor.MiddleRight, FontStyle.Bold, HorizontalWrapMode.Wrap, true, 11, 13, false);
 
                 _subResTiles[i] = rt;
                 _subResIcons[i] = img;
@@ -1129,12 +1264,36 @@ namespace PlanetDiscover.Presentation.SquadBattle
             lOl.effectColor = ObsidianBorderSoft;
             lOl.effectDistance = new Vector2(1f, -1f);
 
-            var ltHdrRt = Place(CreateRect(_lootPanelRt, "Hdr"), new Vector2(0f, 1f), new Vector2(0.52f, 1f), new Vector2(0f, 1f), new Vector2(12f, -6f), new Vector2(0f, 20f));
-            _lootTitleTxt = MakeText(ltHdrRt, "", _titleFont, 12, GoldChampagne, TextAnchor.MiddleLeft, FontStyle.Bold, HorizontalWrapMode.Overflow, true, 9, 12, true);
+            var lootHdrRowRt = CreateRect(_lootPanelRt, "LootHeaderRow");
+            lootHdrRowRt.anchorMin = new Vector2(0f, 1f);
+            lootHdrRowRt.anchorMax = new Vector2(1f, 1f);
+            lootHdrRowRt.pivot = new Vector2(0.5f, 1f);
+            lootHdrRowRt.offsetMin = new Vector2(12f, -25f);
+            lootHdrRowRt.offsetMax = new Vector2(-10f, -5f);
+            lootHdrRowRt.gameObject.AddComponent<RectMask2D>();
+            var lootHdrHlg = lootHdrRowRt.gameObject.AddComponent<HorizontalLayoutGroup>();
+            lootHdrHlg.spacing = 6f;
+            lootHdrHlg.childAlignment = TextAnchor.MiddleLeft;
+            lootHdrHlg.childControlWidth = true;
+            lootHdrHlg.childControlHeight = true;
+            lootHdrHlg.childForceExpandWidth = false;
+            lootHdrHlg.childForceExpandHeight = false;
 
-            _lootCountPillGo = new GameObject("LootCountPill", typeof(RectTransform), typeof(Image), typeof(Outline));
-            _lootCountPillGo.transform.SetParent(_lootPanelRt, false);
-            var lcRt = Place((RectTransform)_lootCountPillGo.transform, new Vector2(1f, 1f), new Vector2(1f, 1f), new Vector2(1f, 1f), new Vector2(-108f, -6f), new Vector2(78f, 19f));
+            var ltHdrRt = CreateRect(lootHdrRowRt, "Hdr");
+            var ltHdrLe = ltHdrRt.gameObject.AddComponent<LayoutElement>();
+            ltHdrLe.minWidth = 80f;
+            ltHdrLe.flexibleWidth = 1f;
+            ltHdrLe.preferredHeight = 20f;
+            _lootTitleTxt = MakeText(ltHdrRt, "", _titleFont, 12, GoldChampagne, TextAnchor.MiddleLeft, FontStyle.Bold, HorizontalWrapMode.Wrap, true, 11, 12, true);
+
+            _lootCountPillGo = new GameObject("LootCountPill", typeof(RectTransform), typeof(Image), typeof(Outline), typeof(LayoutElement));
+            _lootCountPillGo.transform.SetParent(lootHdrRowRt, false);
+            var lcRt = (RectTransform)_lootCountPillGo.transform;
+            var lcLe = _lootCountPillGo.GetComponent<LayoutElement>();
+            lcLe.minWidth = 68f;
+            lcLe.preferredWidth = 84f;
+            lcLe.flexibleWidth = 0f;
+            lcLe.preferredHeight = 20f;
             var lcBg = _lootCountPillGo.GetComponent<Image>();
             lcBg.sprite = GetWhiteSprite();
             lcBg.color = ObsidianTileAlt;
@@ -1142,11 +1301,16 @@ namespace PlanetDiscover.Presentation.SquadBattle
             var lcOl = _lootCountPillGo.GetComponent<Outline>();
             lcOl.effectColor = ObsidianBorderSoft;
             lcOl.effectDistance = new Vector2(1f, -1f);
-            _lootCountTxt = MakeText(Stretch(CreateRect(lcRt, "Txt"), 4f, 0f, 4f, 0f), "", _bodyFont, 10, ParchmentText, TextAnchor.MiddleCenter, FontStyle.Bold, HorizontalWrapMode.Overflow, true, 8, 10, false);
+            _lootCountTxt = MakeText(Stretch(CreateRect(lcRt, "Txt"), 4f, 0f, 4f, 0f), "", _bodyFont, 11, ParchmentText, TextAnchor.MiddleCenter, FontStyle.Bold, HorizontalWrapMode.Wrap, true, 11, 11, false);
 
-            _lootStatusPillGo = new GameObject("LootStatusPill", typeof(RectTransform), typeof(Image), typeof(Outline));
-            _lootStatusPillGo.transform.SetParent(_lootPanelRt, false);
-            var lsRt = Place((RectTransform)_lootStatusPillGo.transform, new Vector2(1f, 1f), new Vector2(1f, 1f), new Vector2(1f, 1f), new Vector2(-10f, -6f), new Vector2(92f, 19f));
+            _lootStatusPillGo = new GameObject("LootStatusPill", typeof(RectTransform), typeof(Image), typeof(Outline), typeof(LayoutElement));
+            _lootStatusPillGo.transform.SetParent(lootHdrRowRt, false);
+            var lsRt = (RectTransform)_lootStatusPillGo.transform;
+            var lsLe = _lootStatusPillGo.GetComponent<LayoutElement>();
+            lsLe.minWidth = 76f;
+            lsLe.preferredWidth = 98f;
+            lsLe.flexibleWidth = 0f;
+            lsLe.preferredHeight = 20f;
             _lootStatusPillBg = _lootStatusPillGo.GetComponent<Image>();
             _lootStatusPillBg.sprite = GetWhiteSprite();
             _lootStatusPillBg.color = EmeraldWell;
@@ -1154,7 +1318,7 @@ namespace PlanetDiscover.Presentation.SquadBattle
             _lootStatusPillOutline = _lootStatusPillGo.GetComponent<Outline>();
             _lootStatusPillOutline.effectColor = EmeraldBorder;
             _lootStatusPillOutline.effectDistance = new Vector2(1f, -1f);
-            _lootStatusTxt = MakeText(Stretch(CreateRect(lsRt, "Txt"), 4f, 0f, 4f, 0f), "", _titleFont, 9, EmeraldText, TextAnchor.MiddleCenter, FontStyle.Bold, HorizontalWrapMode.Overflow, true, 8, 10, false);
+            _lootStatusTxt = MakeText(Stretch(CreateRect(lsRt, "Txt"), 4f, 0f, 4f, 0f), "", _titleFont, 11, EmeraldText, TextAnchor.MiddleCenter, FontStyle.Bold, HorizontalWrapMode.Wrap, true, 11, 11, false);
 
             // Overflow warning banner
             _overflowBannerRt = CreateRect(_lootPanelRt, "OverflowBanner");
@@ -1284,24 +1448,33 @@ namespace PlanetDiscover.Presentation.SquadBattle
             var vrHlg = _tooltipValueRowGo.GetComponent<HorizontalLayoutGroup>();
             vrHlg.spacing = 5f;
             vrHlg.childAlignment = TextAnchor.MiddleLeft;
-            vrHlg.childControlWidth = false;
-            vrHlg.childControlHeight = false;
+            vrHlg.childControlWidth = true;
+            vrHlg.childControlHeight = true;
             vrHlg.childForceExpandWidth = false;
             vrHlg.childForceExpandHeight = false;
             var vrLe = _tooltipValueRowGo.AddComponent<LayoutElement>();
             vrLe.preferredHeight = 16f;
             var vcRt = CreateRect(_tooltipValueRowGo.transform, "Coin");
             vcRt.sizeDelta = new Vector2(14f, 14f);
+            var vcLe = vcRt.gameObject.AddComponent<LayoutElement>();
+            vcLe.minWidth = 14f;
+            vcLe.preferredWidth = 14f;
+            vcLe.minHeight = 14f;
+            vcLe.preferredHeight = 14f;
+            vcLe.flexibleWidth = 0f;
             _tooltipCoinIcon = vcRt.gameObject.AddComponent<Image>();
             _tooltipCoinIcon.preserveAspect = true;
             _tooltipCoinIcon.raycastTarget = false;
             SetImageSprite(_tooltipCoinIcon, IconSovereignPath);
             var vtRt = CreateRect(_tooltipValueRowGo.transform, "Txt");
             vtRt.sizeDelta = new Vector2(240f, 16f);
-            _tooltipValueTxt = MakeText(vtRt, "", _bodyFont, 10, GoldBright, TextAnchor.MiddleLeft, FontStyle.Bold, HorizontalWrapMode.Overflow, true, 8, 10, false);
+            var vtLe = vtRt.gameObject.AddComponent<LayoutElement>();
+            vtLe.flexibleWidth = 1f;
+            vtLe.minHeight = 16f;
+            _tooltipValueTxt = MakeText(vtRt, "", _bodyFont, 11, GoldBright, TextAnchor.MiddleLeft, FontStyle.Bold, HorizontalWrapMode.Wrap, true, 11, 11, false);
 
             // Equipped comparison banner
-            _tooltipCompareBannerGo = new GameObject("CompareBanner", typeof(RectTransform), typeof(Image), typeof(Outline), typeof(HorizontalLayoutGroup));
+            _tooltipCompareBannerGo = new GameObject("CompareBanner", typeof(RectTransform), typeof(Image), typeof(Outline), typeof(HorizontalLayoutGroup), typeof(RectMask2D));
             _tooltipCompareBannerGo.transform.SetParent(_tooltipBodyRt, false);
             _tooltipCompareBg = _tooltipCompareBannerGo.GetComponent<Image>();
             _tooltipCompareBg.sprite = GetWhiteSprite();
@@ -1314,20 +1487,30 @@ namespace PlanetDiscover.Presentation.SquadBattle
             cbHlg.padding = new RectOffset(6, 6, 4, 4);
             cbHlg.spacing = 6f;
             cbHlg.childAlignment = TextAnchor.MiddleLeft;
-            cbHlg.childControlWidth = false;
-            cbHlg.childControlHeight = false;
+            cbHlg.childControlWidth = true;
+            cbHlg.childControlHeight = true;
             cbHlg.childForceExpandWidth = false;
             cbHlg.childForceExpandHeight = false;
             var cbLe = _tooltipCompareBannerGo.AddComponent<LayoutElement>();
-            cbLe.minHeight = 24f;
+            cbLe.minHeight = 26f;
+            cbLe.flexibleHeight = 0f;
             var ciRt = CreateRect(_tooltipCompareBannerGo.transform, "Icon");
             ciRt.sizeDelta = new Vector2(16f, 16f);
+            var ciLe = ciRt.gameObject.AddComponent<LayoutElement>();
+            ciLe.minWidth = 16f;
+            ciLe.preferredWidth = 16f;
+            ciLe.minHeight = 16f;
+            ciLe.preferredHeight = 16f;
+            ciLe.flexibleWidth = 0f;
             _tooltipCompareIcon = ciRt.gameObject.AddComponent<Image>();
             _tooltipCompareIcon.preserveAspect = true;
             _tooltipCompareIcon.raycastTarget = false;
             var ctRt = CreateRect(_tooltipCompareBannerGo.transform, "Txt");
-            ctRt.sizeDelta = new Vector2(248f, 28f);
-            _tooltipCompareTxt = MakeText(ctRt, "", _bodyFont, 10, EmeraldText, TextAnchor.MiddleLeft, FontStyle.Bold, HorizontalWrapMode.Wrap, true, 8, 10, false);
+            var ctLe = ctRt.gameObject.AddComponent<LayoutElement>();
+            ctLe.preferredWidth = 248f;
+            ctLe.flexibleWidth = 1f;
+            ctLe.minHeight = 18f;
+            _tooltipCompareTxt = MakeText(ctRt, "", _bodyFont, 11, EmeraldText, TextAnchor.MiddleLeft, FontStyle.Bold, HorizontalWrapMode.Wrap, true, 11, 11, false);
 
             // Stat lines container
             _tooltipStatsRt = CreateRect(_tooltipBodyRt, "Stats");
@@ -1339,7 +1522,7 @@ namespace PlanetDiscover.Presentation.SquadBattle
             svlg.childForceExpandHeight = false;
 
             _tooltipDescTxt = CreateTooltipText(_tooltipBodyRt, "Desc", _bodyFont, 11, ParchmentText, FontStyle.Normal);
-            _tooltipExtraTxt = CreateTooltipText(_tooltipBodyRt, "Extra", _bodyFont, 10, GoldChampagne, FontStyle.Italic);
+            _tooltipExtraTxt = CreateTooltipText(_tooltipBodyRt, "Extra", _bodyFont, 11, GoldChampagne, FontStyle.Italic);
 
             _tooltipRt.gameObject.SetActive(false);
         }
@@ -1379,7 +1562,7 @@ namespace PlanetDiscover.Presentation.SquadBattle
             // Header
             float headerH = modalH >= 580f ? 102f : 88f;
             PlaceTopStretch(_headerRt, padX, padTop, innerW, headerH);
-            float rankW = modalW >= 920f ? 196f : 168f;
+            float rankW = modalW >= 920f ? 216f : 192f;
             Place(_rankBlockRt, new Vector2(1f, 0f), new Vector2(1f, 1f), new Vector2(1f, 0.5f), new Vector2(0f, 0f), new Vector2(rankW, -4f));
             ApplyHeaderCrestLayout(rankW);
 
@@ -1631,7 +1814,7 @@ namespace PlanetDiscover.Presentation.SquadBattle
             SetImageSprite(_crestImg, crestPath);
             _crestImg.color = vm.Outcome == SquadMatchOutcomeKind.Draw ? BronzeDraw : Color.white;
             _isVictoryCrest = vm.Outcome == SquadMatchOutcomeKind.Victory;
-            ApplyHeaderCrestLayout((_modalRoot != null && _modalRoot.sizeDelta.x >= 920f) ? 196f : 168f);
+            ApplyHeaderCrestLayout((_modalRoot != null && _modalRoot.sizeDelta.x >= 920f) ? 216f : 192f);
 
             var frameSprite = LoadSlicedSprite(framePath, _activeFrameBorder) ?? LoadSlicedSprite(FrameAnuPath, ModalAnuBorder);
             if (_modalFrameOverlay != null)
@@ -1655,16 +1838,16 @@ namespace PlanetDiscover.Presentation.SquadBattle
             string fallbackTitle = vm.Outcome == SquadMatchOutcomeKind.Draw
                 ? Loc("end.draw_title", "DRAW", "EMPATE")
                 : vm.Outcome == SquadMatchOutcomeKind.Surrender
-                    ? Loc("end.surrender_title", "SURRENDER", "RENDICAO")
+                    ? Loc("end.surrender_title", "SURRENDER", "RENDIÇÃO")
                     : vm.Outcome == SquadMatchOutcomeKind.Victory
-                        ? Loc("end.conquest_won", "VICTORY", "VITORIA")
-                        : Loc("end.conquest_lost", "DEFEAT", "DERROTA");
+                        ? Loc("modal.victory", "VICTORY", "VITÓRIA")
+                        : Loc("modal.defeat", "DEFEAT", "DERROTA");
             _titleTxt.text = (string.IsNullOrEmpty(vm.Title) ? fallbackTitle : vm.Title).ToUpperInvariant();
 
             string fallbackSub = vm.Outcome == SquadMatchOutcomeKind.Draw
                 ? Loc("end.draw_subtitle", "Neither citadel survived the clash.", "Nenhuma cidadela resistiu ao confronto.")
                 : vm.Outcome == SquadMatchOutcomeKind.Surrender
-                    ? Loc("end.surrender_subtitle", "You withdrew before battle ended.", "Voce retirou suas forcas antes do fim.")
+                    ? Loc("end.surrender_subtitle", "You withdrew before battle ended.", "Você retirou suas forças antes do fim.")
                     : "";
             _subtitleTxt.text = string.IsNullOrEmpty(vm.Subtitle) ? fallbackSub : vm.Subtitle;
 
@@ -1699,7 +1882,7 @@ namespace PlanetDiscover.Presentation.SquadBattle
             // Rank emblem
             int tier = Mathf.Clamp(SquadConquestLootCatalog.RankToEmblemTier(_targetRank), 1, 5);
             SetImageSprite(_rankEmblemImg, RankEmblemPaths[tier - 1]);
-            _rankHeadingTxt.text = Loc("end.rank_label", "Rank", "Classificacao").ToUpperInvariant();
+            _rankHeadingTxt.text = Loc("end.rank_label", "Rank", "Classificação").ToUpperInvariant();
             _rankLetterTxt.text = _targetRank.ToString();
             _rankLetterTxt.color = tier >= 5 ? GoldCream : tier >= 4 ? GoldBright : tier >= 3 ? GoldChampagne : ParchmentText;
             _rankDescTxt.text = GetRankDesc(_targetRank);
@@ -1707,22 +1890,22 @@ namespace PlanetDiscover.Presentation.SquadBattle
 
         private void PopulateStaticLabels(SquadOutcomeScreenViewModel vm)
         {
-            _leftSectionTitleTxt.text = Loc("end.section_battle_report", "BATTLE REPORT", "RELATORIO DE BATALHA");
+            _leftSectionTitleTxt.text = Loc("end.section_battle_report", "BATTLE REPORT", "RELATÓRIO DE BATALHA");
 
             _kpiCardLabels[0].text = Loc("end.stat_kills", "Kills", "Abates") + " / " + Loc("end.stat_losses", "Losses", "Perdas");
             _kpiCardLabels[1].text = Loc("end.stat_generals", "Archon Generals", "Generais Arcondes");
-            _kpiCardLabels[2].text = Loc("end.stat_relays", "Relays", "Reles");
+            _kpiCardLabels[2].text = Loc("end.stat_relays", "Relays", "Relés");
             _kpiCardLabels[3].text = Loc("end.stat_camps", "Camps Cleared", "Acampamentos") + " / " + Loc("end.stat_structures", "Structures", "Estruturas");
 
             _telLabels[0].text = Loc("end.stat_troops", "Troops Trained", "Tropas Treinadas");
             _telLabels[1].text = Loc("end.stat_creeps", "Creeps Defeated", "Criaturas");
             _telLabels[2].text = Loc("end.stat_waves", "Waves", "Ondas");
-            _telLabels[3].text = Loc("end.stat_supply_peak", "Peak Supply", "Suprimento Max.");
+            _telLabels[3].text = Loc("end.stat_supply_peak", "Peak Supply", "Suprimento Máx.");
             _telLabels[4].text = Loc("end.stat_economy", "Economy", "Economia");
-            _telLabels[5].text = Loc("end.stat_duration", "Duration", "Duracao");
+            _telLabels[5].text = Loc("end.stat_duration", "Duration", "Duração");
 
-            _progTitleTxt.text = Loc("end.section_progression", "SQUAD PROGRESSION", "PROGRESSAO DO ESQUADRAO");
-            _progNoteTxt.text = Loc("end.squad_xp_note", "Lead hero receives 100% XP/JP; surviving allies share combat XP.", "O heroi lider recebe 100% de XP/JP; aliados vivos compartilham XP de combate.");
+            _progTitleTxt.text = Loc("end.section_progression", "SQUAD PROGRESSION", "PROGRESSÃO DO ESQUADRÃO");
+            _progNoteTxt.text = Loc("end.squad_xp_note", "Lead hero receives 100% XP/JP; surviving allies share combat XP.", "O herói líder recebe 100% de XP/JP; aliados vivos compartilham XP de combate.");
 
             bool showLvl = vm.ProjectedLevelsGained > 0;
             _progLevelBadgeGo.SetActive(showLvl);
@@ -1735,15 +1918,18 @@ namespace PlanetDiscover.Presentation.SquadBattle
             if (showPassive)
             {
                 _passivePillTxt.text = vm.PassiveNote;
+                float targetW = Mathf.Clamp(vm.PassiveNote.Length * 6.5f + 22f, 120f, 240f);
                 var ppRt = (RectTransform)_passivePillGo.transform;
-                ppRt.sizeDelta = new Vector2(Mathf.Clamp(vm.PassiveNote.Length * 6.5f + 22f, 120f, 250f), 20f);
+                ppRt.sizeDelta = new Vector2(targetW, 20f);
+                var ppLe = _passivePillGo.GetComponent<LayoutElement>();
+                if (ppLe != null) ppLe.preferredWidth = targetW;
             }
 
             _sobTileLabel.text = Loc("res.sovereigns", "Sovereigns", "Soberanos").ToUpperInvariant();
-            _subResLabels[0].text = Loc("res.crystal_dust", "Crystal Dust", "Po de Cristal");
+            _subResLabels[0].text = Loc("res.crystal_dust", "Crystal Dust", "Pó de Cristal");
             _subResLabels[1].text = Loc("res.metals", "Metals", "Metais");
             _subResLabels[2].text = Loc("res.minerals", "Minerals", "Minerais");
-            _subResLabels[3].text = Loc("res.organic", "Organic", "Organico");
+            _subResLabels[3].text = Loc("res.organic", "Organic", "Orgânico");
         }
 
         private void PopulateBreakdown(SquadOutcomeScreenViewModel vm)
@@ -1755,11 +1941,11 @@ namespace PlanetDiscover.Presentation.SquadBattle
                 var emptyRow = CreateRect(_breakdownContentRt, "NoBreakdown");
                 emptyRow.sizeDelta = new Vector2(0f, 22f);
                 var msg = vm.Outcome == SquadMatchOutcomeKind.Draw
-                    ? Loc("end.loot_empty_draw", "No spoils awarded on a draw.", "Nenhum espolio concedido em empate.")
+                    ? Loc("end.loot_empty_draw", "No spoils awarded on a draw.", "Nenhum espólio concedido em empate.")
                     : vm.Outcome == SquadMatchOutcomeKind.Surrender
-                        ? Loc("end.loot_empty_surrender", "No spoils awarded after surrendering.", "Nenhum espolio concedido apos rendicao.")
-                        : Loc("end.loot_empty_suppressed", "No spoils recovered.", "Nenhum espolio recuperado.");
-                MakeText(Stretch(emptyRow, 4f, 0f, 4f, 0f), msg, _bodyFont, 10, SubtleText, TextAnchor.MiddleLeft, FontStyle.Italic, HorizontalWrapMode.Overflow, true, 8, 10, false);
+                        ? Loc("end.loot_empty_surrender", "No spoils awarded after surrendering.", "Nenhum espólio concedido após rendição.")
+                        : Loc("end.loot_empty_suppressed", "No spoils recovered.", "Nenhum espólio recuperado.");
+                MakeText(Stretch(emptyRow, 4f, 0f, 4f, 0f), msg, _bodyFont, 11, SubtleText, TextAnchor.MiddleLeft, FontStyle.Italic, HorizontalWrapMode.Wrap, true, 11, 11, false);
                 _breakdownScroll.verticalNormalizedPosition = 1f;
                 return;
             }
@@ -1769,9 +1955,9 @@ namespace PlanetDiscover.Presentation.SquadBattle
                 var row = rows[i];
                 if (row == null) continue;
                 var rowRt = CreateRect(_breakdownContentRt, "Brk" + i);
-                rowRt.sizeDelta = new Vector2(0f, 18f);
+                rowRt.sizeDelta = new Vector2(0f, 24f);
                 var le = rowRt.gameObject.AddComponent<LayoutElement>();
-                le.preferredHeight = 18f;
+                le.preferredHeight = 24f;
 
                 if (i % 2 == 1)
                 {
@@ -1782,12 +1968,24 @@ namespace PlanetDiscover.Presentation.SquadBattle
                 }
 
                 string label = !string.IsNullOrEmpty(row.LabelKey) ? ConquestLocalization.T(row.LabelKey) : "";
-                var lRt = Place(CreateRect(rowRt, "Lbl"), new Vector2(0f, 0f), new Vector2(0.46f, 1f), new Vector2(0f, 0.5f), new Vector2(4f, 0f), Vector2.zero);
-                MakeText(lRt, label, _bodyFont, 10, ParchmentText, TextAnchor.MiddleLeft, FontStyle.Normal, HorizontalWrapMode.Overflow, true, 8, 10, false);
+                var lRt = CreateRect(rowRt, "Lbl");
+                lRt.anchorMin = new Vector2(0f, 0f);
+                lRt.anchorMax = new Vector2(0.45f, 1f);
+                lRt.pivot = new Vector2(0f, 0.5f);
+                lRt.offsetMin = new Vector2(4f, 1f);
+                lRt.offsetMax = new Vector2(-2f, -1f);
+                lRt.gameObject.AddComponent<RectMask2D>();
+                MakeText(lRt, label, _bodyFont, 11, ParchmentText, TextAnchor.MiddleLeft, FontStyle.Normal, HorizontalWrapMode.Wrap, true, 11, 11, false);
 
                 string vals = FormatBreakdownValues(row);
-                var vRt = Place(CreateRect(rowRt, "Val"), new Vector2(0.46f, 0f), new Vector2(1f, 1f), new Vector2(1f, 0.5f), new Vector2(-4f, 0f), Vector2.zero);
-                MakeText(vRt, vals, _bodyFont, 10, GoldBright, TextAnchor.MiddleRight, FontStyle.Bold, HorizontalWrapMode.Overflow, true, 8, 10, false);
+                var vRt = CreateRect(rowRt, "Val");
+                vRt.anchorMin = new Vector2(0.46f, 0f);
+                vRt.anchorMax = new Vector2(1f, 1f);
+                vRt.pivot = new Vector2(1f, 0.5f);
+                vRt.offsetMin = new Vector2(2f, 1f);
+                vRt.offsetMax = new Vector2(-4f, -1f);
+                vRt.gameObject.AddComponent<RectMask2D>();
+                MakeText(vRt, vals, _bodyFont, 11, GoldBright, TextAnchor.MiddleRight, FontStyle.Bold, HorizontalWrapMode.Wrap, true, 11, 11, false);
             }
 
             _breakdownScroll.verticalNormalizedPosition = 1f;
@@ -1798,7 +1996,7 @@ namespace PlanetDiscover.Presentation.SquadBattle
             ClearChildren(_lootContentRt);
             _lootCardAnims.Clear();
 
-            _lootTitleTxt.text = Loc("end.section_war_spoils", "WAR SPOILS", "ESPOLIOS DE GUERRA");
+            _lootTitleTxt.text = Loc("end.section_war_spoils", "WAR SPOILS", "ESPÓLIOS DE GUERRA");
 
             var previews = vm.ItemPreviews;
             int count = previews != null ? previews.Count : 0;
@@ -1833,7 +2031,7 @@ namespace PlanetDiscover.Presentation.SquadBattle
             bool showOverflow = vm.HasOverflowWarning && vm.OverflowPreviewCount > 0;
             _overflowBannerRt.gameObject.SetActive(showOverflow);
             if (showOverflow)
-                _overflowTxt.text = SafeFormat(Loc("end.loot_overflow_fmt", "{0} item(s) could not fit in your backpack and await space.", "{0} item(ns) nao couberam na mochila e aguardam espaco."), vm.OverflowPreviewCount);
+                _overflowTxt.text = SafeFormat(Loc("end.loot_overflow_fmt", "{0} item(s) could not fit in your backpack and await space.", "{0} item(ns) não couberam na mochila e aguardam espaço."), vm.OverflowPreviewCount);
 
             if (count == 0)
             {
@@ -1958,7 +2156,7 @@ namespace PlanetDiscover.Presentation.SquadBattle
             {
                 var qGo = new GameObject("QtyPill", typeof(RectTransform), typeof(Image), typeof(Outline));
                 qGo.transform.SetParent(cardRt, false);
-                var qRt = Place((RectTransform)qGo.transform, new Vector2(1f, 0f), new Vector2(1f, 0f), new Vector2(1f, 0f), new Vector2(-4f, 23f), new Vector2(30f, 16f));
+                var qRt = Place((RectTransform)qGo.transform, new Vector2(1f, 0f), new Vector2(1f, 0f), new Vector2(1f, 0f), new Vector2(-4f, 23f), new Vector2(36f, 18f));
                 var qBg = qGo.GetComponent<Image>();
                 qBg.sprite = GetWhiteSprite();
                 qBg.color = Hex(0x060606, 0.90f);
@@ -1967,7 +2165,7 @@ namespace PlanetDiscover.Presentation.SquadBattle
                 qOl.effectColor = WithAlpha(rarityCol, 0.72f);
                 qOl.effectDistance = new Vector2(1f, -1f);
                 string qStr = SafeFormat(Loc("end.loot_qty_fmt", "x{0}", "x{0}"), qty);
-                MakeText(Stretch(CreateRect(qRt, "Txt"), 2f, 0f, 2f, 0f), qStr, _titleFont, 10, IvoryText, TextAnchor.MiddleCenter, FontStyle.Bold, HorizontalWrapMode.Overflow, true, 8, 10, false);
+                MakeText(Stretch(CreateRect(qRt, "Txt"), 2f, 0f, 2f, 0f), qStr, _titleFont, 11, IvoryText, TextAnchor.MiddleCenter, FontStyle.Bold, HorizontalWrapMode.Wrap, true, 11, 11, false);
             }
 
             // Comparison badge top-right
@@ -1999,13 +2197,14 @@ namespace PlanetDiscover.Presentation.SquadBattle
             tagRt.anchorMax = new Vector2(1f, 0f);
             tagRt.pivot = new Vector2(0.5f, 0f);
             tagRt.anchoredPosition = Vector2.zero;
-            tagRt.sizeDelta = new Vector2(0f, 19f);
+            tagRt.sizeDelta = new Vector2(0f, 20f);
+            tagRt.gameObject.AddComponent<RectMask2D>();
             var tagBg = tagRt.gameObject.AddComponent<Image>();
             tagBg.sprite = GetWhiteSprite();
             tagBg.color = Hex(0x0B0907, 0.96f);
             tagBg.raycastTarget = false;
             string tagLabel = ResolveSourceTagLabel(entry != null ? entry.SourceTag : "");
-            MakeText(Stretch(CreateRect(tagRt, "Txt"), 3f, 0f, 3f, 0f), tagLabel, _bodyFont, 9, rarityCol, TextAnchor.MiddleCenter, FontStyle.Bold, HorizontalWrapMode.Overflow, true, 7, 9, false);
+            MakeText(Stretch(CreateRect(tagRt, "Txt"), 3f, 0f, 3f, 0f), tagLabel, _bodyFont, 11, rarityCol, TextAnchor.MiddleCenter, FontStyle.Bold, HorizontalWrapMode.Wrap, true, 11, 11, false);
 
             var relay = cardGo.AddComponent<LootCardPointerRelay>();
             relay.Init(this, preview, borderOl, rarityCol);
@@ -2025,15 +2224,47 @@ namespace PlanetDiscover.Presentation.SquadBattle
             if (_vm == null || _vm.Buttons == null || _vm.Buttons.Count == 0) return;
 
             int count = _vm.Buttons.Count;
-            float rowW = _footerBtnRowRt.rect.width;
-            if (rowW < 120f)
-                rowW = (_modalRoot.sizeDelta.x - (_modalRoot.sizeDelta.x >= 920f ? 64f : 44f)) * 0.68f;
-            bool compactBar = rowW < 520f || (count >= 3 && rowW / count < 156f);
-            float gap = compactBar ? 8f : 12f;
+            float footerW = _footerRt != null ? _footerRt.rect.width : 0f;
+            if (footerW < 120f)
+                footerW = _modalRoot.sizeDelta.x - (_modalRoot.sizeDelta.x >= 920f ? 64f : 44f);
+
+            float gap = footerW < 760f ? 6f : (count >= 4 ? 8f : 12f);
             float btnH = Mathf.Clamp(footerH - 6f, 36f, 46f);
-            float maxBtnW = count >= 4 ? 176f : 224f;
-            float minBtnW = compactBar ? 96f : 118f;
-            float btnW = Mathf.Clamp((rowW - gap * (count - 1)) / count, minBtnW, maxBtnW);
+            float minBtnW = 100f;
+            float maxBtnW = count >= 4 ? 184f : 224f;
+            float neededMinRowW = count * minBtnW + gap * (count - 1);
+            float targetRowW = Mathf.Clamp(Mathf.Max(footerW * 0.70f, neededMinRowW), Mathf.Min(footerW, neededMinRowW), footerW);
+            float btnW = count > 0
+                ? Mathf.Clamp((targetRowW - gap * (count - 1)) / count, minBtnW, maxBtnW)
+                : minBtnW;
+            if (count * btnW + gap * (count - 1) > footerW)
+                btnW = Mathf.Max(minBtnW, (footerW - gap * (count - 1)) / count);
+            float actualRowW = count * btnW + gap * (count - 1);
+
+            if (_footerBtnRowRt != null)
+            {
+                _footerBtnRowRt.anchorMin = new Vector2(1f, 0f);
+                _footerBtnRowRt.anchorMax = new Vector2(1f, 1f);
+                _footerBtnRowRt.pivot = new Vector2(1f, 0.5f);
+                _footerBtnRowRt.offsetMin = new Vector2(-actualRowW, 0f);
+                _footerBtnRowRt.offsetMax = Vector2.zero;
+            }
+            if (_footerHintTxt != null)
+            {
+                float hintW = Mathf.Max(0f, footerW - actualRowW - 12f);
+                bool showHint = hintW >= 96f;
+                _footerHintTxt.gameObject.SetActive(showHint);
+                if (showHint)
+                {
+                    var hrt = _footerHintTxt.rectTransform;
+                    hrt.anchorMin = new Vector2(0f, 0.5f);
+                    hrt.anchorMax = new Vector2(0f, 0.5f);
+                    hrt.pivot = new Vector2(0f, 0.5f);
+                    hrt.anchoredPosition = Vector2.zero;
+                    hrt.sizeDelta = new Vector2(hintW, 40f);
+                }
+            }
+
             float startX = 0f;
 
             for (int i = count - 1; i >= 0; i--)
@@ -2118,8 +2349,8 @@ namespace PlanetDiscover.Presentation.SquadBattle
                 }
 
                 bool compactBtn = btnW < 156f;
-                float iconSize = compactBtn ? 16f : 20f;
-                float iconCenterX = compactBtn ? 13f : 20f;
+                float iconSize = compactBtn ? 14f : 18f;
+                float iconCenterX = compactBtn ? 11f : 15f;
                 string iconPath = !string.IsNullOrEmpty(spec.IconPath) ? spec.IconPath : PickFallbackButtonIcon(spec.Style, i);
                 bool hasIcon = false;
                 if (!string.IsNullOrEmpty(iconPath))
@@ -2132,19 +2363,22 @@ namespace PlanetDiscover.Presentation.SquadBattle
                     if (!hasIcon) ir.gameObject.SetActive(false);
                 }
 
+                // Keep at least 72px for button label text by omitting inline shortcut chip below 136px width.
                 bool hasHint = !string.IsNullOrEmpty(spec.ShortcutHint);
-                float badgeW = compactBtn ? 32f : 42f;
-                float badgeRightInset = compactBtn ? 5f : 8f;
-                float rightPad = hasHint ? (badgeW + badgeRightInset + (compactBtn ? 3f : 4f)) : (compactBtn ? 6f : 10f);
-                float leftPad = hasIcon ? (compactBtn ? 24f : 36f) : (compactBtn ? 6f : 10f);
+                bool showInlineBadge = hasHint && btnW >= 136f;
+                float badgeW = compactBtn ? 34f : 42f;
+                float badgeRightInset = compactBtn ? 4f : 6f;
+                float rightPad = showInlineBadge ? (badgeW + badgeRightInset + (compactBtn ? 2f : 3f)) : (compactBtn ? 5f : 8f);
+                float leftPad = hasIcon ? (compactBtn ? 21f : 28f) : (compactBtn ? 5f : 8f);
                 var lblRt = Stretch(CreateRect(rt, "Txt"), leftPad, 2f, rightPad, 2f);
-                MakeText(lblRt, spec.Label ?? "", _titleFont, compactBtn ? 10 : 12, textColor, TextAnchor.MiddleCenter, FontStyle.Bold, HorizontalWrapMode.Wrap, true, 8, compactBtn ? 11 : 13, true);
+                lblRt.gameObject.AddComponent<RectMask2D>();
+                MakeText(lblRt, spec.Label ?? "", _titleFont, compactBtn ? 11 : 12, textColor, TextAnchor.MiddleCenter, FontStyle.Bold, HorizontalWrapMode.Wrap, true, 11, compactBtn ? 11 : 13, true);
 
-                if (hasHint)
+                if (showInlineBadge)
                 {
                     var hkGo = new GameObject("ShortcutBadge", typeof(RectTransform), typeof(Image), typeof(Outline));
                     hkGo.transform.SetParent(rt, false);
-                    var hkRt = Place((RectTransform)hkGo.transform, new Vector2(1f, 0.5f), new Vector2(1f, 0.5f), new Vector2(1f, 0.5f), new Vector2(-badgeRightInset, 0f), new Vector2(badgeW, compactBtn ? 17f : 19f));
+                    var hkRt = Place((RectTransform)hkGo.transform, new Vector2(1f, 0.5f), new Vector2(1f, 0.5f), new Vector2(1f, 0.5f), new Vector2(-badgeRightInset, 0f), new Vector2(badgeW, compactBtn ? 18f : 20f));
                     var hkBg = hkGo.GetComponent<Image>();
                     hkBg.sprite = GetWhiteSprite();
                     hkBg.color = Hex(0x060606, 0.85f);
@@ -2153,7 +2387,7 @@ namespace PlanetDiscover.Presentation.SquadBattle
                     hkOl.effectColor = WithAlpha(textColor, 0.45f);
                     hkOl.effectDistance = new Vector2(1f, -1f);
                     float hkPad = compactBtn ? 1f : 2f;
-                    MakeText(Stretch(CreateRect(hkRt, "Txt"), hkPad, 0f, hkPad, 0f), spec.ShortcutHint, _bodyFont, compactBtn ? 8 : 9, WithAlpha(textColor, 0.90f), TextAnchor.MiddleCenter, FontStyle.Bold, HorizontalWrapMode.Overflow, true, 6, 9, false);
+                    MakeText(Stretch(CreateRect(hkRt, "Txt"), hkPad, 0f, hkPad, 0f), spec.ShortcutHint, _bodyFont, 11, WithAlpha(textColor, 0.90f), TextAnchor.MiddleCenter, FontStyle.Bold, HorizontalWrapMode.Wrap, true, 11, 11, false);
                 }
 
                 var cb = spec.OnClick;
@@ -2293,12 +2527,12 @@ namespace PlanetDiscover.Presentation.SquadBattle
             if (_footerHintTxt == null) return;
             if (!completed)
             {
-                _footerHintTxt.text = Loc("end.loot_skip_anim_hint", "Click or press Space to skip reveal", "Clique ou pressione Espaco para pular a revelacao");
+                _footerHintTxt.text = Loc("end.loot_skip_anim_hint", "Click or press Space to skip reveal", "Clique ou pressione Espaço para pular a revelação");
                 _footerHintTxt.color = SubtleText;
             }
             else if (_vm != null && _vm.ItemPreviews != null && _vm.ItemPreviews.Count > 0)
             {
-                _footerHintTxt.text = Loc("end.loot_auto_stored", "Items are transferred directly to your fleet backpack.", "Os itens sao enviados diretamente para a mochila da sua frota.");
+                _footerHintTxt.text = Loc("end.loot_auto_stored", "Items are transferred directly to your fleet backpack.", "Os itens são enviados diretamente para a mochila da sua frota.");
                 _footerHintTxt.color = MutedText;
             }
             else
@@ -2481,62 +2715,100 @@ namespace PlanetDiscover.Presentation.SquadBattle
         private string FormatBreakdownValues(SquadRewardBreakdownRow row)
         {
             var parts = new List<string>(5);
-            if (row.Sovereigns != 0) parts.Add("+" + FormatCompactInt(row.Sovereigns) + " SOB");
-            if (row.CrystalDust != 0) parts.Add("+" + FormatCompactInt(row.CrystalDust) + " Dust");
-            if (row.Metals != 0) parts.Add("+" + FormatCompactInt(row.Metals) + " M");
-            if (row.Minerals != 0) parts.Add("+" + FormatCompactInt(row.Minerals) + " Mi");
-            if (row.Organic != 0) parts.Add("+" + FormatCompactInt(row.Organic) + " O");
+            if (row.Sovereigns != 0) parts.Add("+" + FormatCompactInt(row.Sovereigns) + " " + Loc("res.sovereigns", "SOB", "SOB"));
+            if (row.CrystalDust != 0) parts.Add("+" + FormatCompactInt(row.CrystalDust) + " " + Loc("res.dust", "Dust", "Pó"));
+            if (row.Metals != 0) parts.Add("+" + FormatCompactInt(row.Metals) + " " + Loc("res.metals", "Metals", "Metais"));
+            if (row.Minerals != 0) parts.Add("+" + FormatCompactInt(row.Minerals) + " " + Loc("res.minerals", "Minerals", "Minerais"));
+            if (row.Organic != 0) parts.Add("+" + FormatCompactInt(row.Organic) + " " + Loc("res.organic", "Organic", "Orgânico"));
             return parts.Count > 0 ? string.Join("  |  ", parts) : "0";
         }
 
         private string BuildFallbackMeta(ItemDefinition def, SquadLootItemEntry entry, EquipmentRarityTier rarity)
         {
+            var lang = LocalizationCatalog.ActiveLanguage;
             var parts = new List<string>(3);
-            parts.Add(rarity.ToString());
+            parts.Add(TreasureChestModalTextCatalog.RarityName(rarity, lang));
             if (def != null && def.EquipSlot != EquipmentSlot.None)
                 parts.Add(EquipmentManager.GetSlotDisplayName(def.EquipSlot));
             else if (entry != null && !string.IsNullOrEmpty(entry.Category))
-                parts.Add(entry.Category);
+                parts.Add(ResolveCategoryLabel(entry.Category));
             if (def != null && def.Weight > 0f)
                 parts.Add(string.Format("{0:0.#} kg", def.Weight));
             return string.Join("  |  ", parts);
         }
 
+        private static string ResolveCategoryLabel(string category)
+        {
+            string norm = (category ?? "").Trim().ToLowerInvariant();
+            switch (norm)
+            {
+                case "gem":
+                    return ConquestLocalization.PickForLanguage("Gem", "Gema", "Gema", "宝石", "Gemme", "Edelstein", "جوهرة");
+                case "equipment":
+                    return ConquestLocalization.PickForLanguage("Equipment", "Equipamento", "Equipamento", "装备", "Équipement", "Ausrüstung", "معدات");
+                case "consumable":
+                    return ConquestLocalization.PickForLanguage("Consumable", "Consumível", "Consumível", "消耗品", "Consommable", "Verbrauchsgut", "مستهلك");
+                case "material":
+                case "ore":
+                    return ConquestLocalization.PickForLanguage("Material", "Material", "Material", "材料", "Matériau", "Material", "مادة");
+                case "food":
+                    return ConquestLocalization.PickForLanguage("Provisions", "Provisões", "Provisões", "补给品", "Provisions", "Vorräte", "مؤن");
+                case "key":
+                    return ConquestLocalization.PickForLanguage("Key", "Chave", "Chave", "钥匙", "Clé", "Schlüssel", "مفتاح");
+                default:
+                    return string.IsNullOrEmpty(norm) ? "" : LocalizationCatalog.TranslateText(norm.Replace('_', ' '));
+            }
+        }
+
         private string ResolveSourceTagLabel(string tag)
         {
-            switch ((tag ?? "").Trim().ToLowerInvariant())
+            string norm = (tag ?? "").Trim().ToLowerInvariant();
+            switch (norm)
             {
-                case "first_clear": return Loc("end.loot_tag_first_clear", "First Clear", "1a Vitoria");
+                case "first_clear": return Loc("end.loot_tag_first_clear", "First Clear", "1ª Vitória");
                 case "general": return Loc("end.loot_tag_general", "General", "General");
                 case "siege": return Loc("end.loot_tag_siege", "Siege", "Cerco");
-                case "repeat": return Loc("end.loot_tag_repeat", "Repeat", "Repeticao");
+                case "repeat": return Loc("end.loot_tag_repeat", "Repeat", "Repetição");
                 case "salvage": return Loc("end.loot_tag_salvage", "Salvage", "Sucata");
                 case "camp": return Loc("end.loot_tag_camp", "Camp", "Acamp.");
-                case "skirmish": return Loc("end.loot_tag_skirmish", "Skirmish", "Escaramuca");
-                default: return string.IsNullOrEmpty(tag) ? Loc("end.loot_tag_skirmish", "Spoil", "Espolio") : tag;
+                case "skirmish": return Loc("end.loot_tag_skirmish", "Skirmish", "Escaramuça");
+                default:
+                    if (string.IsNullOrEmpty(norm))
+                        return Loc("end.loot_tag_skirmish", "Spoil", "Espólio");
+                    const string sentinel = "\u0001";
+                    string localized = ConquestLocalization.Get(LocalizationCatalog.ActiveLanguage, "end.loot_tag_" + norm, sentinel, sentinel);
+                    if (!string.Equals(localized, sentinel, StringComparison.Ordinal))
+                        return localized;
+                    return LocalizationCatalog.TranslateText(norm.Replace('_', ' '));
             }
         }
 
         private string ResolveEmptyLootMessage(SquadOutcomeScreenViewModel vm)
         {
             if (vm.Outcome == SquadMatchOutcomeKind.Draw)
-                return Loc("end.loot_empty_draw", "No spoils awarded on a draw.", "Nenhum espolio concedido em caso de empate.");
+                return Loc("end.loot_empty_draw", "No spoils awarded on a draw.", "Nenhum espólio concedido em caso de empate.");
             if (vm.Outcome == SquadMatchOutcomeKind.Surrender)
-                return Loc("end.loot_empty_surrender", "No spoils awarded after surrendering.", "Nenhum espolio concedido apos rendicao.");
+                return Loc("end.loot_empty_surrender", "No spoils awarded after surrendering.", "Nenhum espólio concedido após rendição.");
             if (vm.LootBundle != null && !string.IsNullOrEmpty(vm.LootBundle.SuppressedReason) && vm.LootBundle.SuppressedReason != SquadConquestLootCatalog.SuppressedNone)
             {
                 if (vm.LootBundle.SuppressedReason == "siege_defeat")
-                    return Loc("end.loot_empty_none", "No spoils recovered from this failed defense.", "Nenhum espolio recuperado nesta defesa.");
+                    return Loc("end.loot_empty_none", "No spoils recovered from this failed defense.", "Nenhum espólio recuperado nesta defesa.");
                 if (vm.LootBundle.SuppressedReason == SquadConquestLootCatalog.SuppressedCooldown)
+                {
+                    const string sentinel = "\u0001";
+                    string keyMsg = ConquestLocalization.Get(LocalizationCatalog.ActiveLanguage, "end.defeat_subtitle_cooldown", sentinel, sentinel);
+                    if (!string.Equals(keyMsg, sentinel, StringComparison.Ordinal))
+                        return keyMsg;
                     return ConquestLocalization.PickForLanguage(
                         "Salvage is temporarily on cooldown. Regroup and try again later.",
-                        "A recuperacao de sucata esta em recarga temporaria. Tente novamente em instantes.",
-                        "A recuperacao de sucata esta em recarga temporaria. Tente novamente em instantes.",
+                        "A recuperação de sucata está em recarga temporária. Tente novamente em instantes.",
+                        "A recuperação de sucata está em recarga temporária. Tente novamente em instantes.",
                         "回收战利品暂时处于冷却中，请稍后再试。",
-                        "La recuperation de butin est temporairement en recharge.",
+                        "La récupération de butin est temporairement en recharge.",
                         "Die Bergung von Beute befindet sich kurzzeitig in Abklingzeit.",
-                        "استعادة الغنائم في فترة تهدئة مؤقتة. حاول مرة أخرى لاحقا.");
-                return Loc("end.loot_empty_suppressed", "No spoils recovered from this brief battle.", "Nenhum espolio recuperado nesta batalha curta.");
+                        "استعادة الغنائم في فترة تهدئة مؤقتة. حاول مرة أخرى لاحقًا.");
+                }
+                return Loc("end.loot_empty_suppressed", "No spoils recovered from this brief battle.", "Nenhum espólio recuperado nesta batalha curta.");
             }
             return Loc("end.loot_empty_none", "No additional items dropped.", "Nenhum item adicional obtido.");
         }
@@ -2547,9 +2819,9 @@ namespace PlanetDiscover.Presentation.SquadBattle
             {
                 case SquadMatchRank.S: return Loc("end.rank_s_desc", "Supreme Mastery", "Maestria Suprema");
                 case SquadMatchRank.A: return Loc("end.rank_a_desc", "Decisive Command", "Comando Decisivo");
-                case SquadMatchRank.B: return Loc("end.rank_b_desc", "Solid Operation", "Operacao Solida");
+                case SquadMatchRank.B: return Loc("end.rank_b_desc", "Solid Operation", "Operação Sólida");
                 case SquadMatchRank.C: return Loc("end.rank_c_desc", "Hard-Fought", "Confronto Disputado");
-                default: return Loc("end.rank_d_desc", "Pyrrhic Survival", "Sobrevivencia");
+                default: return Loc("end.rank_d_desc", "Pyrrhic Survival", "Sobrevivência");
             }
         }
 
@@ -2854,7 +3126,7 @@ namespace PlanetDiscover.Presentation.SquadBattle
             ol = go.GetComponent<Outline>();
             ol.effectColor = borderColor;
             ol.effectDistance = new Vector2(1f, -1f);
-            txt = MakeText(Stretch(CreateRect(rt, "Txt"), 6f, 0f, 6f, 0f), "", Resources.Load<Font>("Fonts/PlanetDiscoverRunic") ?? Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf"), 10, textColor, TextAnchor.MiddleCenter, FontStyle.Bold, HorizontalWrapMode.Overflow, true, 8, 10, false);
+            txt = MakeText(Stretch(CreateRect(rt, "Txt"), 6f, 0f, 6f, 0f), "", Resources.Load<Font>("Fonts/PlanetDiscoverRunic") ?? Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf"), 11, textColor, TextAnchor.MiddleCenter, FontStyle.Bold, HorizontalWrapMode.Wrap, true, 11, 11, false);
             return go;
         }
 
@@ -2902,8 +3174,8 @@ namespace PlanetDiscover.Presentation.SquadBattle
             t.horizontalOverflow = hWrap;
             t.verticalOverflow = VerticalWrapMode.Overflow;
             t.resizeTextForBestFit = bestFit;
-            t.resizeTextMinSize = Mathf.Max(6, minSize);
-            t.resizeTextMaxSize = Mathf.Max(minSize, maxSize);
+            t.resizeTextMinSize = Mathf.Max(11, minSize);
+            t.resizeTextMaxSize = Mathf.Max(t.resizeTextMinSize, maxSize);
             t.supportRichText = false;
             if (addShadow)
             {

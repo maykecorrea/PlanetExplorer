@@ -351,7 +351,7 @@ namespace PlanetDiscover.Core.SquadBattle
 
         private static Dictionary<string, string[]> BuildTable()
         {
-            var d = new Dictionary<string, string[]>(1152, StringComparer.Ordinal);
+            var d = new Dictionary<string, string[]>(1536, StringComparer.Ordinal);
 
             // =========================================================================
             // 1. HUD TOP / BARS / RESOURCES

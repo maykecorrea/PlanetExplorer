@@ -178,6 +178,7 @@ namespace PlanetDiscover.Presentation
         private PlanetSurfaceRenderer _surface;
         private Action<string, bool> _toast;
         private Action _onPlaced;
+        private Action _onModuleUpgradeChanged;
 
         private const string HoloScanModelResourcePath = "Models/TerraNova/tn_build_ghost_holo";
         private const string BasePadModelResourcePath = "Models/TerraNova/tn_base_pad";
@@ -362,12 +363,13 @@ namespace PlanetDiscover.Presentation
                     ? _session.CurrentSaveLocationLabel
                     : Loc("base_build.default_colony", "Colônia", "Colony"));
 
-        public void Initialize(GameSession session, PlanetSurfaceRenderer surface, Action<string, bool> toast, Action onPlaced)
+        public void Initialize(GameSession session, PlanetSurfaceRenderer surface, Action<string, bool> toast, Action onPlaced, Action onModuleUpgradeChanged = null)
         {
             _session = session;
             _surface = surface;
             _toast = toast;
             _onPlaced = onPlaced;
+            _onModuleUpgradeChanged = onModuleUpgradeChanged;
         }
 
         public void Toggle()
@@ -2001,8 +2003,7 @@ namespace PlanetDiscover.Presentation
             {
                 var sh = Shader.Find("Universal Render Pipeline/Unlit")
                       ?? Shader.Find("Sprites/Default")
-                      ?? Shader.Find("Universal Render Pipeline/Lit")
-                      ?? Shader.Find("Standard");
+                      ?? Shader.Find("Universal Render Pipeline/Lit");
                 if (sh == null || InteractableVisualGuard.IsErrorShader(sh))
                     return null;
                 m = new Material(sh);
@@ -2074,8 +2075,8 @@ namespace PlanetDiscover.Presentation
             {
                 var frameEl = new VisualElement { name = "base_build_frame_overlay", pickingMode = PickingMode.Ignore };
                 frameEl.style.position = Position.Absolute;
-                frameEl.style.left = -9; frameEl.style.top = -9;
-                frameEl.style.right = -9; frameEl.style.bottom = -9;
+                frameEl.style.left = 0; frameEl.style.top = 0;
+                frameEl.style.right = 0; frameEl.style.bottom = 0;
                 frameEl.style.backgroundImage = new StyleBackground(frameTex);
                 frameEl.style.unitySliceLeft = 66; frameEl.style.unitySliceRight = 66;
                 frameEl.style.unitySliceTop = 66; frameEl.style.unitySliceBottom = 66;
@@ -2497,8 +2498,8 @@ namespace PlanetDiscover.Presentation
                         "Seleção & Rotação [Space]",
                         "Selection & Rotation [Space]");
                     body = Loc("base_build.tut.step1.body",
-                        "Escolha uma estrutura com [1-6] ou clicando no card. Gire em 90 graus com [Espaço] ou botão do meio do mouse. Clique esquerdo confirma em tiles verdes; botão direito ou [Esc] cancela.",
-                        "Pick a structure with [1-6] or by clicking its card. Rotate 90 deg with [Space] or middle-click. Left-click confirms on green tiles; right-click or [Esc] cancels.");
+                        "Escolha uma estrutura com [1-7] ou clicando no card. Gire em 90 graus com [Espaço] ou botão do meio do mouse. Clique esquerdo confirma em tiles verdes; botão direito ou [Esc] cancela.",
+                        "Pick a structure with [1-7] or by clicking its card. Rotate 90 deg with [Space] or middle-click. Left-click confirms on green tiles; right-click or [Esc] cancels.");
                     break;
                 case 2:
                     title = Loc("base_build.tut.step2.title",
@@ -2530,15 +2531,20 @@ namespace PlanetDiscover.Presentation
             _tutorialBodyLbl.text = body;
             CosmicUi.SetButtonIconAndText(_tutorialSkipBtn, IconClosePath,
                 Loc("base_build.tut.skip", "PULAR", "SKIP"), 11f, 4f);
+            _tutorialSkipBtn.tooltip = Loc("base_build.tut.skip_tip", "Fechar tutorial e não mostrar novamente", "Close tutorial and do not show again");
             _tutorialBackBtn.style.display = _tutorialStep > 0 ? DisplayStyle.Flex : DisplayStyle.None;
             CosmicUi.SetButtonIconAndText(_tutorialBackBtn, IconPagePrevPath,
                 Loc("base_build.tut.back", "ANTERIOR", "BACK"), 11f, 4f);
+            _tutorialBackBtn.tooltip = Loc("base_build.tut.back_tip", "Voltar ao passo anterior", "Go to previous step");
             bool isLast = _tutorialStep + 1 >= TutorialStepCount;
             CosmicUi.SetButtonIconAndText(_tutorialNextBtn, isLast ? IconCheckPath : IconPageNextPath,
                 isLast
                     ? Loc("base_build.tut.done", "CONCLUIR", "FINISH")
                     : Loc("base_build.tut.next", "PRÓXIMO", "NEXT"),
                 11f, 4f);
+            _tutorialNextBtn.tooltip = isLast
+                ? Loc("base_build.tut.done_tip", "Concluir tutorial", "Finish tutorial")
+                : Loc("base_build.tut.next_tip", "Avançar para o próximo passo", "Advance to next step");
         }
 
         private static Button CreatePageIconButton(Action onClick, string name, string iconPath)
@@ -2570,14 +2576,23 @@ namespace PlanetDiscover.Presentation
         private void RefreshLocalizedStaticLabels()
         {
             if (_tabBuildBtn != null)
+            {
                 CosmicUi.SetButtonIconAndText(_tabBuildBtn, IconBuildPath,
                     Loc("base_build.tab.build", "CONSTRUIR", "BUILD"), 13f, 5f);
+                _tabBuildBtn.tooltip = Loc("base_build.tab.build_tip", "Construir novas estruturas na colônia", "Build new structures in the colony");
+            }
             if (_tabMoveBtn != null)
+            {
                 CosmicUi.SetButtonIconAndText(_tabMoveBtn, IconMovePath,
                     Loc("base_build.tab.move", "MOVER (GRÁTIS)", "MOVE (FREE)"), 13f, 5f);
+                _tabMoveBtn.tooltip = Loc("base_build.tab.move_tip", "Reposicionar estruturas sem custo", "Reposition structures at no cost");
+            }
             if (_tabDemolishBtn != null)
+            {
                 CosmicUi.SetButtonIconAndText(_tabDemolishBtn, IconDemolishPath,
                     Loc("base_build.tab.demolish", "DEMOLIR (50%)", "DEMOLISH (50%)"), 13f, 5f);
+                _tabDemolishBtn.tooltip = Loc("base_build.tab.demolish_tip", "Demolir estrutura com reembolso de 50%", "Demolish structure for a 50% refund");
+            }
             if (_tutorialReplayBtn != null)
             {
                 CosmicUi.SetButtonIconAndText(_tutorialReplayBtn, IconHelpPath,
@@ -2587,8 +2602,11 @@ namespace PlanetDiscover.Presentation
                     "Replay the 5-step Base Mode tutorial.");
             }
             if (_closeBtn != null)
+            {
                 CosmicUi.SetButtonIconAndText(_closeBtn, IconClosePath,
                     Loc("base_build.btn.close", "FECHAR [ESC]", "CLOSE [ESC]"), 13f, 5f);
+                _closeBtn.tooltip = Loc("base_build.btn.close_tip", "Fechar Modo Construção [Esc / B]", "Close Build Mode [Esc / B]");
+            }
             if (_prevPageBtn != null)
                 _prevPageBtn.tooltip = Loc("base_build.page_prev_tip",
                     "Página anterior [PageUp / []",
@@ -2612,11 +2630,17 @@ namespace PlanetDiscover.Presentation
             if (_confirmTitle != null && string.IsNullOrEmpty(_pendingDemolishId))
                 _confirmTitle.text = Loc("base_build.demolish.title_default", "CONFIRMAR DEMOLIÇÃO", "CONFIRM DEMOLITION");
             if (_confirmCancelBtn != null)
+            {
                 CosmicUi.SetButtonIconAndText(_confirmCancelBtn, IconClosePath,
                     Loc("base_build.btn.cancel", "CANCELAR", "CANCEL"), 13f, 5f);
+                _confirmCancelBtn.tooltip = Loc("base_build.btn.cancel_tip", "Cancelar demolição [Esc]", "Cancel demolition [Esc]");
+            }
             if (_confirmYesBtn != null)
+            {
                 CosmicUi.SetButtonIconAndText(_confirmYesBtn, IconCheckPath,
                     Loc("base_build.btn.demolish_confirm", "DEMOLIR [ENTER]", "DEMOLISH [ENTER]"), 13f, 5f);
+                _confirmYesBtn.tooltip = Loc("base_build.btn.demolish_confirm_tip", "Confirmar demolição com reembolso de 50% [Enter]", "Confirm demolition with 50% refund [Enter]");
+            }
             if (_tutorialVisible)
                 RefreshTutorialStepUi();
         }
@@ -2685,6 +2709,7 @@ namespace PlanetDiscover.Presentation
                     CosmicUi.SetButtonIconAndText(_confirmCycleBtn, IconPageNextPath,
                         LocFmt("base_build.btn.next_instance", "INSTÂNCIA #{0}/{1}", "INSTANCE #{0}/{1}", nextNum, instanceCount),
                         12f, 4f);
+                    _confirmCycleBtn.tooltip = Loc("base_build.btn.next_instance_tip", "Alternar para a próxima instância construída", "Switch to the next built instance");
                 }
             }
             string refundBody = LocFmt("base_build.demolish.body_fmt",
@@ -2792,21 +2817,25 @@ namespace PlanetDiscover.Presentation
             if (_catAllBtn != null)
             {
                 _catAllBtn.text = $"{Loc("hud.tab_all", "Todos", "All")} ({allCount})";
+                _catAllBtn.tooltip = Loc("base_build.cat_all_tip", "Mostrar todas as estruturas", "Show all structures");
                 _catAllBtn.EnableInClassList("tn-cat-tab--active", _activeCategoryTab == BaseBuildCategoryTab.All);
             }
             if (_catCoreBtn != null)
             {
                 _catCoreBtn.text = $"{Loc("hud.tab_core", "Núcleo", "Core")} ({coreCount})";
+                _catCoreBtn.tooltip = Loc("base_build.cat_core_tip", "Mostrar prédios principais da base", "Show core base buildings");
                 _catCoreBtn.EnableInClassList("tn-cat-tab--active", _activeCategoryTab == BaseBuildCategoryTab.Core);
             }
             if (_catDefensesBtn != null)
             {
                 _catDefensesBtn.text = $"{Loc("hud.tab_defenses", "Defesas", "Defenses")} ({defCount})";
+                _catDefensesBtn.tooltip = Loc("base_build.cat_defenses_tip", "Mostrar fortificações e defesas", "Show fortifications and defenses");
                 _catDefensesBtn.EnableInClassList("tn-cat-tab--active", _activeCategoryTab == BaseBuildCategoryTab.Defenses);
             }
             if (_catBuiltBtn != null)
             {
                 _catBuiltBtn.text = $"{Loc("hud.tab_built", "Construídos", "Built")} ({builtCount})";
+                _catBuiltBtn.tooltip = Loc("base_build.cat_built_tip", "Mostrar estruturas já construídas", "Show already built structures");
                 _catBuiltBtn.EnableInClassList("tn-cat-tab--active", _activeCategoryTab == BaseBuildCategoryTab.Built);
             }
         }
@@ -3089,10 +3118,10 @@ namespace PlanetDiscover.Presentation
 
         private string FormatLinkedUpgradeSuffix(string buildingId)
         {
-            var mod = BaseUpgradeManager.GetUpgradeModuleForBuilding(buildingId);
-            if (!mod.HasValue || _session?.Upgrades == null) return string.Empty;
-            int lv = _session.Upgrades.GetLevel(mod.Value);
-            string modName = GetModuleDisplayName(mod.Value);
+            if (!BaseBuildingCatalog.TryGetUpgradeModuleForBuilding(buildingId, out var mod) || _session?.Upgrades == null)
+                return string.Empty;
+            int lv = _session.Upgrades.GetLevel(mod);
+            string modName = GetModuleDisplayName(mod);
             return LocFmt("base_build.module_suffix_fmt",
                 "  |  Módulo: {0} Nv.{1}",
                 "  |  Module: {0} Lv.{1}",
@@ -3114,9 +3143,9 @@ namespace PlanetDiscover.Presentation
         private void OnUpgradeActiveModuleClicked()
         {
             if (_session?.Upgrades == null) return;
-            var mod = BaseUpgradeManager.GetUpgradeModuleForBuilding(_activeDetailBuildingId);
-            if (!mod.HasValue) return;
-            bool ok = _session.StartBaseModuleUpgrade(mod.Value, out string msg);
+            if (!BaseBuildingCatalog.TryGetUpgradeModuleForBuilding(_activeDetailBuildingId, out var mod))
+                return;
+            bool ok = _session.StartBaseModuleUpgrade(mod, out string msg);
             _toast?.Invoke(msg, ok);
             SetStatus(msg, ok);
             if (ok)
@@ -3125,7 +3154,8 @@ namespace PlanetDiscover.Presentation
                 RefreshWalletAndProgress();
                 RefreshCards();
                 RefreshModuleUpgradeRow(_activeDetailBuildingId);
-                _onPlaced?.Invoke();
+                if (_onModuleUpgradeChanged != null) _onModuleUpgradeChanged.Invoke();
+                else _onPlaced?.Invoke();
             }
             else
             {
@@ -3137,9 +3167,9 @@ namespace PlanetDiscover.Presentation
         private void OnCancelActiveModuleClicked()
         {
             if (_session?.Upgrades == null) return;
-            var mod = BaseUpgradeManager.GetUpgradeModuleForBuilding(_activeDetailBuildingId);
-            if (!mod.HasValue) return;
-            bool ok = _session.CancelBaseModuleUpgrade(mod.Value, out string msg);
+            if (!BaseBuildingCatalog.TryGetUpgradeModuleForBuilding(_activeDetailBuildingId, out var mod))
+                return;
+            bool ok = _session.CancelBaseModuleUpgrade(mod, out string msg);
             _toast?.Invoke(msg, ok);
             SetStatus(msg, ok);
             if (ok)
@@ -3148,7 +3178,8 @@ namespace PlanetDiscover.Presentation
                 RefreshWalletAndProgress();
                 RefreshCards();
                 RefreshModuleUpgradeRow(_activeDetailBuildingId);
-                _onPlaced?.Invoke();
+                if (_onModuleUpgradeChanged != null) _onModuleUpgradeChanged.Invoke();
+                else _onPlaced?.Invoke();
             }
             else
             {
@@ -3174,8 +3205,8 @@ namespace PlanetDiscover.Presentation
         private void RefreshModuleUpgradeRow(string buildingId)
         {
             if (_moduleRow == null) return;
-            var mod = BaseUpgradeManager.GetUpgradeModuleForBuilding(buildingId);
-            if (!mod.HasValue || _session?.Upgrades == null || !BaseUpgradeManager.Catalog.TryGetValue(mod.Value, out var def))
+            bool hasMod = BaseBuildingCatalog.TryGetUpgradeModuleForBuilding(buildingId, out var mod);
+            if (!hasMod || _session?.Upgrades == null || !BaseUpgradeManager.Catalog.TryGetValue(mod, out var def))
             {
                 _wasActiveModuleUpgrading = false;
                 _moduleRow.EnableInClassList("tn-build-module-row--upgrading", false);
@@ -3183,14 +3214,14 @@ namespace PlanetDiscover.Presentation
                 return;
             }
             _moduleRow.style.display = DisplayStyle.Flex;
-            int lv = _session.Upgrades.GetLevel(mod.Value);
-            string modName = GetModuleDisplayName(mod.Value);
+            int lv = _session.Upgrades.GetLevel(mod);
+            string modName = GetModuleDisplayName(mod);
             _moduleNameLbl.text = LocFmt("base_build.module_row_title",
                 "Módulo: {0}  Nv.{1}/{2}",
                 "Module: {0}  Lv.{1}/{2}",
                 modName, lv, def.MaxLevel);
 
-            var activeOrder = _session.Upgrades.GetActiveUpgrade(mod.Value);
+            var activeOrder = _session.Upgrades.GetActiveUpgrade(mod);
             _wasActiveModuleUpgrading = activeOrder != null;
             _moduleRow.EnableInClassList("tn-build-module-row--upgrading", activeOrder != null);
 
@@ -3242,14 +3273,16 @@ namespace PlanetDiscover.Presentation
             if (lv >= def.MaxLevel)
             {
                 if (_moduleTimeBadge != null) _moduleTimeBadge.style.display = DisplayStyle.None;
-                _moduleCostLbl.text = Loc("base_build.module_max", "Nível máximo atingido", "Maximum level reached");
+                string maxText = Loc("base_build.module_max", "Nível máximo atingido", "Maximum level reached");
+                _moduleCostLbl.text = maxText;
                 _moduleUpgradeBtn.SetEnabled(false);
+                _moduleUpgradeBtn.tooltip = maxText;
                 CosmicUi.SetButtonIconAndText(_moduleUpgradeBtn, IconCheckPath,
                     Loc("base_build.btn.module_max", "MÁXIMO", "MAX"), 12f, 4f);
                 return;
             }
 
-            var (goldCost, metCost, orgCost, minCost) = _session.Upgrades.GetNextUpgradeCost(mod.Value);
+            var (goldCost, metCost, orgCost, minCost) = _session.Upgrades.GetNextUpgradeCost(mod);
             GetWalletCounts(out int haveGold, out int haveMet, out int haveMin, out int haveOrg);
             bool afford = haveGold >= goldCost && haveMet >= metCost && haveMin >= minCost && (orgCost <= 0 || haveOrg >= orgCost);
             float upgradeDuration = BaseUpgradeManager.GetUpgradeDurationSeconds(lv + 1);
@@ -3340,6 +3373,10 @@ namespace PlanetDiscover.Presentation
                 ? LocFmt("base_build.btn.rotate_deg", "GIRAR ({0}°) [{1}]", "ROTATE ({0}°) [{1}]", deg, spaceKey)
                 : LocFmt("base_build.btn.rotate_default", "GIRAR 90° [{0}]", "ROTATE 90° [{0}]", spaceKey);
             CosmicUi.SetButtonIconAndText(_rotateBtn, IconRotatePath, lbl, 13f, 5f);
+            _rotateBtn.tooltip = LocFmt("base_build.btn.rotate_tip",
+                "Girar estrutura selecionada em 90 graus [{0} / MMB]",
+                "Rotate selected structure 90 degrees [{0} / MMB]",
+                spaceKey);
         }
 
         private void RefreshCards()

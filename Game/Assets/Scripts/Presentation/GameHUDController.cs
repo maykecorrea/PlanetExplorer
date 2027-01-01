@@ -429,6 +429,8 @@ namespace PlanetDiscover.Presentation
         {
             if (_lowHpHints != null)
                 _lowHpHints.OnBaseHealRevealRequested -= RevealBaseOnMinimapFromLowHp;
+            if (PartyFrame != null)
+                PartyFrame.Clicked -= TogglePartnerAiPanel;
             PlanetDiscover.Presentation.Input.UIInputBlocker.SetModalOpen("HudSystemsModal", false);
             GameCursorTheme.SetUiPointerRequired("HudSystemsModal", false);
             _worldPrompt.Dispose();
@@ -695,7 +697,7 @@ namespace PlanetDiscover.Presentation
         private void BuildOrbitalMarshalPanel(Transform root)
         {
             _orbitalPanel = CreatePanel(root, "OrbitalMarshalPanel", new Vector2(0.5f, 0f), new Vector2(0.5f, 0f),
-                new Vector2(0.5f, 0f), new Vector2(0f, 16f), new Vector2(980f, 156f), new Color(0.06f, 0.08f, 0.16f, 0.94f));
+                new Vector2(0.5f, 0f), new Vector2(0f, 16f), new Vector2(980f, 156f), new Color(0.055f, 0.050f, 0.042f, 0.94f));
 
             _orbitalDetailText = CreateText(_orbitalPanel.transform, "OrbitalDetail", "Órbita do Planeta...", 17, TextAnchor.UpperLeft,
                 new Vector2(0f, 0.38f), new Vector2(1f, 1f), new Vector2(16f, 4f), new Vector2(-16f, -10f));
@@ -712,7 +714,7 @@ namespace PlanetDiscover.Presentation
             hl.childForceExpandWidth = true;
             hl.childForceExpandHeight = true;
 
-            CreateButton(row.transform, "Configurar Frota (Hangar)", new Color(0.22f, 0.32f, 0.50f), () => ToggleTab(HudTab.Hangar));
+            CreateButton(row.transform, "Configurar Frota (Hangar)", new Color(0.32f, 0.27f, 0.18f), () => ToggleTab(HudTab.Hangar));
             CreateButton(row.transform, "Assistir Batalha 3D (Autônoma)", new Color(0.20f, 0.50f, 0.36f), () => _ctrl.StartOrbitalSimulation3D());
             _orbitalSkipDevBtn = CreateButton(row.transform, "[DEV] Pular Direto p/ Resultado", new Color(0.56f, 0.32f, 0.16f), () => _ctrl.SkipOrbitalToResult()).gameObject;
             _orbitalSkipDevBtn.SetActive(DevModeController.IsDevModeEnabled);
@@ -738,7 +740,7 @@ namespace PlanetDiscover.Presentation
             brt.anchorMax = Vector2.one;
             brt.offsetMin = Vector2.zero;
             brt.offsetMax = Vector2.zero;
-            _drawerBackdrop.GetComponent<Image>().color = new Color(0.01f, 0.015f, 0.035f, 0.62f);
+            _drawerBackdrop.GetComponent<Image>().color = new Color(0.025f, 0.022f, 0.018f, 0.66f);
             var bbtn = _drawerBackdrop.GetComponent<Button>();
             bbtn.transition = Selectable.Transition.None;
             bbtn.onClick.AddListener(() => ToggleTab(HudTab.None));
@@ -751,7 +753,7 @@ namespace PlanetDiscover.Presentation
             prt.anchorMax = new Vector2(0.78f, 0.91f);
             prt.offsetMin = Vector2.zero;
             prt.offsetMax = Vector2.zero;
-            _drawerPanel.GetComponent<Image>().color = new Color(0.035f, 0.05f, 0.095f, 0.97f);
+            _drawerPanel.GetComponent<Image>().color = new Color(0.055f, 0.050f, 0.042f, 0.97f);
             var outline = _drawerPanel.GetComponent<Outline>();
             outline.effectColor = new Color(0.86f, 0.68f, 0.30f, 0.85f);
             outline.effectDistance = new Vector2(2f, -2f);
@@ -784,7 +786,7 @@ namespace PlanetDiscover.Presentation
             hrt.offsetMin = new Vector2(8f, -62f);
             hrt.offsetMax = new Vector2(-8f, -8f);
             var himg = header.GetComponent<Image>();
-            himg.color = new Color(0.10f, 0.13f, 0.22f, 0.95f);
+            himg.color = new Color(0.11f, 0.095f, 0.075f, 0.96f);
             himg.raycastTarget = false;
             var accent = new GameObject("HeaderAccent", typeof(RectTransform), typeof(Image));
             accent.transform.SetParent(header.transform, false);
@@ -1127,7 +1129,7 @@ namespace PlanetDiscover.Presentation
                         bool sel = uid == _ctrl.SelectedJobsUnitId;
                         CreateButton(_drawerContent,
                             $"{(sel ? "> " : "")}{u.Name} · Nv.{u.Level} · {JobCatalog.Get(u.ActiveJob).Name}",
-                            sel ? new Color(0.24f, 0.44f, 0.62f) : new Color(0.18f, 0.22f, 0.30f),
+                            sel ? new Color(0.24f, 0.44f, 0.62f) : new Color(0.22f, 0.19f, 0.15f),
                             () => _ctrl.SelectJobsUnit(uid));
                     }
 
@@ -1181,7 +1183,7 @@ namespace PlanetDiscover.Presentation
                             string cId = clsId;
                             bool isCur = string.Equals(unit.ArcanaClassId, cId, StringComparison.OrdinalIgnoreCase);
                             CreateButton(_drawerContent, isCur ? $"★ Classe Ativa: {cId}" : $"  Equipar Classe Arcana: {cId}",
-                                isCur ? new Color(0.20f, 0.48f, 0.36f) : new Color(0.22f, 0.28f, 0.44f),
+                                isCur ? new Color(0.20f, 0.48f, 0.36f) : new Color(0.30f, 0.24f, 0.16f),
                                 () => _ctrl.SwitchUnitArcanaClass(unit.UnitId, cId));
                         }
                     }
@@ -1232,7 +1234,7 @@ namespace PlanetDiscover.Presentation
                         {
                             bool equipped = unit.EquippedPassiveId == sid;
                             CreateButton(_drawerContent, equipped ? $"Passiva Equipada: {sk.Name}" : $"Equipar Passiva: {sk.Name}",
-                                equipped ? new Color(0.20f, 0.48f, 0.30f) : new Color(0.26f, 0.32f, 0.42f),
+                                equipped ? new Color(0.20f, 0.48f, 0.30f) : new Color(0.32f, 0.26f, 0.18f),
                                 () => _ctrl.EquipPassiveForUnit(unit.UnitId, sid));
                         }
                         else
@@ -1287,7 +1289,7 @@ namespace PlanetDiscover.Presentation
                             : workersFull
                                 ? $"Contratar Robô Coletor [Limite {workers.Count}/{maxWorkers}]"
                                 : $"Contratar Robô Coletor Warcraft ({robSob:N0} SOB · {robMet}M/{robMin}Min) — Rover/Drone",
-                        recruitDisabled ? new Color(0.24f, 0.26f, 0.30f, 0.78f) : new Color(0.20f, 0.42f, 0.54f),
+                        recruitDisabled ? new Color(0.18f, 0.17f, 0.15f, 0.85f) : new Color(0.20f, 0.42f, 0.54f),
                         recruitDisabled ? (Action)null : () => _ctrl.RecruitMiner(MinerKind.Robot));
                     if (recruitDisabled) SetButtonDisabledStyle(robBtn);
 
@@ -1297,7 +1299,7 @@ namespace PlanetDiscover.Presentation
                             : workersFull
                                 ? $"Contratar Golem Bio-Minerador [Limite {workers.Count}/{maxWorkers}]"
                                 : $"Contratar Golem Bio-Minerador ({bioSob:N0} SOB · {bioOrg}O/{bioMin}Min) — Orgânico/Min",
-                        recruitDisabled ? new Color(0.24f, 0.26f, 0.30f, 0.78f) : new Color(0.20f, 0.48f, 0.32f),
+                        recruitDisabled ? new Color(0.18f, 0.17f, 0.15f, 0.85f) : new Color(0.20f, 0.48f, 0.32f),
                         recruitDisabled ? (Action)null : () => _ctrl.RecruitMiner(MinerKind.Being));
                     if (recruitDisabled) SetButtonDisabledStyle(bioBtn);
 
@@ -1309,15 +1311,15 @@ namespace PlanetDiscover.Presentation
                             : !canManageColony
                                 ? $"Evoluir Mina de {activePlanet.Name} [Conquiste o planeta primeiro]"
                                 : $"Evoluir Mina de {activePlanet.Name} [Nv.{mine.MineLevel}/5] -> {upgSob:N0} SOB + {upgMet}M/{upgMin}Min",
-                        mineBtnDisabled ? new Color(0.24f, 0.26f, 0.30f, 0.78f) : new Color(0.44f, 0.34f, 0.18f),
+                        mineBtnDisabled ? new Color(0.18f, 0.17f, 0.15f, 0.85f) : new Color(0.44f, 0.34f, 0.18f),
                         mineBtnDisabled ? (Action)null : () => _ctrl.UpgradePlanetMine());
                     if (mineBtnDisabled) SetButtonDisabledStyle(mineBtn);
                     CreateButton(_drawerContent, "Minerar Manualmente na Mina Agora (-2 Energia)",
-                        new Color(0.36f, 0.28f, 0.46f), () => _ctrl.MineDirectlyNow());
+                        new Color(0.36f, 0.28f, 0.20f), () => _ctrl.MineDirectlyNow());
 
                     foreach (var w in workers)
                     {
-                        AddDrawerLabel($"  • {w.Name} ({(w.Kind == MinerKind.Robot ? "Robô Coletor" : "Golem Bio")}) · Eficiência {(int)(w.Efficiency * 100)}%");
+                        AddDrawerLabel($"  - {w.Name} ({(w.Kind == MinerKind.Robot ? "Robô Coletor" : "Golem Bio")}) · Eficiência {(int)(w.Efficiency * 100)}%");
                     }
 
                     AddDrawerLabel("--- Guerra de Conquista & Módulos da Base ---");
@@ -1333,7 +1335,7 @@ namespace PlanetDiscover.Presentation
                             ? $"Conquista Planetária indisponível em {activePlanet.Name}"
                             : "Conquista Planetária (Modo StarCraft: Base ANU vs Base Arconde)";
                     var conquestBtn = CreateButton(_drawerContent, conquestLabel,
-                        conquestDisabled ? new Color(0.24f, 0.26f, 0.30f, 0.78f) : new Color(0.56f, 0.22f, 0.18f),
+                        conquestDisabled ? new Color(0.18f, 0.17f, 0.15f, 0.85f) : new Color(0.56f, 0.22f, 0.18f),
                         conquestDisabled ? (Action)null : () =>
                         {
                             ToggleTab(HudTab.None);
@@ -1346,7 +1348,7 @@ namespace PlanetDiscover.Presentation
                         new Color(0.14f, 0.44f, 0.62f), () => _ctrl.OpenGroundBaseShipArsenalModal());
                     AddDrawerLabel(BuildFarmStockpileSummaryLabel(s.Inventory, includeBarnSupplies: false));
                     CreateButton(_drawerContent, "Abrir Inventário Exclusivo da Fazenda",
-                        new Color(0.16f, 0.46f, 0.30f), OpenExclusiveFarmInventoryFromHud);
+                        new Color(0.32f, 0.28f, 0.16f), OpenExclusiveFarmInventoryFromHud);
                     if (s.Upgrades != null)
                     {
                         foreach (var kv in BaseUpgradeManager.Catalog)
@@ -1355,17 +1357,39 @@ namespace PlanetDiscover.Presentation
                             var def = kv.Value;
                             int lv = s.Upgrades.GetLevel(mod);
                             bool maxed = def.MaxLevel > 0 && lv >= def.MaxLevel;
+                            var activeOrder = s.Upgrades.GetActiveUpgrade(mod);
+                            if (activeOrder != null)
+                            {
+                                int pct = Mathf.Clamp(Mathf.RoundToInt(activeOrder.Progress01 * 100f), 0, 100);
+                                int totalRem = Mathf.Max(0, Mathf.CeilToInt(activeOrder.RemainingSeconds));
+                                string remText = totalRem >= 60
+                                    ? $"{totalRem / 60}m {(totalRem % 60):00}s"
+                                    : $"{totalRem}s";
+                                AddDrawerLabel($"  {def.Name} [Nv.{lv} -> Nv.{activeOrder.TargetLevel}] · Em andamento: {remText} ({pct}%)");
+                                var cancelBtn = CreateButton(_drawerContent,
+                                    $"Cancelar Evolução: {def.Name} (Reembolso 75%)",
+                                    canManageColony ? new Color(0.52f, 0.16f, 0.14f) : new Color(0.18f, 0.17f, 0.15f, 0.85f),
+                                    canManageColony ? (Action)(() => _ctrl.CancelBaseModuleUpgrade(mod)) : null);
+                                if (!canManageColony) SetButtonDisabledStyle(cancelBtn);
+                                continue;
+                            }
+
                             var (gold, met, org, min) = s.Upgrades.GetNextUpgradeCost(mod);
-                            bool upgDisabled = maxed || !canUpgradeBase;
+                            float durSec = BaseUpgradeManager.GetUpgradeDurationSeconds(lv + 1);
+                            int totalDur = Mathf.Max(0, Mathf.CeilToInt(durSec));
+                            string durText = totalDur >= 60
+                                ? (totalDur % 60 > 0 ? $"{totalDur / 60}m {(totalDur % 60):00}s" : $"{totalDur / 60}m")
+                                : $"{totalDur}s";
+                            bool upgDisabled = maxed || !canManageColony;
                             string upgLabel = maxed
                                 ? $"{def.Name} [Nv.{lv}/{def.MaxLevel} — MÁXIMO]"
-                                : !canUpgradeBase
+                                : !canManageColony
                                     ? $"{def.Name} [Nv.{lv}/{def.MaxLevel}] (Conquiste o planeta)"
                                     : org > 0
-                                        ? $"{def.Name} [Nv.{lv}/{def.MaxLevel}] -> {gold:N0} SOB + {met}M/{org}O/{min}Min"
-                                        : $"{def.Name} [Nv.{lv}/{def.MaxLevel}] -> {gold:N0} SOB + {met}M/{min}Min";
+                                        ? $"{def.Name} [Nv.{lv}/{def.MaxLevel}] -> {gold:N0} SOB + {met}M/{org}O/{min}Min ({durText})"
+                                        : $"{def.Name} [Nv.{lv}/{def.MaxLevel}] -> {gold:N0} SOB + {met}M/{min}Min ({durText})";
                             var upgBtn = CreateButton(_drawerContent, upgLabel,
-                                upgDisabled ? new Color(0.24f, 0.26f, 0.30f, 0.78f) : new Color(0.24f, 0.34f, 0.44f),
+                                upgDisabled ? new Color(0.18f, 0.17f, 0.15f, 0.85f) : new Color(0.42f, 0.34f, 0.18f),
                                 upgDisabled ? (Action)null : () => _ctrl.UpgradeBase(mod));
                             if (upgDisabled) SetButtonDisabledStyle(upgBtn);
                         }
@@ -1446,13 +1470,13 @@ namespace PlanetDiscover.Presentation
                     int unlockedArcanaHeader = s.SideQuests?.UnlockedArcanaClassIds != null ? s.SideQuests.UnlockedArcanaClassIds.Count : 0;
                     _drawerTitle.text = $"Crônicas & Missões  ·  ✦ Pó de Estrela: {s.CrystalDust}";
                     CreateButton(_drawerContent, $"{(_missionSubTab == 0 ? "> " : "")}1. História Principal (Crônicas de ANU)",
-                        _missionSubTab == 0 ? new Color(0.56f, 0.38f, 0.14f) : new Color(0.20f, 0.24f, 0.32f),
+                        _missionSubTab == 0 ? new Color(0.56f, 0.38f, 0.14f) : new Color(0.24f, 0.21f, 0.16f),
                         () => { _missionSubTab = 0; RefreshAll(); });
                     CreateButton(_drawerContent, $"{(_missionSubTab == 1 ? "> " : "")}2. Secundárias & Classes ({unlockedArcanaHeader}/22)",
-                        _missionSubTab == 1 ? new Color(0.22f, 0.44f, 0.56f) : new Color(0.20f, 0.24f, 0.32f),
+                        _missionSubTab == 1 ? new Color(0.44f, 0.34f, 0.18f) : new Color(0.24f, 0.21f, 0.16f),
                         () => { _missionSubTab = 1; RefreshAll(); });
                     CreateButton(_drawerContent, $"{(_missionSubTab == 2 ? "> " : "")}3. Diárias · Pó de Estrela ({dailyClaimedHeader}/{dailyTotalHeader})",
-                        _missionSubTab == 2 ? new Color(0.36f, 0.22f, 0.54f) : new Color(0.20f, 0.24f, 0.32f),
+                        _missionSubTab == 2 ? new Color(0.48f, 0.28f, 0.16f) : new Color(0.24f, 0.21f, 0.16f),
                         () => { _missionSubTab = 2; RefreshAll(); });
 
                     if (_missionSubTab == 0)
@@ -1523,7 +1547,7 @@ namespace PlanetDiscover.Presentation
 
                                 CreateButton(_drawerContent,
                                     (ms.SelectedChapterStance == ChapterConsequenceStance.AwakenedThirdWay ? "> " : "") + spec.ThirdWayOptionLabel,
-                                    ms.SelectedChapterStance == ChapterConsequenceStance.AwakenedThirdWay ? new Color(0.18f, 0.48f, 0.56f) : new Color(0.18f, 0.32f, 0.40f),
+                                    ms.SelectedChapterStance == ChapterConsequenceStance.AwakenedThirdWay ? new Color(0.48f, 0.36f, 0.16f) : new Color(0.30f, 0.25f, 0.18f),
                                     () => _ctrl.SelectMainStoryStance(ChapterConsequenceStance.AwakenedThirdWay));
 
                                 int expectedEnemies = MainStoryChroniclesCatalog.GetExpectedEncounterEnemyCount(ch, ms.SelectedChapterStance);
@@ -1546,7 +1570,7 @@ namespace PlanetDiscover.Presentation
                                 AddDrawerLabel("─── Sacrifício Soberano (Troca Cosmética de [Portador]) ───");
                                 CreateButton(_drawerContent,
                                     (!ms.PlayAsAngelicaSolisBearer ? "> " : "") + $"Manter {ms.ProtagonistCustomName} como [Portador] (Angelica transfere a Chama)",
-                                    !ms.PlayAsAngelicaSolisBearer ? new Color(0.24f, 0.46f, 0.34f) : new Color(0.22f, 0.30f, 0.36f),
+                                    !ms.PlayAsAngelicaSolisBearer ? new Color(0.38f, 0.34f, 0.18f) : new Color(0.26f, 0.23f, 0.18f),
                                     () => _ctrl.ChooseChapter2BearerIdentity(false));
                                 CreateButton(_drawerContent,
                                     (ms.PlayAsAngelicaSolisBearer ? "> " : "") + "Assumir Angelica Solis como [Portador] (Mesmo inventário & história linear)",
@@ -1707,7 +1731,7 @@ namespace PlanetDiscover.Presentation
 
                     CreateButton(_drawerContent,
                         _ctrl.PvPBalancedLevel10 ? "Regras: Nv.10 Balanceado (Clique p/ Livre)" : "Regras: Nível Livre da História (Clique p/ Nv.10)",
-                        new Color(0.22f, 0.30f, 0.42f), () => _ctrl.TogglePvPBalancedRules());
+                        new Color(0.32f, 0.26f, 0.18f), () => _ctrl.TogglePvPBalancedRules());
 
                     AddDrawerLabel("─── Modos de Batalha PvP ───");
                     CreateButton(_drawerContent, "Duelo Rankeado (vs Esquadrão IA Tático)",
@@ -1721,7 +1745,7 @@ namespace PlanetDiscover.Presentation
                     CreateButton(_drawerContent, "Carregar Progresso da Nuvem",
                         new Color(0.26f, 0.24f, 0.18f), () => _ctrl.OnlineClient.LoadFromCloud());
                     CreateButton(_drawerContent, "Atualizar Ranking Global",
-                        new Color(0.24f, 0.28f, 0.36f), () => _ctrl.OnlineClient.FetchLeaderboard());
+                        new Color(0.28f, 0.24f, 0.18f), () => _ctrl.OnlineClient.FetchLeaderboard());
 
                     if (_ctrl.CachedLeaderboard.Count > 0)
                     {
@@ -1807,7 +1831,7 @@ namespace PlanetDiscover.Presentation
                         }
 
                         CreateButton(_drawerContent, ship.AssignedToMarshalFleet ? $"  Recolher {ship.Name} p/ Reserva" : $"  Enviar {ship.Name} p/ Frota Marechal",
-                            ship.AssignedToMarshalFleet ? new Color(0.24f, 0.46f, 0.30f) : new Color(0.28f, 0.30f, 0.38f),
+                            ship.AssignedToMarshalFleet ? new Color(0.36f, 0.32f, 0.18f) : new Color(0.24f, 0.21f, 0.17f),
                             () => _ctrl.ToggleMarshalShipAssignment(sid));
 
                         if (ship.UpgradeTier < 3)
@@ -2260,9 +2284,9 @@ namespace PlanetDiscover.Presentation
             if (btn == null) return;
             btn.interactable = false;
             var img = btn.GetComponent<Image>();
-            if (img != null) img.color = new Color(0.24f, 0.26f, 0.30f, 0.78f);
+            if (img != null) img.color = new Color(0.18f, 0.17f, 0.15f, 0.85f);
             var lbl = btn.GetComponentInChildren<Text>();
-            if (lbl != null) lbl.color = new Color(0.65f, 0.69f, 0.75f, 0.90f);
+            if (lbl != null) lbl.color = new Color(0.68f, 0.65f, 0.58f, 0.90f);
         }
     }
 }
