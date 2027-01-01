@@ -1,0 +1,6 @@
+path=GUIA_DA_BIBLIOTECA.md
+agent=mira
+task=recreate-vehicle-mounts-smooth-hover
+branch=agent/mira/recreate-vehicle-mounts-smooth-hover
+since=2027-01-01T22:22:43Z
+expires=1798870963
