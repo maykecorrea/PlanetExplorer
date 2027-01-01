@@ -1628,9 +1628,6 @@ namespace PlanetDiscover.Presentation.UI
             titleWrap.Add(titleSub);
             topBar.Add(titleWrap);
 
-            if (_forgeTab == BlacksmithSubTab.GemWorkshop)
-                topBar.Add(BuildGemSanctuaryTopTrapezoidPlaque(CosmicNameStyle.DisplayFont));
-
             var rightBtns = new VisualElement();
             rightBtns.style.flexDirection = FlexDirection.Row;
             rightBtns.style.alignItems = Align.Center;
@@ -6025,143 +6022,6 @@ namespace PlanetDiscover.Presentation.UI
         private void BuildGemWorkshopSubView(VisualElement root)
         {
             BuildGemSanctuaryAaaView(root);
-            return;
-            EnsureGemWorkshopStyleSheet();
-
-            var titleFont = CosmicNameStyle.DisplayFont;
-            var bodyFont = PartyUiKit.BodyFont;
-            var inv = _session?.Inventory;
-            var squad = _session?.PlayerSquad;
-            if (squad != null && squad.Count > 0)
-                _selectedGemUnitIndex = Mathf.Clamp(_selectedGemUnitIndex, 0, squad.Count - 1);
-            var unit = (squad != null && squad.Count > 0) ? squad[_selectedGemUnitIndex] : null;
-
-            // Coleta todas as gemas da mochila com quantidade total real (sem duplicatas de pilha)
-            var ownedGems = CollectOwnedGemVaultEntries(inv);
-            if (ownedGems.Count > 0)
-            {
-                bool selValid = !string.IsNullOrEmpty(_selectedGemId)
-                                && ownedGems.Exists(e => string.Equals(e.GemId, _selectedGemId, StringComparison.OrdinalIgnoreCase));
-                if (!selValid)
-                    _selectedGemId = ownedGems[0].GemId;
-            }
-            else
-            {
-                _selectedGemId = "";
-            }
-
-            // Garante que _selectedGemSlot aponte para um equipamento válido do herói (preferindo peça com socket aberto)
-            EnsureValidSelectedGemSlot(unit);
-
-            var sanctumRoot = new VisualElement { name = "gem_workshop_root" };
-            sanctumRoot.AddToClassList("pd-gw-root");
-
-            // Camada 0: Fundo arquitetônico do Santuário de Lapidação + Véu Obsidiana
-            var bgArt = new VisualElement { name = "gem_workshop_backdrop_art", pickingMode = PickingMode.Ignore };
-            bgArt.AddToClassList("pd-gw-backdrop-art");
-            var sanctumBgTex = Resources.Load<Texture2D>(GemWorkshopSanctumBgPath);
-            if (sanctumBgTex != null)
-                bgArt.style.backgroundImage = new StyleBackground(sanctumBgTex);
-            sanctumRoot.Add(bgArt);
-
-            var bgScrim = new VisualElement { pickingMode = PickingMode.Ignore };
-            bgScrim.AddToClassList("pd-gw-backdrop-scrim");
-            sanctumRoot.Add(bgScrim);
-
-            // ===== MODAL ÚNICO: UMA moldura procedural com divisões ornamentais internas =====
-            sanctumRoot.AddToClassList("pd-gw-unified");
-            bool gemMenuLocked = GemVenue == GemWorkbenchVenue.MenuAnywhere && GemWorkbenchAccess.IsMenuLocked();
-            sanctumRoot.EnableInClassList("pd-gw--locked", gemMenuLocked);
-            sanctumRoot.RegisterCallback<GeometryChangedEvent>(e => GemModalFrameArt.ApplyResponsiveClasses(sanctumRoot, e.newRect.width));
-
-            var frame = new VisualElement { name = "gem_workshop_unified_frame" };
-            frame.AddToClassList("pd-gw-frame");
-            frame.generateVisualContent += ctx => GemModalFrameArt.PaintFrame(ctx, GemModalFrameArt.LocalRect(frame), _gwArtTime);
-            sanctumRoot.Add(frame);
-
-            frame.Add(BuildGemWorkshopTopBar(unit, inv, ownedGems, gemMenuLocked, titleFont, bodyFont));
-
-            var columns = new VisualElement { name = "gem_workshop_columns" };
-            columns.AddToClassList("pd-gw-columns");
-            var animated = new List<VisualElement> { frame };
-
-            // ---- COLUNA ESQUERDA: GRUPO & EQUIPAMENTOS COM SOCKETS ----
-            var leftCol = BuildGemWorkshopPane("gem_workshop_equipment_col", "pd-gw-col-left", new Color(0.38f, 0.90f, 1f, 1f));
-            var leftSafe = new VisualElement();
-            leftSafe.AddToClassList("pd-gw-pane-safe");
-            leftCol.Add(leftSafe);
-            BuildGemWorkshopLeftEquipmentColumn(leftSafe, squad, unit, inv, titleFont, bodyFont);
-            columns.Add(leftCol);
-            columns.Add(BuildGemWorkshopColumnDivider("gem_workshop_divider_left", animated));
-
-            // ---- COLUNA CENTRAL: ALTAR DE LAPIDAÇÃO & FUSÃO 2→1 (OU CÓDICE 6 GEMAS) ----
-            var centerCol = BuildGemWorkshopPane("gem_workshop_crucible_col", "pd-gw-col-center", new Color(0.95f, 0.76f, 0.40f, 1f));
-            var altarSafe = new VisualElement();
-            altarSafe.AddToClassList("pd-gw-pane-safe");
-            centerCol.Add(altarSafe);
-            BuildGemWorkshopCenterCrucibleColumn(altarSafe, unit, inv, ownedGems, titleFont, bodyFont);
-            columns.Add(centerCol);
-            columns.Add(BuildGemWorkshopColumnDivider("gem_workshop_divider_right", animated));
-
-            // ---- COLUNA DIREITA: COFRE DE GEMAS & TABELA DE FUSÃO ----
-            var rightCol = BuildGemWorkshopPane("gem_workshop_bag_col", "pd-gw-col-right", new Color(0.70f, 0.48f, 1f, 1f));
-            var rightSafe = new VisualElement();
-            rightSafe.AddToClassList("pd-gw-pane-safe");
-            rightCol.Add(rightSafe);
-            BuildGemWorkshopRightVaultColumn(rightSafe, inv, ownedGems, titleFont, bodyFont);
-            columns.Add(rightCol);
-
-            frame.Add(columns);
-
-            // Shimmer da moldura + pulso dos divisores (~30 fps, para sozinho quando o modal sai do painel)
-            _gwArtTicker?.Pause();
-            _gwArtTicker = frame.schedule.Execute(() =>
-            {
-                _gwArtTime += 0.033f;
-                for (int i = 0; i < animated.Count; i++) animated[i].MarkDirtyRepaint();
-            }).Every(33);
-
-            // Camada de VFX de Fusão Cristalina centrada sobre o Pedestal do Altar
-            var gemBurst = new VisualElement { name = "GemWorkshopUpgradeVfxLayer", pickingMode = PickingMode.Ignore };
-            gemBurst.style.position = Position.Absolute;
-            gemBurst.style.left = 0; gemBurst.style.right = 0;
-            gemBurst.style.top = 0; gemBurst.style.bottom = 0;
-            gemBurst.style.display = DisplayStyle.None;
-            gemBurst.generateVisualContent += ctx =>
-            {
-                if (_forgeFxKind != ForgeNextGenFxKind.GemFusionSuccess && _forgeFxKind != ForgeNextGenFxKind.GemFusionFail)
-                    return;
-                Rect r = gemBurst.contentRect;
-                if (r.width < 16f || r.height < 16f) return;
-                float t = Mathf.Clamp01(_forgeFxElapsed / Mathf.Max(0.01f, _forgeFxDuration));
-                NextGenUpgradeCssVfx.PaintUpgradeBurst(
-                    ctx.painter2D,
-                    r,
-                    new Vector2(r.width * 0.52f, r.height * 0.40f),
-                    Mathf.Min(r.width, r.height) * 0.24f,
-                    t,
-                    _forgeFxPalette,
-                    _forgeFxKind == ForgeNextGenFxKind.GemFusionSuccess,
-                    1.08f);
-            };
-            sanctumRoot.Add(gemBurst);
-            _gemBurstOverlay = gemBurst;
-
-            if (_forgeFxKind == ForgeNextGenFxKind.GemFusionSuccess && !string.IsNullOrEmpty(_forgeFxTitle))
-            {
-                var gemPlaque = BuildHoloCelebrationPlaque(
-                    "GemWorkshopUpgradeHoloPlaque",
-                    _forgeFxKicker,
-                    _forgeFxTitle,
-                    _forgeFxSubtitle,
-                    _forgeFxPalette);
-                gemPlaque.style.top = 18;
-                sanctumRoot.Add(gemPlaque);
-                _gemHoloPlaque = gemPlaque;
-            }
-
-            root.Add(sanctumRoot);
-            ApplyForgeVfxVisualState();
         }
 
         // =====================================================================
@@ -6346,12 +6206,79 @@ namespace PlanetDiscover.Presentation.UI
             return list;
         }
 
+        private readonly struct DestinyCrystalVaultEntry
+        {
+            public readonly string CrystalId;
+            public readonly int FragmentNumber;
+            public readonly int Quantity;
+            public readonly ItemDefinition Def;
+
+            public DestinyCrystalVaultEntry(string crystalId, int fragmentNumber, int quantity, ItemDefinition def)
+            {
+                CrystalId = crystalId;
+                FragmentNumber = fragmentNumber;
+                Quantity = quantity;
+                Def = def;
+            }
+        }
+
+        private static List<DestinyCrystalVaultEntry> CollectOwnedDestinyCrystalEntries(InventorySystem inv)
+        {
+            var list = new List<DestinyCrystalVaultEntry>();
+            if (inv == null) return list;
+
+            var totals = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+            var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+            AccumulateDestinyCrystalStacks(inv.Stacks, totals, seen);
+            AccumulateDestinyCrystalStacks(inv.HistoricalStacks, totals, seen);
+
+            foreach (var crystalId in seen)
+            {
+                if (!totals.TryGetValue(crystalId, out int totalQty) || totalQty <= 0)
+                    continue;
+                var cDef = DestinyCrystalCatalog.GetById(crystalId);
+                int fragNum = cDef != null ? cDef.FragmentNumber : 0;
+                list.Add(new DestinyCrystalVaultEntry(crystalId, fragNum, totalQty, ItemCatalog.Get(crystalId)));
+            }
+
+            list.Sort((a, b) =>
+            {
+                int numCmp = a.FragmentNumber.CompareTo(b.FragmentNumber);
+                if (numCmp != 0) return numCmp;
+                return string.Compare(a.CrystalId, b.CrystalId, StringComparison.OrdinalIgnoreCase);
+            });
+            return list;
+        }
+
+        private static void AccumulateDestinyCrystalStacks(
+            List<ItemStack> stacks,
+            Dictionary<string, int> totals,
+            HashSet<string> seen)
+        {
+            if (stacks == null) return;
+            for (int i = 0; i < stacks.Count; i++)
+            {
+                var st = stacks[i];
+                if (st == null || st.Quantity <= 0 || !DestinyCrystalGems.IsDestinyCrystal(st.ItemId))
+                    continue;
+                string id = st.ItemId.Trim();
+                seen.Add(id);
+                totals[id] = totals.TryGetValue(id, out int prev) ? prev + st.Quantity : st.Quantity;
+            }
+        }
+
         private void EnsureValidSelectedGemSlot(CombatUnitState unit)
         {
             if (unit == null) return;
             string currentEq = EquipmentManager.GetEquippedItemId(unit, _selectedGemSlot);
-            if (!string.IsNullOrEmpty(currentEq) && GemSocketManager.GetMaxPossibleSlotCount(unit, _selectedGemSlot) > 0)
+            bool isCurrentSwordOfDestiny = _selectedGemSlot == EquipmentSlot.Weapon
+                                           && DestinyCrystalGems.IsSwordOfDestiny(currentEq);
+            if (!string.IsNullOrEmpty(currentEq)
+                && (GemSocketManager.GetMaxPossibleSlotCount(unit, _selectedGemSlot) > 0 || isCurrentSwordOfDestiny))
             {
+                if (isCurrentSwordOfDestiny && DestinyCrystalGems.IsDestinySocketIndex(_selectedGemSocketIndex))
+                    return;
                 int unlockedCur = GemSocketManager.GetUnlockedSlotCount(unit, _selectedGemSlot);
                 _selectedGemSocketIndex = unlockedCur > 0 ? Mathf.Clamp(_selectedGemSocketIndex, 0, unlockedCur - 1) : 0;
                 return;
@@ -6361,9 +6288,11 @@ namespace PlanetDiscover.Presentation.UI
             for (int i = 0; i < GemSocketRules.SocketableSlots.Length; i++)
             {
                 var sl = GemSocketRules.SocketableSlots[i];
-                if (string.IsNullOrEmpty(EquipmentManager.GetEquippedItemId(unit, sl))) continue;
+                string eqId = EquipmentManager.GetEquippedItemId(unit, sl);
+                if (string.IsNullOrEmpty(eqId)) continue;
                 if (fallback == EquipmentSlot.None) fallback = sl;
-                if (GemSocketManager.GetUnlockedSlotCount(unit, sl) > 0)
+                bool isSlSwordOfDestiny = sl == EquipmentSlot.Weapon && DestinyCrystalGems.IsSwordOfDestiny(eqId);
+                if (GemSocketManager.GetUnlockedSlotCount(unit, sl) > 0 || isSlSwordOfDestiny)
                 {
                     _selectedGemSlot = sl;
                     _selectedGemSocketIndex = FindFirstPreferredSocketIndex(unit, sl);
