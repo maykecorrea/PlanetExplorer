@@ -808,10 +808,18 @@
       progBox.classList.remove('hidden');
       shieldRow.classList.add('hidden');
       const pct = Math.round(st.progressPercent || 0);
-      const spd = st.speedBytesPerSec > 0
-        ? `${fmtBytes(st.speedBytesPerSec)}/s · ${fmtEta(st.etaSeconds)}`
-        : 'calculando velocidade...';
-      $('statusText').textContent = `Baixando atualização · ${pct}%`;
+      const rawStatus = st.statusText || 'Baixando atualização';
+      $('statusText').textContent = rawStatus.includes('%') ? rawStatus : `${rawStatus} · ${pct}%`;
+      let spd;
+      if (st.speedBytesPerSec > 0) {
+        spd = `${fmtBytes(st.speedBytesPerSec)}/s · ${fmtEta(st.etaSeconds)}`;
+      } else if (pct >= 90 || rawStatus.includes('Aplicando')) {
+        spd = 'Aplicando arquivos...';
+      } else if (rawStatus.includes('Validando') || rawStatus.includes('Reparando')) {
+        spd = `${pct}%`;
+      } else {
+        spd = 'calculando velocidade...';
+      }
       $('speedText').textContent = spd;
       $('progressFill').style.width = `${Math.max(1, Math.min(100, st.progressPercent || 0))}%`;
     } else if (st.state === 'update_available') {
@@ -830,9 +838,13 @@
     } else {
       const remaining = Math.max(0, (st.deltaDownloadBytes || 0) - (st.resumedBytes || 0));
       btn.classList.add('state-ready');
-      lbl.textContent = st.hasResumeData
-        ? (remaining > 0 ? `CONTINUAR (${fmtBytes(remaining)})` : 'CONTINUAR')
-        : (st.remoteVersion ? `INSTALAR (${fmtBytes(st.deltaDownloadBytes)})` : 'INSTALAR');
+      if (st.hasResumeData) {
+        lbl.textContent = remaining > 0 ? `CONTINUAR (${fmtBytes(remaining)})` : 'CONTINUAR';
+      } else if (st.state === 'error' && st.installedVersion) {
+        lbl.textContent = 'TENTAR NOVAMENTE';
+      } else {
+        lbl.textContent = st.remoteVersion ? `INSTALAR (${fmtBytes(st.deltaDownloadBytes)})` : 'INSTALAR';
+      }
       btn.onclick = () => {
         playUiSfx('play');
         post('installOrUpdate', { gameId: game.id });
