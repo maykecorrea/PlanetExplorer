@@ -250,12 +250,12 @@ namespace PlanetDiscover.Core.Mounts
                     ribbonTexturePath: TexAuroraRibbon,
                     haloTexturePath: TexShockRing,
                     particleScale: 0.42f, auraLightIntensity: 1.55f, auraLightRange: 4.8f,
-                    locomotionBobAmplitude: 0.055f, locomotionBobFrequency: 2.6f,
-                    wingSwayAmplitudeDeg: 2.2f, stridePitchDeg: 3.2f,
+                    locomotionBobAmplitude: 0f, locomotionBobFrequency: 2.6f,
+                    wingSwayAmplitudeDeg: 0f, stridePitchDeg: 0f,
                     spawnWingtipTrails: false, spawnThrusterPlumes: true,
                     spawnOrbitingHalo: false, spawnSteppingPlatforms: true,
                     steppingPlatformInterval: 0.24f, steppingPlatformRadius: 1.15f, orbitingRingCount: 0,
-                    emissivePulseSpeed: 3.4f, emissivePulseMin: 0.85f, emissivePulseMax: 1.45f,
+                    emissivePulseSpeed: 1.8f, emissivePulseMin: 0.90f, emissivePulseMax: 1.18f,
                     summaryKey: "mount.vfx.zephyr"),
 
                 new MountVfxProfile(
@@ -292,12 +292,12 @@ namespace PlanetDiscover.Core.Mounts
                     ribbonTexturePath: TexAuroraRibbon,
                     haloTexturePath: TexClockwork,
                     particleScale: 0.44f, auraLightIntensity: 1.65f, auraLightRange: 5.2f,
-                    locomotionBobAmplitude: 0.065f, locomotionBobFrequency: 2.1f,
-                    wingSwayAmplitudeDeg: 3.4f, stridePitchDeg: 2.6f,
+                    locomotionBobAmplitude: 0f, locomotionBobFrequency: 2.1f,
+                    wingSwayAmplitudeDeg: 0f, stridePitchDeg: 0f,
                     spawnWingtipTrails: true, spawnThrusterPlumes: true,
                     spawnOrbitingHalo: true, spawnSteppingPlatforms: false,
                     steppingPlatformInterval: 0.28f, steppingPlatformRadius: 1.45f, orbitingRingCount: 2,
-                    emissivePulseSpeed: 2.6f, emissivePulseMin: 0.90f, emissivePulseMax: 1.40f,
+                    emissivePulseSpeed: 1.6f, emissivePulseMin: 0.90f, emissivePulseMax: 1.18f,
                     summaryKey: "mount.vfx.solaris_skiff"),
 
                 new MountVfxProfile(
@@ -418,12 +418,12 @@ namespace PlanetDiscover.Core.Mounts
                     ribbonTexturePath: TexHexCircuit,
                     haloTexturePath: TexClockwork,
                     particleScale: 0.45f, auraLightIntensity: 1.85f, auraLightRange: 5.8f,
-                    locomotionBobAmplitude: 0.070f, locomotionBobFrequency: 3.2f,
-                    wingSwayAmplitudeDeg: 2.6f, stridePitchDeg: 3.6f,
+                    locomotionBobAmplitude: 0f, locomotionBobFrequency: 3.2f,
+                    wingSwayAmplitudeDeg: 0f, stridePitchDeg: 0f,
                     spawnWingtipTrails: false, spawnThrusterPlumes: true,
                     spawnOrbitingHalo: true, spawnSteppingPlatforms: true,
                     steppingPlatformInterval: 0.18f, steppingPlatformRadius: 1.36f, orbitingRingCount: 3,
-                    emissivePulseSpeed: 3.6f, emissivePulseMin: 0.86f, emissivePulseMax: 1.62f,
+                    emissivePulseSpeed: 1.9f, emissivePulseMin: 0.90f, emissivePulseMax: 1.18f,
                     summaryKey: "mount.vfx.void_prism_drill"),
 
                 new MountVfxProfile(

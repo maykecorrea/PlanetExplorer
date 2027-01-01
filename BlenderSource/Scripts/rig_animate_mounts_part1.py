@@ -19,6 +19,7 @@ Usage (headless Blender 4.0.2, stripping pyenv shims so Blender uses system nump
 
 from __future__ import annotations
 
+import argparse
 import hashlib
 import math
 import os
@@ -42,7 +43,7 @@ QA_DIR = Path(
         "/home/antigravity/.gemini/jetski/brain/v1/default/jetski_remote_agents_3p_devbox/983b108c-e908-451b-a069-fa2ba65ec636",
     )
 )
-QA_SHEET_PATH = QA_DIR / "mounts_rig_part1_qa.png"
+QA_SHEET_PATH = Path(os.environ.get("MOUNT_RIG_QA_SHEET", str(QA_DIR / "mounts_rig_part1_qa.png")))
 SCRATCH_DIR = Path("/tmp/mounts_rig_part1_qa")
 
 FPS = 30
@@ -482,48 +483,28 @@ def make_solaris_skiff_rig(me: bpy.types.Mesh):
         w["Body"] = max(0.0, 1.0 - assigned)
         return w
 
-    def pose_idle(t: float):
-        tau = 2.0 * math.pi * t
-        bob = 0.055 * math.sin(tau)
-        return {
-            "Body": (rot_xyz_deg(1.6 * math.sin(tau - 0.3), 1.8 * math.sin(tau + 0.6), 0.0), Vector((0.0, 0.0, bob))),
-            "HoverCore": (rot_xyz_deg(0.0, 5.0 * math.sin(tau * 2.0), 0.0), Vector((0.0, -0.012 * math.sin(tau * 2.0), 0.0))),
-            "Wing_L_1": (wing_arm_rot(+1.0, 5.5 * math.sin(tau), 2.5 * math.cos(tau)), None),
-            "Wing_L_2": (wing_arm_rot(+1.0, 7.5 * math.sin(tau - 0.5), 0.0, 2.0 * math.sin(tau)), None),
-            "Wing_R_1": (wing_arm_rot(-1.0, 5.5 * math.sin(tau), 2.5 * math.cos(tau)), None),
-            "Wing_R_2": (wing_arm_rot(-1.0, 7.5 * math.sin(tau - 0.5), 0.0, 2.0 * math.sin(tau)), None),
-            "Rudder": (rot_xyz_deg(0.0, 0.0, 6.0 * math.sin(tau - 0.4)), None),
-            "Thruster": (rot_xyz_deg(4.0 * math.sin(tau + 0.2), 0.0, 0.0), None),
-        }
+    def pose_idle(_t: float):
+        # Sleek anti-grav hover poise: runtime HoverVehicleMotionRules owns gentle bob/bank.
+        # Body, HoverCore, sails, rudder, and thruster remain dead-level at rest.
+        return {}
 
-    def pose_run(t: float):
-        tau = 2.0 * math.pi * t
-        bob = 0.045 * math.sin(2.0 * tau)
+    def pose_run(_t: float):
+        # Subtle static aero-tuck (max deflection ~3.18 deg <= 3.5 deg, zero oscillation).
         return {
-            "Body": (rot_xyz_deg(6.5 + 2.2 * math.sin(2.0 * tau), 4.0 * math.sin(tau), 0.0), Vector((0.0, 0.0, bob))),
-            "HoverCore": (rot_xyz_deg(0.0, 10.0 * math.sin(2.0 * tau), 0.0), Vector((0.0, -0.025 * math.sin(2.0 * tau), 0.0))),
-            "Wing_L_1": (wing_arm_rot(+1.0, -5.0 + 4.5 * math.sin(2.0 * tau), 10.0, 4.0), None),
-            "Wing_L_2": (wing_arm_rot(+1.0, 6.0 * math.sin(2.0 * tau - 0.5), 5.0), None),
-            "Wing_R_1": (wing_arm_rot(-1.0, -5.0 + 4.5 * math.sin(2.0 * tau), 10.0, 4.0), None),
-            "Wing_R_2": (wing_arm_rot(-1.0, 6.0 * math.sin(2.0 * tau - 0.5), 5.0), None),
-            "Rudder": (rot_xyz_deg(-4.0, 0.0, 8.5 * math.sin(tau)), None),
-            "Thruster": (rot_xyz_deg(12.0 + 3.0 * math.sin(2.0 * tau), 0.0, 0.0), None),
+            "Wing_L_1": (wing_arm_rot(+1.0, -1.5, 2.8), None),
+            "Wing_R_1": (wing_arm_rot(-1.0, -1.5, 2.8), None),
         }
 
     def pose_fly(t: float):
         tau = 2.0 * math.pi * t
-        flap1 = 22.0 * math.sin(tau) + 3.0
-        flap2 = 20.0 * math.sin(tau - 0.72)
-        bob = 0.08 * math.sin(tau - 1.25)
+        # Calm glider dihedral with barely perceptible airflow breathing (max deflection ~3.33 deg <= 3.5 deg).
         return {
-            "Body": (rot_xyz_deg(-3.5 + 3.0 * math.sin(tau + 0.4), 5.5 * math.sin(tau + 0.8), 0.0), Vector((0.0, 0.0, bob))),
-            "HoverCore": (rot_xyz_deg(-2.0, 14.0 * math.sin(tau * 2.0), 0.0), Vector((0.0, -0.02 * math.sin(tau * 2.0), 0.0))),
-            "Wing_L_1": (wing_arm_rot(+1.0, flap1, 4.0 * math.cos(tau), 5.0 * math.cos(tau)), None),
-            "Wing_L_2": (wing_arm_rot(+1.0, flap2, 3.0 * math.sin(tau - 0.6), 4.0 * math.cos(tau - 0.6)), None),
-            "Wing_R_1": (wing_arm_rot(-1.0, flap1, 4.0 * math.cos(tau), 5.0 * math.cos(tau)), None),
-            "Wing_R_2": (wing_arm_rot(-1.0, flap2, 3.0 * math.sin(tau - 0.6), 4.0 * math.cos(tau - 0.6)), None),
-            "Rudder": (rot_xyz_deg(-3.0 * math.sin(tau), 0.0, 9.0 * math.sin(tau - 0.5)), None),
-            "Thruster": (rot_xyz_deg(-10.0 + 4.0 * math.sin(tau + 0.3), 0.0, 0.0), None),
+            "Wing_L_1": (wing_arm_rot(+1.0, 1.8 + 1.0 * math.sin(tau), 1.8), None),
+            "Wing_L_2": (wing_arm_rot(+1.0, 0.7 * math.sin(tau - 0.5)), None),
+            "Wing_R_1": (wing_arm_rot(-1.0, 1.8 + 1.0 * math.sin(tau), 1.8), None),
+            "Wing_R_2": (wing_arm_rot(-1.0, 0.7 * math.sin(tau - 0.5)), None),
+            "Rudder": (rot_xyz_deg(0.0, 0.0, 0.6 * math.sin(tau - 0.5)), None),
+            "Thruster": (rot_xyz_deg(-1.5, 0.0, 0.0), None),
         }
 
     return bones, weights, "Body", {"Idle": pose_idle, "Run": pose_run, "Fly": pose_fly}
@@ -1040,7 +1021,7 @@ def make_zephyr_speeder_rig(me: bpy.types.Mesh):
         if nose_mask > 1e-4:
             w["NoseVane"] = nose_mask
 
-        pod_mask = smoothstep(0.32, 0.48, ax) * smoothstep(-0.88, -0.58, y) * smoothstep(0.66, 0.36, y) * (1.0 - nose_mask)
+        pod_mask = smoothstep(0.24, 0.58, ax) * smoothstep(-0.96, -0.52, y) * smoothstep(0.76, 0.30, y) * (1.0 - nose_mask)
         if pod_mask > 1e-4:
             side = "L" if x >= 0.0 else "R"
             w[f"Thruster_{side}"] = pod_mask
@@ -1054,40 +1035,25 @@ def make_zephyr_speeder_rig(me: bpy.types.Mesh):
         w["Body"] = max(0.0, 1.0 - sum(w.values()))
         return w
 
-    def pose_idle(t: float):
-        tau = 2.0 * math.pi * t
-        bob = 0.06 * math.sin(tau)
-        return {
-            "Body": (rot_xyz_deg(1.8 * math.sin(tau - 0.35), 2.2 * math.sin(tau + 0.7), 0.0), Vector((0.0, 0.0, bob))),
-            "NoseVane": (rot_xyz_deg(-2.2 * math.sin(tau), 0.0, 0.0), None),
-            "Thruster_L": (rot_xyz_deg(4.5 * math.sin(tau + 0.2), -2.5 * math.sin(tau), 0.0), None),
-            "Thruster_R": (rot_xyz_deg(4.5 * math.sin(tau + 0.2), +2.5 * math.sin(tau), 0.0), None),
-            "Fin_L": (rot_xyz_deg(0.0, 3.0 * math.sin(tau - 0.3), 2.5 * math.sin(tau)), None),
-            "Fin_R": (rot_xyz_deg(0.0, -3.0 * math.sin(tau - 0.3), -2.5 * math.sin(tau)), None),
-        }
+    def pose_idle(_t: float):
+        # Sleek dead-level anti-grav hover poise: runtime HoverVehicleMotionRules owns gentle float/bank.
+        return {}
 
-    def pose_run(t: float):
-        tau = 2.0 * math.pi * t
-        bob = 0.045 * math.sin(2.0 * tau)
+    def pose_run(_t: float):
+        # Subtle static +2.0 deg forward thrust vector; Body, NoseVane, Fin_L/R remain exact identity.
         return {
-            "Body": (rot_xyz_deg(8.0 + 2.0 * math.sin(2.0 * tau), 5.0 * math.sin(tau), 0.0), Vector((0.0, 0.0, bob))),
-            "NoseVane": (rot_xyz_deg(4.5 + 1.5 * math.sin(2.0 * tau), 0.0, 0.0), None),
-            "Thruster_L": (rot_xyz_deg(10.0 + 3.0 * math.sin(2.0 * tau), -4.0, 3.5), None),
-            "Thruster_R": (rot_xyz_deg(10.0 + 3.0 * math.sin(2.0 * tau), +4.0, -3.5), None),
-            "Fin_L": (rot_xyz_deg(-4.0, -5.0, 6.0 + 2.0 * math.sin(2.0 * tau)), None),
-            "Fin_R": (rot_xyz_deg(-4.0, +5.0, -6.0 - 2.0 * math.sin(2.0 * tau)), None),
+            "Thruster_L": (rot_xyz_deg(2.0, 0.0, 0.0), None),
+            "Thruster_R": (rot_xyz_deg(2.0, 0.0, 0.0), None),
         }
 
     def pose_fly(t: float):
         tau = 2.0 * math.pi * t
-        bob = 0.09 * math.sin(tau)
+        # Fixed sleek ~1.49 deg roll/yaw trim on fins (zero flapping) and calm -2.5 +/- 0.6 deg hover vector.
         return {
-            "Body": (rot_xyz_deg(-5.5 + 2.5 * math.cos(tau), 6.5 * math.sin(tau + 0.5), 0.0), Vector((0.0, 0.0, bob))),
-            "NoseVane": (rot_xyz_deg(-5.5 + 2.0 * math.sin(tau), 0.0, 0.0), None),
-            "Thruster_L": (rot_xyz_deg(-11.0 + 4.0 * math.sin(tau), -10.0 - 4.0 * math.cos(tau), 0.0), None),
-            "Thruster_R": (rot_xyz_deg(-11.0 + 4.0 * math.sin(tau), +10.0 + 4.0 * math.cos(tau), 0.0), None),
-            "Fin_L": (rot_xyz_deg(-3.0, -8.0 - 3.5 * math.sin(tau), 7.0), None),
-            "Fin_R": (rot_xyz_deg(-3.0, +8.0 + 3.5 * math.sin(tau), -7.0), None),
+            "Thruster_L": (rot_xyz_deg(-2.5 + 0.6 * math.sin(tau), 0.0, 0.0), None),
+            "Thruster_R": (rot_xyz_deg(-2.5 + 0.6 * math.sin(tau), 0.0, 0.0), None),
+            "Fin_L": (wing_arm_rot(+1.0, 1.1, 1.0), None),
+            "Fin_R": (wing_arm_rot(-1.0, 1.1, 1.0), None),
         }
 
     return bones, weights, "Body", {"Idle": pose_idle, "Run": pose_run, "Fly": pose_fly}
@@ -1138,42 +1104,27 @@ def make_void_prism_drill_rig(me: bpy.types.Mesh):
 
     def pose_idle(t: float):
         tau = 2.0 * math.pi * t
-        bob = 0.065 * math.sin(tau)
         return {
-            "Body": (rot_xyz_deg(1.5 * math.sin(tau - 0.4), 2.0 * math.sin(tau + 0.6), 0.0), Vector((0.0, 0.0, bob))),
-            # Gentle harmonic drill twist + subtle axial breathing
-            "PrismDrill": (rot_xyz_deg(0.0, 14.0 * math.sin(tau), 0.0), Vector((0.0, -0.025 * math.sin(tau * 2.0), 0.0))),
-            # Sacred floating halo ring bob & gentle counter-sway
-            "HaloRing": (rot_xyz_deg(3.5 * math.sin(tau + 0.5), 4.0 * math.cos(tau), 5.0 * math.sin(tau)), Vector((0.0, 0.0, 0.045 * math.sin(tau - 0.4)))),
-            "Pod_L": (rot_xyz_deg(0.0, -5.0 * math.sin(tau + 0.3), 0.0), Vector((0.0, 0.0, 0.025 * math.sin(tau + 0.6)))),
-            "Pod_R": (rot_xyz_deg(0.0, +5.0 * math.sin(tau + 0.3), 0.0), Vector((0.0, 0.0, 0.025 * math.sin(tau + 0.6)))),
-            "ThrusterCore": (rot_xyz_deg(3.0 * math.sin(tau * 2.0), 0.0, 0.0), Vector((0.0, 0.02 * math.sin(tau * 2.0), 0.0))),
+            # Serene crystal hum (Body exact identity; ThrusterCore and Pod_L/R exact identity).
+            "PrismDrill": (rot_xyz_deg(0.0, 2.0 * math.sin(tau), 0.0), Vector((0.0, -0.002 * math.sin(tau * 2.0), 0.0))),
+            # Calm sacred levitation (<= 1.2 deg drift, +/-0.012m float).
+            "HaloRing": (rot_xyz_deg(0.7 * math.sin(tau + 0.5), 0.8 * math.cos(tau), 0.6 * math.sin(tau)), Vector((0.0, 0.0, 0.012 * math.sin(tau - 0.4)))),
         }
 
     def pose_run(t: float):
         tau = 2.0 * math.pi * t
-        bob = 0.055 * math.sin(2.0 * tau)
         return {
-            "Body": (rot_xyz_deg(7.0 + 2.0 * math.sin(2.0 * tau), 4.0 * math.sin(tau), 0.0), Vector((0.0, 0.0, bob))),
-            # Brisk harmonic drilling pulse + thrust surge
-            "PrismDrill": (rot_xyz_deg(0.0, 20.0 * math.sin(tau) + 8.0 * math.sin(2.0 * tau), 0.0), Vector((0.0, -0.045 * math.sin(tau), 0.0))),
-            "HaloRing": (rot_xyz_deg(-8.0 + 4.0 * math.sin(2.0 * tau), -6.0 * math.sin(tau), 8.0 * math.cos(tau)), Vector((0.0, 0.0, 0.055 * math.sin(2.0 * tau - 0.5)))),
-            "Pod_L": (rot_xyz_deg(8.0, -9.0 * math.sin(2.0 * tau), 5.0), None),
-            "Pod_R": (rot_xyz_deg(8.0, +9.0 * math.sin(2.0 * tau), -5.0), None),
-            "ThrusterCore": (rot_xyz_deg(6.0 + 4.0 * math.sin(2.0 * tau), 0.0, 0.0), Vector((0.0, 0.035 * math.sin(2.0 * tau), 0.0))),
+            "PrismDrill": (rot_xyz_deg(0.0, 3.0 * math.sin(tau), 0.0), Vector((0.0, -0.003 * math.sin(tau), 0.0))),
+            "HaloRing": (rot_xyz_deg(0.8 * math.sin(tau + 0.3), 0.7 * math.cos(tau), 0.6 * math.sin(tau)), Vector((0.0, 0.0, 0.013 * math.sin(tau - 0.4)))),
         }
 
     def pose_fly(t: float):
         tau = 2.0 * math.pi * t
-        bob = 0.11 * math.sin(tau)
         return {
-            "Body": (rot_xyz_deg(-4.5 + 2.5 * math.cos(tau), 5.5 * math.sin(tau + 0.4), 0.0), Vector((0.0, 0.0, bob))),
-            # High-resonance void flight drill pulse!
-            "PrismDrill": (rot_xyz_deg(0.0, 26.0 * math.sin(tau) + 10.0 * math.sin(2.0 * tau), 0.0), Vector((0.0, -0.055 * math.sin(tau), 0.0))),
-            "HaloRing": (rot_xyz_deg(-5.0 + 6.0 * math.sin(tau), 10.0 * math.sin(tau), 12.0 * math.cos(tau)), Vector((0.0, 0.0, 0.08 * math.sin(tau - 0.5)))),
-            "Pod_L": (rot_xyz_deg(-6.0, -14.0 * math.sin(tau), 6.0 * math.cos(tau)), Vector((0.03 * math.sin(tau), 0.0, 0.04 * math.sin(tau)))),
-            "Pod_R": (rot_xyz_deg(-6.0, +14.0 * math.sin(tau), -6.0 * math.cos(tau)), Vector((-0.03 * math.sin(tau), 0.0, 0.04 * math.sin(tau)))),
-            "ThrusterCore": (rot_xyz_deg(-8.0 + 5.0 * math.sin(2.0 * tau), 0.0, 0.0), Vector((0.0, 0.045 * math.sin(2.0 * tau), 0.0))),
+            "PrismDrill": (rot_xyz_deg(0.0, 3.5 * math.sin(tau), 0.0), Vector((0.0, -0.004 * math.sin(tau), 0.0))),
+            "HaloRing": (rot_xyz_deg(0.85 * math.sin(tau), 0.85 * math.cos(tau), 0.7 * math.sin(tau + 0.4)), Vector((0.0, 0.0, 0.014 * math.sin(tau - 0.5)))),
+            "Pod_L": (rot_xyz_deg(0.0, -0.8 * math.sin(tau), 0.0), Vector((0.0, 0.0, 0.008 * math.sin(tau)))),
+            "Pod_R": (rot_xyz_deg(0.0, +0.8 * math.sin(tau), 0.0), Vector((0.0, 0.0, 0.008 * math.sin(tau)))),
         }
 
     return bones, weights, "Body", {"Idle": pose_idle, "Run": pose_run, "Fly": pose_fly}
@@ -1236,9 +1187,9 @@ def build_clip_yaml(guid: str, clip_name: str, take_name: str, first_frame: int,
 
 
 def patch_fbx_meta(meta_path: Path, mid: str, take_map: Dict[str, str]) -> None:
-    text = meta_path.read_text(encoding="utf-8")
-    # Preserve CRLF? Repo standard for these metas is LF.
-    text = text.replace("\r\n", "\n")
+    orig_text = meta_path.read_text(encoding="utf-8")
+    # Preserve pure LF repo standard for these metas.
+    text = orig_text.replace("\r\n", "\n")
 
     guid_m = re.search(r"^guid:\s*([0-9a-f]{32})\s*$", text, re.MULTILINE)
     assert guid_m, f"Missing lowercase guid in {meta_path}"
@@ -1272,7 +1223,8 @@ def patch_fbx_meta(meta_path: Path, mid: str, take_map: Dict[str, str]) -> None:
     assert re.search(r"(?m)^\s*animationType:\s*1\s*$", text)
     assert "\r" not in text
 
-    meta_path.write_text(text, encoding="utf-8", newline="\n")
+    if text != orig_text:
+        meta_path.write_text(text, encoding="utf-8", newline="\n")
 
 
 # ---------------------------------------------------------------------------
@@ -1382,11 +1334,13 @@ def verify_and_render_qa(
         f"{mid}: expected exact Idle/Run/Fly actions, got {list(actions_by_short.keys())}"
     )
 
-    # Check rest edge lengths and peak-pose edge stretch across all 3 actions
+    # Check rest edge lengths, peak-pose edge stretch, and per-bone motion spans across all 3 actions
     rest_lengths = [(me.vertices[e.vertices[0]].co - me.vertices[e.vertices[1]].co).length for e in me.edges]
     max_stretch = 1.0
     stretch_info = {}
-    for cname, f0, f1 in CLIP_SPECS:
+    bone_motion: Dict[str, Dict[str, dict]] = {}
+    bnames = [b.name for b in arm.data.bones]
+    for cname, _f0, _f1 in CLIP_SPECS:
         act = actions_by_short[cname]
         arm.animation_data.action = act
         af0, af1 = int(round(act.frame_range[0])), int(round(act.frame_range[1]))
@@ -1398,6 +1352,38 @@ def verify_and_render_qa(
             c_max = max(c_max, r)
         stretch_info[cname] = round(c_max, 2)
         max_stretch = max(max_stretch, c_max)
+
+        locs_by_bone: Dict[str, List[Vector]] = {bn: [] for bn in bnames}
+        quats_by_bone: Dict[str, List[Quaternion]] = {bn: [] for bn in bnames}
+        for f in range(af0, af1 + 1):
+            bpy.context.scene.frame_set(f)
+            for bn in bnames:
+                pb = arm.pose.bones[bn]
+                locs_by_bone[bn].append(pb.location.copy())
+                quats_by_bone[bn].append(pb.rotation_quaternion.normalized())
+        clip_motion: Dict[str, dict] = {}
+        for bn in bnames:
+            ls = locs_by_bone[bn]
+            qs = quats_by_bone[bn]
+            lmin = Vector((min(v.x for v in ls), min(v.y for v in ls), min(v.z for v in ls)))
+            lmax = Vector((max(v.x for v in ls), max(v.y for v in ls), max(v.z for v in ls)))
+            loc_span = (lmax - lmin).length
+            max_loc_off = max(v.length for v in ls)
+            max_rot_deg = max(math.degrees((q if q.w >= 0.0 else -q).angle) for q in qs)
+            # Pairwise angle span relative to frame 0
+            q0 = qs[0]
+            rot_span_deg = max(math.degrees(q0.rotation_difference(q).angle) for q in qs)
+            loop_loc_err = (ls[-1] - ls[0]).length
+            loop_rot_deg = math.degrees(qs[-1].rotation_difference(qs[0]).angle)
+            clip_motion[bn] = {
+                "loc_span": round(loc_span, 5),
+                "max_loc": round(max_loc_off, 5),
+                "rot_span": round(rot_span_deg, 3),
+                "max_rot": round(max_rot_deg, 3),
+                "loop_loc": round(loop_loc_err, 5),
+                "loop_rot": round(loop_rot_deg, 4),
+            }
+        bone_motion[cname] = clip_motion
 
     # Bind textures for crisp QA rendering
     mat = create_clean_pbr_material(mid, for_render=True)
@@ -1472,13 +1458,14 @@ def verify_and_render_qa(
         "take_map": take_map,
         "stretch": stretch_info,
         "max_stretch": round(max_stretch, 2),
+        "bone_motion": bone_motion,
         "bytes_before": orig_size,
         "bytes_after": fbx_path.stat().st_size,
     }
     return take_map, report
 
 
-def compose_qa_sheet(reports: List[dict]) -> None:
+def compose_qa_sheet(reports: List[dict], qa_sheet_path: Path = QA_SHEET_PATH) -> None:
     from PIL import Image, ImageDraw
 
     tw, th = 400, 300
@@ -1508,9 +1495,9 @@ def compose_qa_sheet(reports: List[dict]) -> None:
             draw.rectangle([c * tw + 6, y0 + hdr_h + 6, c * tw + 132, y0 + hdr_h + 24], fill=(10, 12, 18))
             draw.text((c * tw + 11, y0 + hdr_h + 9), lbl, fill=(255, 232, 125))
 
-    QA_DIR.mkdir(parents=True, exist_ok=True)
-    sheet.save(QA_SHEET_PATH, optimize=True)
-    print(f"[QA SHEET] {QA_SHEET_PATH} ({QA_SHEET_PATH.stat().st_size // 1024} KB)", flush=True)
+    qa_sheet_path.parent.mkdir(parents=True, exist_ok=True)
+    sheet.save(qa_sheet_path, optimize=True)
+    print(f"[QA SHEET] {qa_sheet_path} ({qa_sheet_path.stat().st_size // 1024} KB)", flush=True)
 
 
 # ---------------------------------------------------------------------------
@@ -1527,6 +1514,66 @@ def ensure_orig_source(mid: str, repo_fbx: Path) -> Path:
     if not cached.exists():
         shutil.copy2(repo_fbx, cached)
     return cached
+
+
+def _world_bbox(obj: bpy.types.Object) -> Tuple[Vector, Vector]:
+    mw = obj.matrix_world
+    wpts = [mw @ v.co for v in obj.data.vertices]
+    return (
+        Vector((min(p.x for p in wpts), min(p.y for p in wpts), min(p.z for p in wpts))),
+        Vector((max(p.x for p in wpts), max(p.y for p in wpts), max(p.z for p in wpts))),
+    )
+
+
+def strip_existing_armature(mid: str, obj: bpy.types.Object) -> Tuple[int, Vector, Vector]:
+    """Reset any imported armature to identity rest pose, unparent mesh keeping transform,
+    delete Armature modifiers/vertex groups/objects/actions, and return pre-strip tris & world bbox."""
+    old_arms = [o for o in bpy.data.objects if o.type == "ARMATURE"]
+    for a in old_arms:
+        if a.animation_data:
+            a.animation_data.action = None
+            for tr in list(a.animation_data.nla_tracks):
+                a.animation_data.nla_tracks.remove(tr)
+            a.animation_data_clear()
+        for pb in a.pose.bones:
+            pb.location = Vector((0.0, 0.0, 0.0))
+            pb.rotation_quaternion = Quaternion((1.0, 0.0, 0.0, 0.0))
+            pb.rotation_euler = Euler((0.0, 0.0, 0.0), "XYZ")
+            pb.scale = Vector((1.0, 1.0, 1.0))
+
+    bpy.context.scene.frame_set(1)
+    bpy.context.view_layer.update()
+
+    pre_tris = count_tris(obj.data)
+    pre_bmin, pre_bmax = _world_bbox(obj)
+
+    # Remove Armature modifiers and vertex groups cleanly
+    for md in list(obj.modifiers):
+        if md.type == "ARMATURE":
+            obj.modifiers.remove(md)
+    if obj.vertex_groups:
+        obj.vertex_groups.clear()
+
+    # Unparent mesh preserving exact world transform
+    if obj.parent is not None:
+        mw = obj.matrix_world.copy()
+        obj.parent = None
+        obj.matrix_parent_inverse = Matrix.Identity(4)
+        obj.matrix_world = mw
+
+    # Delete old armature objects and datablocks + purge imported actions so only new clips export
+    for a in old_arms:
+        bpy.data.objects.remove(a, do_unlink=True)
+    for act in list(bpy.data.actions):
+        bpy.data.actions.remove(act, do_unlink=True)
+    for ad in list(bpy.data.armatures):
+        if ad.users == 0:
+            bpy.data.armatures.remove(ad, do_unlink=True)
+
+    bpy.context.view_layer.update()
+    if old_arms:
+        print(f"  [{mid}] Stripped {len(old_arms)} existing armature(s) and purged old actions", flush=True)
+    return pre_tris, pre_bmin, pre_bmax
 
 
 def process_mount(mid: str) -> dict:
@@ -1548,13 +1595,26 @@ def process_mount(mid: str) -> dict:
     obj.name = mid
     obj.data.name = f"{mid}_Mesh"
 
+    # Strip any pre-existing armature/actions before applying transforms so rest pose is preserved verbatim
+    pre_tris, pre_bmin, pre_bmax = strip_existing_armature(mid, obj)
+
     # Apply imported transform so Blender Z-up, nose -Y, left +X is pure (0,0,0)
     bpy.ops.object.select_all(action="DESELECT")
     obj.select_set(True)
     bpy.context.view_layer.objects.active = obj
     bpy.ops.object.transform_apply(location=True, rotation=True, scale=True)
 
+    post_bmin, post_bmax = _world_bbox(obj)
+    apply_err = max(
+        max(abs(post_bmin[k] - pre_bmin[k]), abs(post_bmax[k] - pre_bmax[k])) for k in range(3)
+    )
+    assert apply_err < 0.02, (
+        f"{mid}: transform_apply bbox drift {apply_err:.4f}m "
+        f"(pre {pre_bmin}..{pre_bmax} vs post {post_bmin}..{post_bmax})"
+    )
+
     orig_tris = count_tris(obj.data)
+    assert orig_tris == pre_tris, f"{mid}: tri count changed during strip/apply {pre_tris} -> {orig_tris}!"
     v_before, v_after, loose_stripped = strip_loose_vertices(obj)
     tris_after = count_tris(obj.data)
     assert tris_after == orig_tris, f"{mid}: tri count changed {orig_tris} -> {tris_after}!"
@@ -1624,14 +1684,15 @@ def process_mount(mid: str) -> dict:
     rep["verts_before"] = v_before
     rep["verts_after"] = v_after
     rep["skin_stats"] = skin_stats
+    rep["apply_err_m"] = round(apply_err, 5)
 
     # Surgically update .fbx.meta preserving guid + externalObjects + bakeAxisConversion: 0
     patch_fbx_meta(meta_path, mid, take_map)
 
     print(
         f"[OK] {mid} | loose_stripped={loose_stripped} ({v_before}->{v_after}) | "
-        f"bones={rep['bones']} | tris={rep['tris']} | dim_err={rep['dim_err_pct']:.3f}% | "
-        f"stretch={rep['stretch']} | max_inf={skin_stats['max_inf']} | "
+        f"bones={rep['bones']} | tris={rep['tris']} | apply_err={rep['apply_err_m']:.5f}m | "
+        f"dim_err={rep['dim_err_pct']:.3f}% | stretch={rep['stretch']} | max_inf={skin_stats['max_inf']} | "
         f"size={orig_size // 1024}KB->{rep['bytes_after'] // 1024}KB | "
         f"takes={list(take_map.values())}",
         flush=True,
@@ -1639,14 +1700,41 @@ def process_mount(mid: str) -> dict:
     return rep
 
 
+def parse_args() -> argparse.Namespace:
+    argv = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
+    parser = argparse.ArgumentParser(description="Rig, animate, export, and QA mount FBXs (part 1).")
+    parser.add_argument(
+        "--only",
+        type=str,
+        default="",
+        help="Comma-separated subset of mount IDs to process (e.g. mount_anu_solaris_skiff,mount_anu_zephyr_speeder).",
+    )
+    parser.add_argument(
+        "--qa-sheet",
+        type=str,
+        default="",
+        help="Optional output path override for the QA contact sheet PNG.",
+    )
+    return parser.parse_args(argv)
+
+
 def main():
+    args = parse_args()
+    if args.only.strip():
+        selected = [x.strip() for x in args.only.split(",") if x.strip()]
+        unknown = [x for x in selected if x not in MOUNTS]
+        assert not unknown, f"Unknown mount ID(s) in --only: {unknown} (valid: {MOUNTS})"
+    else:
+        selected = list(MOUNTS)
+
+    qa_sheet_path = Path(args.qa_sheet) if args.qa_sheet.strip() else QA_SHEET_PATH
     SCRATCH_DIR.mkdir(parents=True, exist_ok=True)
     reports = []
-    for mid in MOUNTS:
+    for mid in selected:
         reports.append(process_mount(mid))
-    compose_qa_sheet(reports)
+    compose_qa_sheet(reports, qa_sheet_path)
 
-    # Also validate exact FBX binary LocalStart/LocalStop metadata via quick summary
+    # Also validate exact metrics summary including per-bone motion spans
     print("=== SUMMARY ===", flush=True)
     for rep in reports:
         assert rep["loose_after"] == 0, f"{rep['mid']}: loose verts remain!"
@@ -1656,11 +1744,26 @@ def main():
         print(
             f"  {rep['mid']:26s} bones={rep['bones']:2d} tris={rep['tris']} "
             f"loose_stripped={rep['loose_stripped']:6d} "
-            f"verts={rep['verts_after']:5d} max_stretch={rep['max_stretch']:.2f} "
+            f"verts={rep['verts_after']:5d} dim_err={rep['dim_err_pct']:.3f}% "
+            f"max_stretch={rep['max_stretch']:.2f} "
             f"actions={rep['actions']} "
             f"bytes={rep['bytes_before']//1024}KB->{rep['bytes_after']//1024}KB",
             flush=True,
         )
+        for cname in ("Idle", "Run", "Fly"):
+            cm = rep["bone_motion"][cname]
+            moved = [
+                f"{bn}(loc={m['loc_span']:.4f}m/max={m['max_loc']:.4f}m, rot={m['max_rot']:.2f}d/span={m['rot_span']:.2f}d, loop={m['loop_loc']:.4f}m/{m['loop_rot']:.3f}d)"
+                for bn, m in cm.items()
+                if m["loc_span"] > 1e-4 or m["max_loc"] > 1e-4 or m["max_rot"] > 1e-3 or m["rot_span"] > 1e-3
+            ]
+            body_m = cm.get("Body")
+            body_str = (
+                f"Body[loc={body_m['loc_span']:.4f}m, max_rot={body_m['max_rot']:.2f}d]"
+                if body_m
+                else ""
+            )
+            print(f"    {cname:4s}: {body_str} active={moved if moved else ['NONE (exact identity)']}", flush=True)
 
 
 if __name__ == "__main__":
