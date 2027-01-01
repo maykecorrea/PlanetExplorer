@@ -99,6 +99,7 @@ namespace PlanetDiscover.Presentation.UI
         private string _legacyMoveClip = string.Empty;
         private string _legacyFlyClip = string.Empty;
         private string _activeLegacyClipName = string.Empty;
+        private bool _legacyClipNeedsReplay;
 
         private float _fittedBoundsHeight = 1.85f;
         private float _fittedBoundsRadius = 1.55f;
@@ -137,11 +138,28 @@ namespace PlanetDiscover.Presentation.UI
 
         public void SetStageVisible(bool visible)
         {
-            _stageVisible = visible;
             if (visible)
             {
                 Initialize();
+                if (_stageVisible
+                    && _stageRoot != null
+                    && _stageRoot.activeSelf
+                    && _stageCam != null
+                    && _stageCam.enabled
+                    && !_legacyClipNeedsReplay)
+                {
+                    return;
+                }
             }
+            else if (!_stageVisible
+                && (_stageRoot == null || !_stageRoot.activeSelf)
+                && (_stageCam == null || !_stageCam.enabled))
+            {
+                return;
+            }
+
+            bool wasVisible = _stageVisible && _stageRoot != null && _stageRoot.activeSelf;
+            _stageVisible = visible;
 
             if (_stageRoot != null)
             {
@@ -155,10 +173,15 @@ namespace PlanetDiscover.Presentation.UI
 
             if (visible)
             {
+                UpdateLegacyAnimation(forceReplay: !wasVisible || _legacyClipNeedsReplay);
                 ApplyMountTransform(Application.isPlaying ? Time.unscaledTime : 0f);
                 ApplyCameraTransform();
                 PushVfxState(0f);
                 RenderSingleFrame();
+            }
+            else if (_legacyAnim != null)
+            {
+                _legacyClipNeedsReplay = true;
             }
         }
 
@@ -353,6 +376,8 @@ namespace PlanetDiscover.Presentation.UI
             float flightStep = FlightTransitionSeconds > 0.01f ? dt / FlightTransitionSeconds : 1f;
             _flightBlend = Mathf.MoveTowards(_flightBlend, targetFlight, flightStep);
 
+            UpdateLegacyAnimation();
+            AdvanceLegacyAnimationIfPaused(dt);
             ApplyMountTransform(Time.unscaledTime);
             ApplyCameraTransform();
             PushVfxState(dt);
@@ -952,18 +977,28 @@ namespace PlanetDiscover.Presentation.UI
             _legacyMoveClip = string.Empty;
             _legacyFlyClip = string.Empty;
             _activeLegacyClipName = string.Empty;
+            _legacyClipNeedsReplay = false;
 
             if (_legacyAnim == null)
             {
                 return;
             }
 
+            _legacyAnim.playAutomatically = false;
+            _legacyAnim.enabled = true;
+            _legacyAnim.cullingType = AnimationCullingType.AlwaysAnimate;
+            _legacyClipNeedsReplay = true;
+
             foreach (AnimationState state in _legacyAnim)
             {
                 if (state == null || state.clip == null || string.IsNullOrEmpty(state.name)) continue;
                 string lower = state.name.ToLowerInvariant();
                 state.wrapMode = WrapMode.Loop;
-                if (string.IsNullOrEmpty(_legacyFlyClip) && (lower.Contains("fly") || lower.Contains("glide") || lower.Contains("wing")))
+                if (string.IsNullOrEmpty(_legacyIdleClip) && lower.Contains("idle"))
+                {
+                    _legacyIdleClip = state.name;
+                }
+                else if (string.IsNullOrEmpty(_legacyFlyClip) && (lower.Contains("fly") || lower.Contains("glide") || lower.Contains("wing")))
                 {
                     _legacyFlyClip = state.name;
                 }
@@ -971,7 +1006,7 @@ namespace PlanetDiscover.Presentation.UI
                 {
                     _legacyMoveClip = state.name;
                 }
-                else if (string.IsNullOrEmpty(_legacyIdleClip) && (lower.Contains("idle") || lower.Contains("stand") || lower.Contains("hover")))
+                else if (string.IsNullOrEmpty(_legacyIdleClip) && (lower.Contains("stand") || lower.Contains("hover")))
                 {
                     _legacyIdleClip = state.name;
                 }
@@ -983,46 +1018,158 @@ namespace PlanetDiscover.Presentation.UI
             }
         }
 
-        private void UpdateLegacyAnimation()
+        private string ResolveDesiredLegacyClip(bool moving)
+        {
+            if (_flightMode && !string.IsNullOrEmpty(_legacyFlyClip))
+            {
+                return _legacyFlyClip;
+            }
+
+            if (moving && !string.IsNullOrEmpty(_legacyMoveClip))
+            {
+                return _legacyMoveClip;
+            }
+
+            if (!string.IsNullOrEmpty(_legacyIdleClip))
+            {
+                return _legacyIdleClip;
+            }
+
+            if (!string.IsNullOrEmpty(_legacyMoveClip))
+            {
+                return _legacyMoveClip;
+            }
+
+            if (!string.IsNullOrEmpty(_legacyFlyClip))
+            {
+                return _legacyFlyClip;
+            }
+
+            return string.Empty;
+        }
+
+        private void UpdateLegacyAnimation(bool forceReplay = false)
         {
             if (_legacyAnim == null)
             {
+                _legacyClipNeedsReplay = false;
                 return;
             }
+
+            _legacyAnim.enabled = true;
+            _legacyAnim.cullingType = AnimationCullingType.AlwaysAnimate;
 
             bool moving = _previewSpeedNorm > 0.08f;
-            string desired = string.Empty;
-            if (_flightMode && !string.IsNullOrEmpty(_legacyFlyClip))
-            {
-                desired = _legacyFlyClip;
-            }
-            else if (moving && !string.IsNullOrEmpty(_legacyMoveClip))
-            {
-                desired = _legacyMoveClip;
-            }
-            else if (!string.IsNullOrEmpty(_legacyIdleClip))
-            {
-                desired = _legacyIdleClip;
-            }
-
+            string desired = ResolveDesiredLegacyClip(moving);
             if (string.IsNullOrEmpty(desired))
             {
+                _legacyClipNeedsReplay = false;
                 return;
             }
 
+            float targetSpeed = moving ? Mathf.Lerp(0.9f, 1.35f, _previewSpeedNorm) : 1f;
             AnimationState state = _legacyAnim[desired];
             if (state != null)
             {
-                state.speed = moving ? Mathf.Lerp(0.9f, 1.35f, _previewSpeedNorm) : 1f;
+                state.wrapMode = WrapMode.Loop;
+                state.speed = targetSpeed;
             }
 
-            if (string.Equals(_activeLegacyClipName, desired, StringComparison.Ordinal))
+            if (_stageRoot == null || !_stageRoot.activeInHierarchy || !_legacyAnim.gameObject.activeInHierarchy)
+            {
+                _legacyClipNeedsReplay = true;
+                return;
+            }
+
+            bool isPlaying = _legacyAnim.IsPlaying(desired) && (state == null || state.enabled);
+            bool clipChanged = !string.Equals(_activeLegacyClipName, desired, StringComparison.Ordinal);
+            bool pausedTimeScale = Application.isPlaying && Time.timeScale <= 0.0001f;
+
+            if (!forceReplay && !_legacyClipNeedsReplay && !clipChanged && isPlaying)
+            {
+                if (pausedTimeScale && state != null && state.weight < 0.999f)
+                {
+                    float savedTime = state.time;
+                    _legacyAnim.Play(desired);
+                    state.time = savedTime;
+                    state.enabled = true;
+                    state.wrapMode = WrapMode.Loop;
+                    state.weight = 1f;
+                    state.speed = targetSpeed;
+                    _legacyAnim.Sample();
+                }
+
+                return;
+            }
+
+            bool wasOtherClipPlaying = clipChanged
+                && !string.IsNullOrEmpty(_activeLegacyClipName)
+                && _legacyAnim.IsPlaying(_activeLegacyClipName);
+            bool shouldCrossFade = Application.isPlaying
+                && !pausedTimeScale
+                && clipChanged
+                && wasOtherClipPlaying
+                && !forceReplay
+                && !_legacyClipNeedsReplay;
+
+            _legacyClipNeedsReplay = false;
+            _activeLegacyClipName = desired;
+
+            if (shouldCrossFade)
+            {
+                _legacyAnim.CrossFade(desired, 0.2f);
+                if (state != null)
+                {
+                    state.enabled = true;
+                    state.wrapMode = WrapMode.Loop;
+                    state.speed = targetSpeed;
+                }
+            }
+            else
+            {
+                _legacyAnim.Play(desired);
+                if (state != null)
+                {
+                    state.enabled = true;
+                    state.wrapMode = WrapMode.Loop;
+                    state.weight = 1f;
+                    state.speed = targetSpeed;
+                }
+
+                _legacyAnim.Sample();
+            }
+        }
+
+        private void AdvanceLegacyAnimationIfPaused(float dt)
+        {
+            if (Time.timeScale > 0.0001f || dt <= 0f || _legacyAnim == null || string.IsNullOrEmpty(_activeLegacyClipName))
             {
                 return;
             }
 
-            _activeLegacyClipName = desired;
-            _legacyAnim.CrossFade(desired, 0.2f);
+            if (_stageRoot == null || !_stageRoot.activeInHierarchy || !_legacyAnim.gameObject.activeInHierarchy)
+            {
+                _legacyClipNeedsReplay = true;
+                return;
+            }
+
+            AnimationState state = _legacyAnim[_activeLegacyClipName];
+            if (state == null)
+            {
+                return;
+            }
+
+            float length = state.length;
+            if (length <= 0.0001f)
+            {
+                return;
+            }
+
+            state.enabled = true;
+            state.wrapMode = WrapMode.Loop;
+            state.weight = 1f;
+            state.time = Mathf.Repeat(state.time + dt * state.speed, length);
+            _legacyAnim.Sample();
         }
 
         private bool BeginStageLights()
@@ -1127,6 +1274,7 @@ namespace PlanetDiscover.Presentation.UI
             _legacyMoveClip = string.Empty;
             _legacyFlyClip = string.Empty;
             _activeLegacyClipName = string.Empty;
+            _legacyClipNeedsReplay = false;
 
             if (_modelInstance != null)
             {

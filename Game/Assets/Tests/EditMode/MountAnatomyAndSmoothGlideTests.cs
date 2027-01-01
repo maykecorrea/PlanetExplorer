@@ -42,8 +42,26 @@ namespace PlanetDiscover.Tests.EditMode
 
         private static readonly string[] RequiredClips = { "Idle", "Run", "Fly" };
 
+        private static readonly string[] DracoSeraphThirtySixBones =
+        {
+            "Root",
+            "Spine_Rear", "Spine_Mid", "Chest",
+            "Neck_1", "Neck_2",
+            "Head",
+            "Tail_1", "Tail_2", "Tail_3", "Tail_4", "Tail_5",
+            "Leg_FL_1", "Leg_FL_2", "Leg_FL_3", "Leg_FL_4",
+            "Leg_FR_1", "Leg_FR_2", "Leg_FR_3", "Leg_FR_4",
+            "Leg_BL_1", "Leg_BL_2", "Leg_BL_3", "Leg_BL_4",
+            "Leg_BR_1", "Leg_BR_2", "Leg_BR_3", "Leg_BR_4",
+            "Wing_L_1", "Wing_L_2", "Wing_L_3", "Wing_L_4",
+            "Wing_R_1", "Wing_R_2", "Wing_R_3", "Wing_R_4"
+        };
+
         private static readonly byte[] FbxBinaryHeader =
             Encoding.ASCII.GetBytes("Kaydara FBX Binary");
+
+        private static readonly byte[] FbxModelNodeSuffix =
+            { 0x00, 0x01, (byte)'M', (byte)'o', (byte)'d', (byte)'e', (byte)'l' };
 
         private static string ResolveRepoRoot()
         {
@@ -85,9 +103,8 @@ namespace PlanetDiscover.Tests.EditMode
             return true;
         }
 
-        private static bool ContainsAscii(byte[] haystack, string token)
+        private static bool ContainsBytes(byte[] haystack, byte[] needle)
         {
-            byte[] needle = Encoding.ASCII.GetBytes(token);
             if (needle.Length == 0) return true;
             int limit = haystack.Length - needle.Length;
             byte first = needle[0];
@@ -108,6 +125,48 @@ namespace PlanetDiscover.Tests.EditMode
             }
 
             return false;
+        }
+
+        private static bool ContainsAscii(byte[] haystack, string token)
+        {
+            return ContainsBytes(haystack, Encoding.ASCII.GetBytes(token));
+        }
+
+        private static byte[] BuildFbxModelNodeToken(string boneName)
+        {
+            byte[] nameBytes = Encoding.ASCII.GetBytes(boneName);
+            byte[] combined = new byte[nameBytes.Length + FbxModelNodeSuffix.Length];
+            Buffer.BlockCopy(nameBytes, 0, combined, 0, nameBytes.Length);
+            Buffer.BlockCopy(FbxModelNodeSuffix, 0, combined, nameBytes.Length, FbxModelNodeSuffix.Length);
+            return combined;
+        }
+
+        private static string ExtractMethodBody(string source, string signaturePattern, string label)
+        {
+            Match match = Regex.Match(source, signaturePattern + @"\s*\{");
+            Assert.IsTrue(match.Success, $"Could not locate method '{label}'.");
+
+            int openBrace = match.Index + match.Length - 1;
+            int depth = 0;
+            for (int i = openBrace; i < source.Length; i++)
+            {
+                char ch = source[i];
+                if (ch == '{')
+                {
+                    depth++;
+                }
+                else if (ch == '}')
+                {
+                    depth--;
+                    if (depth == 0)
+                    {
+                        return source.Substring(openBrace + 1, i - openBrace - 1);
+                    }
+                }
+            }
+
+            Assert.Fail($"Unbalanced braces while reading method '{label}'.");
+            return string.Empty;
         }
 
         private static bool IsForbiddenIconCodePoint(int cp)
@@ -396,6 +455,118 @@ namespace PlanetDiscover.Tests.EditMode
         }
 
         [Test]
+        public void DracoSeraphFbxContainsThirtySixBoneHierarchyTokens()
+        {
+            Assert.AreEqual(36, DracoSeraphThirtySixBones.Length);
+            string fbxPath = Path.Combine(
+                ResolveGameAssetsRoot(),
+                "Resources",
+                "Models",
+                "Mounts",
+                "mount_anu_draco_seraph.fbx");
+            Assert.IsTrue(File.Exists(fbxPath), $"Missing Draco Seraph FBX: {fbxPath}");
+
+            byte[] data = File.ReadAllBytes(fbxPath);
+            Assert.Greater(
+                data.Length,
+                MinFbxBytes,
+                $"mount_anu_draco_seraph.fbx must exceed {MinFbxBytes} bytes, got {data.Length}.");
+            Assert.IsTrue(
+                StartsWithBytes(data, FbxBinaryHeader),
+                "mount_anu_draco_seraph.fbx must start with ASCII 'Kaydara FBX Binary' header.");
+
+            for (int i = 0; i < DracoSeraphThirtySixBones.Length; i++)
+            {
+                string boneName = DracoSeraphThirtySixBones[i];
+                byte[] token = BuildFbxModelNodeToken(boneName);
+                Assert.IsTrue(
+                    ContainsBytes(data, token),
+                    $"mount_anu_draco_seraph.fbx is missing FBX Model bone token '{boneName}'.");
+            }
+        }
+
+        [Test]
+        public void MountRuntimeScriptsFixInactiveCrossFadeStackedBounceAndWingtipBones()
+        {
+            string assetsRoot = ResolveGameAssetsRoot();
+
+            string showcasePath = Path.Combine(assetsRoot, "Scripts", "Presentation", "UI", "MountShowcase3DStage.cs");
+            Assert.IsTrue(File.Exists(showcasePath), $"Missing file: {showcasePath}");
+            string showcase = File.ReadAllText(showcasePath);
+
+            string[] showcaseTokens =
+            {
+                "_legacyClipNeedsReplay",
+                "AlwaysAnimate",
+                "AdvanceLegacyAnimationIfPaused"
+            };
+            for (int i = 0; i < showcaseTokens.Length; i++)
+            {
+                string token = showcaseTokens[i];
+                Assert.IsTrue(
+                    showcase.Contains(token),
+                    $"MountShowcase3DStage.cs is missing required token '{token}'.");
+            }
+
+            string setStageVisibleBody = ExtractMethodBody(
+                showcase,
+                @"public\s+void\s+SetStageVisible\s*\(\s*bool\s+visible\s*\)",
+                "MountShowcase3DStage.SetStageVisible");
+            Assert.IsTrue(
+                Regex.IsMatch(
+                    setStageVisibleBody,
+                    @"if\s*\(\s*_stageVisible[\s\S]*?_stageRoot\.activeSelf[\s\S]*?_stageCam\.enabled[\s\S]*?!\s*_legacyClipNeedsReplay\s*\)\s*\{\s*return\s*;\s*\}"),
+                "MountShowcase3DStage.SetStageVisible double-render guard must check !_legacyClipNeedsReplay.");
+
+            string rigPath = Path.Combine(assetsRoot, "Scripts", "Presentation", "Mounts", "HeroMountRigController.cs");
+            Assert.IsTrue(File.Exists(rigPath), $"Missing file: {rigPath}");
+            string rig = File.ReadAllText(rigPath);
+
+            string[] rigTokens =
+            {
+                "HasBakedCreatureAnimation",
+                "BakedCreatureFlightBobAmplitude",
+                "AlwaysAnimate",
+                "StepSmoothedYawRate"
+            };
+            for (int i = 0; i < rigTokens.Length; i++)
+            {
+                string token = rigTokens[i];
+                Assert.IsTrue(
+                    rig.Contains(token),
+                    $"HeroMountRigController.cs is missing required token '{token}'.");
+            }
+
+            string vfxPath = Path.Combine(assetsRoot, "Scripts", "Presentation", "Mounts", "MountVfxController.cs");
+            Assert.IsTrue(File.Exists(vfxPath), $"Missing file: {vfxPath}");
+            string vfx = File.ReadAllText(vfxPath);
+
+            string[] vfxTokens =
+            {
+                "_hasBakedSkeletalAnim",
+                "Wing_L_4",
+                "Wing_R_4",
+                "_wingTipBoneL",
+                "_wingTipBoneR"
+            };
+            for (int i = 0; i < vfxTokens.Length; i++)
+            {
+                string token = vfxTokens[i];
+                Assert.IsTrue(
+                    vfx.Contains(token),
+                    $"MountVfxController.cs is missing required token '{token}'.");
+            }
+
+            string clearBody = ExtractMethodBody(
+                vfx,
+                @"public\s+void\s+Clear\s*\(\s*\)",
+                "MountVfxController.Clear");
+            Assert.IsTrue(
+                Regex.IsMatch(clearBody, @"_showcaseWindSimulated\s*=\s*false\s*;"),
+                "MountVfxController.Clear() must reset _showcaseWindSimulated = false.");
+        }
+
+        [Test]
         public void TouchedFilesAndRecipesUsePureLfAndNoForbiddenIcons()
         {
             string repoRoot = ResolveRepoRoot();
@@ -406,6 +577,9 @@ namespace PlanetDiscover.Tests.EditMode
             {
                 Path.Combine(assetsRoot, "Scripts", "Presentation", "AureaNexo", "AureaNexoAssetSlotLoader.cs"),
                 Path.Combine(assetsRoot, "Scripts", "Presentation", "MothershipLandingAndGravityCollectorController.cs"),
+                Path.Combine(assetsRoot, "Scripts", "Presentation", "UI", "MountShowcase3DStage.cs"),
+                Path.Combine(assetsRoot, "Scripts", "Presentation", "Mounts", "HeroMountRigController.cs"),
+                Path.Combine(assetsRoot, "Scripts", "Presentation", "Mounts", "MountVfxController.cs"),
                 Path.Combine(assetsRoot, "Tests", "EditMode", "MountAnatomyAndSmoothGlideTests.cs"),
                 Path.Combine(blenderScripts, "re_rig_mounts_anatomical_aaa.py"),
                 Path.Combine(blenderScripts, "mount_anat_common.py")

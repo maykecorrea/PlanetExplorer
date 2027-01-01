@@ -24,6 +24,9 @@ namespace PlanetDiscover.Presentation.Mounts
 
         private const string VfxRootName = "MountVfxRoot";
 
+        private static readonly string[] WingTipBonePriorityL = { "Wing_L_4", "Wing_L_3", "Wing_L_2" };
+        private static readonly string[] WingTipBonePriorityR = { "Wing_R_4", "Wing_R_3", "Wing_R_2" };
+
         private static readonly Dictionary<string, Texture2D> TextureCache =
             new Dictionary<string, Texture2D>(StringComparer.Ordinal);
 
@@ -118,6 +121,7 @@ namespace PlanetDiscover.Presentation.Mounts
         private bool _active;
         private bool _showcaseWindSimulated;
         private bool _hasModelBaseline;
+        private bool _hasBakedSkeletalAnim;
         private Vector3 _baselineModelLocalPos;
         private Quaternion _baselineModelLocalRot = Quaternion.identity;
 
@@ -147,6 +151,8 @@ namespace PlanetDiscover.Presentation.Mounts
         private Transform _windRibbonRootR;
         private MeshRenderer[] _windRibbonRenderers;
         private Material _windRibbonMat;
+        private Transform _wingTipBoneL;
+        private Transform _wingTipBoneR;
 
         // Thruster plumes
         private Transform _thrusterCoreRootL;
@@ -192,10 +198,25 @@ namespace PlanetDiscover.Presentation.Mounts
                 _baselineModelLocalPos = _modelInstance.localPosition;
                 _baselineModelLocalRot = _modelInstance.localRotation;
                 _hasModelBaseline = true;
+
+                Animation anim = _modelInstance.GetComponentInChildren<Animation>(true);
+                bool hasLegacy = anim != null && anim.GetClipCount() > 0;
+                Animator animator = _modelInstance.GetComponentInChildren<Animator>(true);
+                _hasBakedSkeletalAnim = hasLegacy || (animator != null && animator.runtimeAnimatorController != null);
+
+                if (_profile.SpawnWingtipTrails)
+                {
+                    Transform[] modelTransforms = _modelInstance.GetComponentsInChildren<Transform>(true);
+                    _wingTipBoneL = FindBoneByPriority(modelTransforms, WingTipBonePriorityL);
+                    _wingTipBoneR = FindBoneByPriority(modelTransforms, WingTipBonePriorityR);
+                }
             }
             else
             {
                 _hasModelBaseline = false;
+                _hasBakedSkeletalAnim = false;
+                _wingTipBoneL = null;
+                _wingTipBoneR = null;
             }
 
             if (_mpb == null)
@@ -431,6 +452,8 @@ namespace PlanetDiscover.Presentation.Mounts
             _windRibbonRootR = null;
             _windRibbonRenderers = null;
             _windRibbonMat = null;
+            _wingTipBoneL = null;
+            _wingTipBoneR = null;
 
             _thrusterCoreRootL = null;
             _thrusterCoreRootR = null;
@@ -448,9 +471,11 @@ namespace PlanetDiscover.Presentation.Mounts
             _modelInstance = null;
             _antiGravLight = null;
             _hasModelBaseline = false;
+            _hasBakedSkeletalAnim = false;
             _hasLastRootWorldPos = false;
             _configured = false;
             _active = false;
+            _showcaseWindSimulated = false;
             _activeStyle = MountVfxStyle.None;
             _hasActiveSteppingPlatforms = false;
         }
@@ -608,8 +633,8 @@ namespace PlanetDiscover.Presentation.Mounts
         private void BuildWingtipTrails()
         {
             float tipX = _halfSpanX * 0.88f;
-            Vector3 leftPos = new Vector3(-tipX, _wingTipY, _wingTipZ);
-            Vector3 rightPos = new Vector3(tipX, _wingTipY, _wingTipZ);
+            Vector3 leftPos = ResolveWingTipLocalPos(_wingTipBoneL, new Vector3(-tipX, _wingTipY, _wingTipZ));
+            Vector3 rightPos = ResolveWingTipLocalPos(_wingTipBoneR, new Vector3(tipX, _wingTipY, _wingTipZ));
 
             Material trailMat = CreateAdditiveMaterial(
                 "MountWingtipTrailMat",
@@ -1149,7 +1174,7 @@ namespace PlanetDiscover.Presentation.Mounts
                 return;
             }
 
-            if (_profile != null && _profile.IsHoverVehicle)
+            if ((_profile != null && _profile.IsHoverVehicle) || _hasBakedSkeletalAnim)
             {
                 RestoreModelBaseline();
                 return;
@@ -1444,6 +1469,27 @@ namespace PlanetDiscover.Presentation.Mounts
                 return;
             }
 
+            float tipX = _halfSpanX * 0.88f;
+            Vector3 leftPos = ResolveWingTipLocalPos(_wingTipBoneL, new Vector3(-tipX, _wingTipY, _wingTipZ));
+            Vector3 rightPos = ResolveWingTipLocalPos(_wingTipBoneR, new Vector3(tipX, _wingTipY, _wingTipZ));
+
+            if (_wingTrailL != null)
+            {
+                _wingTrailL.transform.localPosition = leftPos;
+            }
+            if (_wingTrailR != null)
+            {
+                _wingTrailR.transform.localPosition = rightPos;
+            }
+            if (_windRibbonRootL != null)
+            {
+                _windRibbonRootL.localPosition = leftPos;
+            }
+            if (_windRibbonRootR != null)
+            {
+                _windRibbonRootR.localPosition = rightPos;
+            }
+
             float intensity = Mathf.Max(flightBlend, speedNorm);
             bool emitWorldTrail = !_showcaseWindSimulated && intensity > 0.12f;
             float widthMul = Mathf.Lerp(0.18f, 0.52f, intensity);
@@ -1497,8 +1543,8 @@ namespace PlanetDiscover.Presentation.Mounts
                 }
             }
 
-            float length = Mathf.Lerp(1.1f, 3.4f, intensity);
-            float thickness = Mathf.Lerp(0.24f, 0.48f, intensity);
+            float length = Mathf.Lerp(0.75f, 2.10f, intensity);
+            float thickness = Mathf.Lerp(0.14f, 0.28f, intensity);
             float maxYawDeg = _profile != null && _profile.IsHoverVehicle
                 ? HoverVehicleMotionRules.WindRibbonMaxYawDeg
                 : 5.5f;
@@ -1521,6 +1567,39 @@ namespace PlanetDiscover.Presentation.Mounts
             {
                 ApplyColorBlock(_windRibbonRenderers[i], c);
             }
+        }
+
+        private Vector3 ResolveWingTipLocalPos(Transform wingTipBone, Vector3 fallbackLocalPos)
+        {
+            if (wingTipBone != null && _visualRoot != null)
+            {
+                return _visualRoot.InverseTransformPoint(wingTipBone.position);
+            }
+
+            return fallbackLocalPos;
+        }
+
+        private static Transform FindBoneByPriority(Transform[] transforms, string[] priorityNames)
+        {
+            if (transforms == null || priorityNames == null)
+            {
+                return null;
+            }
+
+            for (int p = 0; p < priorityNames.Length; p++)
+            {
+                string target = priorityNames[p];
+                for (int i = 0; i < transforms.Length; i++)
+                {
+                    Transform candidate = transforms[i];
+                    if (candidate != null && string.Equals(candidate.name, target, StringComparison.OrdinalIgnoreCase))
+                    {
+                        return candidate;
+                    }
+                }
+            }
+
+            return null;
         }
 
         private void UpdateThrusterPlumes(float flightBlend, float speedNorm, float pulseNorm, float dt)

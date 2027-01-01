@@ -32,6 +32,17 @@ namespace PlanetDiscover.Presentation.Mounts
         private const float FlightBobAmplitude = 0.18f;
         private const float GroundBobFrequency = 2.6f;
         private const float FlightBobFrequency = 1.9f;
+        private const float BakedCreatureFlightBobAmplitude = 0.030f;
+        private const float BakedCreatureFlightBobFrequency = 0.78f;
+        private const float BakedCreatureGroundMaxPitchDeg = 3.5f;
+        private const float BakedCreatureFlightMaxPitchDeg = 7.5f;
+        private const float BakedCreatureGroundMaxRollDeg = 6.0f;
+        private const float BakedCreatureFlightMaxRollDeg = 12.0f;
+        private const float BakedCreatureYawRateToRollFactor = 0.10f;
+        private const float BakedCreatureRollDampingSpeed = 6.0f;
+        private const float BakedCreaturePitchDampingSpeed = 5.5f;
+        private const float RunAnimSpeedMin = 0.75f;
+        private const float RunAnimSpeedMax = 1.35f;
         private const float AntiGravLightBaseIntensity = 1.4f;
         private const float AntiGravLightRange = 4.2f;
         private const float MaxBoundsLiftClamp = 1.5f;
@@ -554,6 +565,7 @@ namespace PlanetDiscover.Presentation.Mounts
             float speedNorm = Mathf.Clamp01(_measuredPlanarSpeed / targetSpeed);
 
             bool isHoverVehicle = HoverVehicleMotionRules.IsHoverVehicle(def);
+            bool hasBakedAnim = !isHoverVehicle && HasBakedCreatureAnimation();
             if (isHoverVehicle)
             {
                 _smoothedYawRateDegPerSec = isTeleport
@@ -580,6 +592,38 @@ namespace PlanetDiscover.Presentation.Mounts
                     _currentPitchDeg,
                     targetPitch,
                     HoverVehicleMotionRules.PitchDampingSpeed,
+                    dt);
+            }
+            else if (hasBakedAnim)
+            {
+                _smoothedYawRateDegPerSec = isTeleport
+                    ? 0f
+                    : HoverVehicleMotionRules.StepSmoothedYawRate(_smoothedYawRateDegPerSec, yawRateDegPerSec, dt);
+                if (_flightBlend > 0.01f)
+                {
+                    _bobPhase += dt * BakedCreatureFlightBobFrequency;
+                }
+
+                float maxRoll = Mathf.Lerp(BakedCreatureGroundMaxRollDeg, BakedCreatureFlightMaxRollDeg, _flightBlend);
+                float maxPitch = Mathf.Lerp(BakedCreatureGroundMaxPitchDeg, BakedCreatureFlightMaxPitchDeg, _flightBlend);
+                if (def.MaxTiltDegrees > 0f)
+                {
+                    maxRoll = Mathf.Min(maxRoll, def.MaxTiltDegrees);
+                    maxPitch = Mathf.Min(maxPitch, def.MaxTiltDegrees);
+                }
+
+                float targetRoll = Mathf.Clamp(-_smoothedYawRateDegPerSec * BakedCreatureYawRateToRollFactor, -maxRoll, maxRoll);
+                float targetPitch = speedNorm * maxPitch;
+
+                _currentRollDeg = HoverVehicleMotionRules.ExpSmooth(
+                    _currentRollDeg,
+                    targetRoll,
+                    BakedCreatureRollDampingSpeed,
+                    dt);
+                _currentPitchDeg = HoverVehicleMotionRules.ExpSmooth(
+                    _currentPitchDeg,
+                    targetPitch,
+                    BakedCreaturePitchDampingSpeed,
                     dt);
             }
             else
@@ -624,6 +668,12 @@ namespace PlanetDiscover.Presentation.Mounts
             {
                 bob = HoverVehicleMotionRules.ComputeGlideOffsetMeters(_bobPhase, _flightBlend);
             }
+            else if (HasBakedCreatureAnimation())
+            {
+                bob = _flightBlend > 0.01f
+                    ? Mathf.Sin(_bobPhase) * BakedCreatureFlightBobAmplitude * _flightBlend
+                    : 0f;
+            }
             else
             {
                 float bobAmp = Mathf.Lerp(GroundBobAmplitude, FlightBobAmplitude, _flightBlend);
@@ -638,6 +688,19 @@ namespace PlanetDiscover.Presentation.Mounts
 
             _mountVisualPivot.localPosition = new Vector3(0f, pivotY, 0f);
             _mountVisualPivot.localRotation = Quaternion.Euler(_currentPitchDeg, 0f, _currentRollDeg);
+        }
+
+        private bool HasBakedCreatureAnimation()
+        {
+            MountDefinition def = _activeDefinition ?? MountCatalog.GetOrDefault(GetEquippedMountId());
+            if (HoverVehicleMotionRules.IsHoverVehicle(def) || _mountLegacyAnim == null)
+            {
+                return false;
+            }
+
+            return !string.IsNullOrEmpty(_legacyIdleClip)
+                || !string.IsNullOrEmpty(_legacyMoveClip)
+                || !string.IsNullOrEmpty(_legacyFlyClip);
         }
 
         private void ApplyRiderSeatOffset()
@@ -1105,22 +1168,25 @@ namespace PlanetDiscover.Presentation.Mounts
 
             if (_mountLegacyAnim != null)
             {
+                _mountLegacyAnim.enabled = true;
+                _mountLegacyAnim.cullingType = AnimationCullingType.AlwaysAnimate;
+
                 foreach (AnimationState state in _mountLegacyAnim)
                 {
                     if (state == null || state.clip == null || string.IsNullOrEmpty(state.name)) continue;
                     string lower = state.name.ToLowerInvariant();
                     state.wrapMode = WrapMode.Loop;
-                    if (string.IsNullOrEmpty(_legacyFlyClip) && (lower.Contains("fly") || lower.Contains("glide") || lower.Contains("wing")))
+                    if (string.IsNullOrEmpty(_legacyIdleClip) && (lower.Contains("idle") || lower.Contains("stand") || lower.Contains("hover")))
+                    {
+                        _legacyIdleClip = state.name;
+                    }
+                    else if (string.IsNullOrEmpty(_legacyFlyClip) && (lower.Contains("fly") || lower.Contains("glide") || lower.Contains("wing")))
                     {
                         _legacyFlyClip = state.name;
                     }
                     else if (string.IsNullOrEmpty(_legacyMoveClip) && (lower.Contains("walk") || lower.Contains("run") || lower.Contains("move") || lower.Contains("trot")))
                     {
                         _legacyMoveClip = state.name;
-                    }
-                    else if (string.IsNullOrEmpty(_legacyIdleClip) && (lower.Contains("idle") || lower.Contains("stand") || lower.Contains("hover")))
-                    {
-                        _legacyIdleClip = state.name;
                     }
                 }
 
@@ -1162,9 +1228,14 @@ namespace PlanetDiscover.Presentation.Mounts
         {
             bool moving = _measuredPlanarSpeed > 0.35f;
             bool flying = _activeMode == MountTravelMode.Flight;
+            float targetSpeed = Mathf.Max(1f, MountCatalog.ResolveSpeedMetersPerSec(_activeDefinition, _activeMode));
+            float speedRatio = _measuredPlanarSpeed / targetSpeed;
 
             if (_mountLegacyAnim != null)
             {
+                _mountLegacyAnim.enabled = true;
+                _mountLegacyAnim.cullingType = AnimationCullingType.AlwaysAnimate;
+
                 string desired = string.Empty;
                 if (flying && !string.IsNullOrEmpty(_legacyFlyClip))
                 {
@@ -1183,24 +1254,42 @@ namespace PlanetDiscover.Presentation.Mounts
                     desired = _legacyMoveClip;
                 }
 
-                if (!string.IsNullOrEmpty(desired) && !string.Equals(desired, _activeLegacyClipName, StringComparison.Ordinal))
+                if (!string.IsNullOrEmpty(desired))
                 {
-                    _activeLegacyClipName = desired;
-                    if (dt > 0f)
+                    if (!string.Equals(desired, _activeLegacyClipName, StringComparison.Ordinal))
                     {
-                        _mountLegacyAnim.CrossFade(desired, 0.2f);
+                        _activeLegacyClipName = desired;
+                        if (dt > 0f)
+                        {
+                            _mountLegacyAnim.CrossFade(desired, 0.2f);
+                        }
+                        else
+                        {
+                            _mountLegacyAnim.Play(desired);
+                        }
                     }
-                    else
+                    else if (!_mountLegacyAnim.IsPlaying(desired))
                     {
                         _mountLegacyAnim.Play(desired);
+                    }
+
+                    AnimationState desiredState = _mountLegacyAnim[desired];
+                    if (desiredState != null)
+                    {
+                        bool isMoveClip = !string.IsNullOrEmpty(_legacyMoveClip)
+                            && string.Equals(desired, _legacyMoveClip, StringComparison.Ordinal)
+                            && !string.Equals(desired, _legacyIdleClip, StringComparison.Ordinal)
+                            && !string.Equals(desired, _legacyFlyClip, StringComparison.Ordinal);
+                        desiredState.speed = isMoveClip
+                            ? Mathf.Clamp(speedRatio, RunAnimSpeedMin, RunAnimSpeedMax)
+                            : 1f;
                     }
                 }
             }
 
             if (_mountAnimator != null && _mountAnimator.runtimeAnimatorController != null)
             {
-                float targetSpeed = Mathf.Max(1f, MountCatalog.ResolveSpeedMetersPerSec(_activeDefinition, _activeMode));
-                float speedNorm = Mathf.Clamp01(_measuredPlanarSpeed / targetSpeed);
+                float speedNorm = Mathf.Clamp01(speedRatio);
                 if (_mountAnimHasSpeed) _mountAnimator.SetFloat("Speed", speedNorm);
                 if (_mountAnimHasMoveSpeed) _mountAnimator.SetFloat("MoveSpeed", speedNorm);
                 if (_mountAnimHasIsMoving) _mountAnimator.SetBool("IsMoving", moving);
