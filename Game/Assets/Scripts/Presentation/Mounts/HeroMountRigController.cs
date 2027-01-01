@@ -71,6 +71,7 @@ namespace PlanetDiscover.Presentation.Mounts
         private float _bobPhase;
         private float _currentRollDeg;
         private float _currentPitchDeg;
+        private float _smoothedYawRateDegPerSec;
         private Vector3 _lastWorldPos;
         private float _lastYawDeg;
         private bool _hasMotionSample;
@@ -413,6 +414,7 @@ namespace PlanetDiscover.Presentation.Mounts
                     _bobPhase = 0f;
                     _currentRollDeg = 0f;
                     _currentPitchDeg = 0f;
+                    _smoothedYawRateDegPerSec = 0f;
                     _hasMotionSample = false;
                     _measuredPlanarSpeed = 0f;
                     _locomotionStepTimer = 0.28f;
@@ -486,6 +488,7 @@ namespace PlanetDiscover.Presentation.Mounts
                 _flightBlend = 0f;
                 _currentRollDeg = 0f;
                 _currentPitchDeg = 0f;
+                _smoothedYawRateDegPerSec = 0f;
                 _hasMotionSample = false;
                 _measuredPlanarSpeed = 0f;
                 _locomotionStepTimer = 0f;
@@ -531,6 +534,7 @@ namespace PlanetDiscover.Presentation.Mounts
                     isTeleport = true;
                     _measuredPlanarSpeed = 0f;
                     prevMeasuredSpeed = 0f;
+                    _smoothedYawRateDegPerSec = 0f;
                 }
             }
 
@@ -546,25 +550,59 @@ namespace PlanetDiscover.Presentation.Mounts
             float smoothTime = Mathf.Max(0.08f, transitionTime * 0.30f);
             _currentHoverHeight = Mathf.SmoothDamp(_currentHoverHeight, targetHeight, ref _hoverHeightVelocity, smoothTime, Mathf.Infinity, dt);
 
-            float bobFreq = Mathf.Lerp(GroundBobFrequency, FlightBobFrequency, _flightBlend);
-            _bobPhase += dt * bobFreq;
-
             float targetSpeed = Mathf.Max(1f, MountCatalog.ResolveSpeedMetersPerSec(def, _activeMode));
             float speedNorm = Mathf.Clamp01(_measuredPlanarSpeed / targetSpeed);
 
-            float targetRoll = Mathf.Clamp(-yawRateDegPerSec * 0.16f, -def.MaxTiltDegrees, def.MaxTiltDegrees);
-            float maxPitch = Mathf.Lerp(def.MaxTiltDegrees * 0.55f, def.MaxTiltDegrees * 0.75f, _flightBlend);
-            float targetPitch = speedNorm * maxPitch;
+            bool isHoverVehicle = HoverVehicleMotionRules.IsHoverVehicle(def);
+            if (isHoverVehicle)
+            {
+                _smoothedYawRateDegPerSec = isTeleport
+                    ? 0f
+                    : HoverVehicleMotionRules.StepSmoothedYawRate(_smoothedYawRateDegPerSec, yawRateDegPerSec, dt);
+                float bobFreq = HoverVehicleMotionRules.ComputeGlideFrequency(_flightBlend);
+                _bobPhase += dt * bobFreq;
 
-            float tiltLerp = 1f - Mathf.Exp(-9f * dt);
-            _currentRollDeg = Mathf.Lerp(_currentRollDeg, targetRoll, tiltLerp);
-            _currentPitchDeg = Mathf.Lerp(_currentPitchDeg, targetPitch, tiltLerp);
+                float targetRoll = HoverVehicleMotionRules.ComputeTargetBankDeg(
+                    _smoothedYawRateDegPerSec,
+                    _flightBlend,
+                    def.MaxTiltDegrees);
+                float targetPitch = HoverVehicleMotionRules.ComputeTargetPitchDeg(
+                    speedNorm,
+                    _flightBlend,
+                    _hoverHeightVelocity);
+
+                _currentRollDeg = HoverVehicleMotionRules.ExpSmooth(
+                    _currentRollDeg,
+                    targetRoll,
+                    HoverVehicleMotionRules.RollDampingSpeed,
+                    dt);
+                _currentPitchDeg = HoverVehicleMotionRules.ExpSmooth(
+                    _currentPitchDeg,
+                    targetPitch,
+                    HoverVehicleMotionRules.PitchDampingSpeed,
+                    dt);
+            }
+            else
+            {
+                float bobFreq = Mathf.Lerp(GroundBobFrequency, FlightBobFrequency, _flightBlend);
+                _bobPhase += dt * bobFreq;
+
+                float targetRoll = Mathf.Clamp(-yawRateDegPerSec * 0.16f, -def.MaxTiltDegrees, def.MaxTiltDegrees);
+                float maxPitch = Mathf.Lerp(def.MaxTiltDegrees * 0.55f, def.MaxTiltDegrees * 0.75f, _flightBlend);
+                float targetPitch = speedNorm * maxPitch;
+
+                float tiltLerp = 1f - Mathf.Exp(-9f * dt);
+                _currentRollDeg = Mathf.Lerp(_currentRollDeg, targetRoll, tiltLerp);
+                _currentPitchDeg = Mathf.Lerp(_currentPitchDeg, targetPitch, tiltLerp);
+            }
 
             UpdateMountTransformImmediate();
 
             if (_antiGravLight != null)
             {
-                float pulse = Mathf.Sin(_bobPhase * 1.4f) * 0.10f;
+                float pulse = isHoverVehicle
+                    ? Mathf.Sin(_bobPhase * 1.1f) * HoverVehicleMotionRules.LightPulseAmplitude
+                    : Mathf.Sin(_bobPhase * 1.4f) * 0.10f;
                 _antiGravLight.intensity = Mathf.Max(0.8f, AntiGravLightBaseIntensity + pulse + _flightBlend * 0.12f);
             }
 
@@ -581,8 +619,16 @@ namespace PlanetDiscover.Presentation.Mounts
             }
 
             MountDefinition def = _activeDefinition ?? MountCatalog.GetOrDefault(GetEquippedMountId());
-            float bobAmp = Mathf.Lerp(GroundBobAmplitude, FlightBobAmplitude, _flightBlend);
-            float bob = Mathf.Sin(_bobPhase) * bobAmp;
+            float bob;
+            if (HoverVehicleMotionRules.IsHoverVehicle(def))
+            {
+                bob = HoverVehicleMotionRules.ComputeGlideOffsetMeters(_bobPhase, _flightBlend);
+            }
+            else
+            {
+                float bobAmp = Mathf.Lerp(GroundBobAmplitude, FlightBobAmplitude, _flightBlend);
+                bob = Mathf.Sin(_bobPhase) * bobAmp;
+            }
             float pivotY = _currentHoverHeight + bob;
             if (_activeMode == MountTravelMode.GroundHover && def.GroundHoverHeightMeters <= 0.01f)
             {

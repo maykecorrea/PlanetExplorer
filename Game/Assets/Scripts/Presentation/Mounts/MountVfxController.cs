@@ -687,14 +687,15 @@ namespace PlanetDiscover.Presentation.Mounts
 
         private void BuildThrusterPlumes()
         {
-            float spreadX = Mathf.Clamp(_halfSpanX * 0.24f, 0.16f, 0.52f);
-            float plumeY = Mathf.Clamp(_minY + _heightY * 0.42f, 0.25f, 1.65f);
-            float plumeZ = _rearZ - 0.04f;
+            bool hasCustomNozzle = ResolveThrusterNozzleLayout(out float spreadX, out float plumeY, out float plumeZ);
+            float centerOffsetX = hasCustomNozzle && _hasModelBaseline ? _baselineModelLocalPos.x : 0f;
 
-            Vector3 leftPos = new Vector3(-spreadX, plumeY, plumeZ);
-            Vector3 rightPos = new Vector3(spreadX, plumeY, plumeZ);
+            Vector3 leftPos = new Vector3(centerOffsetX - spreadX, plumeY, plumeZ);
+            Vector3 rightPos = new Vector3(centerOffsetX + spreadX, plumeY, plumeZ);
 
-            bool useWarmFlame = _profile.PrimaryColor.R >= 0.70f && _profile.PrimaryColor.B <= 0.58f;
+            bool useWarmFlame = !_profile.IsHoverVehicle
+                && _profile.PrimaryColor.R >= 0.70f
+                && _profile.PrimaryColor.B <= 0.58f;
             string coreTexPath = useWarmFlame
                 ? MountVfxProfileCatalog.TexFlameWisp
                 : MountVfxProfileCatalog.TexSoftGlow;
@@ -738,6 +739,50 @@ namespace PlanetDiscover.Presentation.Mounts
                     Active = false
                 };
             }
+        }
+
+        private bool ResolveThrusterNozzleLayout(out float spreadX, out float plumeY, out float plumeZ)
+        {
+            string mountId = _definition != null ? _definition.Id : (_profile != null ? _profile.Id : null);
+            float modelScale = (_modelInstance != null && _modelInstance.localScale.x > 0.01f)
+                ? Mathf.Clamp(_modelInstance.localScale.x, 0.2f, 3f)
+                : 1f;
+            float offsetY = _hasModelBaseline ? _baselineModelLocalPos.y : 0f;
+            float offsetZ = _hasModelBaseline ? _baselineModelLocalPos.z : 0f;
+
+            if (string.Equals(mountId, "mount_anu_solaris_skiff", StringComparison.Ordinal))
+            {
+                spreadX = 0.222f * modelScale;
+                plumeY = offsetY + 0.620f * modelScale;
+                plumeZ = offsetZ - 1.62f * modelScale;
+                return true;
+            }
+
+            if (string.Equals(mountId, "mount_anu_zephyr_speeder", StringComparison.Ordinal))
+            {
+                spreadX = 0.170f * modelScale;
+                plumeY = offsetY + 0.479f * modelScale;
+                plumeZ = offsetZ - 1.35f * modelScale;
+                return true;
+            }
+
+            if (string.Equals(mountId, "mount_void_prism_drill", StringComparison.Ordinal))
+            {
+                spreadX = 0.08f * modelScale;
+                plumeY = offsetY + 1.103f * modelScale;
+                plumeZ = offsetZ - 1.03f * modelScale;
+                return true;
+            }
+
+            spreadX = Mathf.Clamp(_halfSpanX * 0.24f, 0.16f, 0.52f);
+            plumeY = Mathf.Clamp(_minY + _heightY * 0.42f, 0.25f, 1.65f);
+            plumeZ = _rearZ - 0.04f;
+            return false;
+        }
+
+        private float ResolveThrusterShockOriginZ(bool hasCustomNozzle, float plumeZ)
+        {
+            return hasCustomNozzle ? plumeZ - 0.12f : _rearZ - 0.18f;
         }
 
         private Transform CreateThrusterCore(string name, Vector3 localPos, Mesh mesh, Material mat, MeshRenderer[] outRenderers, int startIdx)
@@ -1104,6 +1149,12 @@ namespace PlanetDiscover.Presentation.Mounts
                 return;
             }
 
+            if (_profile != null && _profile.IsHoverVehicle)
+            {
+                RestoreModelBaseline();
+                return;
+            }
+
             float motionWeight = Mathf.Lerp(0.45f, 1.0f, Mathf.Max(speedNorm, flightBlend * 0.65f));
             float rawBob = Mathf.Sin(_animPhase);
 
@@ -1448,8 +1499,14 @@ namespace PlanetDiscover.Presentation.Mounts
 
             float length = Mathf.Lerp(1.1f, 3.4f, intensity);
             float thickness = Mathf.Lerp(0.24f, 0.48f, intensity);
-            float swayYaw = Mathf.Sin(_animPhase * 1.15f) * 5.5f;
-            float swayPitch = Mathf.Cos(_animPhase * 0.9f) * 3.5f;
+            float maxYawDeg = _profile != null && _profile.IsHoverVehicle
+                ? HoverVehicleMotionRules.WindRibbonMaxYawDeg
+                : 5.5f;
+            float maxPitchDeg = _profile != null && _profile.IsHoverVehicle
+                ? HoverVehicleMotionRules.WindRibbonMaxPitchDeg
+                : 3.5f;
+            float swayYaw = Mathf.Sin(_animPhase * 1.15f) * maxYawDeg;
+            float swayPitch = Mathf.Cos(_animPhase * 0.9f) * maxPitchDeg;
 
             _windRibbonRootL.localScale = new Vector3(thickness, thickness, length);
             _windRibbonRootR.localScale = new Vector3(thickness, thickness, length);
@@ -1474,7 +1531,10 @@ namespace PlanetDiscover.Presentation.Mounts
             }
 
             float thrust = Mathf.Clamp01(Mathf.Lerp(0.22f, 1.0f, Mathf.Max(speedNorm, flightBlend * 0.78f)));
-            float flicker = 0.92f + 0.14f * Mathf.Sin(_pulsePhase * 4.8f);
+            float flicker = _profile.IsHoverVehicle
+                ? 1.0f - HoverVehicleMotionRules.ThrusterFlickerAmplitude * 0.5f
+                    + HoverVehicleMotionRules.ThrusterFlickerAmplitude * Mathf.Sin(_pulsePhase * 2.2f)
+                : 0.92f + 0.14f * Mathf.Sin(_pulsePhase * 4.8f);
             float length = Mathf.Lerp(0.45f, 2.05f, thrust) * flicker;
             float width = Mathf.Lerp(0.18f, 0.46f, thrust) * flicker;
 
@@ -1525,8 +1585,9 @@ namespace PlanetDiscover.Presentation.Mounts
                     ThrusterShockSlot slot = _thrusterShockPool[_shockSpawnIndex];
                     _shockSpawnIndex = (_shockSpawnIndex + 1) % _thrusterShockPool.Length;
 
-                    float plumeY = Mathf.Clamp(_minY + _heightY * 0.42f, 0.25f, 1.65f);
-                    Vector3 spawnLocal = new Vector3(_localBounds.center.x, plumeY, _rearZ - 0.18f);
+                    bool hasCustomNozzle = ResolveThrusterNozzleLayout(out _, out float plumeY, out float plumeZ);
+                    float shockZ = ResolveThrusterShockOriginZ(hasCustomNozzle, plumeZ);
+                    Vector3 spawnLocal = new Vector3(_localBounds.center.x, plumeY, shockZ);
 
                     slot.Active = true;
                     slot.LocalMode = _showcaseWindSimulated;
@@ -1625,7 +1686,11 @@ namespace PlanetDiscover.Presentation.Mounts
                 return;
             }
 
-            float spinBoost = Mathf.Lerp(1.0f, 1.85f, Mathf.Max(speedNorm, flightBlend * 0.65f));
+            bool isHoverVehicle = _profile.IsHoverVehicle;
+            float spinBoost = Mathf.Lerp(
+                1.0f,
+                isHoverVehicle ? 1.35f : 1.85f,
+                Mathf.Max(speedNorm, flightBlend * 0.65f));
             float breathe = Mathf.Lerp(0.95f, 1.06f, Mathf.Clamp01((pulseValue - _profile.EmissivePulseMin)
                 / Mathf.Max(0.05f, _profile.EmissivePulseMax - _profile.EmissivePulseMin)));
             float alpha = Mathf.Lerp(0.36f, 0.60f, Mathf.Max(flightBlend * 0.6f, speedNorm));
@@ -1638,13 +1703,19 @@ namespace PlanetDiscover.Presentation.Mounts
                     continue;
                 }
 
-                float wobbleX = Mathf.Sin(_pulsePhase * ring.WobbleFreq + ring.PhaseOffset) * ring.WobbleAmpDeg;
-                float wobbleY = Mathf.Cos(_pulsePhase * (ring.WobbleFreq * 0.72f) + ring.PhaseOffset) * (ring.WobbleAmpDeg * 0.7f);
+                float wobbleAmp = isHoverVehicle
+                    ? Mathf.Min(ring.WobbleAmpDeg, HoverVehicleMotionRules.HaloMaxGimbalWobbleDeg)
+                    : ring.WobbleAmpDeg;
+                float wobbleX = Mathf.Sin(_pulsePhase * ring.WobbleFreq + ring.PhaseOffset) * wobbleAmp;
+                float wobbleY = Mathf.Cos(_pulsePhase * (ring.WobbleFreq * 0.72f) + ring.PhaseOffset) * (wobbleAmp * 0.7f);
                 ring.Pivot.localRotation = Quaternion.Euler(
                     ring.BaseEuler.x + wobbleX,
                     ring.BaseEuler.y + wobbleY,
                     ring.BaseEuler.z);
-                ring.Pivot.localPosition = ring.BaseLocalPos + new Vector3(0f, Mathf.Sin(_animPhase + ring.PhaseOffset) * 0.018f, 0f);
+                float verticalBob = isHoverVehicle
+                    ? HoverVehicleMotionRules.HaloVerticalBobMeters
+                    : Mathf.Sin(_animPhase + ring.PhaseOffset) * 0.018f;
+                ring.Pivot.localPosition = ring.BaseLocalPos + new Vector3(0f, verticalBob, 0f);
 
                 ring.QuadTr.Rotate(0f, ring.SpinSpeedDeg * spinBoost * dt, 0f, Space.Self);
                 float ringScale = ring.BaseScale * breathe;
