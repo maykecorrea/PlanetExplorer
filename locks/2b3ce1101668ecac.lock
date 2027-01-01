@@ -1,0 +1,6 @@
+path=Game/Assets/Scripts/Presentation/Mounts/HeroMountRigController.cs
+agent=pulsar
+task=corrigir-visual-bounds-halos-e-materiais
+branch=agent/pulsar/corrigir-visual-bounds-halos-e-materiais
+since=2027-01-01T22:09:33Z
+expires=1798870173
