@@ -311,7 +311,9 @@ namespace PlanetDiscover.Presentation.VaelMora
                     : GameSettingsManager.GetActiveHeroProfileId();
                 wc.ApplyLoadoutForUnit(unit, profileId, Session.WeaponEnchants);
             }
-            if (_hero != null)
+            if (_hero != null && !IsHeroMountActive
+                && (_mountRig == null || !_mountRig.IsMounted)
+                && (_heroAnim == null || !_heroAnim.IsMountedPoseActive))
             {
                 float groundY = _hero.position.y - _heroFoot;
                 _heroFoot = HeroRuntimeSpawnAndLocomotion.RefineFootOffsetForCurrentPose(_hero, _heroAnim, _heroFoot, groundY, 0f);

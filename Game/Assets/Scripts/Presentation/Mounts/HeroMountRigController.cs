@@ -47,7 +47,14 @@ namespace PlanetDiscover.Presentation.Mounts
         private const float RunAnimSpeedMax = 1.35f;
         private const float AntiGravLightBaseIntensity = 1.4f;
         private const float AntiGravLightRange = 4.2f;
-        private const float MaxBoundsLiftClamp = 1.5f;
+        private const float MaxBoundsLiftClamp = 10f;
+        private const float MinHeroScaleAxis = 0.01f;
+        private const float MaxSaddleBoneDeltaMeters = 0.85f;
+        private const float DefaultHeroHipToSocketMeters = 0.06f;
+        private const float DefaultHeroThighLengthMeters = 0.39f;
+        private const float MaxRiderHipToSocketMeters = 0.30f;
+        private const float MinRiderThighLengthMeters = 0.12f;
+        private const float MaxRiderThighLengthMeters = 0.90f;
         private const float TeleportIgnoreDistanceSq = 225f;
 
         private const float MinMoveSpeedForLocomotionSfx = 0.35f;
@@ -120,9 +127,28 @@ namespace PlanetDiscover.Presentation.Mounts
 
         // Fallback rider offset (Case B: Animator sits directly on hero root).
         private Transform _fallbackHipsBone;
-        private Vector3 _fallbackLastWrittenLocalPos;
-        private Vector3 _fallbackLastAppliedLocalDelta;
-        private bool _hasFallbackHipsDelta;
+        private bool _hasFallbackHipsSavedPose;
+        private Vector3 _fallbackSavedHipsLocalPos;
+        private Quaternion _fallbackSavedHipsLocalRot = Quaternion.identity;
+        private bool _hasAppliedFallbackHipsRot;
+        private Quaternion _fallbackLastWrittenRot = Quaternion.identity;
+        private Quaternion _fallbackLastAppliedWorldRotDelta = Quaternion.identity;
+        private bool _hasFallbackHipsPos;
+
+        // Cached hero Animator / Hips and measured rider proportions (world meters).
+        private Animator _heroAnimator;
+        private Transform _heroHipsBone;
+        private Animator _cachedRiderAnimator;
+        private float _cachedRiderScaleY = 1f;
+        private float _riderHipToSocketMeters = DefaultHeroHipToSocketMeters;
+        private float _riderThighLengthMeters = DefaultHeroThighLengthMeters;
+        private bool _hasRiderProportions;
+
+        // Live saddle bone tracking captured in rest-pose model space.
+        private bool _usedFallbackModel;
+        private Transform _saddleTrackBone;
+        private Vector3 _saddleRestPosInModel;
+        private bool _hasSaddleTrackBone;
 
         // Optional creature rig animation state.
         private Animation _mountLegacyAnim;
@@ -247,8 +273,8 @@ namespace PlanetDiscover.Presentation.Mounts
                 EnsureMountModelLoaded(def, forceReload: true);
                 _hoverHeightVelocity = 0f;
                 UpdateMountTransformImmediate();
-                ApplyRiderSeatOffset();
                 SyncHeroAnimationPose();
+                ApplyRiderSeatOffset();
                 UpdateCreatureAnimation(0f);
             }
 
@@ -582,8 +608,8 @@ namespace PlanetDiscover.Presentation.Mounts
                 }
 
                 UpdateMountTransformImmediate();
-                ApplyRiderSeatOffset();
                 SyncHeroAnimationPose(mountedOverride: true, flightOverride: _activeMode == MountTravelMode.Flight);
+                ApplyRiderSeatOffset();
                 UpdateCreatureAnimation(0f);
 
                 float targetSpeed = Mathf.Max(1f, MountCatalog.ResolveSpeedMetersPerSec(def, _activeMode));
@@ -621,6 +647,8 @@ namespace PlanetDiscover.Presentation.Mounts
                 {
                     _mountVisualPivot.gameObject.SetActive(false);
                 }
+
+                ClearMountModel();
 
                 if (_antiGravLight != null)
                 {
@@ -795,6 +823,9 @@ namespace PlanetDiscover.Presentation.Mounts
                 return;
             }
 
+            Vector3 heroScale = ResolveHeroScaleAxes();
+            ApplyInvariantMountPivotScale(heroScale);
+
             MountDefinition def = _activeDefinition ?? MountCatalog.GetOrDefault(GetEquippedMountId());
             float bob;
             if (HoverVehicleMotionRules.IsHoverVehicle(def))
@@ -819,7 +850,8 @@ namespace PlanetDiscover.Presentation.Mounts
                 pivotY = Mathf.Max(0f, pivotY);
             }
 
-            _mountVisualPivot.localPosition = new Vector3(0f, pivotY, 0f);
+            // Divide by hero Y scale so hover height and flight altitude remain invariant in world meters.
+            _mountVisualPivot.localPosition = new Vector3(0f, pivotY / heroScale.y, 0f);
             _mountVisualPivot.localRotation = Quaternion.Euler(_currentPitchDeg, 0f, _currentRollDeg);
         }
 
@@ -839,24 +871,84 @@ namespace PlanetDiscover.Presentation.Mounts
         private void ApplyRiderSeatOffset()
         {
             MountDefinition def = _activeDefinition ?? MountCatalog.GetOrDefault(GetEquippedMountId());
-            Vector3 desiredLocalPos;
-            if (_mountSeat != null)
+            MountSeatProfile seatProfile = MountSeatCatalog.GetForMount(def.Id);
+
+            if (_mountVisualPivot != null)
             {
-                desiredLocalPos = transform.InverseTransformPoint(_mountSeat.position);
+                ApplyInvariantMountPivotScale(ResolveHeroScaleAxes());
+            }
+
+            if (_heroAnim == null || _heroAnimator == null)
+            {
+                CacheHeroAnimator();
             }
             else
             {
-                Vector3 pivotPos = _mountVisualPivot != null ? _mountVisualPivot.localPosition : Vector3.up * _currentHoverHeight;
-                Quaternion pivotRot = _mountVisualPivot != null ? _mountVisualPivot.localRotation : Quaternion.identity;
-                desiredLocalPos = pivotPos + pivotRot * new Vector3(0f, def.SeatOffsetY, def.SeatOffsetZ);
+                CacheRiderProportions(_heroAnimator);
             }
 
-            Quaternion desiredLocalRot = Quaternion.Euler(_currentPitchDeg * 0.65f, def.SeatYawOffsetDegrees, _currentRollDeg * 0.85f);
+            Vector3 seatWorldPos;
+            if (_mountSeat != null)
+            {
+                seatWorldPos = _mountSeat.position;
+            }
+            else if (!_usedFallbackModel && _mountModelInstance != null)
+            {
+                Vector3 seatLocal = new Vector3(
+                    seatProfile.SeatLocalX,
+                    seatProfile.SeatLocalY,
+                    seatProfile.SeatLocalZ);
+                Vector3 clampedBoneDelta = Vector3.zero;
+                if (_hasSaddleTrackBone && _saddleTrackBone != null)
+                {
+                    Vector3 curBoneInModel = _mountModelInstance.transform.InverseTransformPoint(_saddleTrackBone.position);
+                    Vector3 rawDelta = curBoneInModel - _saddleRestPosInModel;
+                    if (IsFiniteVector(rawDelta))
+                    {
+                        clampedBoneDelta = Vector3.ClampMagnitude(rawDelta, MaxSaddleBoneDeltaMeters);
+                    }
+                }
+
+                seatWorldPos = _mountModelInstance.transform.TransformPoint(seatLocal + clampedBoneDelta);
+            }
+            else
+            {
+                // Fallback prefabs do not match primary MountSeatCatalog FBX geometry; use MountCatalog offsets in pivot space.
+                Vector3 fallbackLocal = new Vector3(0f, def.SeatOffsetY, def.SeatOffsetZ);
+                seatWorldPos = _mountVisualPivot != null
+                    ? _mountVisualPivot.TransformPoint(fallbackLocal)
+                    : transform.position + transform.rotation * (Vector3.up * _currentHoverHeight + fallbackLocal);
+            }
+
+            float seatHipsAboveSurface = seatProfile.ComputeTargetHipsAboveSeat(
+                _riderHipToSocketMeters,
+                _riderThighLengthMeters);
+            Vector3 pivotUp = _mountVisualPivot != null ? _mountVisualPivot.up : transform.up;
+            Vector3 hipsWorldPos = seatWorldPos + pivotUp * seatHipsAboveSurface;
+
+            Quaternion tiltYawLocal = Quaternion.Euler(
+                _currentPitchDeg * seatProfile.PitchFollowFactor,
+                seatProfile.SeatYawOffsetDegrees,
+                _currentRollDeg * seatProfile.RollFollowFactor);
+            Quaternion seatWorldRot = transform.rotation * tiltYawLocal;
 
             if (_hasWrappedVisual && _riderOffsetPivot != null)
             {
-                _riderOffsetPivot.localPosition = desiredLocalPos;
-                _riderOffsetPivot.localRotation = desiredLocalRot;
+                _riderOffsetPivot.localRotation = tiltYawLocal;
+                Transform liveHipsBone = ResolveHeroHipsBone();
+                if (liveHipsBone != null)
+                {
+                    Vector3 delta = hipsWorldPos - liveHipsBone.position;
+                    if (IsFiniteVector(delta))
+                    {
+                        _riderOffsetPivot.position += delta;
+                    }
+                }
+                else if (IsFiniteVector(seatWorldPos))
+                {
+                    _riderOffsetPivot.position = seatWorldPos;
+                }
+
                 return;
             }
 
@@ -865,22 +957,41 @@ namespace PlanetDiscover.Presentation.Mounts
                 CacheHeroAnimator();
             }
 
-            if (_fallbackHipsBone != null && _fallbackHipsBone.parent != null)
+            if (_fallbackHipsBone != null)
             {
-                Vector3 currentLocal = _fallbackHipsBone.localPosition;
-                if (_hasFallbackHipsDelta && (currentLocal - _fallbackLastWrittenLocalPos).sqrMagnitude < 0.000001f)
+                if (!_hasFallbackHipsSavedPose)
                 {
-                    currentLocal -= _fallbackLastAppliedLocalDelta;
+                    _fallbackSavedHipsLocalPos = _fallbackHipsBone.localPosition;
+                    _fallbackSavedHipsLocalRot = _fallbackHipsBone.localRotation;
+                    _hasFallbackHipsSavedPose = true;
                 }
 
-                Vector3 worldDelta = transform.TransformVector(desiredLocalPos);
-                Vector3 parentLocalDelta = _fallbackHipsBone.parent.InverseTransformVector(worldDelta);
-                Vector3 nextLocal = currentLocal + parentLocalDelta;
+                Quaternion baseRot;
+                if (_heroAnimator != null && !_heroAnimator.enabled && _fallbackHipsBone.parent != null)
+                {
+                    baseRot = _fallbackHipsBone.parent.rotation * _fallbackSavedHipsLocalRot;
+                }
+                else if (_hasAppliedFallbackHipsRot && Quaternion.Angle(_fallbackHipsBone.rotation, _fallbackLastWrittenRot) < 0.01f)
+                {
+                    baseRot = Quaternion.Inverse(_fallbackLastAppliedWorldRotDelta) * _fallbackHipsBone.rotation;
+                }
+                else
+                {
+                    baseRot = _fallbackHipsBone.rotation;
+                }
 
-                _fallbackHipsBone.localPosition = nextLocal;
-                _fallbackLastWrittenLocalPos = nextLocal;
-                _fallbackLastAppliedLocalDelta = parentLocalDelta;
-                _hasFallbackHipsDelta = true;
+                Quaternion worldTiltYawDelta = seatWorldRot * Quaternion.Inverse(transform.rotation);
+                Quaternion targetRot = worldTiltYawDelta * baseRot;
+                _fallbackHipsBone.rotation = targetRot;
+                _fallbackLastWrittenRot = targetRot;
+                _fallbackLastAppliedWorldRotDelta = worldTiltYawDelta;
+                _hasAppliedFallbackHipsRot = true;
+
+                if (IsFiniteVector(hipsWorldPos))
+                {
+                    _fallbackHipsBone.position = hipsWorldPos;
+                    _hasFallbackHipsPos = true;
+                }
             }
         }
 
@@ -948,16 +1059,36 @@ namespace PlanetDiscover.Presentation.Mounts
                 _hasWrappedVisual = false;
             }
 
-            if (_hasFallbackHipsDelta && _fallbackHipsBone != null)
+            if (_fallbackHipsBone != null && (_hasFallbackHipsSavedPose || _hasAppliedFallbackHipsRot || _hasFallbackHipsPos))
             {
-                if ((_fallbackHipsBone.localPosition - _fallbackLastWrittenLocalPos).sqrMagnitude < 0.000001f)
+                if (_hasFallbackHipsSavedPose)
                 {
-                    _fallbackHipsBone.localPosition -= _fallbackLastAppliedLocalDelta;
-                }
+                    if (_heroAnimator == null || !_heroAnimator.enabled || _hasFallbackHipsPos)
+                    {
+                        _fallbackHipsBone.localPosition = _fallbackSavedHipsLocalPos;
+                    }
 
-                _fallbackLastAppliedLocalDelta = Vector3.zero;
-                _hasFallbackHipsDelta = false;
+                    if (_heroAnimator == null || !_heroAnimator.enabled)
+                    {
+                        _fallbackHipsBone.localRotation = _fallbackSavedHipsLocalRot;
+                    }
+                    else if (_hasAppliedFallbackHipsRot && Quaternion.Angle(_fallbackHipsBone.rotation, _fallbackLastWrittenRot) < 0.01f)
+                    {
+                        _fallbackHipsBone.rotation = Quaternion.Inverse(_fallbackLastAppliedWorldRotDelta) * _fallbackHipsBone.rotation;
+                    }
+                }
+                else if (_hasAppliedFallbackHipsRot && Quaternion.Angle(_fallbackHipsBone.rotation, _fallbackLastWrittenRot) < 0.01f)
+                {
+                    _fallbackHipsBone.rotation = Quaternion.Inverse(_fallbackLastAppliedWorldRotDelta) * _fallbackHipsBone.rotation;
+                }
             }
+
+            _hasFallbackHipsSavedPose = false;
+            _hasAppliedFallbackHipsRot = false;
+            _hasFallbackHipsPos = false;
+            _fallbackSavedHipsLocalRot = Quaternion.identity;
+            _fallbackLastWrittenRot = Quaternion.identity;
+            _fallbackLastAppliedWorldRotDelta = Quaternion.identity;
         }
 
         private Transform FindPrimaryHeroVisualChild()
@@ -1025,6 +1156,11 @@ namespace PlanetDiscover.Presentation.Mounts
                     _mountVisualPivot.localScale = Vector3.one;
                     pivotGo.SetActive(false);
                 }
+            }
+
+            if (_mountVisualPivot != null)
+            {
+                ApplyInvariantMountPivotScale(ResolveHeroScaleAxes());
             }
 
             if (_antiGravLight == null && _mountVisualPivot != null)
@@ -1166,9 +1302,26 @@ namespace PlanetDiscover.Presentation.Mounts
 
             StripPhysicsComponents(_mountModelInstance);
             SetLayerRecursively(_mountModelInstance, gameObject.layer);
+            ApplyInvariantMountPivotScale(ResolveHeroScaleAxes());
             AlignModelBottomToPivotZero(_mountModelInstance, _mountVisualPivot);
 
+            _usedFallbackModel = usedFallback;
             _mountSeat = FindChildIgnoreCase(_mountModelInstance.transform, MountSeatName);
+
+            _saddleTrackBone = null;
+            _saddleRestPosInModel = Vector3.zero;
+            _hasSaddleTrackBone = false;
+            if (!usedFallback)
+            {
+                MountSeatProfile seatProfile = MountSeatCatalog.GetForMount(def.Id);
+                _saddleTrackBone = FindSaddleTrackBone(_mountModelInstance.transform, seatProfile.SaddleAnchorBoneName);
+                if (_saddleTrackBone != null)
+                {
+                    _saddleRestPosInModel = _mountModelInstance.transform.InverseTransformPoint(_saddleTrackBone.position);
+                    _hasSaddleTrackBone = IsFiniteVector(_saddleRestPosInModel);
+                }
+            }
+
             CacheMountCreatureAnimations(_mountModelInstance);
 
             MountVfxProfile profile = MountVfxProfileCatalog.GetForMount(def.Id);
@@ -1198,6 +1351,10 @@ namespace PlanetDiscover.Presentation.Mounts
             }
 
             _mountSeat = null;
+            _usedFallbackModel = false;
+            _saddleTrackBone = null;
+            _saddleRestPosInModel = Vector3.zero;
+            _hasSaddleTrackBone = false;
             _mountLegacyAnim = null;
             _legacyIdleClip = string.Empty;
             _legacyMoveClip = string.Empty;
@@ -1438,18 +1595,256 @@ namespace PlanetDiscover.Presentation.Mounts
                 _heroAnim = GetComponent<HeroAnimationController>();
                 if (_heroAnim == null)
                 {
-                    _heroAnim = GetComponentInChildren<HeroAnimationController>(true);
+                    for (int i = 0; i < transform.childCount; i++)
+                    {
+                        Transform child = transform.GetChild(i);
+                        if (child == _mountVisualPivot || string.Equals(child.name, MountPivotName, StringComparison.Ordinal))
+                        {
+                            continue;
+                        }
+
+                        HeroAnimationController candidate = child.GetComponentInChildren<HeroAnimationController>(true);
+                        if (candidate != null)
+                        {
+                            _heroAnim = candidate;
+                            break;
+                        }
+                    }
                 }
+            }
+
+            if (_heroAnimator == null)
+            {
+                _heroAnimator = FindHeroAnimator();
+            }
+
+            if (_heroHipsBone == null && _heroAnimator != null && _heroAnimator.isHuman)
+            {
+                _heroHipsBone = _heroAnimator.GetBoneTransform(HumanBodyBones.Hips);
             }
 
             if (_fallbackHipsBone == null)
             {
-                Animator anim = GetComponent<Animator>();
-                if (anim != null && anim.isHuman)
+                Animator rootAnim = GetComponent<Animator>();
+                if (rootAnim != null && rootAnim.isHuman)
                 {
-                    _fallbackHipsBone = anim.GetBoneTransform(HumanBodyBones.Hips);
+                    _fallbackHipsBone = rootAnim.GetBoneTransform(HumanBodyBones.Hips);
                 }
             }
+
+            if (_heroAnimator != null)
+            {
+                CacheRiderProportions(_heroAnimator);
+            }
+        }
+
+        private Animator FindHeroAnimator()
+        {
+            Animator rootAnim = GetComponent<Animator>();
+            if (rootAnim != null)
+            {
+                return rootAnim;
+            }
+
+            if (_heroAnim != null)
+            {
+                Animator animOnCtrl = _heroAnim.GetComponent<Animator>();
+                if (animOnCtrl != null && (_mountVisualPivot == null || !animOnCtrl.transform.IsChildOf(_mountVisualPivot)))
+                {
+                    return animOnCtrl;
+                }
+
+                Animator[] nested = _heroAnim.GetComponentsInChildren<Animator>(true);
+                for (int i = 0; i < nested.Length; i++)
+                {
+                    if (nested[i] != null && (_mountVisualPivot == null || !nested[i].transform.IsChildOf(_mountVisualPivot)))
+                    {
+                        return nested[i];
+                    }
+                }
+            }
+
+            for (int i = 0; i < transform.childCount; i++)
+            {
+                Transform child = transform.GetChild(i);
+                if (child == _mountVisualPivot
+                    || string.Equals(child.name, MountPivotName, StringComparison.Ordinal)
+                    || string.Equals(child.name, MountAudioName, StringComparison.Ordinal)
+                    || string.Equals(child.name, MountLoopAudioName, StringComparison.Ordinal)
+                    || string.Equals(child.name, EquippedMeshesRootName, StringComparison.Ordinal))
+                {
+                    continue;
+                }
+
+                Animator found = child.GetComponentInChildren<Animator>(true);
+                if (found != null)
+                {
+                    return found;
+                }
+            }
+
+            return null;
+        }
+
+        private Transform ResolveHeroHipsBone()
+        {
+            if (_heroHipsBone == null && _heroAnimator != null && _heroAnimator.isHuman)
+            {
+                _heroHipsBone = _heroAnimator.GetBoneTransform(HumanBodyBones.Hips);
+            }
+
+            return _heroHipsBone;
+        }
+
+        private void CacheRiderProportions(Animator anim)
+        {
+            float heroScaleY = ResolveHeroScaleAxes().y;
+            if (_hasRiderProportions && ReferenceEquals(_cachedRiderAnimator, anim))
+            {
+                if (Mathf.Abs(_cachedRiderScaleY - heroScaleY) > 0.001f && _cachedRiderScaleY >= MinHeroScaleAxis)
+                {
+                    float ratio = heroScaleY / _cachedRiderScaleY;
+                    _riderHipToSocketMeters *= ratio;
+                    _riderThighLengthMeters *= ratio;
+                    _cachedRiderScaleY = heroScaleY;
+                }
+
+                return;
+            }
+
+            _cachedRiderAnimator = anim;
+            _cachedRiderScaleY = heroScaleY;
+            _riderHipToSocketMeters = DefaultHeroHipToSocketMeters * heroScaleY;
+            _riderThighLengthMeters = DefaultHeroThighLengthMeters * heroScaleY;
+            _hasRiderProportions = true;
+
+            if (anim == null || !anim.isHuman)
+            {
+                return;
+            }
+
+            Transform hips = anim.GetBoneTransform(HumanBodyBones.Hips);
+            Transform leftUp = anim.GetBoneTransform(HumanBodyBones.LeftUpperLeg);
+            Transform rightUp = anim.GetBoneTransform(HumanBodyBones.RightUpperLeg);
+            Transform leftLow = anim.GetBoneTransform(HumanBodyBones.LeftLowerLeg);
+            Transform rightLow = anim.GetBoneTransform(HumanBodyBones.RightLowerLeg);
+
+            if (hips != null && (leftUp != null || rightUp != null))
+            {
+                Vector3 upLegCenter = leftUp != null && rightUp != null
+                    ? (leftUp.position + rightUp.position) * 0.5f
+                    : (leftUp != null ? leftUp.position : rightUp.position);
+                float rawHipToSocket = Mathf.Abs(Vector3.Dot(hips.position - upLegCenter, transform.up));
+                if (IsFinitePositive(rawHipToSocket)
+                    && rawHipToSocket >= 0.01f
+                    && rawHipToSocket <= MaxRiderHipToSocketMeters * heroScaleY)
+                {
+                    _riderHipToSocketMeters = rawHipToSocket;
+                }
+            }
+
+            float thighSum = 0f;
+            int thighCount = 0;
+            if (leftUp != null && leftLow != null)
+            {
+                float d = Vector3.Distance(leftUp.position, leftLow.position);
+                if (IsFinitePositive(d)
+                    && d >= MinRiderThighLengthMeters * heroScaleY
+                    && d <= MaxRiderThighLengthMeters * heroScaleY)
+                {
+                    thighSum += d;
+                    thighCount++;
+                }
+            }
+
+            if (rightUp != null && rightLow != null)
+            {
+                float d = Vector3.Distance(rightUp.position, rightLow.position);
+                if (IsFinitePositive(d)
+                    && d >= MinRiderThighLengthMeters * heroScaleY
+                    && d <= MaxRiderThighLengthMeters * heroScaleY)
+                {
+                    thighSum += d;
+                    thighCount++;
+                }
+            }
+
+            if (thighCount > 0)
+            {
+                _riderThighLengthMeters = thighSum / thighCount;
+            }
+        }
+
+        private Vector3 ResolveHeroScaleAxes()
+        {
+            Vector3 s = transform.localScale;
+            return new Vector3(ClampScaleAxis(s.x), ClampScaleAxis(s.y), ClampScaleAxis(s.z));
+        }
+
+        private static float ClampScaleAxis(float raw)
+        {
+            if (float.IsNaN(raw) || float.IsInfinity(raw))
+            {
+                return 1f;
+            }
+
+            return Mathf.Max(MinHeroScaleAxis, Mathf.Abs(raw));
+        }
+
+        private void ApplyInvariantMountPivotScale(Vector3 heroScale)
+        {
+            if (_mountVisualPivot == null)
+            {
+                return;
+            }
+
+            _mountVisualPivot.localScale = new Vector3(
+                1f / heroScale.x,
+                1f / heroScale.y,
+                1f / heroScale.z);
+        }
+
+        private static Transform FindSaddleTrackBone(Transform modelRoot, string preferredBoneName)
+        {
+            if (modelRoot == null)
+            {
+                return null;
+            }
+
+            if (!string.IsNullOrWhiteSpace(preferredBoneName))
+            {
+                Transform preferred = FindChildIgnoreCase(modelRoot, preferredBoneName.Trim());
+                if (preferred != null)
+                {
+                    return preferred;
+                }
+            }
+
+            Transform spineMid = FindChildIgnoreCase(modelRoot, "Spine_Mid");
+            if (spineMid != null)
+            {
+                return spineMid;
+            }
+
+            Transform spineRear = FindChildIgnoreCase(modelRoot, "Spine_Rear");
+            if (spineRear != null)
+            {
+                return spineRear;
+            }
+
+            return FindChildIgnoreCase(modelRoot, "Body");
+        }
+
+        private static bool IsFinitePositive(float value)
+        {
+            return !float.IsNaN(value) && !float.IsInfinity(value) && value > 0f;
+        }
+
+        private static bool IsFiniteVector(Vector3 v)
+        {
+            return !float.IsNaN(v.x) && !float.IsInfinity(v.x)
+                && !float.IsNaN(v.y) && !float.IsInfinity(v.y)
+                && !float.IsNaN(v.z) && !float.IsInfinity(v.z);
         }
 
         private void SyncHeroAnimationPose()
@@ -1462,6 +1857,10 @@ namespace PlanetDiscover.Presentation.Mounts
             CacheHeroAnimator();
             if (_heroAnim != null)
             {
+                MountSeatProfile seatProfile = mountedOverride
+                    ? MountSeatCatalog.GetForMount(_activeDefinition != null ? _activeDefinition.Id : GetEquippedMountId())
+                    : null;
+                _heroAnim.SetMountedPoseProfile(seatProfile);
                 _heroAnim.SetMountedPose(mountedOverride, mountedOverride && flightOverride);
             }
         }

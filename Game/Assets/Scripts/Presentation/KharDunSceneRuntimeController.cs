@@ -3381,7 +3381,9 @@ namespace PlanetDiscover.Presentation
             }
             if (isHeroBody)
             {
-                if (_heroActor != null && _heroJumpOffsetY <= 0.02f)
+                if (_heroActor != null && _heroJumpOffsetY <= 0.02f
+                    && !IsHeroMountedOnFrontier
+                    && (_heroAnim == null || !_heroAnim.IsMountedPoseActive))
                 {
                     _heroFootOffsetY = HeroRuntimeSpawnAndLocomotion.RefineFootOffsetForCurrentPose(
                         _heroActor, _heroAnim, _heroFootOffsetY, _currentHeroGroundY, 0f);
@@ -3652,8 +3654,11 @@ namespace PlanetDiscover.Presentation
             if (!Application.isPlaying && _heroAnim != null)
             {
                 _heroAnim.EvaluateGraphStepForBatch(dt);
-                _heroFootOffsetY = HeroRuntimeSpawnAndLocomotion.RefineFootOffsetForCurrentPose(
-                    _heroActor, _heroAnim, _heroFootOffsetY, _currentHeroGroundY, dt);
+                if (!IsHeroMountedOnFrontier && !_heroAnim.IsMountedPoseActive)
+                {
+                    _heroFootOffsetY = HeroRuntimeSpawnAndLocomotion.RefineFootOffsetForCurrentPose(
+                        _heroActor, _heroAnim, _heroFootOffsetY, _currentHeroGroundY, dt);
+                }
             }
             ApplyCameraTransform(immediate: false);
             return moved;

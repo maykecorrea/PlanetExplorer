@@ -17,6 +17,7 @@ namespace PlanetDiscover.Presentation.VaelMora
         public float Intensity;                   // 0 = parado flutuando … 1 = velocidade máxima
         public float Phase { get; private set; }
         public bool Frozen;                       // Pausa Tática
+        private HeroAnimationController _anim;
         private Transform _lUA, _lLA, _rUA, _rLA, _lUL, _lLL, _rUL, _rLL, _spine, _chest, _hips;
 
         public static VaelMoraSwimPoseLayer Attach(Transform hero)
@@ -50,6 +51,12 @@ namespace PlanetDiscover.Presentation.VaelMora
         /// <summary>Aplica a pose agora (capturas em edit mode, onde LateUpdate não roda).</summary>
         public void ApplyPose()
         {
+            if (_anim == null) _anim = GetComponent<HeroAnimationController>();
+            if (_anim != null && _anim.IsMountedPoseActive)
+            {
+                Weight = 0f;
+                return;
+            }
             if (Weight <= 0.001f || !IsRigValid) return;
             var root = transform;
             Vector3 bx = root.right, by = root.up, bz = root.forward;

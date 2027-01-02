@@ -185,7 +185,7 @@ namespace PlanetDiscover.Presentation
         private bool IsIdleNow()
         {
             if (_anim == null) return true;
-            if (_anim.IsDead || _anim.IsTimedActionActive || _anim.ActionOverrideRemaining > 0f) return false;
+            if (_anim.IsDead || _anim.IsMountedPoseActive || _anim.IsTimedActionActive || _anim.ActionOverrideRemaining > 0f) return false;
             var st = _anim.CurrentState;
             if (st != HeroMotionState.IdleOrStop && st != HeroMotionState.AfkDanceMale && st != HeroMotionState.AfkDanceFemale) return false;
             if (!FullLayer && _anim.IsInCombatStance) return false;
@@ -200,6 +200,15 @@ namespace PlanetDiscover.Presentation
             else Weight = Mathf.Clamp01(Weight);
             if (float.IsNaN(_time) || float.IsInfinity(_time) || Mathf.Abs(_time) > 1e6f) _time = 0f;
             if (Personality == null || !EnsureRig()) return;
+            if (_anim != null && _anim.IsMountedPoseActive)
+            {
+                if ((Weight > 0f || _wroteLast) && _weapon != null && _weapon.parent == _rHand) RestoreWeapon();
+                Weight = 0f;
+                _wroteLast = false;
+                LastFacingCorrectionDeg = 0f;
+                LastGroundShiftMeters = 0f;
+                return;
+            }
             if (Personality.PureClipIdle)
             {
                 TickPureClipIdle(dt);
