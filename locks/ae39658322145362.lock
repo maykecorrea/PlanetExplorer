@@ -1,6 +1,0 @@
-path=Game/Assets/Scripts/Core/Navigation/OverhangingCliffFootprintRules.cs
-agent=pulsar
-task=corrigir-parede-invisivel-corredor
-branch=agent/pulsar/corrigir-parede-invisivel-corredor
-since=2027-01-02T16:39:45Z
-expires=1798936785
