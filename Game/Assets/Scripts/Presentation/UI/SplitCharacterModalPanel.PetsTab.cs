@@ -323,17 +323,8 @@ namespace PlanetDiscover.Presentation.UI
             SetBorderWidth(root.style, 1f);
             SetBorderColor(root.style, PetsBorderGoldMuted);
             SetBorderRadius(root.style, 10f);
-            SetPadding(root.style, 14f);
+            SetPadding(root.style, 10f);
             body.Add(root);
-
-            var compartmentRibbon = BuildInventoryCompartmentAndFilterRibbon(0f, out _);
-            if (compartmentRibbon != null)
-            {
-                compartmentRibbon.style.marginBottom = 8f;
-                root.Add(compartmentRibbon);
-            }
-
-            root.Add(BuildPetsHeaderStrip(lang, distinctOwned, totalCatalog));
 
             if (distinctOwned == 0)
             {
@@ -342,28 +333,28 @@ namespace PlanetDiscover.Presentation.UI
                 return;
             }
 
-            root.Add(BuildPetsFilterBar(lang));
+            root.Add(BuildPetsFilterBar(lang, distinctOwned, totalCatalog));
 
             ApplyPetsTabFiltersAndEnsureSelection();
 
-            // Corpo 2 colunas: Grade (~58%) + Inspetor 3D (~42%)
+            // Corpo 2 colunas: Grade (~47%) + Inspetor 3D (~53%)
             var split = new VisualElement { name = "pets_tab_split_body" };
             split.style.flexDirection = FlexDirection.Row;
             split.style.flexGrow = 1;
             split.style.flexShrink = 1;
             split.style.minWidth = 0;
             split.style.minHeight = 0;
-            split.style.marginTop = 10f;
+            split.style.marginTop = 8f;
             root.Add(split);
 
             var leftCol = new VisualElement { name = "pets_tab_grid_column" };
             leftCol.style.flexDirection = FlexDirection.Column;
-            leftCol.style.flexGrow = 58f;
+            leftCol.style.flexGrow = 47f;
             leftCol.style.flexShrink = 1;
             leftCol.style.flexBasis = 0;
             leftCol.style.minWidth = 0;
             leftCol.style.minHeight = 0;
-            leftCol.style.marginRight = 12f;
+            leftCol.style.marginRight = 10f;
             leftCol.style.backgroundColor = PetsObsidianBar;
             SetBorderWidth(leftCol.style, 1f);
             SetBorderColor(leftCol.style, PetsBorderSubtle);
@@ -392,16 +383,16 @@ namespace PlanetDiscover.Presentation.UI
 
             var rightCol = new VisualElement { name = "pets_tab_inspector_host" };
             rightCol.style.flexDirection = FlexDirection.Column;
-            rightCol.style.flexGrow = 42f;
+            rightCol.style.flexGrow = 53f;
             rightCol.style.flexShrink = 1;
             rightCol.style.flexBasis = 0;
-            rightCol.style.minWidth = 310f;
+            rightCol.style.minWidth = 380f;
             rightCol.style.minHeight = 0;
             rightCol.style.backgroundColor = PetsObsidianBar;
             SetBorderWidth(rightCol.style, 1f);
             SetBorderColor(rightCol.style, PetsBorderGoldMuted);
             SetBorderRadius(rightCol.style, 8f);
-            SetPadding(rightCol.style, 12f);
+            SetPadding(rightCol.style, 10f);
             _petsTabInspectorHost = rightCol;
             split.Add(rightCol);
 
@@ -445,125 +436,8 @@ namespace PlanetDiscover.Presentation.UI
         }
 
         // =========================================================================
-        // 1) Cabeçalho
+        // 1) Chips compactos de status (reutilizados na barra de filtros e estado vazio)
         // =========================================================================
-        private VisualElement BuildPetsHeaderStrip(GameLanguage lang, int distinctOwned, int totalCatalog)
-        {
-            var header = new VisualElement { name = "pets_tab_header_strip" };
-            header.style.flexDirection = FlexDirection.Row;
-            header.style.flexWrap = Wrap.Wrap;
-            header.style.alignItems = Align.Center;
-            header.style.justifyContent = Justify.SpaceBetween;
-            header.style.backgroundColor = PetsObsidianBar;
-            SetBorderWidth(header.style, 1f);
-            SetBorderColor(header.style, PetsBorderSubtle);
-            header.style.borderBottomWidth = 1.5f;
-            header.style.borderBottomColor = PetsBorderGoldMuted;
-            SetBorderRadius(header.style, 8f);
-            header.style.paddingLeft = 12f;
-            header.style.paddingRight = 12f;
-            header.style.paddingTop = 9f;
-            header.style.paddingBottom = 9f;
-            header.style.flexShrink = 0;
-
-            var left = new VisualElement { name = "pets_tab_header_left" };
-            left.style.flexDirection = FlexDirection.Row;
-            left.style.alignItems = Align.Center;
-            left.style.flexShrink = 1;
-            left.style.minWidth = 0;
-            left.style.marginRight = 12f;
-            header.Add(left);
-
-            var iconFrame = new VisualElement { name = "pets_tab_header_icon_frame", pickingMode = PickingMode.Ignore };
-            iconFrame.style.width = 44f;
-            iconFrame.style.height = 44f;
-            iconFrame.style.flexShrink = 0;
-            iconFrame.style.marginRight = 11f;
-            iconFrame.style.backgroundColor = PetsPureBlackStage;
-            SetBorderWidth(iconFrame.style, 1.5f);
-            SetBorderColor(iconFrame.style, PetsBorderGold);
-            SetBorderRadius(iconFrame.style, 10f);
-            SetPadding(iconFrame.style, 3f);
-            iconFrame.style.justifyContent = Justify.Center;
-            iconFrame.style.alignItems = Align.Center;
-
-            var headerTex = LoadPetsTabIconTexture();
-            if (headerTex != null)
-            {
-                var iconImg = new Image
-                {
-                    image = headerTex,
-                    scaleMode = ScaleMode.ScaleToFit,
-                    pickingMode = PickingMode.Ignore
-                };
-                iconImg.style.width = Length.Percent(100);
-                iconImg.style.height = Length.Percent(100);
-                iconFrame.Add(iconImg);
-            }
-            left.Add(iconFrame);
-
-            var titleCol = new VisualElement { pickingMode = PickingMode.Ignore };
-            titleCol.style.flexDirection = FlexDirection.Column;
-            titleCol.style.flexShrink = 1;
-            titleCol.style.minWidth = 0;
-
-            var titleLbl = new Label(PetsTabLocalization.GetHeaderTitle(lang)) { name = "pets_tab_header_title" };
-            titleLbl.style.fontSize = 17f;
-            titleLbl.style.unityFontStyleAndWeight = FontStyle.Bold;
-            titleLbl.style.color = PetsGoldText;
-            titleLbl.style.letterSpacing = 0.8f;
-            MarkIfPreLocalized(titleLbl, lang);
-            titleCol.Add(titleLbl);
-
-            var hintLbl = new Label(PetsTabLocalization.GetAllCatalogStatsHint(lang)) { name = "pets_tab_header_hint" };
-            hintLbl.style.fontSize = 11f;
-            hintLbl.style.color = PetsTextSecondary;
-            hintLbl.style.marginTop = 2f;
-            hintLbl.style.whiteSpace = WhiteSpace.Normal;
-            MarkIfPreLocalized(hintLbl, lang);
-            titleCol.Add(hintLbl);
-            left.Add(titleCol);
-
-            var chips = new VisualElement { name = "pets_tab_header_chips" };
-            chips.style.flexDirection = FlexDirection.Row;
-            chips.style.flexWrap = Wrap.Wrap;
-            chips.style.alignItems = Align.Center;
-            chips.style.flexShrink = 0;
-            header.Add(chips);
-
-            var ownedBadge = BuildPetsHeaderPill(
-                "pets_tab_owned_badge",
-                PetsTabLocalization.GetOwnedSummaryBadge(lang, distinctOwned, totalCatalog),
-                PetsBorderNeutral,
-                PetsTextPrimary,
-                lang,
-                out _);
-            ownedBadge.style.marginRight = 8f;
-            chips.Add(ownedBadge);
-
-            var zeroCostBadge = BuildPetsHeaderPill(
-                "pets_tab_zero_cost_badge",
-                PetsTabLocalization.GetZeroWeightSpaceBadge(lang),
-                PetsCyanAccent,
-                PetsCyanAccent,
-                lang,
-                out _);
-            zeroCostBadge.style.marginRight = 8f;
-            chips.Add(zeroCostBadge);
-
-            string heroName = GetPetTabHeroDisplayName(_unit);
-            var heroBadge = BuildPetsHeaderPill(
-                "pets_tab_active_hero_chip",
-                PetsTabLocalization.GetEquippingForLabel(lang, heroName),
-                PetsBorderGold,
-                PetsGoldText,
-                lang,
-                out _);
-            chips.Add(heroBadge);
-
-            return header;
-        }
-
         private static VisualElement BuildPetsHeaderPill(
             string name,
             string text,
@@ -595,23 +469,25 @@ namespace PlanetDiscover.Presentation.UI
         }
 
         // =========================================================================
-        // 2) Barra de Filtros (T1–T6 + Busca)
+        // 2) Barra de Filtros (T1–T6 + Chips de Status + Busca)
         // =========================================================================
-        private VisualElement BuildPetsFilterBar(GameLanguage lang)
+        private VisualElement BuildPetsFilterBar(GameLanguage lang, int distinctOwned, int totalCatalog)
         {
             var bar = new VisualElement { name = "pets_tab_filter_bar" };
             bar.style.flexDirection = FlexDirection.Row;
             bar.style.flexWrap = Wrap.Wrap;
             bar.style.alignItems = Align.Center;
             bar.style.justifyContent = Justify.SpaceBetween;
-            bar.style.marginTop = 10f;
+            bar.style.marginTop = 0f;
             bar.style.paddingLeft = 10f;
             bar.style.paddingRight = 10f;
-            bar.style.paddingTop = 7f;
-            bar.style.paddingBottom = 7f;
+            bar.style.paddingTop = 6f;
+            bar.style.paddingBottom = 6f;
             bar.style.backgroundColor = PetsObsidianBar;
             SetBorderWidth(bar.style, 1f);
             SetBorderColor(bar.style, PetsBorderSubtle);
+            bar.style.borderBottomWidth = 1f;
+            bar.style.borderBottomColor = PetsBorderGoldMuted;
             SetBorderRadius(bar.style, 8f);
             bar.style.flexShrink = 0;
 
@@ -619,7 +495,7 @@ namespace PlanetDiscover.Presentation.UI
             pillsRow.style.flexDirection = FlexDirection.Row;
             pillsRow.style.flexWrap = Wrap.Wrap;
             pillsRow.style.alignItems = Align.Center;
-            pillsRow.style.marginRight = 10f;
+            pillsRow.style.marginRight = 8f;
             bar.Add(pillsRow);
 
             _petsTabTierButtons = new Button[7];
@@ -652,8 +528,8 @@ namespace PlanetDiscover.Presentation.UI
                 btn.style.paddingBottom = 0f;
                 btn.style.paddingLeft = tier == 0 ? 12f : 10f;
                 btn.style.paddingRight = tier == 0 ? 12f : 10f;
-                btn.style.marginTop = 0f;
-                btn.style.marginBottom = 0f;
+                btn.style.marginTop = 2f;
+                btn.style.marginBottom = 2f;
                 btn.style.marginRight = 5f;
                 btn.style.fontSize = 11f;
                 btn.style.unityFontStyleAndWeight = FontStyle.Bold;
@@ -668,15 +544,71 @@ namespace PlanetDiscover.Presentation.UI
 
             var rightCluster = new VisualElement { name = "pets_tab_search_cluster" };
             rightCluster.style.flexDirection = FlexDirection.Row;
+            rightCluster.style.flexWrap = Wrap.Wrap;
             rightCluster.style.alignItems = Align.Center;
+            rightCluster.style.justifyContent = Justify.FlexEnd;
             rightCluster.style.flexShrink = 1;
             rightCluster.style.minWidth = 0;
             bar.Add(rightCluster);
 
+            var ownedBadge = BuildPetsHeaderPill(
+                "pets_tab_owned_badge",
+                PetsTabLocalization.GetOwnedSummaryBadge(lang, distinctOwned, totalCatalog),
+                PetsBorderNeutral,
+                PetsTextPrimary,
+                lang,
+                out var ownedBadgeLbl);
+            ownedBadge.pickingMode = PickingMode.Position;
+            ownedBadge.tooltip = PetsTabLocalization.GetAllCatalogStatsHint(lang);
+            ownedBadge.style.paddingTop = 2f;
+            ownedBadge.style.paddingBottom = 2f;
+            ownedBadge.style.paddingLeft = 8f;
+            ownedBadge.style.paddingRight = 8f;
+            ownedBadge.style.marginTop = 2f;
+            ownedBadge.style.marginBottom = 2f;
+            ownedBadge.style.marginRight = 6f;
+            ownedBadgeLbl.style.fontSize = 10f;
+            MarkIfPreLocalized(ownedBadge, lang);
+            rightCluster.Add(ownedBadge);
+
+            var zeroCostBadge = BuildPetsHeaderPill(
+                "pets_tab_zero_cost_badge",
+                PetsTabLocalization.GetZeroWeightSpaceBadge(lang),
+                PetsCyanAccent,
+                PetsCyanAccent,
+                lang,
+                out var zeroCostBadgeLbl);
+            zeroCostBadge.style.paddingTop = 2f;
+            zeroCostBadge.style.paddingBottom = 2f;
+            zeroCostBadge.style.paddingLeft = 8f;
+            zeroCostBadge.style.paddingRight = 8f;
+            zeroCostBadge.style.marginTop = 2f;
+            zeroCostBadge.style.marginBottom = 2f;
+            zeroCostBadge.style.marginRight = 6f;
+            zeroCostBadgeLbl.style.fontSize = 10f;
+            rightCluster.Add(zeroCostBadge);
+
+            var heroChip = BuildPetsHeaderPill(
+                "pets_tab_active_hero_chip",
+                PetsTabLocalization.GetEquippingForLabel(lang, GetPetTabHeroDisplayName(_unit)),
+                PetsBorderGold,
+                PetsGoldText,
+                lang,
+                out var heroChipLbl);
+            heroChip.style.paddingTop = 2f;
+            heroChip.style.paddingBottom = 2f;
+            heroChip.style.paddingLeft = 8f;
+            heroChip.style.paddingRight = 8f;
+            heroChip.style.marginTop = 2f;
+            heroChip.style.marginBottom = 2f;
+            heroChip.style.marginRight = 6f;
+            heroChipLbl.style.fontSize = 10f;
+            rightCluster.Add(heroChip);
+
             var countLbl = new Label("") { name = "pets_tab_filtered_count" };
             countLbl.style.fontSize = 11f;
             countLbl.style.color = PetsTextMuted;
-            countLbl.style.marginRight = 10f;
+            countLbl.style.marginRight = 8f;
             countLbl.style.whiteSpace = WhiteSpace.NoWrap;
             MarkIfPreLocalized(countLbl, lang);
             _petsTabFilterCountLabel = countLbl;
@@ -686,8 +618,8 @@ namespace PlanetDiscover.Presentation.UI
             searchWrap.style.position = Position.Relative;
             searchWrap.style.flexDirection = FlexDirection.Row;
             searchWrap.style.alignItems = Align.Center;
-            searchWrap.style.width = 246f;
-            searchWrap.style.height = 30f;
+            searchWrap.style.width = 224f;
+            searchWrap.style.height = 28f;
             searchWrap.style.overflow = Overflow.Hidden;
             searchWrap.style.backgroundColor = PetsPureBlackStage;
             SetBorderWidth(searchWrap.style, 1f);
@@ -958,9 +890,9 @@ namespace PlanetDiscover.Presentation.UI
             card.style.flexDirection = FlexDirection.Column;
             card.style.flexGrow = 1f;
             card.style.flexShrink = 0f;
-            card.style.flexBasis = 160f;
-            card.style.minWidth = 148f;
-            card.style.maxWidth = 212f;
+            card.style.flexBasis = 172f;
+            card.style.minWidth = 152f;
+            card.style.maxWidth = 220f;
             card.style.marginRight = 8f;
             card.style.marginBottom = 8f;
             card.style.overflow = Overflow.Hidden;
@@ -1056,7 +988,7 @@ namespace PlanetDiscover.Presentation.UI
 
             // Palco 2D preto puro para ícone transparente do pet
             var iconWell = new VisualElement { name = $"pet_card_icon_well_{def.Id}", pickingMode = PickingMode.Ignore };
-            iconWell.style.height = 90f;
+            iconWell.style.height = 104f;
             iconWell.style.width = Length.Percent(100);
             iconWell.style.backgroundColor = PetsPureBlackStage;
             SetBorderWidth(iconWell.style, 1f);
@@ -1236,52 +1168,128 @@ namespace PlanetDiscover.Presentation.UI
             var equippedDef = ResolveSelectedHeroEquippedPetDef();
             bool viewingEquipped = equippedDef != null && string.Equals(equippedDef.Id, def.Id, StringComparison.OrdinalIgnoreCase);
 
+            // Palco 3D interativo fixo no topo do inspetor (fora do ScrollView)
+            _petsTabInspectorHost.Add(BuildPetInspectorStage(entry, accent, lang));
+
+            // Barra compacta de identidade, raridade, peso zero e selo protegido (fora do ScrollView)
+            _petsTabInspectorHost.Add(BuildPetInspectorIdentityBar(entry, accent, lang));
+
+            // Dashboard rolável em 2 colunas lado a lado: Atributos vs Passiva + Engastes
             var scroll = new ScrollView(ScrollViewMode.Vertical) { name = "pets_tab_inspector_scroll" };
             scroll.horizontalScrollerVisibility = ScrollerVisibility.Hidden;
             scroll.verticalScrollerVisibility = ScrollerVisibility.Auto;
-            scroll.style.flexGrow = 1;
-            scroll.style.flexShrink = 1;
+            scroll.style.flexGrow = 0.85f;
+            scroll.style.flexShrink = 1f;
             scroll.style.minWidth = 0;
-            scroll.style.minHeight = 0;
+            scroll.style.minHeight = 148f;
+            scroll.style.marginTop = 8f;
             scroll.style.paddingRight = 4f;
             _petsTabInspectorHost.Add(scroll);
 
-            // Palco 3D interativo (fallback 2D nítido em fundo preto puro #000000)
-            scroll.Add(BuildPetInspectorStage(entry, accent, lang));
+            var detailsCols = new VisualElement { name = "pets_inspector_details_columns" };
+            detailsCols.style.flexDirection = FlexDirection.Row;
+            detailsCols.style.flexWrap = Wrap.Wrap;
+            detailsCols.style.alignItems = Align.FlexStart;
+            detailsCols.style.minWidth = 0;
+            scroll.Add(detailsCols);
 
-            // Identidade, raridade, tier, peso zero e selo protegido
+            var statsCol = new VisualElement { name = "pets_inspector_stats_col" };
+            statsCol.style.flexGrow = 54f;
+            statsCol.style.flexShrink = 1f;
+            statsCol.style.flexBasis = 240f;
+            statsCol.style.minWidth = 220f;
+            statsCol.style.marginRight = 8f;
+            statsCol.style.marginBottom = 4f;
+            statsCol.Add(BuildPetStatsComparisonSection(def, equippedDef, viewingEquipped, lang));
+            detailsCols.Add(statsCol);
+
+            var traitsCol = new VisualElement { name = "pets_inspector_traits_col" };
+            traitsCol.style.flexGrow = 44f;
+            traitsCol.style.flexShrink = 1f;
+            traitsCol.style.flexBasis = 210f;
+            traitsCol.style.minWidth = 200f;
+            traitsCol.style.flexDirection = FlexDirection.Column;
+            traitsCol.Add(BuildPetUniquePassiveCard(entry, lang));
+            traitsCol.Add(BuildPetGemSocketsSection(entry, lang));
+            detailsCols.Add(traitsCol);
+
+            // Botão de ação primário fixado na base do inspetor
+            _petsTabInspectorHost.Add(BuildPetPrimaryActionFooter(entry, lang));
+
+            PDDesignSystem.BoostMenuTypography(_petsTabInspectorHost);
+        }
+
+        private VisualElement BuildPetInspectorIdentityBar(PetTabEntry entry, Color accent, GameLanguage lang)
+        {
+            var def = entry.Def;
+            var bar = new VisualElement { name = "pets_inspector_identity_bar" };
+            bar.style.flexDirection = FlexDirection.Row;
+            bar.style.flexWrap = Wrap.Wrap;
+            bar.style.alignItems = Align.Center;
+            bar.style.justifyContent = Justify.SpaceBetween;
+            bar.style.marginTop = 8f;
+            bar.style.paddingLeft = 10f;
+            bar.style.paddingRight = 10f;
+            bar.style.paddingTop = 6f;
+            bar.style.paddingBottom = 6f;
+            bar.style.backgroundColor = PetsObsidianCard;
+            SetBorderWidth(bar.style, 1f);
+            SetBorderColor(bar.style, PetsBorderSubtle);
+            bar.style.borderBottomWidth = 1f;
+            bar.style.borderBottomColor = PetsBorderGoldMuted;
+            SetBorderRadius(bar.style, 7f);
+            bar.style.flexShrink = 0;
+
+            var leftBlock = new VisualElement { pickingMode = PickingMode.Ignore };
+            leftBlock.style.flexDirection = FlexDirection.Column;
+            leftBlock.style.flexShrink = 1;
+            leftBlock.style.minWidth = 0;
+            leftBlock.style.marginRight = 10f;
+            bar.Add(leftBlock);
+
             string petDisplayName = PetsTabLocalization.ResolveLocalizedPetDisplayName(def, lang);
             var titleLbl = new Label(petDisplayName) { name = "pets_inspector_title" };
-            titleLbl.style.fontSize = 19f;
+            titleLbl.style.fontSize = 18f;
             titleLbl.style.unityFontStyleAndWeight = FontStyle.Bold;
             titleLbl.style.color = entry.IsEquippedOnSelectedHero ? PetsGoldText : PetsTextPrimary;
             titleLbl.style.whiteSpace = WhiteSpace.Normal;
-            titleLbl.style.marginTop = 10f;
             MarkIfPreLocalized(titleLbl, lang);
-            scroll.Add(titleLbl);
+            leftBlock.Add(titleLbl);
+
+            var metaLbl = new Label(PetsTabLocalization.GetMetaWeightSpaceLine(lang)) { name = "pets_inspector_meta" };
+            metaLbl.style.fontSize = 10.5f;
+            metaLbl.style.color = PetsCyanSoft;
+            metaLbl.style.marginTop = 1f;
+            metaLbl.style.whiteSpace = WhiteSpace.Normal;
+            MarkIfPreLocalized(metaLbl, lang);
+            leftBlock.Add(metaLbl);
 
             var pillsRow = new VisualElement { name = "pets_inspector_badges" };
             pillsRow.style.flexDirection = FlexDirection.Row;
             pillsRow.style.flexWrap = Wrap.Wrap;
             pillsRow.style.alignItems = Align.Center;
-            pillsRow.style.marginTop = 5f;
-            scroll.Add(pillsRow);
+            pillsRow.style.justifyContent = Justify.FlexEnd;
+            pillsRow.style.flexShrink = 1;
+            bar.Add(pillsRow);
 
             var rarityChip = BuildMiniBadge(FormatPetRarityLocalized(def.RarityTier, lang).ToUpperInvariant(), accent, accent, lang);
-            rarityChip.style.marginRight = 6f;
-            rarityChip.style.marginBottom = 3f;
+            rarityChip.style.marginRight = 5f;
+            rarityChip.style.marginTop = 2f;
+            rarityChip.style.marginBottom = 2f;
             pillsRow.Add(rarityChip);
 
             var tierChip = BuildMiniBadge($"T{entry.Tier}", PetsBorderGoldMuted, PetsGoldText, lang);
-            tierChip.style.marginRight = 6f;
-            tierChip.style.marginBottom = 3f;
+            tierChip.style.marginRight = 5f;
+            tierChip.style.marginTop = 2f;
+            tierChip.style.marginBottom = 2f;
             pillsRow.Add(tierChip);
 
             if (def.RequiredLevel > 1)
             {
                 var lvChip = BuildMiniBadge(PetsTabLocalization.GetLevelShortBadge(lang, def.RequiredLevel), PetsBorderNeutral, PetsTextSecondary, lang);
-                lvChip.style.marginRight = 6f;
-                lvChip.style.marginBottom = 3f;
+                lvChip.style.marginRight = 5f;
+                lvChip.style.marginTop = 2f;
+                lvChip.style.marginBottom = 2f;
                 pillsRow.Add(lvChip);
             }
 
@@ -1292,8 +1300,9 @@ namespace PlanetDiscover.Presentation.UI
                     PetsCyanAccent,
                     PetsCyanSoft,
                     lang);
-                dupChip.style.marginRight = (entry.OtherOwnerCount > 0 && entry.StoredCount > 0) ? 6f : 0f;
-                dupChip.style.marginBottom = 3f;
+                dupChip.style.marginRight = 5f;
+                dupChip.style.marginTop = 2f;
+                dupChip.style.marginBottom = 2f;
                 pillsRow.Add(dupChip);
             }
 
@@ -1305,25 +1314,19 @@ namespace PlanetDiscover.Presentation.UI
                     PetsPositiveGreen,
                     lang);
                 sparePill.name = "pets_inspector_spare_badge";
-                sparePill.style.marginBottom = 3f;
+                sparePill.style.marginRight = 5f;
+                sparePill.style.marginTop = 2f;
+                sparePill.style.marginBottom = 2f;
                 pillsRow.Add(sparePill);
             }
-
-            var metaLbl = new Label(PetsTabLocalization.GetMetaWeightSpaceLine(lang)) { name = "pets_inspector_meta" };
-            metaLbl.style.fontSize = 11f;
-            metaLbl.style.color = PetsCyanSoft;
-            metaLbl.style.marginTop = 4f;
-            metaLbl.style.whiteSpace = WhiteSpace.Normal;
-            MarkIfPreLocalized(metaLbl, lang);
-            scroll.Add(metaLbl);
 
             var sealWrap = new VisualElement { name = "pets_inspector_protected_seal", pickingMode = PickingMode.Ignore };
             sealWrap.style.flexDirection = FlexDirection.Row;
             sealWrap.style.alignItems = Align.Center;
-            sealWrap.style.alignSelf = Align.FlexStart;
-            sealWrap.style.marginTop = 5f;
-            sealWrap.style.paddingLeft = 8f;
-            sealWrap.style.paddingRight = 8f;
+            sealWrap.style.marginTop = 2f;
+            sealWrap.style.marginBottom = 2f;
+            sealWrap.style.paddingLeft = 7f;
+            sealWrap.style.paddingRight = 7f;
             sealWrap.style.paddingTop = 2f;
             sealWrap.style.paddingBottom = 2f;
             sealWrap.style.backgroundColor = PetsObsidianPill;
@@ -1331,26 +1334,15 @@ namespace PlanetDiscover.Presentation.UI
             SetBorderColor(sealWrap.style, PetsBorderGoldMuted);
             SetBorderRadius(sealWrap.style, 4f);
             var sealLbl = new Label("✦ " + PetsTabLocalization.GetProtectedSealLabel(lang)) { pickingMode = PickingMode.Ignore };
-            sealLbl.style.fontSize = 10f;
+            sealLbl.style.fontSize = 9.5f;
             sealLbl.style.unityFontStyleAndWeight = FontStyle.Bold;
             sealLbl.style.color = PetsGoldText;
+            sealLbl.style.whiteSpace = WhiteSpace.NoWrap;
             MarkIfPreLocalized(sealLbl, lang);
             sealWrap.Add(sealLbl);
-            scroll.Add(sealWrap);
+            pillsRow.Add(sealWrap);
 
-            // Grade de Atributos Base + Comparação vs Pet atualmente equipado no herói
-            scroll.Add(BuildPetStatsComparisonSection(def, equippedDef, viewingEquipped, lang));
-
-            // Card da Passiva Única (sempre consulta PetPassiveEffectsSystem.GetForPet!)
-            scroll.Add(BuildPetUniquePassiveCard(entry, lang));
-
-            // Engastes de Gemas
-            scroll.Add(BuildPetGemSocketsSection(entry, lang));
-
-            // Botão de ação primário fixado na base do inspetor
-            _petsTabInspectorHost.Add(BuildPetPrimaryActionFooter(entry, lang));
-
-            PDDesignSystem.BoostMenuTypography(_petsTabInspectorHost);
+            return bar;
         }
 
         private VisualElement BuildPetInspectorStage(PetTabEntry entry, Color accent, GameLanguage lang)
@@ -1358,8 +1350,10 @@ namespace PlanetDiscover.Presentation.UI
             var def = entry.Def;
             var stage = new VisualElement { name = "pets_inspector_stage" };
             stage.style.position = Position.Relative;
-            stage.style.height = 216f;
-            stage.style.minHeight = 180f;
+            stage.style.flexGrow = 1.25f;
+            stage.style.flexShrink = 1f;
+            stage.style.minHeight = 280f;
+            stage.style.maxHeight = 440f;
             stage.style.width = Length.Percent(100);
             stage.style.backgroundColor = PetsPureBlackStage;
             SetBorderWidth(stage.style, 1.5f);
@@ -1368,7 +1362,6 @@ namespace PlanetDiscover.Presentation.UI
             stage.style.overflow = Overflow.Hidden;
             stage.style.justifyContent = Justify.Center;
             stage.style.alignItems = Align.Center;
-            stage.style.flexShrink = 0;
 
             // Ornamento sutil de pedestal obsidiana + anel dourado (sem dominante azulada)
             var pedestalPainter = new VisualElement { pickingMode = PickingMode.Ignore };
@@ -1392,7 +1385,7 @@ namespace PlanetDiscover.Presentation.UI
                 opts.ShowBadge = false;
                 opts.ShowStudioBackdrop = false; // mantém fundo preto puro #000000 sem tom azulado
                 opts.FillViewportCrop = false;
-                opts.InitialZoomMultiplier = 0.94f;
+                opts.InitialZoomMultiplier = 0.78f;
                 opts.ImageElementName = "pets_tab_3d_viewport_image";
                 opts.OnExpandRequested = () => Item3DFullInspectorModal.OpenItem(def, ringColor);
                 viewport = Item3DViewportFactory.TryCreateInteractive3DViewport(def, opts);
@@ -1420,8 +1413,8 @@ namespace PlanetDiscover.Presentation.UI
                         scaleMode = ScaleMode.ScaleToFit,
                         pickingMode = PickingMode.Ignore
                     };
-                    fallbackImg.style.width = 164f;
-                    fallbackImg.style.height = 164f;
+                    fallbackImg.style.width = 240f;
+                    fallbackImg.style.height = 240f;
                     stage.Add(fallbackImg);
                 }
             }
@@ -1503,7 +1496,7 @@ namespace PlanetDiscover.Presentation.UI
             GameLanguage lang)
         {
             var section = new VisualElement { name = "pets_inspector_stats_section" };
-            section.style.marginTop = 10f;
+            section.style.marginTop = 0f;
             section.style.paddingTop = 8f;
             section.style.paddingBottom = 8f;
             section.style.paddingLeft = 10f;
@@ -1646,7 +1639,7 @@ namespace PlanetDiscover.Presentation.UI
             var passive = entry.Passive ?? PetPassiveEffectsSystem.GetForPet(entry.Def.Id);
 
             var card = new VisualElement { name = "pets_inspector_passive_card" };
-            card.style.marginTop = 9f;
+            card.style.marginTop = 0f;
             card.style.paddingLeft = 11f;
             card.style.paddingRight = 10f;
             card.style.paddingTop = 8f;
@@ -1704,8 +1697,8 @@ namespace PlanetDiscover.Presentation.UI
         {
             var def = entry.Def;
             var card = new VisualElement { name = "pets_inspector_gems_card" };
-            card.style.marginTop = 9f;
-            card.style.marginBottom = 8f;
+            card.style.marginTop = 8f;
+            card.style.marginBottom = 0f;
             card.style.paddingLeft = 10f;
             card.style.paddingRight = 10f;
             card.style.paddingTop = 8f;
@@ -1717,6 +1710,7 @@ namespace PlanetDiscover.Presentation.UI
 
             var topRow = new VisualElement();
             topRow.style.flexDirection = FlexDirection.Row;
+            topRow.style.flexWrap = Wrap.Wrap;
             topRow.style.justifyContent = Justify.SpaceBetween;
             topRow.style.alignItems = Align.Center;
             card.Add(topRow);
@@ -1724,6 +1718,9 @@ namespace PlanetDiscover.Presentation.UI
             var left = new VisualElement { pickingMode = PickingMode.Ignore };
             left.style.flexDirection = FlexDirection.Row;
             left.style.alignItems = Align.Center;
+            left.style.marginRight = 6f;
+            left.style.marginTop = 2f;
+            left.style.marginBottom = 2f;
             topRow.Add(left);
 
             var title = new Label(PetsTabLocalization.GetGemsSectionTitle(lang));
@@ -1784,8 +1781,8 @@ namespace PlanetDiscover.Presentation.UI
                 openGemsBtn.style.paddingBottom = 0f;
                 openGemsBtn.style.paddingLeft = 10f;
                 openGemsBtn.style.paddingRight = 10f;
-                openGemsBtn.style.marginTop = 0f;
-                openGemsBtn.style.marginBottom = 0f;
+                openGemsBtn.style.marginTop = 2f;
+                openGemsBtn.style.marginBottom = 2f;
                 openGemsBtn.style.backgroundColor = PetsObsidianElevated;
                 openGemsBtn.style.color = PetsCyanAccent;
                 openGemsBtn.style.fontSize = 10.5f;
@@ -1847,7 +1844,8 @@ namespace PlanetDiscover.Presentation.UI
                     name = "pets_inspector_unequip_btn",
                     text = PetsTabLocalization.GetUnequipButtonLabel(lang)
                 };
-                unequipBtn.style.height = 42f;
+                unequipBtn.style.height = 38f;
+                unequipBtn.style.minHeight = 38f;
                 unequipBtn.style.backgroundColor = PetsObsidianElevated;
                 unequipBtn.style.color = PetsUnequipText;
                 unequipBtn.style.fontSize = 13f;
@@ -1868,7 +1866,8 @@ namespace PlanetDiscover.Presentation.UI
                     name = "pets_inspector_equip_btn",
                     text = "★ " + PetsTabLocalization.GetEquipButtonLabel(lang)
                 };
-                equipBtn.style.height = 42f;
+                equipBtn.style.height = 38f;
+                equipBtn.style.minHeight = 38f;
                 equipBtn.style.backgroundColor = PetsGoldButtonFill;
                 equipBtn.style.color = PetsGoldButtonText;
                 equipBtn.style.fontSize = 13f;
@@ -1892,7 +1891,7 @@ namespace PlanetDiscover.Presentation.UI
                     name = "pets_inspector_transfer_btn",
                     text = "★ " + PetsTabLocalization.GetTransferFromOtherButtonLabel(lang, ownerName)
                 };
-                transferBtn.style.minHeight = 42f;
+                transferBtn.style.minHeight = 38f;
                 transferBtn.style.paddingLeft = 10f;
                 transferBtn.style.paddingRight = 10f;
                 transferBtn.style.paddingTop = 6f;
@@ -1920,7 +1919,7 @@ namespace PlanetDiscover.Presentation.UI
                     text = PetsTabLocalization.GetEquippedOnOtherHint(lang, entry.OtherOwnerName)
                 };
                 lockedBtn.SetEnabled(false);
-                lockedBtn.style.minHeight = 42f;
+                lockedBtn.style.minHeight = 38f;
                 lockedBtn.style.paddingLeft = 10f;
                 lockedBtn.style.paddingRight = 10f;
                 lockedBtn.style.backgroundColor = PetsObsidianPill;
@@ -1946,7 +1945,7 @@ namespace PlanetDiscover.Presentation.UI
             wrap.style.flexGrow = 1;
             wrap.style.justifyContent = Justify.Center;
             wrap.style.alignItems = Align.Center;
-            wrap.style.marginTop = 14f;
+            wrap.style.marginTop = 0f;
             wrap.style.backgroundColor = PetsObsidianBar;
             SetBorderWidth(wrap.style, 1f);
             SetBorderColor(wrap.style, PetsBorderSubtle);
@@ -2652,7 +2651,7 @@ namespace PlanetDiscover.Presentation.UI
         {
             if (r.width < 20f || r.height < 20f) return;
             float cx = r.width * 0.5f;
-            float floorY = r.height * 0.80f;
+            float floorY = r.height * 0.82f;
 
             // Elipse sutil de pedestal metálico em dourado/raridade sobre fundo preto absoluto
             p.strokeColor = new Color(accent.r, accent.g, accent.b, 0.30f);
@@ -2663,9 +2662,9 @@ namespace PlanetDiscover.Presentation.UI
             p.lineWidth = 1f;
             DrawEllipseStroke(p, cx, floorY, r.width * 0.40f, r.height * 0.11f, 36);
 
-            // Cantoneiras de precisão (champagne-gold / rarity hairline)
-            float len = 12f;
-            float inset = 8f;
+            // Cantoneiras de precisão nos 4 cantos (champagne-gold / rarity hairline)
+            float len = 14f;
+            float inset = 9f;
             p.strokeColor = new Color(accent.r, accent.g, accent.b, 0.55f);
             p.lineWidth = 1.5f;
 
@@ -2674,6 +2673,20 @@ namespace PlanetDiscover.Presentation.UI
             p.MoveTo(new Vector2(inset, inset + len));
             p.LineTo(new Vector2(inset, inset));
             p.LineTo(new Vector2(inset + len, inset));
+            p.Stroke();
+
+            // Superior direito
+            p.BeginPath();
+            p.MoveTo(new Vector2(r.width - inset - len, inset));
+            p.LineTo(new Vector2(r.width - inset, inset));
+            p.LineTo(new Vector2(r.width - inset, inset + len));
+            p.Stroke();
+
+            // Inferior esquerdo
+            p.BeginPath();
+            p.MoveTo(new Vector2(inset, r.height - inset - len));
+            p.LineTo(new Vector2(inset, r.height - inset));
+            p.LineTo(new Vector2(inset + len, r.height - inset));
             p.Stroke();
 
             // Inferior direito

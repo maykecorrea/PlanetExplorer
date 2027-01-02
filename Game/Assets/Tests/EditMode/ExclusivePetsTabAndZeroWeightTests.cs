@@ -1443,7 +1443,8 @@ namespace PlanetDiscover.Tests.EditMode
             StringAssert.Contains("noteLbl.userData = PreLocalizedText.Marker;", mainSrc);
 
             // SplitCharacterModalPanel.PetsTab.cs compartment ribbon, PreLocalizedText, 3D release & atomic transfer guards
-            StringAssert.Contains("BuildInventoryCompartmentAndFilterRibbon(", petsSrc);
+            StringAssert.DoesNotContain("BuildInventoryCompartmentAndFilterRibbon(", petsSrc);
+            StringAssert.DoesNotContain("BuildPetsHeaderStrip(", petsSrc);
             StringAssert.Contains("PreLocalizedText.Marker", petsSrc);
             StringAssert.Contains("Item3DInspectionStage.ReleaseOwnerIfExists(PetsTab3DOwnerKey)", petsSrc);
             StringAssert.Contains("PetsTabLocalization.GetPassiveName", petsSrc);
