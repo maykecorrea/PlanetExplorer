@@ -217,6 +217,13 @@ namespace PlanetDiscover.Presentation.UI
             }
         }
 
+        private void OnEnable()
+        {
+            if (_activePanel != ExclusivePanelId.None)
+                MenuOpenState.ReportExclusivePanel(this, _activePanel);
+        }
+
+        private void OnDisable() => MenuOpenState.ReleaseExclusivePanel(this);
         private void OnDestroy() => MenuOpenState.ReleaseExclusivePanel(this);
         public VisualElement Root => _root;
 

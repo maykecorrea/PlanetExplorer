@@ -1,4 +1,5 @@
 using UnityEngine;
+using UnityEngine.SceneManagement;
 
 namespace PlanetDiscover.Presentation.UI
 {
@@ -13,6 +14,7 @@ namespace PlanetDiscover.Presentation.UI
     {
         private static object _panelOwner;
         private static ExclusivePanelId _activePanel = ExclusivePanelId.None;
+        private static bool _sceneHooked;
 
         /// <summary>Mapa grande em overlay (estado 1 do minimapa).</summary>
         public static bool BigMapOpen { get; set; }
@@ -20,7 +22,14 @@ namespace PlanetDiscover.Presentation.UI
         /// <summary>Teste/edição: força o estado (null = usa as fontes reais).</summary>
         public static bool? ForcedForTests { get; set; }
 
-        public static ExclusivePanelId ActiveExclusivePanel => _activePanel;
+        public static ExclusivePanelId ActiveExclusivePanel
+        {
+            get
+            {
+                PruneStaleOwner();
+                return _activePanel;
+            }
+        }
 
         /// <summary>Painel exclusivo conta como "menu aberto"? (HUD de combate não é menu.)</summary>
         public static bool CountsAsMenu(ExclusivePanelId id) =>
@@ -35,6 +44,7 @@ namespace PlanetDiscover.Presentation.UI
             get
             {
                 if (ForcedForTests.HasValue) return ForcedForTests.Value;
+                PruneStaleOwner();
                 return Evaluate(_activePanel, PlanetDiscover.Presentation.Input.UIInputBlocker.IsModalOpen, BigMapOpen);
             }
         }
@@ -42,9 +52,19 @@ namespace PlanetDiscover.Presentation.UI
         /// <summary>Chamado pelo UIThemeAndPanelManager em OpenExclusive/CloseAll.</summary>
         public static void ReportExclusivePanel(object owner, ExclusivePanelId id)
         {
+            EnsureSceneHook();
+            PruneStaleOwner();
             if (id == ExclusivePanelId.None && _panelOwner != null && !ReferenceEquals(_panelOwner, owner)) return;
-            _panelOwner = owner;
-            _activePanel = id;
+            if (id == ExclusivePanelId.None)
+            {
+                _panelOwner = null;
+                _activePanel = ExclusivePanelId.None;
+            }
+            else
+            {
+                _panelOwner = owner;
+                _activePanel = id;
+            }
         }
 
         /// <summary>O dono sumiu (troca de cena / destroy): não deixa o estado "preso" em aberto.</summary>
@@ -55,12 +75,74 @@ namespace PlanetDiscover.Presentation.UI
             _activePanel = ExclusivePanelId.None;
         }
 
+        /// <summary>Limpa estado preso em trocas de cena, preservando apenas owner ativo em DontDestroyOnLoad.</summary>
+        public static void ClearForSceneTransition()
+        {
+            BigMapOpen = false;
+            PruneStaleOwner();
+            if (_panelOwner is Component comp && comp != null && comp.gameObject.scene.name == "DontDestroyOnLoad" && comp.gameObject.activeInHierarchy)
+                return;
+            _panelOwner = null;
+            _activePanel = ExclusivePanelId.None;
+        }
+
+        private static void EnsureSceneHook()
+        {
+            if (_sceneHooked) return;
+            _sceneHooked = true;
+            SceneManager.sceneUnloaded += HandleSceneUnloaded;
+        }
+
+        private static void HandleSceneUnloaded(Scene unloaded)
+        {
+            BigMapOpen = false;
+            PruneStaleOwner();
+            if (_panelOwner is Component comp && (comp == null || !comp.gameObject.scene.IsValid() || comp.gameObject.scene == unloaded))
+            {
+                _panelOwner = null;
+                _activePanel = ExclusivePanelId.None;
+            }
+        }
+
+        private static void PruneStaleOwner()
+        {
+            if (_panelOwner == null) return;
+            if (_panelOwner is UnityEngine.Object uo && uo == null)
+            {
+                _panelOwner = null;
+                _activePanel = ExclusivePanelId.None;
+                return;
+            }
+            if (_panelOwner is Behaviour bh && (!bh.isActiveAndEnabled || !bh.gameObject.scene.IsValid() || !bh.gameObject.scene.isLoaded))
+            {
+                _panelOwner = null;
+                _activePanel = ExclusivePanelId.None;
+                return;
+            }
+            if (_panelOwner is Component comp && (!comp.gameObject.activeInHierarchy || !comp.gameObject.scene.IsValid() || !comp.gameObject.scene.isLoaded))
+            {
+                _panelOwner = null;
+                _activePanel = ExclusivePanelId.None;
+                return;
+            }
+            if (_panelOwner is UIThemeAndPanelManager mgr && mgr.ActivePanel == ExclusivePanelId.None)
+            {
+                _panelOwner = null;
+                _activePanel = ExclusivePanelId.None;
+            }
+        }
+
         // Play Mode sem domain reload: começa limpo (evita estado preso da sessão anterior).
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
         private static void ResetOnPlay() => ResetForTests();
 
         public static void ResetForTests()
         {
+            if (_sceneHooked)
+            {
+                SceneManager.sceneUnloaded -= HandleSceneUnloaded;
+                _sceneHooked = false;
+            }
             _panelOwner = null;
             _activePanel = ExclusivePanelId.None;
             BigMapOpen = false;

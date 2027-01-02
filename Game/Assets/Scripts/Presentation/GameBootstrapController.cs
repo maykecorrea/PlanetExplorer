@@ -3899,6 +3899,7 @@ namespace PlanetDiscover.Presentation
         /// </summary>
         public void CompletePrologueAndStartChapter01()
         {
+            ExclusiveUI?.ThemeManager?.CloseAll();
             _isTransitioningOutOfFrontend = true;
             _hud?.SetGameplayHudVisible(false);
             _surfaceRenderer?.SetWorldVisible(false);
@@ -4280,6 +4281,7 @@ namespace PlanetDiscover.Presentation
         /// </summary>
         public void ContinueSavedJourney()
         {
+            ExclusiveUI?.ThemeManager?.CloseAll();
             _isTransitioningOutOfFrontend = true;
             _hud?.SetGameplayHudVisible(false);
             _surfaceRenderer?.SetWorldVisible(false);
@@ -4397,6 +4399,7 @@ namespace PlanetDiscover.Presentation
 
         private void RouteAfterContinueLoaded()
         {
+            ExclusiveUI?.ThemeManager?.CloseAll();
             if (Session != null && Session.CurrentMode == GameModeState.SpaceFlight3D)
             {
                 PendingCrossScenePlanetResume = true;

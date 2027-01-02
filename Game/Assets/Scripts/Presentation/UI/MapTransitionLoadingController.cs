@@ -1379,6 +1379,7 @@ namespace PlanetDiscover.Presentation.UI
                         var sc = SceneManager.GetSceneAt(si);
                         if (sc.IsValid() && sc.isLoaded && sc.name != targetSceneName) oldScenes.Add(sc);
                     }
+                MenuOpenState.ClearForSceneTransition();
                 if (op == null)
                 {
                     op = SceneManager.LoadSceneAsync(targetSceneName, additive ? LoadSceneMode.Additive : LoadSceneMode.Single);
@@ -1465,6 +1466,7 @@ namespace PlanetDiscover.Presentation.UI
                             yield return un.Current;
                         }
                         AdvanceAsyncStage(AsyncSceneLoadingStage.UnloadOld, 1.0f, "Finalizando setor...", speed: 1.6f);
+                        MenuOpenState.ClearForSceneTransition();
                         LastSwapReport = (LastSwapReport.Length > 0 ? LastSwapReport + " || " : "") + targetSceneName + ": " + swap.Report;
                         Application.backgroundLoadingPriority = swapPrevPriority;
                     }

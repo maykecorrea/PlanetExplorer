@@ -3,6 +3,7 @@ using PlanetDiscover.Core;
 using PlanetDiscover.Presentation.Audio;
 using UnityEngine;
 using UnityEngine.EventSystems;
+using UnityEngine.SceneManagement;
 using UnityEngine.UI;
 
 namespace PlanetDiscover.Presentation.UI
@@ -163,7 +164,10 @@ namespace PlanetDiscover.Presentation.UI
             _externalSuppressed = suppressed;
             ApplyVisibilityState();
             if (!suppressed)
+            {
+                TickMenuFade(-1f);
                 UpdateRightDockClearance(forceImmediate: true);
+            }
         }
 
         /// <summary>
@@ -472,11 +476,41 @@ namespace PlanetDiscover.Presentation.UI
             }
         }
 
+        private void OnEnable()
+        {
+            SceneManager.sceneLoaded -= HandleSceneLoaded;
+            SceneManager.sceneLoaded += HandleSceneLoaded;
+        }
+
+        private void OnDisable()
+        {
+            SceneManager.sceneLoaded -= HandleSceneLoaded;
+        }
+
         private void OnDestroy()
         {
+            SceneManager.sceneLoaded -= HandleSceneLoaded;
             if (_audio != null)
                 _audio.OnTrackChanged -= HandleTrackChanged;
             if (Instance == this) Instance = null;
+        }
+
+        private void HandleSceneLoaded(Scene scene, LoadSceneMode mode)
+        {
+            if (!scene.IsValid() || string.Equals(scene.name, "PlanetDiscover", System.StringComparison.OrdinalIgnoreCase))
+                return;
+
+            _pendingSpaceStarMapSuppressed = false;
+            _spaceStarMapSuppressed = false;
+            _pendingSpaceFlightRightRailMode = false;
+            if (_spaceFlightRightRailMode)
+            {
+                if (Instance == this)
+                    SetSpaceFlightRightRailMode(false);
+                else
+                    ApplySpaceFlightRightRailMode(false);
+            }
+            ApplyVisibilityState();
         }
 
         private void HandleTrackChanged()
