@@ -411,7 +411,7 @@ namespace PlanetDiscover.Presentation.UI
             bool selected = _selectedAttribute == attr;
             bool canSpend = _unit != null && unspent > 0;
             bool recentlyAllocated = _lastAllocatedAttr == attr && (Time.realtimeSinceStartup - _lastAllocatedTime) < 1.35f;
-            bool isSpeed = attr == CoreAttributeType.Speed; // cartão largo SPEED (arte própria em Textures/UI/Speed/)
+            bool isSpeed = attr == CoreAttributeType.Speed; // SPEED: arte própria em Textures/UI/Speed/, mesmas dimensões dos demais cartões
 
             ResolveAttributePalette(attr, out Color primaryCol, out Color secondaryCol, out Color orbCol);
             Color frameAccent = selected ? CosmicTheme.Gold : primaryCol;
@@ -433,7 +433,7 @@ namespace PlanetDiscover.Presentation.UI
             var card = new VisualElement { name = "attr_card_" + key };
             card.style.flexGrow = 1;
             card.style.flexShrink = 1;
-            card.style.height = isSpeed ? 86 : 76;
+            card.style.height = 76;
             card.style.flexDirection = FlexDirection.Row;
             card.style.alignItems = Align.Center;
             card.style.paddingLeft = 12;
@@ -478,8 +478,8 @@ namespace PlanetDiscover.Presentation.UI
 
             // Medalhão do Ícone (esquerda)
             var iconSocket = new VisualElement { name = "attr_icon_" + key, pickingMode = PickingMode.Ignore };
-            iconSocket.style.width = isSpeed ? 66 : 42;
-            iconSocket.style.height = isSpeed ? 66 : 42;
+            iconSocket.style.width = 42;
+            iconSocket.style.height = 42;
             iconSocket.style.marginRight = 11;
             iconSocket.style.flexShrink = 0;
             iconSocket.style.justifyContent = Justify.Center;

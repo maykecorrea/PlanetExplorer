@@ -266,6 +266,19 @@ namespace PlanetDiscover.Tests.EditMode
                 Assert.IsNotNull(panel.Q("attr_card_speed"));
                 Assert.IsNotNull(panel.Q("attr_plus_speed"));
                 Assert.IsNotNull(panel.Q("attr_card_wisdom"), "os 7 atributos continuam lá");
+                var speedCard = panel.Q("attr_card_speed");
+                var staminaCard = panel.Q("attr_card_vit");
+                Assert.IsNotNull(staminaCard);
+                Assert.AreEqual(76f, speedCard.style.height.value.value, 0.01f, "Cartão SPEED deve ter a mesma altura (76px) dos demais atributos.");
+                Assert.AreEqual(staminaCard.style.height.value.value, speedCard.style.height.value.value, 0.01f, "Cartão SPEED deve alinhar com a altura de VITALIDADE.");
+                var speedIcon = panel.Q("attr_icon_speed");
+                var staminaIcon = panel.Q("attr_icon_vit");
+                Assert.IsNotNull(speedIcon);
+                Assert.IsNotNull(staminaIcon);
+                Assert.AreEqual(42f, speedIcon.style.width.value.value, 0.01f, "Ícone SPEED deve ter a mesma largura (42px) dos demais.");
+                Assert.AreEqual(42f, speedIcon.style.height.value.value, 0.01f, "Ícone SPEED deve ter a mesma altura (42px) dos demais.");
+                Assert.AreEqual(staminaIcon.style.width.value.value, speedIcon.style.width.value.value, 0.01f);
+                Assert.AreEqual(staminaIcon.style.height.value.value, speedIcon.style.height.value.value, 0.01f);
 
                 modal.OpenSpeedStatModal();
                 Assert.IsTrue(modal.IsSpeedStatModalOpen);
