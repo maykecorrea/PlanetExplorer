@@ -3254,9 +3254,35 @@ namespace PlanetDiscover.Presentation.FrontierPlanets
             _hudHeroHpFill.fillAmount = heroFrac;
             _hudHeroHpText.text = string.Format(Tr("boss.hp_label"), HeroHp, HeroMaxHp);
 
-            bool showBossBar = !IsGuardianDefeated && _guardianGo != null && _heroGo != null
-                && Vector3.Distance(_heroGo.transform.position, _guardianGo.transform.position) <= 28f;
-            _hudBossBarRoot.SetActive(showBossBar);
+            bool showBossBar = false;
+            if (!IsGuardianDefeated && !_loreModalOpen && !UIInputBlocker.IsModalOpen
+                && _guardianGo != null && _guardianGo.activeInHierarchy && _heroGo != null)
+            {
+                float distToGuardian = Vector3.Distance(_heroGo.transform.position, _guardianGo.transform.position);
+                if (distToGuardian <= 28f)
+                {
+                    Transform guardianParent = _guardianGo.transform.parent;
+                    Vector3 bossLocal = guardianParent != null
+                        ? guardianParent.InverseTransformPoint(_guardianGo.transform.position)
+                        : _guardianGo.transform.position;
+                    Vector3 heroLocal = guardianParent != null
+                        ? guardianParent.InverseTransformPoint(_heroGo.transform.position)
+                        : _heroGo.transform.position;
+                    float distXZ = Vector2.Distance(new Vector2(heroLocal.x, heroLocal.z), new Vector2(bossLocal.x, bossLocal.z));
+                    float distFromHome = Vector2.Distance(new Vector2(bossLocal.x, bossLocal.z), GuardianLocalXZ);
+
+                    bool guardianDamaged = GuardianMaxHp > 0 && GuardianHp < GuardianMaxHp;
+                    bool guardianTargeted = _nearestInteractable != null && _nearestInteractable.Kind == FrontierInteractKind.Guardian;
+                    bool guardianEngaged = _guardianTelegraphTimer > 0f
+                        || _guardianHitFlashTimer > 0f
+                        || (_clock - _lastCombatClock) <= OutOfCombatRegenDelaySec;
+                    bool guardianAggroed = distXZ <= GuardianAggroRadiusMeters && distFromHome <= GuardianLeashRadiusMeters;
+
+                    showBossBar = guardianDamaged || guardianTargeted || guardianEngaged || guardianAggroed;
+                }
+            }
+            if (_hudBossBarRoot != null)
+                _hudBossBarRoot.SetActive(showBossBar);
             if (showBossBar)
             {
                 float bFrac = GuardianMaxHp > 0 ? Mathf.Clamp01(GuardianHp / (float)GuardianMaxHp) : 0f;

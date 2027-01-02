@@ -13,6 +13,10 @@ namespace PlanetDiscover.Core.Combat
     {
         public const int MaxHeaderDebuffSlots = 8;
         public const int MaxOverheadDebuffSlots = 5;
+        public const float DefaultOverheadMinDepth = 0.1f;
+        public const float DefaultOverheadMaxDepth = 75f;
+        public const float DefaultOverheadMaxDistanceMeters = 28f;
+        public const float DefaultTargetedOverheadMaxDistanceMeters = 36f;
 
         /// <summary>
         /// Todo inimigo ativamente em combate (perseguindo/atacando/aggro), focado, sob o cursor
@@ -20,6 +24,54 @@ namespace PlanetDiscover.Core.Combat
         /// </summary>
         public static bool ShouldShowOverheadBar(bool isInCombat, float showBarTimer, bool isHovered, bool isTargeted)
             => isInCombat || showBarTimer > 0f || isHovered || isTargeted;
+
+        /// <summary>
+        /// Versão com guarda completa de estado e distância: oculta barra se o inimigo estiver morto/inativo,
+        /// herói caído/menu/modal aberto, ou fora do alcance de combate/alvo — evitando barras presas fora da luta.
+        /// </summary>
+        public static bool ShouldShowOverheadBarWithContext(
+            bool isAlive,
+            bool isVisibleInHierarchy,
+            bool heroUnavailableOrMenuOpen,
+            bool isInCombat,
+            float showBarTimer,
+            bool isHovered,
+            bool isTargeted,
+            float distanceMeters,
+            float maxCombatDistance = DefaultOverheadMaxDistanceMeters,
+            float maxTargetedDistance = DefaultTargetedOverheadMaxDistanceMeters)
+        {
+            if (!isAlive || !isVisibleInHierarchy || heroUnavailableOrMenuOpen) return false;
+            if (!ShouldShowOverheadBar(isInCombat, showBarTimer, isHovered, isTargeted)) return false;
+            if (float.IsNaN(distanceMeters) || float.IsInfinity(distanceMeters) || distanceMeters < 0f) return false;
+            float allowed = (isTargeted || isHovered) ? maxTargetedDistance : maxCombatDistance;
+            if (allowed <= 0f || distanceMeters > allowed) return false;
+            return true;
+        }
+
+        /// <summary>
+        /// Valida se a âncora projetada em tela está à frente da câmera, finita, dentro do alcance de profundidade
+        /// e dentro do viewport (com margem opcional) — impedindo que barras fora da tela sejam empurradas para a borda ou centro.
+        /// </summary>
+        public static bool IsScreenAnchorVisible(
+            float screenX,
+            float screenY,
+            float screenZ,
+            float viewportWidth,
+            float viewportHeight,
+            float marginPx = 0f,
+            float minDepth = DefaultOverheadMinDepth,
+            float maxDepth = DefaultOverheadMaxDepth)
+        {
+            if (float.IsNaN(screenX) || float.IsInfinity(screenX)) return false;
+            if (float.IsNaN(screenY) || float.IsInfinity(screenY)) return false;
+            if (float.IsNaN(screenZ) || float.IsInfinity(screenZ)) return false;
+            if (viewportWidth <= 0f || viewportHeight <= 0f) return false;
+            if (screenZ <= minDepth || screenZ > maxDepth) return false;
+            if (screenX < -marginPx || screenX > viewportWidth + marginPx) return false;
+            if (screenY < -marginPx || screenY > viewportHeight + marginPx) return false;
+            return true;
+        }
 
         /// <summary>
         /// Exibe o nome + nível acima da barra sobre a cabeça quando o inimigo está em combate ativo,

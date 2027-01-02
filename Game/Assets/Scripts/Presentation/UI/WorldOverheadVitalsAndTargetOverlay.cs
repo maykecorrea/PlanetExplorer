@@ -303,14 +303,32 @@ namespace PlanetDiscover.Presentation.UI
 
         private void OnDisable()
         {
+            HideAllVisuals();
             if (ActiveInstance == this)
+            {
+                _selectedTarget = default;
                 ActiveInstance = null;
+            }
         }
 
         private void OnDestroy()
         {
+            HideAllVisuals();
             if (ActiveInstance == this)
+            {
+                _selectedTarget = default;
                 ActiveInstance = null;
+            }
+        }
+
+        private void HideAllVisuals()
+        {
+            if (_heroRoot != null && _heroRoot.gameObject.activeSelf)
+                _heroRoot.gameObject.SetActive(false);
+            if (_targetOverheadRoot != null && _targetOverheadRoot.gameObject.activeSelf)
+                _targetOverheadRoot.gameObject.SetActive(false);
+            if (_targetReticleRoot != null && _targetReticleRoot.gameObject.activeSelf)
+                _targetReticleRoot.gameObject.SetActive(false);
         }
 
         private void LateUpdate()
@@ -419,7 +437,7 @@ namespace PlanetDiscover.Presentation.UI
             float headHeight = ResolveHeroHeadHeight(heroT, dt);
             Vector3 worldHead = heroT.position + Vector3.up * (headHeight + 0.30f);
             Vector3 sp = cam.WorldToScreenPoint(worldHead);
-            if (sp.z <= 0.1f || sp.z > 95f)
+            if (!EnemyCombatBarRules.IsScreenAnchorVisible(sp.x, sp.y, sp.z, Screen.width, Screen.height, marginPx: 48f, minDepth: 0.1f, maxDepth: 95f))
             {
                 if (_heroRoot.gameObject.activeSelf) _heroRoot.gameObject.SetActive(false);
                 return;
@@ -642,7 +660,7 @@ namespace PlanetDiscover.Presentation.UI
 
             Vector3 overheadWorld = basePos + Vector3.up * (_selectedTarget.HeightMeters + 0.44f);
             Vector3 spTop = cam.WorldToScreenPoint(overheadWorld);
-            if (spTop.z <= 0.1f || spTop.z > 110f)
+            if (!EnemyCombatBarRules.IsScreenAnchorVisible(spTop.x, spTop.y, spTop.z, Screen.width, Screen.height, marginPx: 48f, minDepth: 0.1f, maxDepth: 110f))
             {
                 if (_targetOverheadRoot.gameObject.activeSelf) _targetOverheadRoot.gameObject.SetActive(false);
                 if (_targetReticleRoot != null && _targetReticleRoot.gameObject.activeSelf) _targetReticleRoot.gameObject.SetActive(false);
@@ -716,7 +734,8 @@ namespace PlanetDiscover.Presentation.UI
             {
                 Vector3 centerWorld = basePos + Vector3.up * Mathf.Clamp(_selectedTarget.HeightMeters * 0.52f, 0.65f, 2.20f);
                 Vector3 spMid = cam.WorldToScreenPoint(centerWorld);
-                bool showRet = spMid.z > 0.1f && spMid.z < 75f && _targetReticleImg != null && _targetReticleImg.texture != null;
+                bool showRet = EnemyCombatBarRules.IsScreenAnchorVisible(spMid.x, spMid.y, spMid.z, Screen.width, Screen.height, marginPx: 48f, minDepth: 0.1f, maxDepth: 75f)
+                    && _targetReticleImg != null && _targetReticleImg.texture != null;
                 _targetReticleRoot.gameObject.SetActive(showRet);
                 if (showRet)
                 {

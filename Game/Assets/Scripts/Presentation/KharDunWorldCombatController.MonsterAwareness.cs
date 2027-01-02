@@ -459,7 +459,6 @@ namespace PlanetDiscover.Presentation
             {
                 e.AlertSeconds = 0f; e.UnseenSeconds = 0f;
                 e.Wandering = false; e.Looking = false;
-                e.ShowBarTimer = Mathf.Max(e.ShowBarTimer, 2f);
                 FloatingDamageNumberSystem.Spawn(e.T.position + Vector3.up * (e.Height + 0.3f), 0, DamagePopupKind.Status, false, false, "?");
             }
             else if (a == MonsterAwareness.Unaware)
@@ -664,6 +663,7 @@ namespace PlanetDiscover.Presentation
             e.Awareness = MonsterAwareness.Unaware;
             e.AlertSeconds = e.UnseenSeconds = 0f;
             e.EngagedSenseTimer = 0f;
+            e.ShowBarTimer = 0f;
             e.LungeCd = 0f; e.IsLunge = false; e.StrikeTraveled = 0f; e.StrikeMaxTravel = 0f;
             e.FlankOffset = 0f;
             e.ComboHitsLeft = 0;
