@@ -1462,7 +1462,14 @@ namespace PlanetDiscover.Tests.EditMode
             StringAssert.Contains(".pd-inv-comp-btn--pets-active", farmUssSrc);
             Assert.IsTrue(Regex.IsMatch(invTabsSrc, @"var\s+bagBtn\s*=\s*new\s+Button\b[\s\S]{0,600}bagBtn\.userData\s*=\s*PreLocalizedText\.Marker\s*;"),
                 "InventoryTabs.cs must mark bagBtn with PreLocalizedText.Marker so its localized tooltip is preserved.");
-            StringAssert.DoesNotContain("btn_inv_compartment_farm", invTabsSrc);
+            int farmGuardIdx = invTabsSrc.IndexOf("if (!isPetsMode && farmMenuAvailable)", StringComparison.Ordinal);
+            int farmBtnIdx = invTabsSrc.IndexOf("btn_inv_compartment_farm", StringComparison.Ordinal);
+            Assert.GreaterOrEqual(farmGuardIdx, 0,
+                "InventoryTabs.cs must guard the farm compartment button with 'if (!isPetsMode && farmMenuAvailable)'.");
+            Assert.Greater(farmBtnIdx, farmGuardIdx,
+                "btn_inv_compartment_farm must only appear inside 'if (!isPetsMode && farmMenuAvailable)' (never in Pets tab or outside colonized Farm/Base mode).");
+            Assert.AreEqual(1, Regex.Matches(invTabsSrc, @"\bbtn_inv_compartment_farm\b").Count,
+                "btn_inv_compartment_farm must only be declared inside the single guarded farm block.");
             StringAssert.DoesNotContain("btn_inv_compartment_pets", invTabsSrc);
             StringAssert.DoesNotContain("btn_inv_compartment_historical", invTabsSrc);
             StringAssert.Contains("MissionsHistoricalSubTabIndex", missionsSrc);

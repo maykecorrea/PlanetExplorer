@@ -536,6 +536,12 @@ namespace PlanetDiscover.Presentation.UI
                 MixHash(ref h, -2);
             }
 
+            bool farmModeEligible = session != null
+                && session.CurrentMode == GameModeState.FarmAndExplore
+                && !session.IsInChapter01KharDun
+                && session.IsActivePlanetConquered;
+            MixHash(ref h, farmModeEligible ? 1 : 0);
+
             return h;
         }
 
@@ -5692,8 +5698,12 @@ namespace PlanetDiscover.Presentation.UI
 
             if (_activeInventoryCompartment == InventoryCompartment.Farm)
             {
-                BuildFarmInventoryView(root);
-                return;
+                if (IsFarmInventoryMenuAvailable())
+                {
+                    BuildFarmInventoryView(root);
+                    return;
+                }
+                _activeInventoryCompartment = InventoryCompartment.Bag;
             }
             if (_activeInventoryCompartment == InventoryCompartment.Historical)
             {

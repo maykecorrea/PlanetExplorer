@@ -36,12 +36,22 @@ namespace PlanetDiscover.Presentation.UI
             _farmDiscardConfirmArmed = false;
             _farmDiscardConfirmMode = string.Empty;
             if (IsOpen && _activeTab == CharacterModalTab.Inventory && _activeInventoryCompartment == InventoryCompartment.Farm)
+            {
+                if (!IsFarmInventoryMenuAvailable())
+                    _activeInventoryCompartment = InventoryCompartment.Bag;
                 RefreshActiveTabContent();
+            }
         }
 
         internal void BuildFarmInventoryView(VisualElement root)
         {
             if (root == null) return;
+            if (!IsFarmInventoryMenuAvailable())
+            {
+                _activeInventoryCompartment = InventoryCompartment.Bag;
+                BuildInventoryView(root);
+                return;
+            }
             var lang = UiLang;
 
             EnsureFarmInventoryStylesheet(root);
