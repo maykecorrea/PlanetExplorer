@@ -32,7 +32,7 @@ namespace PlanetDiscover.Presentation.UI
     /// </summary>
     public sealed class Item3DInspectionStage : MonoBehaviour
     {
-        private static readonly Vector3 StageOrigin = new Vector3(1650f, -680f, 1650f);
+        private static readonly Vector3 StageOrigin = new Vector3(2900f, -6000f, 500f);
         public const int StageTextureSize = 768;
         public const int StageTextureWidth = 1024;
         public const int StageTextureHeight = 720;
@@ -358,6 +358,7 @@ namespace PlanetDiscover.Presentation.UI
             _savedFogEnabled = RenderSettings.fog;
             RenderSettings.fog = false;
             _suppressedSceneLights.Clear();
+            Ui3DStageIsolation.SetLayerRecursive(_stageRoot);
 
             var sceneLights = FindObjectsByType<Light>(FindObjectsInactive.Exclude, FindObjectsSortMode.None);
             for (int i = 0; i < sceneLights.Length; i++)
@@ -398,6 +399,7 @@ namespace PlanetDiscover.Presentation.UI
         private void OnBeginCameraRendering(ScriptableRenderContext ctx, Camera cam)
         {
             if (cam == _stageCam) BeginStageLights();
+            else Ui3DStageIsolation.ExcludeStageLayerFromWorldCamera(cam, _stageCam);
         }
 
         private void OnEndCameraRendering(ScriptableRenderContext ctx, Camera cam)
@@ -526,6 +528,7 @@ namespace PlanetDiscover.Presentation.UI
             _stageCam.depth = -48f;
             var camData = camGo.GetComponent<UniversalAdditionalCameraData>() ?? camGo.AddComponent<UniversalAdditionalCameraData>();
             camData.renderShadows = false;
+            Ui3DStageIsolation.IsolateCamera(_stageCam);
             _stageCam.enabled = false;
 
             RenderPipelineManager.beginCameraRendering -= OnBeginCameraRendering;
@@ -541,6 +544,7 @@ namespace PlanetDiscover.Presentation.UI
 
             ApplyLightingPreset(_lightingPreset);
             ApplyTransformImmediate();
+            Ui3DStageIsolation.SetLayerRecursive(_stageRoot);
             _stageRoot.SetActive(false);
         }
 
@@ -554,6 +558,7 @@ namespace PlanetDiscover.Presentation.UI
             l.intensity = intensity;
             l.color = color;
             l.shadows = LightShadows.None;
+            Ui3DStageIsolation.IsolateLight(l);
             l.enabled = false;
             return l;
         }
@@ -657,6 +662,7 @@ namespace PlanetDiscover.Presentation.UI
             FitAndCenterModel(_currentModel, TargetModelExtentMeters);
             MeasureCurrentModel();
             RefitCamera(resetZoom: true);
+            Ui3DStageIsolation.SetLayerRecursive(_stageRoot);
             ApplyTransformImmediate();
         }
 

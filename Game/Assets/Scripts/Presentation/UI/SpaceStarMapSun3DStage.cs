@@ -21,7 +21,7 @@ namespace PlanetDiscover.Presentation.UI
         public const int StageTextureSize = 512;
         public const string SunCssUssResource = "UI/SpaceStarMapSun";
 
-        private static readonly Vector3 StageOrigin = new Vector3(-2400f, -2400f, -2400f);
+        private static readonly Vector3 StageOrigin = new Vector3(-2400f, -6000f, -2400f);
 
         private const float CameraDistance = 4.60f;
         private const float CameraFovDeg = 32f;
@@ -136,6 +136,7 @@ namespace PlanetDiscover.Presentation.UI
             if (SystemInfo.graphicsDeviceType == GraphicsDeviceType.Null) return;
             bool wasEnabled = _stageCam.enabled;
             bool ownedFog = BeginCameraFogSuppress();
+            Ui3DStageIsolation.SetLayerRecursive(_stageRoot);
             _stageCam.enabled = true;
             try
             {
@@ -287,6 +288,7 @@ namespace PlanetDiscover.Presentation.UI
             var camData = camGo.GetComponent<UniversalAdditionalCameraData>() ?? camGo.AddComponent<UniversalAdditionalCameraData>();
             camData.renderShadows = false;
             camData.renderPostProcessing = false;
+            Ui3DStageIsolation.IsolateCamera(_stageCam);
             _stageCam.enabled = false;
 
             RenderPipelineManager.beginCameraRendering -= OnBeginCameraRendering;
@@ -294,6 +296,7 @@ namespace PlanetDiscover.Presentation.UI
             RenderPipelineManager.beginCameraRendering += OnBeginCameraRendering;
             RenderPipelineManager.endCameraRendering += OnEndCameraRendering;
 
+            Ui3DStageIsolation.SetLayerRecursive(_stageRoot);
             _stageRoot.SetActive(false);
         }
 
@@ -608,7 +611,15 @@ namespace PlanetDiscover.Presentation.UI
 
         private void OnBeginCameraRendering(ScriptableRenderContext ctx, Camera cam)
         {
-            if (cam == _stageCam) BeginCameraFogSuppress();
+            if (cam == _stageCam)
+            {
+                Ui3DStageIsolation.SetLayerRecursive(_stageRoot);
+                BeginCameraFogSuppress();
+            }
+            else
+            {
+                Ui3DStageIsolation.ExcludeStageLayerFromWorldCamera(cam, _stageCam);
+            }
         }
 
         private void OnEndCameraRendering(ScriptableRenderContext ctx, Camera cam)

@@ -19,7 +19,7 @@ namespace PlanetDiscover.Presentation.UI
     /// </summary>
     public sealed class MountShowcase3DStage : MonoBehaviour
     {
-        private static readonly Vector3 StageOrigin = new Vector3(1720f, -640f, 1720f);
+        private static readonly Vector3 StageOrigin = new Vector3(3500f, -6000f, 500f);
         public const int StageTextureWidth = 1280;
         public const int StageTextureHeight = 960;
 
@@ -736,6 +736,7 @@ namespace PlanetDiscover.Presentation.UI
 
             var camData = camGo.GetComponent<UniversalAdditionalCameraData>() ?? camGo.AddComponent<UniversalAdditionalCameraData>();
             camData.renderShadows = false;
+            Ui3DStageIsolation.IsolateCamera(_stageCam);
             _stageCam.enabled = false;
 
             RenderPipelineManager.beginCameraRendering -= OnBeginCameraRendering;
@@ -746,6 +747,7 @@ namespace PlanetDiscover.Presentation.UI
             RecomputeAutoFrameDistances();
             ApplyMountTransform(0f);
             ApplyCameraTransform();
+            Ui3DStageIsolation.SetLayerRecursive(_stageRoot);
             _stageRoot.SetActive(false);
         }
 
@@ -996,6 +998,7 @@ namespace PlanetDiscover.Presentation.UI
             l.intensity = intensity;
             l.range = range;
             l.shadows = LightShadows.None;
+            Ui3DStageIsolation.IsolateLight(l);
             return l;
         }
 
@@ -1083,6 +1086,8 @@ namespace PlanetDiscover.Presentation.UI
                 Transform modelTr = _modelInstance != null ? _modelInstance.transform : null;
                 _vfxController.Configure(def, profile, _mountRoot, modelTr, _pedestalGlowLight);
             }
+
+            Ui3DStageIsolation.SetLayerRecursive(_stageRoot);
         }
 
         private void FitAndCenterModel(GameObject modelGo, Transform pivot)
@@ -1391,6 +1396,7 @@ namespace PlanetDiscover.Presentation.UI
             RenderSettings.customReflectionTexture = Vfx.HangarShipStudioEnvironment.GetOrCreateHangarStudioCubemap();
             RenderSettings.reflectionIntensity = StudioReflectionIntensity;
             _suppressedSceneLights.Clear();
+            Ui3DStageIsolation.SetLayerRecursive(_stageRoot);
 
             var sceneLights = FindObjectsByType<Light>(FindObjectsInactive.Exclude, FindObjectsSortMode.None);
             for (int i = 0; i < sceneLights.Length; i++)
@@ -1440,6 +1446,10 @@ namespace PlanetDiscover.Presentation.UI
             if (cam == _stageCam)
             {
                 BeginStageLights();
+            }
+            else
+            {
+                Ui3DStageIsolation.ExcludeStageLayerFromWorldCamera(cam, _stageCam);
             }
         }
 
