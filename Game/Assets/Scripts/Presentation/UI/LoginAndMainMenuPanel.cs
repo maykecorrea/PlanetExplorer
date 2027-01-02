@@ -107,6 +107,7 @@ namespace PlanetDiscover.Presentation.UI
         private Button _loginWhiteboxBtn;
         private Button _menuWhiteboxBtn;
         private Button _continueJourneyBtn;
+        private Button _loadGameBtn;
 
         // Estado da Criação do Herói / Avatar Customizável (14 Corpos)
         private AvatarCreationScreenController _avatarCreationController;
@@ -153,10 +154,12 @@ namespace PlanetDiscover.Presentation.UI
 
         public bool IsWhiteboxButtonVisibleInLogin => _loginWhiteboxBtn != null && _loginWhiteboxBtn.style.display != DisplayStyle.None;
         public bool IsWhiteboxButtonVisibleInMenu => _menuWhiteboxBtn != null && _menuWhiteboxBtn.style.display != DisplayStyle.None;
+        public Button LoadGameButton => _loadGameBtn;
 
         public event Action<string, string, bool> OnLoginConfirmed;
         public event Action<LocalAccountRecord, LocalJsonSaveRepository> OnAccountAuthenticated;
         public event Action OnContinueGameClicked;
+        public event Action OnLoadGameClicked;
         public event Action OnNewGameClicked;
         public event Action<string, bool> OnHeroCreationConfirmed;
         public event Action<AvatarCustomizationData> OnAvatarCustomizationConfirmed;
@@ -364,11 +367,15 @@ namespace PlanetDiscover.Presentation.UI
 
         public void RefreshContinueButtonAvailability(bool hasSavedGame)
         {
-            if (_continueJourneyBtn == null) return;
-            _continueJourneyBtn.text = hasSavedGame
-                ? "CONTINUAR JORNADA  ▸"
-                : "CONTINUAR (SEM SAVE)";
-            _continueJourneyBtn.style.opacity = hasSavedGame ? 1.0f : 0.68f;
+            if (_continueJourneyBtn != null)
+            {
+                _continueJourneyBtn.text = hasSavedGame
+                    ? "CONTINUAR JORNADA  ▸"
+                    : "CONTINUAR (SEM SAVE)";
+                _continueJourneyBtn.style.opacity = hasSavedGame ? 1.0f : 0.68f;
+            }
+            if (_loadGameBtn != null)
+                _loadGameBtn.style.opacity = hasSavedGame ? 1.0f : 0.78f;
         }
 
         public void SyncActiveAccountForMainMenu()
@@ -1839,8 +1846,8 @@ namespace PlanetDiscover.Presentation.UI
             card.style.minHeight = 760f;
             card.style.maxHeight = Length.Percent(94);
             card.style.flexShrink = 0;
-            card.style.paddingTop = 58f;
-            card.style.paddingBottom = 60f;
+            card.style.paddingTop = 50f;
+            card.style.paddingBottom = 52f;
             card.style.paddingLeft = 62f;
             card.style.paddingRight = 62f;
             card.style.justifyContent = Justify.Center;
@@ -1851,7 +1858,7 @@ namespace PlanetDiscover.Presentation.UI
             kicker.style.color = ColCyanAccent;
             kicker.style.unityFontStyleAndWeight = FontStyle.Bold;
             kicker.style.marginTop = 0;
-            kicker.style.marginBottom = 14;
+            kicker.style.marginBottom = 10;
             kicker.style.flexShrink = 0;
             kicker.style.unityTextAlign = TextAnchor.MiddleCenter;
             card.Add(kicker);
@@ -1859,7 +1866,7 @@ namespace PlanetDiscover.Presentation.UI
             var logoTex = _ui.LoadPanelArt("logo_planet_discover_title");
             if (logoTex != null)
             {
-                var logoEl = CreateAspectSafeLogo(logoTex, heightPx: 144f, horizontalBleedPx: 0f);
+                var logoEl = CreateAspectSafeLogo(logoTex, heightPx: 132f, horizontalBleedPx: 0f);
                 logoEl.style.marginBottom = 14;
                 card.Add(logoEl);
             }
@@ -1878,7 +1885,7 @@ namespace PlanetDiscover.Presentation.UI
 
             var div = CreateGoldDivider();
             div.style.marginTop = 2;
-            div.style.marginBottom = 16;
+            div.style.marginBottom = 12;
             div.style.flexShrink = 0;
             card.Add(div);
 
@@ -1888,7 +1895,7 @@ namespace PlanetDiscover.Presentation.UI
             _menuAccountBadgeLabel.style.paddingTop = 11;
             _menuAccountBadgeLabel.style.paddingBottom = 11;
             _menuAccountBadgeLabel.style.marginTop = 0;
-            _menuAccountBadgeLabel.style.marginBottom = 18;
+            _menuAccountBadgeLabel.style.marginBottom = 12;
             _menuAccountBadgeLabel.style.flexShrink = 0;
             card.Add(_menuAccountBadgeLabel);
 
@@ -1904,14 +1911,25 @@ namespace PlanetDiscover.Presentation.UI
                 {
                     _ui?.CloseAll();
                 }
-            }, height: 56f);
+            }, height: 52f);
             ApplyGoldPrimaryButtonArt(_continueJourneyBtn);
-            _continueJourneyBtn.style.height = 56f;
+            _continueJourneyBtn.style.height = 52f;
             _continueJourneyBtn.style.fontSize = 15.5f;
             _continueJourneyBtn.style.marginTop = 0;
-            _continueJourneyBtn.style.marginBottom = 14;
+            _continueJourneyBtn.style.marginBottom = 10;
             _continueJourneyBtn.style.flexShrink = 0;
             card.Add(_continueJourneyBtn);
+
+            _loadGameBtn = CreateStyledButton("CARREGAR JOGO", ButtonVariant.SapphireAction, () =>
+            {
+                OnLoadGameClicked?.Invoke();
+            }, height: 46f);
+            _loadGameBtn.name = "main_menu_load_game_btn";
+            _loadGameBtn.style.fontSize = 14.5f;
+            _loadGameBtn.style.marginTop = 0;
+            _loadGameBtn.style.marginBottom = 10;
+            _loadGameBtn.style.flexShrink = 0;
+            card.Add(_loadGameBtn);
 
             var newGameBtn = CreateStyledButton("NOVO JOGO (HISTÓRIA)", ButtonVariant.SapphireAction, () =>
             {
@@ -1919,10 +1937,10 @@ namespace PlanetDiscover.Presentation.UI
                 _ui.OpenExclusive(ExclusivePanelId.HeroCreation);
                 _wasHeroCreationActive = true;
                 _avatarCreationController?.OnPanelOpened();
-            }, height: 48f);
+            }, height: 46f);
             newGameBtn.style.fontSize = 14.5f;
             newGameBtn.style.marginTop = 0;
-            newGameBtn.style.marginBottom = 12;
+            newGameBtn.style.marginBottom = 10;
             newGameBtn.style.flexShrink = 0;
             card.Add(newGameBtn);
 
@@ -1930,21 +1948,21 @@ namespace PlanetDiscover.Presentation.UI
             var squadBattleBtn = CreateStyledButton("BATALHA DE ESQUADRÃO", ButtonVariant.SapphireAction, () =>
             {
                 PlanetDiscover.Presentation.SquadBattle.SquadBattleLauncher.Launch();
-            }, height: 46f);
+            }, height: 44f);
             squadBattleBtn.style.fontSize = 14f;
             squadBattleBtn.style.marginTop = 0;
-            squadBattleBtn.style.marginBottom = 12;
+            squadBattleBtn.style.marginBottom = 10;
             squadBattleBtn.style.flexShrink = 0;
             card.Add(squadBattleBtn);
 
             var mountShowcaseBtn = CreateStyledButton("MONTARIAS", ButtonVariant.SapphireAction, () =>
             {
                 OnOpenMountShowcaseClicked?.Invoke();
-            }, height: 46f);
+            }, height: 44f);
             mountShowcaseBtn.name = "main_menu_mounts_btn";
             mountShowcaseBtn.style.fontSize = 14f;
             mountShowcaseBtn.style.marginTop = 0;
-            mountShowcaseBtn.style.marginBottom = 12;
+            mountShowcaseBtn.style.marginBottom = 10;
             mountShowcaseBtn.style.flexShrink = 0;
             card.Add(mountShowcaseBtn);
 
@@ -1954,26 +1972,26 @@ namespace PlanetDiscover.Presentation.UI
                 OnEnterWhiteboxTestArenaClicked?.Invoke();
             }, height: 40f);
             _menuWhiteboxBtn.style.marginTop = 0;
-            _menuWhiteboxBtn.style.marginBottom = 12;
+            _menuWhiteboxBtn.style.marginBottom = 10;
             _menuWhiteboxBtn.style.flexShrink = 0;
             DevModeController.ApplyDevVisibility(_menuWhiteboxBtn);
             card.Add(_menuWhiteboxBtn);
 
-            var settingsBtn = CreateStyledButton("CONFIGURAÇÕES", ButtonVariant.DarkNeutral, () => OnOpenSettingsClicked?.Invoke(), height: 44f);
+            var settingsBtn = CreateStyledButton("CONFIGURAÇÕES", ButtonVariant.DarkNeutral, () => OnOpenSettingsClicked?.Invoke(), height: 42f);
             settingsBtn.style.fontSize = 13.5f;
             settingsBtn.style.marginTop = 0;
-            settingsBtn.style.marginBottom = 12;
+            settingsBtn.style.marginBottom = 10;
             settingsBtn.style.flexShrink = 0;
             card.Add(settingsBtn);
 
-            var logoutBtn = CreateStyledButton("TROCAR CONTA / LOGOUT", ButtonVariant.DarkNeutral, RequestLogout, height: 44f);
+            var logoutBtn = CreateStyledButton("TROCAR CONTA / LOGOUT", ButtonVariant.DarkNeutral, RequestLogout, height: 42f);
             logoutBtn.style.fontSize = 13.5f;
             logoutBtn.style.marginTop = 0;
-            logoutBtn.style.marginBottom = 12;
+            logoutBtn.style.marginBottom = 10;
             logoutBtn.style.flexShrink = 0;
             card.Add(logoutBtn);
 
-            var exitBtn = CreateStyledButton("SAIR DO JOGO", ButtonVariant.DarkNeutral, GameSettingsManager.QuitGameSafely, height: 44f);
+            var exitBtn = CreateStyledButton("SAIR DO JOGO", ButtonVariant.DarkNeutral, GameSettingsManager.QuitGameSafely, height: 42f);
             exitBtn.style.fontSize = 13.5f;
             exitBtn.style.marginTop = 0;
             exitBtn.style.marginBottom = 0;

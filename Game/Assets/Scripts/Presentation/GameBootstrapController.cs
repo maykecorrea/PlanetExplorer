@@ -4324,6 +4324,77 @@ namespace PlanetDiscover.Presentation
             RouteAfterContinueLoaded();
         }
 
+        /// <summary>
+        /// Abre o catálogo cronológico de jogos salvos a partir do botão CARREGAR JOGO do Menu Principal,
+        /// permitindo conectar-se a qualquer jornada criada e salva em outras datas (slots manuais e checkpoints).
+        /// </summary>
+        public void OpenLoadGameMenuFromMainMenu()
+        {
+            if (Session == null) return;
+            if (_shortcutSaveSlots == null)
+            {
+                _shortcutSaveSlots = gameObject.GetComponent<SaveSlotsModalPanel>()
+                    ?? gameObject.AddComponent<SaveSlotsModalPanel>();
+            }
+            _shortcutSaveSlots.OpenLoadGameCatalog(
+                Session,
+                (slotName, manualSlotIndex, summary) => LoadSavedGameFromMenu(slotName, manualSlotIndex, summary),
+                onClosed: () => ExclusiveUI?.LoginAndMenu?.RefreshContinueButtonAvailability(Session != null && Session.HasAnySavedGame()));
+        }
+
+        /// <summary>
+        /// Carrega um jogo salvo escolhido no catálogo de datas e roteia direto para a cena/posição salva.
+        /// </summary>
+        public void LoadSavedGameFromMenu(string slotName, int manualSlotIndex, SaveSlotSummary selectedSummary)
+        {
+            if (Session == null) return;
+            _shortcutSaveSlots?.Close();
+            ExclusiveUI?.ThemeManager?.CloseAll();
+
+            _isTransitioningOutOfFrontend = true;
+            _hud?.SetGameplayHudVisible(false);
+            _surfaceRenderer?.SetWorldVisible(false);
+            BgmMusicPlayerOverlay.Instance?.SetExternalSuppressed(true);
+
+            var loadRes = Session.LoadFromNamedSlot(slotName, manualSlotIndex);
+            bool loaded = loadRes != null && loadRes.Ok;
+            string loadMessage = loadRes?.Message;
+
+            if (!loaded)
+            {
+                _isTransitioningOutOfFrontend = false;
+                string failMsg = !string.IsNullOrWhiteSpace(loadMessage)
+                    ? loadMessage
+                    : "Não foi possível carregar este jogo salvo.";
+                ExclusiveUI?.Feedback?.ShowToast(failMsg, CombatFeedbackStyle.CriticalDamage, 2.8f);
+                ExclusiveUI?.ThemeManager?.OpenExclusive(ExclusivePanelId.MainMenu);
+                SaveLoadAlertModal.ShowLoadResult(false, manualSlotIndex > 0 ? manualSlotIndex : 1, failMsg, selectedSummary, null);
+                return;
+            }
+
+            PlanetDiscover.Presentation.Input.GameInputBindings.LoadForAccount(Session.ActiveAccountId);
+            GameSettingsManager.SetActiveCharacterProfileOverride(string.Empty);
+            if (Session.Journey != null)
+                GameSettingsManager.SetHeroGender(Session.Journey.HeroIsFemale ? HeroProtagonistGender.Female : HeroProtagonistGender.Male);
+
+            if (Application.isPlaying)
+            {
+                string okMsg = !string.IsNullOrWhiteSpace(loadMessage)
+                    ? loadMessage
+                    : (manualSlotIndex >= 1 ? $"Slot {manualSlotIndex} carregado com sucesso." : "Jogo salvo carregado com sucesso.");
+                SaveLoadAlertModal.ShowLoadResult(
+                    true,
+                    manualSlotIndex > 0 ? manualSlotIndex : 1,
+                    okMsg,
+                    selectedSummary ?? (manualSlotIndex >= 1 ? FindManualSlotSummary(manualSlotIndex) : null),
+                    Session.CurrentSaveLocationLabel,
+                    onDismissed: RouteAfterContinueLoaded);
+                return;
+            }
+
+            RouteAfterContinueLoaded();
+        }
+
         private void RouteAfterContinueLoaded()
         {
             if (Session != null && Session.CurrentMode == GameModeState.SpaceFlight3D)

@@ -601,6 +601,7 @@ namespace PlanetDiscover.Presentation.UI
                 KharDunSceneRuntimeController.SharedPhase1Session = null;
             };
             LoginAndMenu.OnContinueGameClicked += () => _bootstrap?.ContinueSavedJourney();
+            LoginAndMenu.OnLoadGameClicked += () => _bootstrap?.OpenLoadGameMenuFromMainMenu();
             LoginAndMenu.OnAvatarCustomizationConfirmed += data =>
                 _bootstrap?.ConfirmNewGameAvatarCreation(data);
             LoginAndMenu.OnHeroCreationConfirmed += (heroName, isFemale) =>

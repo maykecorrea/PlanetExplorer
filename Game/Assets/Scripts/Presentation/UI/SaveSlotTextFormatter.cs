@@ -27,6 +27,19 @@ namespace PlanetDiscover.Presentation.UI
             return $"SLOT {slotIndex:00}";
         }
 
+        public static string FormatSaveSourceTag(string slotName, int slotIndex)
+        {
+            if (slotIndex >= 1)
+                return $"SLOT {slotIndex:00}";
+            if (string.Equals(slotName, "boss_autocheckpoint", StringComparison.OrdinalIgnoreCase))
+                return "BOSS";
+            if (!string.IsNullOrEmpty(slotName) &&
+                (slotName.StartsWith("cp_", StringComparison.OrdinalIgnoreCase)
+                 || slotName.StartsWith("checkpoint_slot_", StringComparison.OrdinalIgnoreCase)))
+                return "AUTO-SAVE";
+            return "SAVE";
+        }
+
         /// <summary>
         /// Converte rótulos técnicos de cena/socket em nomes limpos de RPG para exibição nos cartões e no cabeçalho.
         /// Também sanitiza mensagens de status que contenham tokens brutos como <c>CenarioA_CrateraDaNave</c>.
