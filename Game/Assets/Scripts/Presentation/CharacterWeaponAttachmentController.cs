@@ -111,6 +111,9 @@ namespace PlanetDiscover.Presentation
         /// <summary>Espessura extra atual (metros) da couraça nas costas usada para afastar armas 2M e escudos.</summary>
         public float ChestBackArmorThicknessOffset => _chestBackArmorThicknessOffset;
 
+        /// <summary>Folga dorsal extra (metros) aplicada ao escudo nas costas quando há uma arma 2M também embainhada nas costas.</summary>
+        public const float BackShieldOverWeaponExtraOffsetMeters = 0.055f;
+
         /// <summary>
         /// Atualiza ao vivo a espessura extra de armadura no quadril e nas costas (ex.: ao equipar/desequipar
         /// Armadura ou Calça modular no <c>ModularAvatarEquipmentAssembler</c>) reposicionando imediatamente as bainhas.
@@ -449,8 +452,20 @@ namespace PlanetDiscover.Presentation
             if (!IsValeriusProfile(_activeProfileId) && !isValeriusSwordItem) return;
             if (_activeRightModelPath != NormalizeModelPath(ValeriusLavaBladeResourcePath)) return;
             if (_rightHandWeapon.GetComponent<LavaBladeLook>() != null) return;
-            _rightHandWeapon.transform.localScale *= 1.15f;
+
             LavaBladeLook.Apply(_rightHandWeapon);
+            if (_rightMount.Valid)
+            {
+                _rightMount.DrawnLocalScale *= 1.15f;
+                _rightMount.DrawnWorldScale *= 1.15f;
+                if (_rightMount.CanHolster && _rightMount.HolsterBone != null)
+                    ApplyCatalogHolsterPoseToSnapshot(ref _rightMount, _rightHandWeapon);
+                ApplyMountState(_rightHandWeapon, _rightMount, _weaponsHolstered);
+            }
+            else
+            {
+                _rightHandWeapon.transform.localScale *= 1.15f;
+            }
         }
 
         public static void ResolveDefaultLoadoutForProfile(
@@ -920,6 +935,8 @@ namespace PlanetDiscover.Presentation
 
         private IEnumerator ApplyLoadoutForUnitCore(CombatUnitState unit, string fallbackProfileId, WeaponEnchantProgressState weaponEnchants, bool sliced)
         {
+            if (unit != null)
+                AllowAutoHolster = true;
             _loadoutUnit = unit;
             _loadoutWeaponId = unit?.EquippedWeaponId;
             _loadoutOffhandId = unit?.EquippedShieldOrOffhandId;
@@ -1215,6 +1232,7 @@ namespace PlanetDiscover.Presentation
                 {
                     _rightBladeAura.SetEnhanceLevel(enhanceLevel);
                 }
+                RefreshExistingMountSnapshot(ref _rightMount, _rightHandWeapon, normRight, isShield: false, _loadoutWeaponId);
             }
             _lastAppliedRightEnhanceLevel = !string.IsNullOrEmpty(normRight)
                 ? Mathf.Clamp(enhanceLevel, 0, WeaponBladeAuraController.MaxGlowEnhanceLevel)
@@ -1280,14 +1298,24 @@ namespace PlanetDiscover.Presentation
                 {
                     _leftBladeAura.SetEnhanceLevel(resolvedLeftEnhance);
                 }
+                string leftItemId = _lastDualWield ? _loadoutWeaponId : _loadoutOffhandId;
+                RefreshExistingMountSnapshot(ref _leftMount, _leftHandWeaponOrShield, normLeft, isShield: false, leftItemId);
             }
             else if (isOffhandShield)
             {
                 RepositionEquippedShieldForGloveOffset();
+                if (_leftHandWeaponOrShield != null)
+                {
+                    string leftItemId = _lastDualWield ? _loadoutWeaponId : _loadoutOffhandId;
+                    RefreshExistingMountSnapshot(ref _leftMount, _leftHandWeaponOrShield, normLeft, isShield: true, leftItemId);
+                }
             }
             _lastAppliedLeftEnhanceLevel = (!isOffhandShield && !string.IsNullOrEmpty(normLeft))
                 ? Mathf.Clamp(resolvedLeftEnhance, 0, WeaponBladeAuraController.MaxGlowEnhanceLevel)
                 : 0;
+
+            if (_rightHandWeapon != null && _leftHandWeaponOrShield != null && _leftMount.Valid && _leftMount.IsShield)
+                RefreshHolsterPoseForArmorOffset(_leftHandWeaponOrShield, ref _leftMount);
 
             if (sliced) yield return null;
             aw.Restart();
@@ -1312,6 +1340,51 @@ namespace PlanetDiscover.Presentation
             }
             AM("style");
             LastAttachTimings = at.ToString().Trim();
+        }
+
+        private void RefreshExistingMountSnapshot(
+            ref WeaponMountSnapshot snap,
+            GameObject weaponGo,
+            string normPath,
+            bool isShield,
+            string itemId)
+        {
+            if (weaponGo == null || !snap.Valid) return;
+            var def = _loadoutUnit != null && !string.IsNullOrEmpty(itemId)
+                ? ItemCatalog.Get(itemId)
+                : null;
+            bool? itemIsTwoHanded = def != null ? (bool?)EquipmentManager.IsTwoHandedItem(def) : null;
+            bool isAttachToBothSides = def != null && def.AttachToBothSides;
+
+            snap.IsShield = isShield;
+            snap.ResourcePath = normPath;
+            snap.ItemIsTwoHanded = itemIsTwoHanded;
+            snap.IsAttachToBothSides = isAttachToBothSides;
+
+            var archetype = WeaponMountMetricsCatalog.ResolveHolsterArchetype(normPath, isShield, isAttachToBothSides);
+            if (archetype == WeaponHolsterArchetype.NoHolsterFloatingOrGlove)
+            {
+                snap.IsBackMount = false;
+                snap.HolsterBone = null;
+                snap.CanHolster = false;
+            }
+            else
+            {
+                bool isBackMount = ShouldHolsterOnBack(normPath, isShield, itemIsTwoHanded, isAttachToBothSides);
+                Transform holsterBone = isBackMount
+                    ? (FindChestBackBone() ?? FindHipsBone())
+                    : (FindHipsBone() ?? FindChestBackBone());
+                if (holsterBone != null)
+                {
+                    snap.IsBackMount = isBackMount;
+                    snap.HolsterBone = holsterBone;
+                    snap.CanHolster = true;
+                    ApplyCatalogHolsterPoseToSnapshot(ref snap, weaponGo);
+                }
+            }
+
+            if (_weaponsHolstered)
+                ApplyMountState(weaponGo, snap, holstered: true);
         }
 
         /// <summary>Tempos (ms) das etapas do último AttachWeapons — diagnóstico (r.inst/r.trail/r.aura/style).</summary>
@@ -1679,6 +1752,28 @@ namespace PlanetDiscover.Presentation
             }
             if (rawName.IndexOf("Hero_Female", StringComparison.OrdinalIgnoreCase) >= 0) return "hero_female";
             if (rawName.IndexOf("Hero_Male", StringComparison.OrdinalIgnoreCase) >= 0) return "hero_male";
+
+            // 9 Heróis Lendários (fallback quando _activeProfileId é nulo ou genérico)
+            if (rawName.IndexOf("ValeriusKorr", StringComparison.OrdinalIgnoreCase) >= 0
+                || rawName.IndexOf("Valerius", StringComparison.OrdinalIgnoreCase) >= 0) return "valerius_korr";
+            if (rawName.IndexOf("AngelicaSolis", StringComparison.OrdinalIgnoreCase) >= 0
+                || rawName.IndexOf("PaladinaSolar", StringComparison.OrdinalIgnoreCase) >= 0) return "paladina_solar";
+            if (rawName.IndexOf("DanteFerros", StringComparison.OrdinalIgnoreCase) >= 0
+                || rawName.IndexOf("EngenheiroBalistico", StringComparison.OrdinalIgnoreCase) >= 0) return "engenheiro_balistico";
+            if (rawName.IndexOf("LucienVey", StringComparison.OrdinalIgnoreCase) >= 0
+                || rawName.IndexOf("InquisidorPsionico", StringComparison.OrdinalIgnoreCase) >= 0) return "inquisidor_psionico";
+            if (rawName.IndexOf("NyraAstria", StringComparison.OrdinalIgnoreCase) >= 0
+                || rawName.IndexOf("HibridaDraconica", StringComparison.OrdinalIgnoreCase) >= 0) return "hibrida_draconica";
+            if (rawName.IndexOf("RheaVoss", StringComparison.OrdinalIgnoreCase) >= 0
+                || rawName.IndexOf("QuebradoraSistemas", StringComparison.OrdinalIgnoreCase) >= 0) return "quebradora_sistemas";
+            if (rawName.IndexOf("KieranAshvale", StringComparison.OrdinalIgnoreCase) >= 0
+                || rawName.IndexOf("MercenarioDimensional", StringComparison.OrdinalIgnoreCase) >= 0) return "mercenario_dimensional";
+            if (rawName.IndexOf("SeleneVaelor", StringComparison.OrdinalIgnoreCase) >= 0
+                || rawName.IndexOf("NoxianVaelor", StringComparison.OrdinalIgnoreCase) >= 0
+                || rawName.IndexOf("GemeosAnomalia", StringComparison.OrdinalIgnoreCase) >= 0) return "gemeos_anomalia";
+            if (rawName.IndexOf("DarianLocke", StringComparison.OrdinalIgnoreCase) >= 0
+                || rawName.IndexOf("CorsarioEstelar", StringComparison.OrdinalIgnoreCase) >= 0) return "corsario_estelar";
+
             return null;
         }
 
@@ -2065,11 +2160,14 @@ namespace PlanetDiscover.Presentation
         {
             if (isShield) return true;
             if (isAttachToBothSides) return false; // Ex.: Pistolas Quânticas Gêmeas / Leques Gêmeos -> 1 em cada quadril
-            if (WeaponMountMetricsCatalog.TryGetWeaponMetrics(resourcePath, out var wm) && wm.Archetype == WeaponHolsterArchetype.BackGreatswordHiltUp)
-                return true;
+            if (WeaponMountMetricsCatalog.TryGetWeaponMetrics(resourcePath, out var wm))
+            {
+                if (wm.IsBackArchetype)
+                    return true;
+                if (wm.CanHolster)
+                    return itemIsTwoHanded.HasValue && itemIsTwoHanded.Value && !wm.IsPistol && !wm.IsDagger;
+            }
             if (itemIsTwoHanded.HasValue) return itemIsTwoHanded.Value;
-            if (WeaponMountMetricsCatalog.TryGetWeaponMetrics(resourcePath, out var metrics))
-                return metrics.IsBackArchetype;
             bool isBow = !isShield && WeaponEnergyBowstringVfx.IsBowWeaponPath(resourcePath);
             return isBow || IsLongGunPath(resourcePath) || IsTwoHandedOrBackHolsterWeaponPath(resourcePath);
         }
@@ -2231,11 +2329,15 @@ namespace PlanetDiscover.Presentation
             if (snap.DrawnLocalScale.x < 0f)
                 holsterScale.x = -Mathf.Abs(holsterScale.x);
 
+            float extraBackZ = (snap.IsBackMount && snap.IsShield && _rightMount.Valid && _rightMount.CanHolster && _rightMount.IsBackMount)
+                ? BackShieldOverWeaponExtraOffsetMeters * (rig.BackSignZ <= 0f ? -1f : 1f)
+                : 0f;
+
             snap.HolsterLocalScale = holsterScale;
             snap.HolsterLocalPos = new Vector3(
                 pose.LocalPositionMeters.X * hInvX * rootScale,
                 pose.LocalPositionMeters.Y * hInvY * rootScale,
-                pose.LocalPositionMeters.Z * hInvZ * rootScale);
+                (pose.LocalPositionMeters.Z + extraBackZ) * hInvZ * rootScale);
             snap.HolsterLocalRot = new Quaternion(
                 pose.LocalRotation.X,
                 pose.LocalRotation.Y,
