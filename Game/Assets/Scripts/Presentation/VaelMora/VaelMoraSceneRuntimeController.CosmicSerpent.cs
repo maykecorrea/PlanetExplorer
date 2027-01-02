@@ -7,8 +7,9 @@ namespace PlanetDiscover.Presentation.VaelMora
 {
     /// <summary>
     /// Serpente Cósmica (GUARDIANS_DESIGN §2): o combate da fase Combate de <see cref="SerpentBossFight"/> é dirigido por
-    /// <see cref="CosmicSerpentFight"/> (5 skills + Juízo das Três Bocas, HP compartilhado). Corpo/cabeças = rig procedural
-    /// existente (placeholder até o modelo do Mayke); VFX = serp_z1..z6 via <see cref="TreeVfx"/>; HUD = <see cref="CosmicSerpentHud"/>.
+    /// <see cref="CosmicSerpentFight"/> (5 skills + Juízo das Três Bocas, HP compartilhado). Visual = modelo real
+    /// <c>boss_serpente_cosmica</c> com IK estabilizado sobre o rig procedural de gameplay (<see cref="VaelMoraSerpentModel"/>);
+    /// VFX = serp_z1..z6 via <see cref="TreeVfx"/>; HUD = <see cref="CosmicSerpentHud"/>.
     /// Frame local: origem no altar, +Z rumo ao penhasco das cabeças, +X rumo à cabeça Direita.
     /// </summary>
     public sealed partial class VaelMoraSceneRuntimeController

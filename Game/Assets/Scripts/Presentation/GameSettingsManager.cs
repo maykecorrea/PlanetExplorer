@@ -349,7 +349,10 @@ namespace PlanetDiscover.Presentation
                         return;
                     }
                 }
-                catch { }
+                catch (Exception ex)
+                {
+                    Debug.LogWarning($"[GameSettingsManager] Falha ao ler {KeyCombatLogicJson}; restaurando padrões: {ex.Message}");
+                }
             }
             CombatLogicSettings.Active.ResetToDefaults();
         }
@@ -363,7 +366,10 @@ namespace PlanetDiscover.Presentation
                 PlayerPrefs.SetString(KeyCombatLogicJson, json);
                 PlayerPrefs.Save();
             }
-            catch { }
+            catch (Exception ex)
+            {
+                Debug.LogWarning($"[GameSettingsManager] Falha ao salvar {KeyCombatLogicJson}: {ex.Message}");
+            }
             CombatLogicSettings.NotifyChanged();
             OnSettingsChanged?.Invoke();
         }
@@ -947,7 +953,10 @@ namespace PlanetDiscover.Presentation
                             profile.Remove(ssaoType);
                     }
                 }
-                catch { }
+                catch
+                {
+                    // Perfil de Volume ou override SSAO incompatível com a versão do URP; ignora apenas o ajuste visual.
+                }
             }
         }
 

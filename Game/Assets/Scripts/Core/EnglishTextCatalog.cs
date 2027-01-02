@@ -1705,7 +1705,6 @@ namespace PlanetDiscover.Core
             ["Acessório (Anel 2)"] = "Accessory (Ring 2)",
             ["Acessório (Arma Oculta)"] = "Accessory (Hidden Weapon)",
             ["Mochila de Cura"] = "Healing Backpack",
-            ["Pet Companheiro"] = "Companion Pet",
             ["Qtd:"] = "Qty:",
             ["Qtde:"] = "Qty:",
             ["Qtd"] = "Qty",

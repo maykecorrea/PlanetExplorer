@@ -12,7 +12,7 @@ namespace PlanetDiscover.Tests.EditMode
     /// Trava permanente (pure-Core EditMode): garante que os modais, paineis, cartoes,
     /// pocos de icone e classes centrais de tema mantenham fundos preto/obsidiana neutros
     /// (sem dominante azulada) compativeis com icones 2D de fundo #000000, alem de validar
-    /// chaves balanceadas, ausencia de glifos Unicode proibidos nos 49 USS da Wave 2,
+    /// chaves balanceadas, ausencia de glifos Unicode proibidos nos 55 USS rastreados (66 em Resources/UI),
     /// contraste do SaveLoadAlertModal e transparencia dos icones de skill da nave.
     /// </summary>
     public sealed class GlobalModalBlackBackgroundTests
@@ -94,7 +94,13 @@ namespace PlanetDiscover.Tests.EditMode
             "SpaceMineExplosionOverlay.uss",
             "SpaceWormholeOverlay.uss",
             // Aurea-Nexo City Modals (1)
-            "AureaNexoDistrictModals.uss"
+            "AureaNexoDistrictModals.uss",
+            // Post-Wave-2 Modals, Showcase & Combat HUDs (5)
+            "DriveBossSkillUx.uss",
+            "GlobalMarketModal.uss",
+            "MountShowcaseModal.uss",
+            "SpaceEnemyShipSkillUx.uss",
+            "XpGainPopup.uss"
         };
 
         private static string ResolveAssetsRoot()
@@ -597,8 +603,8 @@ namespace PlanetDiscover.Tests.EditMode
         [Test]
         public void All49Wave2ModalUssFiles_HaveBalancedBraces_ZeroForbiddenUnicode_AndSaveLoadContrast()
         {
-            Assert.AreEqual(50, Wave2ModalPanelUssFiles.Length,
-                "A lista de regressao da Wave 2 deve conter exatamente os 50 arquivos USS de modais/paineis.");
+            Assert.AreEqual(55, Wave2ModalPanelUssFiles.Length,
+                "A lista de regressao da Wave 2 (incl. 5 USS pos-Wave-2) deve conter exatamente os 55 arquivos USS de modais/paineis.");
 
             var unique = new HashSet<string>(Wave2ModalPanelUssFiles, StringComparer.OrdinalIgnoreCase);
             Assert.AreEqual(Wave2ModalPanelUssFiles.Length, unique.Count,
@@ -715,7 +721,21 @@ namespace PlanetDiscover.Tests.EditMode
             "KitchenCookingModal.uss",
             "MotherShipPropulsionTutorial.uss",
             "MotherShipReactorControl.uss",
-            "ShipEquipmentModal.uss"
+            "ShipEquipmentModal.uss",
+            // Post-Wave-2 zero-blue modal/showcase/HUD USS files (5)
+            "DriveBossSkillUx.uss",
+            "GlobalMarketModal.uss",
+            "MountShowcaseModal.uss",
+            "SpaceEnemyShipSkillUx.uss",
+            "XpGainPopup.uss"
+        };
+
+        // Explicit legacy exception out of the 66 Resources/UI USS files that cannot yet
+        // pass the strict literal zero-dark-blue background-color audit as-is:
+        // - CosmicNeon.uss: 0 dark-blue literal hits, 1 var(--pd-gold) background-color.
+        private static readonly string[] LegacyZeroBlueAuditExclusions =
+        {
+            "CosmicNeon.uss"
         };
 
         private static void AssertCsBackgroundAssignmentNeutralZeroBlue(string codeNoComments, string fileLabel, string targetVar)
@@ -749,8 +769,12 @@ namespace PlanetDiscover.Tests.EditMode
             }
 
             relPaths.Sort(StringComparer.Ordinal);
-            Assert.GreaterOrEqual(relPaths.Count, 61,
-                $"Esperados ao menos 61 arquivos USS em Resources/UI (encontrados: {relPaths.Count}).");
+            Assert.GreaterOrEqual(relPaths.Count, 66,
+                $"Esperados ao menos 66 arquivos USS em Resources/UI (encontrados: {relPaths.Count}).");
+
+            var prevUnique = new HashSet<string>(PreviouslySkippedResourceUiUssFiles, StringComparer.OrdinalIgnoreCase);
+            Assert.AreEqual(PreviouslySkippedResourceUiUssFiles.Length, prevUnique.Count,
+                "A lista PreviouslySkippedResourceUiUssFiles nao pode conter duplicatas.");
 
             for (int i = 0; i < PreviouslySkippedResourceUiUssFiles.Length; i++)
             {
@@ -758,6 +782,34 @@ namespace PlanetDiscover.Tests.EditMode
                 Assert.IsTrue(relSet.Contains(expected),
                     $"Arquivo USS anteriormente ignorado nao encontrado em Resources/UI: {expected}");
             }
+
+            var trackedSet = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            for (int i = 0; i < Wave2ModalPanelUssFiles.Length; i++)
+            {
+                string expected = Wave2ModalPanelUssFiles[i];
+                Assert.IsTrue(relSet.Contains(expected),
+                    $"Arquivo USS da Wave 2 nao encontrado em Resources/UI: {expected}");
+                trackedSet.Add(expected);
+            }
+            for (int i = 0; i < PreviouslySkippedResourceUiUssFiles.Length; i++)
+                trackedSet.Add(PreviouslySkippedResourceUiUssFiles[i]);
+            for (int i = 0; i < Batch2ZeroBlueUssFiles.Length; i++)
+            {
+                string expected = Batch2ZeroBlueUssFiles[i];
+                Assert.IsTrue(relSet.Contains(expected),
+                    $"Arquivo USS da Batch 2 nao encontrado em Resources/UI: {expected}");
+                trackedSet.Add(expected);
+            }
+
+            var untracked = new List<string>();
+            for (int i = 0; i < relPaths.Count; i++)
+            {
+                if (!trackedSet.Contains(relPaths[i]))
+                    untracked.Add(relPaths[i]);
+            }
+            Assert.IsEmpty(untracked,
+                "Arquivos USS em Resources/UI nao rastreados em GlobalModalBlackBackgroundTests:\n"
+                + string.Join("\n", untracked));
 
             var unicodeViolations = new List<string>();
             for (int i = 0; i < relPaths.Count; i++)
@@ -796,13 +848,37 @@ namespace PlanetDiscover.Tests.EditMode
             Assert.AreEqual(Batch2ZeroBlueUssFiles.Length, unique.Count,
                 "A lista Batch2ZeroBlueUssFiles nao pode conter duplicatas.");
 
+            var exclusions = new HashSet<string>(LegacyZeroBlueAuditExclusions, StringComparer.OrdinalIgnoreCase);
+            Assert.AreEqual(LegacyZeroBlueAuditExclusions.Length, exclusions.Count,
+                "A lista LegacyZeroBlueAuditExclusions nao pode conter duplicatas.");
+            for (int i = 0; i < LegacyZeroBlueAuditExclusions.Length; i++)
+            {
+                Assert.IsFalse(unique.Contains(LegacyZeroBlueAuditExclusions[i]),
+                    $"'{LegacyZeroBlueAuditExclusions[i]}' nao pode estar em Batch2ZeroBlueUssFiles e LegacyZeroBlueAuditExclusions ao mesmo tempo.");
+            }
+
+            var filesToAudit = new List<string>(Batch2ZeroBlueUssFiles);
+            var auditedSet = new HashSet<string>(Batch2ZeroBlueUssFiles, StringComparer.OrdinalIgnoreCase);
+            for (int i = 0; i < Wave2ModalPanelUssFiles.Length; i++)
+            {
+                string rel = Wave2ModalPanelUssFiles[i];
+                if (!exclusions.Contains(rel) && auditedSet.Add(rel))
+                    filesToAudit.Add(rel);
+            }
+            for (int i = 0; i < PreviouslySkippedResourceUiUssFiles.Length; i++)
+            {
+                string rel = PreviouslySkippedResourceUiUssFiles[i];
+                if (!exclusions.Contains(rel) && auditedSet.Add(rel))
+                    filesToAudit.Add(rel);
+            }
+
             var rawDeclRx = new Regex(@"(?<![A-Za-z0-9_-])background-color\s*:", RegexOptions.IgnoreCase);
             var propRx = new Regex(@"(?<![A-Za-z0-9_-])background-color\s*:\s*([^;!}]+)", RegexOptions.IgnoreCase);
             var violations = new List<string>();
 
-            for (int i = 0; i < Batch2ZeroBlueUssFiles.Length; i++)
+            for (int i = 0; i < filesToAudit.Count; i++)
             {
-                string rel = Batch2ZeroBlueUssFiles[i];
+                string rel = filesToAudit[i];
                 string cssNoComments = StripCssComments(ReadUss(rel));
                 AssertBalancedBraces(cssNoComments, rel);
 
@@ -831,7 +907,7 @@ namespace PlanetDiscover.Tests.EditMode
             }
 
             Assert.IsEmpty(violations,
-                "Fundos escuros azulados (max<=130, a>0, b-r>3) encontrados nos USS da Batch 2:\n"
+                "Fundos escuros azulados (max<=130, a>0, b-r>3) encontrados nos USS auditados (Batch 2 / pos-Wave-2 / Resources/UI):\n"
                 + string.Join("\n", violations));
         }
 

@@ -1232,7 +1232,10 @@ namespace PlanetDiscover.Presentation.Audio
                             });
                         }
                     }
-                    catch { }
+                    catch
+                    {
+                        // StreamingAssets pode não ser enumerável diretamente em certas plataformas; mantém o catálogo oficial.
+                    }
                 }
             }
 

@@ -1524,6 +1524,13 @@ namespace PlanetDiscover.Presentation.Monsters
             }
         }
 
+        /// <summary>
+        /// No-op intencional exigido por <see cref="IWorldCombatTarget"/>: o Coletor Dourado não é boss
+        /// (<see cref="IsBoss"/> == <c>false</c>, <see cref="Rank"/> == <see cref="MonsterCombatRank.General"/>)
+        /// e opera com ciclo de vida próprio via portal dourado (espera, fuga de 60s e escape/despawn).
+        /// Resetar HP, fase ou <c>_milestonesDropped</c> quebraria o timer de escape e permitiria repetir
+        /// drops proporcionais de loot a cada reset.
+        /// </summary>
         public void ResetBossEncounterState() { }
 
         public int ApplyDamage(int rawDamage, bool isCrit = false)

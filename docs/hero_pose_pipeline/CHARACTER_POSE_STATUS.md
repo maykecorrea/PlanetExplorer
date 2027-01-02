@@ -46,8 +46,8 @@ Pipeline: ver PIPELINE.md. Cada linha vira commit local próprio quando concluí
 - [x] monster_abyssal_eye.fbx — FEITO (m5/m8: `MonsterAuthoredIdleTests` 18/18, flutua)
 - [x] monster_abyssal_paladin.fbx — FEITO (m5/m8: `MonsterAuthoredIdleTests` 18/18)
 - [x] monster_anu_titan.fbx — FEITO (m5/m8: `MonsterAuthoredIdleTests` 18/18)
-- [ ] monster_carnivore_plant.fbx — pendente (adiado para integração `out_loco`)
-- [ ] monster_crystal_wyvern.fbx — pendente (adiado para integração `out_loco`)
+- [~] monster_carnivore_plant.fbx — `Idle_Authored_monster_carnivore_plant.fbx` presente em disco (`Game/Assets/Resources/Animations/Monsters/`, commit `fe116b8f4`) e listado em `MonsterAuthoredIdleTests`; falta validação/captura Unity 6.7
+- [~] monster_crystal_wyvern.fbx — `Idle_Authored_monster_crystal_wyvern.fbx` presente em disco (`Game/Assets/Resources/Animations/Monsters/`, commit `fe116b8f4`) e listado em `MonsterAuthoredIdleTests`; falta validação/captura Unity 6.7
 - [x] monster_eclipse_hollow_knight.fbx — FEITO (m5/m8: `MonsterAuthoredIdleTests` 18/18)
 - [x] monster_iron_general.fbx — FEITO (m7/m8: `MonsterAuthoredIdleTests` 18/18; arma embutida w1/f1 PASS)
 - [x] monster_mecha_bee.fbx — FEITO (m5/m8: `MonsterAuthoredIdleTests` 18/18)
@@ -66,7 +66,7 @@ Pipeline: ver PIPELINE.md. Cada linha vira commit local próprio quando concluí
 
 ## Bosses KharDun (Resources/Models/KharDun): boss_colosso_caranguejo_cosmico, boss_colosso_subterraneo — [ ] a auditar
 
-Total: 2 protagonistas + 10 lendários + 22 classes + 20 monstros (+2 bosses). Feito: 19 (1 herói + 18 monstros validados em m8; seguem em aberto: `monster_carnivore_plant`, `monster_crystal_wyvern`, 2 bosses KharDun, pesos de dedo dos 32 modelos não-protagonistas [Opção A] e validação/capturas Unity 6.7).
+Total: 2 protagonistas + 10 lendários + 22 classes + 20 monstros (+2 bosses). Feito: 19 (1 herói + 18 monstros validados em m8; `monster_carnivore_plant` e `monster_crystal_wyvern` já possuem `Idle_Authored_*.fbx` em disco desde `fe116b8f4`, pendentes de validação Unity 6.7; seguem em aberto: 33/34 heróis pendentes de validação Unity 6.7, pesos de dedo `FW=0` dos 32 modelos não-protagonistas [Opção A], 2 bosses KharDun e validação/capturas Unity 6.7).
 
 ## Achados (2026-12-06)
 - NENHUM dos 34 FBX de personagem tem pesos de dedo (só `mixamorig:*Hand`): dedos são modelados rígidos na mão. O fit/penetração de dedo por osso não muda o visual; a pega é avaliada pelo contato malha-da-mão × cabo (`contact` no report: touch/inside/gap_mm). Kael tem mão modelada fechada (punho), Princesa e demais têm mão aberta/relaxada. Fechar a mão de verdade exige adicionar pesos de dedo no FBX dos modelos — mudança de arte, aguardando decisão do Mayke.

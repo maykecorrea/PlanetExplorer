@@ -871,6 +871,10 @@ namespace PlanetDiscover.Presentation.UI
                     return "NIVEAU SUP\u00C9RIEUR";
                 case GameLanguage.AL:
                     return "STUFE ERH\u00D6HT";
+                case GameLanguage.CH:
+                    return "等级提升";
+                case GameLanguage.AR:
+                    return "ارتقاء في المستوى";
                 default:
                     return "LEVEL UP";
             }

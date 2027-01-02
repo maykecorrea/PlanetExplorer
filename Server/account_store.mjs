@@ -913,7 +913,7 @@ export function createAccountStore(db, { now = () => new Date(), sendEmail = sen
 export const CORS_HEADERS = {
   'Access-Control-Allow-Origin': '*',
   'Access-Control-Allow-Methods': 'GET, POST, PUT, PATCH, DELETE, OPTIONS',
-  'Access-Control-Allow-Headers': 'Content-Type, Authorization, Last-Event-ID',
+  'Access-Control-Allow-Headers': 'Content-Type, Authorization, Last-Event-ID, Idempotency-Key, X-Internal-Key',
 };
 
 class HttpError extends Error {

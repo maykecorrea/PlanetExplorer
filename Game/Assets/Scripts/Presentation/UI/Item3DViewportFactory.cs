@@ -258,7 +258,7 @@ namespace PlanetDiscover.Presentation.UI
             rtImg.RegisterCallback<GeometryChangedEvent>(_ => syncFraming());
             root.RegisterCallback<GeometryChangedEvent>(_ => syncFraming());
 
-            // Badge futurista "3D · LIVE" (ou "3D · MOCK") no topo esquerdo (omitido quando ShowBadge == false)
+            // Badge futurista "3D · LIVE" (ou "3D · PRÉVIA" para modelos procedurais) no topo esquerdo (omitido quando ShowBadge == false)
             if (options.ShowBadge)
             {
                 bool isMockModel = stage != null && stage.IsCurrentModelMock;
@@ -290,7 +290,10 @@ namespace PlanetDiscover.Presentation.UI
                 SetRadius(badgeDot, 3f);
                 badge3d.Add(badgeDot);
 
-                var badgeLbl = new Label(isMockModel ? "3D · MOCK" : "3D · LIVE") { pickingMode = PickingMode.Ignore };
+                string badgeText = isMockModel
+                    ? PlanetDiscover.Core.LocalizationCatalog.T("3D · PRÉVIA", "3D · PREVIEW")
+                    : "3D · LIVE";
+                var badgeLbl = new Label(badgeText) { pickingMode = PickingMode.Ignore };
                 badgeLbl.AddToClassList("pd-3d-badge-label");
                 badgeLbl.style.fontSize = 9f;
                 badgeLbl.style.unityFontStyleAndWeight = FontStyle.Bold;
