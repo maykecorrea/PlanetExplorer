@@ -1239,7 +1239,7 @@ namespace PlanetDiscover.Core.SquadBattle
                 expTower.DetectionRadius = 11f;
                 expTower.ModelPath = "Models/SquadBattle/Base/anu_defense_turret";
                 expTower.FallbackModelPath = "Models/TerraNova/tn_rts_turret_pylon";
-                expTower.ThumbnailPath = "Textures/UI/PlanetaryConquest/Modules/icon_mod_tower_upgrade";
+                expTower.ThumbnailPath = "Textures/UI/PlanetaryConquest/Modules/icon_mod_anu_defense_turret";
                 expTower.IconKey = expTower.ThumbnailPath;
             }
 

@@ -2474,6 +2474,18 @@ namespace PlanetDiscover.Core.SquadBattle
                 "Primordial", "Primordial", "Primordial", "太初", "Primordial", "Urzeitlich", "أزلي");
             Add(d, "hud.level_short",
                 "Lv.", "Nv.", "Nv.", "级", "Niv.", "St.", "م.");
+            Add(d, "bp.title_anu",
+                "ANU BUILDINGS", "CONSTRUÇÕES ANU", "CONSTRUÇÕES ANU", "ANU 建筑", "BÂTIMENTS ANU", "ANU-GEBÄUDE", "مباني أنو");
+            Add(d, "bp.title_archon",
+                "ARCHON BUILDINGS", "CONSTRUÇÕES ARCONDE", "CONSTRUÇÕES ARCONDE", "执政官建筑", "BÂTIMENTS ARCHONTE", "ARCHON-GEBÄUDE", "مباني الأركون");
+            Add(d, "bp.hint",
+                "Click a building or press its hotkey", "Clique em uma construção ou pressione a tecla", "Clique numa construção ou prima a tecla", "点击建筑或按快捷键", "Cliquez un bâtiment ou pressez la touche", "Gebäude klicken oder Taste drücken", "انقر على مبنى أو اضغط مفتاحه");
+            Add(d, "bp.sup_fmt",
+                "+{0} Sup", "+{0} Sup", "+{0} Sup", "+{0} 补给", "+{0} Sup", "+{0} Vers.", "+{0} إمداد");
+            Add(d, "bp.req_fmt",
+                "Req: {0}", "Req: {0}", "Req: {0}", "需要: {0}", "Req : {0}", "Ben.: {0}", "يتطلب: {0}");
+            Add(d, "bp.back",
+                "Back", "Voltar", "Voltar", "返回", "Retour", "Zurück", "رجوع");
         }
     }
 }
