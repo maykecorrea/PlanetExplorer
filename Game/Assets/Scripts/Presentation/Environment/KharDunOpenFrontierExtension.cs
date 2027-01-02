@@ -16,7 +16,7 @@ namespace PlanetDiscover.Presentation
     [DisallowMultipleComponent]
     public sealed class KharDunOpenFrontierExtension : MonoBehaviour, IKharDunFastTravelSource
     {
-        public const string PlanetKey = "planet_khar_dun";
+        public const string PlanetKey = "planet_khardun";
         public const string BaseCraterCheckpointId = "cp_kd_base_crater";
         public const string BaseCraterHabitatId = "khardun_cratera_nave";
         public const string FrontierShaderName = "PlanetDiscover/Environment/OpenWorldFrontierTerrain";

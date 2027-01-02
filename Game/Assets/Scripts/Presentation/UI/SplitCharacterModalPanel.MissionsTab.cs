@@ -1331,10 +1331,31 @@ namespace PlanetDiscover.Presentation.UI
             var board = s.DailyMissions;
             if (board == null || board.TodayMissions == null) return;
 
-            // Baú Cósmico Diário 5/5 com moldura 9-slice limpa e baú 92px (zero distorção!)
+            // Baú Cósmico Diário com moldura 9-slice limpa e baú 92px (zero distorção!)
+            var lang = UiLang;
+            bool markPreLocalized = lang != GameLanguage.BR;
             int total = Math.Max(1, board.TodayMissions.Count);
             int claimed = board.ClaimedCountToday;
             int streakPct = Mathf.RoundToInt((board.StreakCrystalDustMultiplier - 1f) * 100f);
+
+            // GameSession.ClaimDailyCompletionChest() increments DailyStreakDays before applying StreakCrystalDustMultiplier.
+            int previewStreakDays = board.FullCompletionChestClaimed
+                ? Math.Max(0, board.DailyStreakDays)
+                : Math.Max(0, board.DailyStreakDays + 1);
+            float previewStreakMult = 1.0f + Math.Min(0.50f, previewStreakDays * 0.10f);
+            var leader = s.PlayerSquad != null && s.PlayerSquad.Count > 0 ? s.PlayerSquad[0] : null;
+            float potionDustMult = leader != null ? leader.PotionCrystalDustMultiplier : 1.0f;
+            float chestDustMult = previewStreakMult * potionDustMult;
+            int previewChestDust = (int)Math.Round(DailyMissionSystem.DailyChestBaseCrystalDust * chestDustMult);
+            int chestGold = DailyMissionSystem.DailyChestBaseGold;
+            string bonusItemId = DailyMissionSystem.DailyChestBonusItemId;
+            string bonusItemName = AureaNexoLocalizationCatalog.GetApothecaryItemName(bonusItemId, lang);
+            if (string.IsNullOrEmpty(bonusItemName) || string.Equals(bonusItemName, bonusItemId, StringComparison.Ordinal))
+            {
+                var bonusDef = ItemCatalog.Get(bonusItemId);
+                string fallbackPt = bonusDef != null ? bonusDef.Name : "Elixir Supremo";
+                bonusItemName = LocalizationCatalog.T(fallbackPt, "Supreme Elixir", lang);
+            }
 
             var vault = new VisualElement { name = "missions_daily_vault_card" };
             vault.AddToClassList("pd-missions-vault-card");
@@ -1348,19 +1369,39 @@ namespace PlanetDiscover.Presentation.UI
 
             var vaultMeta = new VisualElement { style = { flexDirection = FlexDirection.Column, flexGrow = 1, flexShrink = 1, minWidth = 0 } };
             var vaultTitleRow = new VisualElement { style = { flexDirection = FlexDirection.Row, alignItems = Align.Center, marginBottom = 2 } };
-            var vaultTitle = new Label($"BAÚ CÓSMICO DIÁRIO ({claimed}/{total})");
+            var vaultTitle = new Label($"{LocalizationCatalog.T("BAÚ CÓSMICO DIÁRIO", "DAILY COSMIC CHEST", lang)} ({claimed}/{total})");
+            if (markPreLocalized) vaultTitle.userData = PreLocalizedText.Marker;
             vaultTitle.AddToClassList("pd-missions-card-title");
             vaultTitle.style.fontSize = 16.5f;
             vaultTitle.style.marginBottom = 0;
             vaultTitle.style.marginRight = 10;
             vaultTitleRow.Add(vaultTitle);
-            var streakPill = new Label($"Sequência {board.DailyStreakDays}d · +{streakPct}% Pó");
+            var streakPill = new Label(string.Format(
+                LocalizationCatalog.T("Sequência {0}d · +{1}% Pó", "Streak {0}d · +{1}% Dust", lang),
+                board.DailyStreakDays,
+                streakPct));
+            if (markPreLocalized) streakPill.userData = PreLocalizedText.Marker;
             streakPill.AddToClassList("pd-missions-tag-pill");
             streakPill.AddToClassList("pd-missions-tag-gold");
             vaultTitleRow.Add(streakPill);
             vaultMeta.Add(vaultTitleRow);
 
-            var vaultSub = new Label($"Conclua as {total} tarefas diárias para ganhar +{DailyMissionSystem.DailyChestBaseCrystalDust} Pó de Estrela e +{DailyMissionSystem.DailyChestBaseGold:N0} SOB.");
+            string chestBonusSuffix = chestDustMult > 1.001f
+                ? string.Format(
+                    LocalizationCatalog.T(" (+{0}% bônus)", " (+{0}% bonus)", lang),
+                    Mathf.RoundToInt((chestDustMult - 1f) * 100f))
+                : string.Empty;
+            var vaultSub = new Label(string.Format(
+                LocalizationCatalog.T(
+                    "Conclua as {0} tarefas diárias para ganhar +{1} Pó de Estrela{2}, +{3} SOB e 1x {4}.",
+                    "Complete all {0} daily tasks to earn +{1} Star Dust{2}, +{3} SOB, and 1x {4}.",
+                    lang),
+                total,
+                previewChestDust,
+                chestBonusSuffix,
+                chestGold.ToString("N0"),
+                bonusItemName));
+            if (markPreLocalized) vaultSub.userData = PreLocalizedText.Marker;
             vaultSub.AddToClassList("pd-missions-vault-sub");
             vaultMeta.Add(vaultSub);
 
@@ -1380,8 +1421,11 @@ namespace PlanetDiscover.Presentation.UI
 
             if (board.IsFullChestReady)
             {
+                string openChestLabel = string.Format(
+                    LocalizationCatalog.T("ABRIR BAÚ {0}/{0}", "OPEN CHEST {0}/{0}", lang),
+                    total);
                 var openNode = CreateCosmicNeonClaimButton(
-                    "ABRIR BAÚ 5/5",
+                    openChestLabel,
                     "pd-missions-cta-gold",
                     () =>
                     {
@@ -1396,24 +1440,34 @@ namespace PlanetDiscover.Presentation.UI
                     neonAccent: new Color(1.00f, 0.96f, 0.72f, 1f),
                     buttonName: "missions_open_daily_chest_btn",
                     enabled: true);
+                if (markPreLocalized)
+                {
+                    var openBtn = openNode is Button b ? b : openNode.Q<Button>("missions_open_daily_chest_btn");
+                    if (openBtn != null) openBtn.userData = PreLocalizedText.Marker;
+                }
                 vault.Add(openNode);
             }
             else if (board.FullCompletionChestClaimed)
             {
-                var donePill = new Label("✓ BAÚ RESGATADO");
+                var donePill = new Label(LocalizationCatalog.T("✓ BAÚ RESGATADO", "✓ CHEST CLAIMED", lang));
+                if (markPreLocalized) donePill.userData = PreLocalizedText.Marker;
                 donePill.AddToClassList("pd-missions-tag-pill");
                 donePill.AddToClassList("pd-missions-tag-emerald");
                 vault.Add(donePill);
             }
             else
             {
-                var remPill = new Label($"FALTAM {Math.Max(0, total - claimed)}");
+                var remPill = new Label(string.Format(
+                    LocalizationCatalog.T("FALTAM {0}", "{0} LEFT", lang),
+                    Math.Max(0, total - claimed)));
+                if (markPreLocalized) remPill.userData = PreLocalizedText.Marker;
                 remPill.AddToClassList("pd-missions-tag-pill");
                 vault.Add(remPill);
             }
             content.Add(vault);
 
-            var secLbl = new Label("TAREFAS DE HOJE");
+            var secLbl = new Label(LocalizationCatalog.T("TAREFAS DE HOJE", "TODAY'S TASKS", lang));
+            if (markPreLocalized) secLbl.userData = PreLocalizedText.Marker;
             secLbl.AddToClassList("pd-missions-section-label");
             content.Add(secLbl);
 

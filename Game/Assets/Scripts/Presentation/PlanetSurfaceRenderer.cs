@@ -659,7 +659,7 @@ namespace PlanetDiscover.Presentation
             if (_chapter01Controller != null)
                 _chapter01Controller.SyncWithState(session?.Chapter01, isChapter01Explore);
             if (_treasureChestController != null)
-                _treasureChestController.SyncWithSession(session, !isWhitebox && session != null && session.CurrentMode == GameModeState.FarmAndExplore);
+                _treasureChestController.SyncWithSession(session, !isWhitebox && !isChapter01Explore && session != null && session.CurrentMode == GameModeState.FarmAndExplore);
 
             if (grid != null)
             {

@@ -691,21 +691,21 @@ namespace PlanetDiscover.Core.FendaDestrocos
 
             AddSlot("Chest_01_HullCache", FendaDestrocosAssetCategory.Interactive,
                 "Props/prop_fenda_chest", "Models/KharDun/treasure_chest_anu",
-                -328f, -328f, -40f, 2.0f, 1.5f, 1.6f, solid: true,
+                -328f, -328f, 180f, 2.0f, 1.5f, 1.6f, solid: true,
                 FendaDestrocosInteractKind.TreasureChest, FendaDestrocosIds.Chest01HullCache, 4.0f,
-                "Abrir Bau dos Cascos Partidos", "Open Shattered Hull Cache");
+                "Abrir Baú dos Cascos Partidos", "Open Shattered Hull Cache");
 
             AddSlot("Chest_02_TugLocker", FendaDestrocosAssetCategory.Interactive,
                 "Props/prop_fenda_chest", "Models/KharDun/treasure_chest_anu",
-                -382f, -10f, 55f, 2.0f, 1.5f, 1.6f, solid: true,
+                -382f, -10f, 145f, 2.0f, 1.5f, 1.6f, solid: true,
                 FendaDestrocosInteractKind.TreasureChest, FendaDestrocosIds.Chest02TugLocker, 4.0f,
-                "Abrir Armario do Rebocador", "Open Tugboat Locker");
+                "Abrir Armário do Rebocador", "Open Tugboat Locker");
 
             AddSlot("SuperChest_03_CruiserVault", FendaDestrocosAssetCategory.Interactive,
                 "Props/prop_fenda_super_chest", "Models/KharDun/super_treasure_chest_anu",
                 226f, 258f, -135f, 2.4f, 1.9f, 2.0f, solid: true,
                 FendaDestrocosInteractKind.SuperChest, FendaDestrocosIds.SuperChest03CruiserVault, 4.4f,
-                "Abrir Super Bau do Cofre do Cruzador", "Open Dark Cruiser Vault Super Chest");
+                "Abrir Super Baú do Cofre do Cruzador", "Open Dark Cruiser Vault Super Chest");
 
             // =========================================================================
             // 2. NAVEGACAO MONUMENTAL, FRAGATAS INCLINADAS & CRUZADOR NEGRO (nucleo interno em mapa 2000m)

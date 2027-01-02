@@ -80,6 +80,7 @@ namespace PlanetDiscover.Presentation.UI
         private static readonly List<LootFeedEntry> Scratch = new List<LootFeedEntry>(16);
 
         private UIDocument _document;
+        private PanelSettings _runtimePanelSettings;
         private VisualElement _root;
         private VisualElement _stack;
         private readonly LootFeedModel _model = new LootFeedModel();
@@ -201,6 +202,7 @@ namespace PlanetDiscover.Presentation.UI
 
         public static void PresentChest(TreasureChestOpenResult result)
         {
+            if (RightRailDisabled) return;
             Scratch.Clear();
             LootFeedFactory.CollectChestRewards(Scratch, result);
             Present(Scratch);
@@ -222,10 +224,19 @@ namespace PlanetDiscover.Presentation.UI
         {
             if (_instance == this) _instance = null;
             HudSafeArea.Changed -= ApplyStackLayout;
+            if (_runtimePanelSettings != null)
+            {
+                if (_document != null && _document.panelSettings == _runtimePanelSettings)
+                    _document.panelSettings = null;
+                if (Application.isPlaying) Destroy(_runtimePanelSettings);
+                else DestroyImmediate(_runtimePanelSettings);
+                _runtimePanelSettings = null;
+            }
         }
 
         private void Update()
         {
+            if (RightRailDisabled) return;
             if (!_built) return;
             if (_yielding) return;
             int beforeCount = _model.Count;
@@ -255,6 +266,7 @@ namespace PlanetDiscover.Presentation.UI
                 ps.screenMatchMode = PanelScreenMatchMode.MatchWidthOrHeight;
                 ps.match = 0.5f;
                 ps.sortingOrder = 150;
+                _runtimePanelSettings = ps;
                 _document.panelSettings = ps;
             }
 
@@ -698,7 +710,7 @@ namespace PlanetDiscover.Presentation.UI
 
         private Texture2D LoadIcon(LootFeedEntry entry)
         {
-            if (entry == null) return null;
+            if (RightRailDisabled || entry == null) return null;
             string path = entry.IconResourcePath;
             if (entry.Kind == LootFeedEntryKind.Experience || path == LootFeedKeys.ExperienceIconPath)
                 return OrnateUiFrames.Load(OrnateUiFrames.ExperienceIconResourcePath);

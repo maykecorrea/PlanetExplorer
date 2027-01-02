@@ -117,8 +117,34 @@ namespace PlanetDiscover.Tests.EditMode
             Assert.That(f.x, Is.EqualTo(0f).Within(1e-5f));
             Assert.That(f.y, Is.EqualTo(0f).Within(1e-5f));
             Assert.That(f.z, Is.EqualTo(1f).Within(1e-5f));
-            Assert.AreEqual(0f, TreasureChestApproachFacing.ModelFrontYawOffsetDegrees,
-                "A fechadura / tampa do FBX (treasure_chest_anu e o articulado) apontam para +Z local.");
+
+            Vector3 south = PlanetDiscover.Presentation.TreasureChestFacingTransforms.FrontDirection(180f);
+            Assert.That(south.x, Is.EqualTo(0f).Within(1e-5f));
+            Assert.That(south.y, Is.EqualTo(0f).Within(1e-5f));
+            Assert.That(south.z, Is.EqualTo(-1f).Within(1e-5f));
+
+            Assert.IsTrue(TreasureChestApproachFacing.IsCameraFacingYaw(180f),
+                "Socket yaw 180° (frente visual para -Z sul) deve encarar a câmera.");
+            Assert.IsFalse(TreasureChestApproachFacing.IsCameraFacingYaw(0f),
+                "Socket yaw 0° (frente visual para +Z norte) fica de costas para a câmera.");
+            Assert.AreEqual(180f, TreasureChestApproachFacing.ModelFrontYawOffsetDegrees,
+                "Evidência chest_zoom.png: com bakeAxisConversion=1 o fecho âmbar do FBX aponta para -Z local; offset 180° alinha o fecho ao +Z do socket.");
+
+            var socket = new GameObject("ChestSocketTest");
+            var model = new GameObject("ChestModelTest");
+            try
+            {
+                model.transform.SetParent(socket.transform, false);
+                PlanetDiscover.Presentation.TreasureChestFacingTransforms.Orient(socket.transform, model.transform, 180f);
+                Assert.That(Quaternion.Angle(socket.transform.rotation, Quaternion.Euler(0f, 180f, 0f)), Is.LessThan(0.01f));
+                Assert.That(Quaternion.Angle(model.transform.localRotation, Quaternion.Euler(0f, 180f, 0f)), Is.LessThan(0.01f));
+                Assert.That(Quaternion.Angle(model.transform.rotation, Quaternion.identity), Is.LessThan(0.01f),
+                    "Socket yaw 180° + offset local 180° deixa o modelo em rotação mundial 0° (fecho âmbar voltado para -Z sul).");
+            }
+            finally
+            {
+                UnityEngine.Object.DestroyImmediate(socket);
+            }
         }
 
         [Test]

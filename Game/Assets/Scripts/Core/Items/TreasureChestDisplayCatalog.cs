@@ -346,11 +346,11 @@ namespace PlanetDiscover.Core.Items
             "Recompensa de General", "Recompensa de General", "General Reward", "Récompense de Général", "General-Belohnung", "将军奖励", "مكافأة الجنرال");
 
         private static readonly Regex RankTagRegex = new Regex(
-            @"[\(\[]\s*(?:mini[\s\-]*chefe|mini[\s\-]*boss|sub[\s\-]*boss|sous[\s\-]*boss|chefe(?:\s+(?:único|unico))?|unique[\s\-]*boss|boss(?:\s+unique)?|general|général)\s*[\)\]]",
+            @"[\(\[]\s*(?:mini[\s\-]*chefe|mini[\s\-]*boss|sub[\s\-]*chefe|sub[\s\-]*boss|sous[\s\-]*boss|chefe(?:\s+(?:único|unico))?|unique[\s\-]*boss|boss(?:\s+unique)?|general|général)\s*[\)\]]",
             RegexOptions.IgnoreCase | RegexOptions.Compiled);
 
         private static readonly Regex MiniBossWordRegex = new Regex(
-            @"(?:mini[\s\-]*chefe|mini[\s\-]*boss|sub[\s\-]*boss|sous[\s\-]*boss)",
+            @"(?:mini[\s\-]*chefe|mini[\s\-]*boss|sub[\s\-]*chefe|sub[\s\-]*boss|sous[\s\-]*boss)",
             RegexOptions.IgnoreCase | RegexOptions.Compiled);
 
         private static readonly Regex BossWordRegex = new Regex(
@@ -448,42 +448,50 @@ namespace PlanetDiscover.Core.Items
                 || rawDisplay.IndexOf("super baú", StringComparison.OrdinalIgnoreCase) >= 0
                 || rawDisplay.IndexOf("super bau", StringComparison.OrdinalIgnoreCase) >= 0
                 || rawDisplay.IndexOf("super chest", StringComparison.OrdinalIgnoreCase) >= 0
-                || rawDisplay.IndexOf("super_chest", StringComparison.OrdinalIgnoreCase) >= 0;
+                || rawDisplay.IndexOf("super_chest", StringComparison.OrdinalIgnoreCase) >= 0
+                || rawDisplay.IndexOf("super coffre", StringComparison.OrdinalIgnoreCase) >= 0
+                || rawDisplay.IndexOf("super-truhe", StringComparison.OrdinalIgnoreCase) >= 0
+                || rawDisplay.IndexOf("超级宝箱", StringComparison.Ordinal) >= 0
+                || rawDisplay.IndexOf("صندوق فائق", StringComparison.Ordinal) >= 0;
 
             string sourceTag = string.Empty;
             if (isMiniBoss) sourceTag = MiniBossTag.Pick(lang);
             else if (isBoss) sourceTag = BossTag.Pick(lang);
             else if (isGeneral) sourceTag = GeneralTag.Pick(lang);
 
-            string cleanedDisplay = StripRankTagsAndCleanup(rawDisplay);
-            string cleanedSource = StripRankTagsAndCleanup(rawSource);
+            string cleanedDisplay = TrimTrailingSeparators(StripRankTagsAndCleanup(rawDisplay));
+            string cleanedSource = TrimTrailingSeparators(StripRankTagsAndCleanup(rawSource));
 
             string outerPrefix = cleanedDisplay;
             string embeddedDetail = string.Empty;
 
             if (!IsRawUnityChestName(rawDisplay))
             {
-                int openIdx = cleanedDisplay.IndexOf('(');
-                int closeIdx = cleanedDisplay.LastIndexOf(')');
-                if (openIdx >= 0 && closeIdx > openIdx)
+                int dashIdx = FindDashSeparatorIndex(cleanedDisplay, out int sepLen);
+                if (dashIdx > 0)
                 {
-                    outerPrefix = cleanedDisplay.Substring(0, openIdx).Trim();
-                    embeddedDetail = cleanedDisplay.Substring(openIdx + 1, closeIdx - openIdx - 1).Trim();
+                    outerPrefix = TrimTrailingSeparators(cleanedDisplay.Substring(0, dashIdx));
+                    embeddedDetail = cleanedDisplay.Substring(dashIdx + sepLen).Trim();
                 }
                 else
                 {
-                    int dashIdx = FindDashSeparatorIndex(cleanedDisplay, out int sepLen);
-                    if (dashIdx > 0)
+                    int openIdx = cleanedDisplay.IndexOf('(');
+                    int closeIdx = cleanedDisplay.LastIndexOf(')');
+                    if (openIdx >= 0 && closeIdx > openIdx)
                     {
-                        outerPrefix = cleanedDisplay.Substring(0, dashIdx).Trim();
-                        embeddedDetail = cleanedDisplay.Substring(dashIdx + sepLen).Trim();
+                        outerPrefix = TrimTrailingSeparators(cleanedDisplay.Substring(0, openIdx));
+                        embeddedDetail = cleanedDisplay.Substring(openIdx + 1, closeIdx - openIdx - 1).Trim();
+                    }
+                    else
+                    {
+                        outerPrefix = TrimTrailingSeparators(cleanedDisplay);
                     }
                 }
             }
 
             // Strip only known rank tags and outer wrapping parens from detail and source strings
-            embeddedDetail = UnwrapBalancedParentheses(StripRankTagsAndCleanup(embeddedDetail));
-            cleanedSource = UnwrapBalancedParentheses(cleanedSource);
+            embeddedDetail = TrimTrailingSeparators(UnwrapBalancedParentheses(StripRankTagsAndCleanup(embeddedDetail)));
+            cleanedSource = TrimTrailingSeparators(UnwrapBalancedParentheses(cleanedSource));
 
             string compassLabel = string.Empty;
             if (!string.IsNullOrEmpty(embeddedDetail) && CompassTranslations.TryGetValue(embeddedDetail, out var compass))
@@ -498,7 +506,7 @@ namespace PlanetDiscover.Core.Items
             else if (!string.IsNullOrEmpty(embeddedDetail) && !IsBareRankName(embeddedDetail))
                 enemyName = embeddedDetail;
 
-            enemyName = ToCleanTitleCaseIfAllCaps(CleanEnemyDisplayName(enemyName));
+            enemyName = ToCleanTitleCaseIfAllCaps(TrimTrailingSeparators(CleanEnemyDisplayName(enemyName)));
 
             string title;
             if (isSuper)
@@ -516,7 +524,7 @@ namespace PlanetDiscover.Core.Items
             }
             else
             {
-                string cleanPrefix = CleanEnemyDisplayName(outerPrefix);
+                string cleanPrefix = TrimTrailingSeparators(CleanEnemyDisplayName(outerPrefix));
                 bool isGenericPrefix = string.IsNullOrEmpty(cleanPrefix)
                     || string.Equals(cleanPrefix, "baú do tesouro", StringComparison.OrdinalIgnoreCase)
                     || string.Equals(cleanPrefix, "bau do tesouro", StringComparison.OrdinalIgnoreCase)
@@ -552,7 +560,7 @@ namespace PlanetDiscover.Core.Items
             if (low.Contains("super_chest"))
                 return SuperChestTitle.Pick(lang);
 
-            if (low.StartsWith("socket_chest_c", StringComparison.Ordinal))
+            if (low.StartsWith("socket_chest_c_", StringComparison.Ordinal))
                 return AncestralChestTitle.Pick(lang);
 
             if (IsRawUnityChestName(s))
@@ -1150,13 +1158,31 @@ namespace PlanetDiscover.Core.Items
 
         private static int FindDashSeparatorIndex(string text, out int sepLen)
         {
-            int idx = text.IndexOf(" — ", StringComparison.Ordinal);
-            if (idx >= 0) { sepLen = 3; return idx; }
-            idx = text.IndexOf(" – ", StringComparison.Ordinal);
-            if (idx >= 0) { sepLen = 3; return idx; }
-            idx = text.IndexOf(" - ", StringComparison.Ordinal);
-            if (idx >= 0) { sepLen = 3; return idx; }
+            if (!string.IsNullOrEmpty(text) && text.Length >= 3)
+            {
+                int idx = FindTopLevelSeparator(text, '—');
+                if (idx >= 0) { sepLen = 3; return idx; }
+                idx = FindTopLevelSeparator(text, '–');
+                if (idx >= 0) { sepLen = 3; return idx; }
+                idx = FindTopLevelSeparator(text, '-');
+                if (idx >= 0) { sepLen = 3; return idx; }
+            }
             sepLen = 0;
+            return -1;
+        }
+
+        private static int FindTopLevelSeparator(string text, char dashChar)
+        {
+            int depth = 0;
+            int limit = text.Length - 3;
+            for (int i = 0; i <= limit; i++)
+            {
+                char c = text[i];
+                if (c == '(') { depth++; continue; }
+                if (c == ')') { if (depth > 0) depth--; continue; }
+                if (depth == 0 && c == ' ' && text[i + 1] == dashChar && text[i + 2] == ' ')
+                    return i;
+            }
             return -1;
         }
 

@@ -20,6 +20,7 @@ namespace PlanetDiscover.Presentation
         public const float OpenDurationSeconds = 0.6f;
 
         public Transform Lid;
+        public bool UseUnscaledTime = true;
         public float CurrentAngle { get; private set; }
         public bool IsAnimating => _elapsed >= 0f;
 
@@ -96,7 +97,7 @@ namespace PlanetDiscover.Presentation
             Apply(0f);
         }
 
-        private void Update() => Step(Time.deltaTime);
+        private void Update() => Step(UseUnscaledTime ? Time.unscaledDeltaTime : Time.deltaTime);
 
         public void Step(float dt)
         {

@@ -904,9 +904,12 @@ namespace PlanetDiscover.Presentation
                       ?? Resources.Load<GameObject>("Models/Props/treasure_chest_anu");
             if (prefab == null) return;
 
-            var inst = Instantiate(prefab, pos, rot, parent);
+            float floorY = ProbeWalkableFloorY(pos.x, pos.z, pos.y);
+            Vector3 groundedPos = new Vector3(pos.x, floorY, pos.z);
+            var inst = Instantiate(prefab, groundedPos, rot, parent);
             inst.name = "treasure_chest_anu";
             TreasureChestModelFit.ApplyUniformWorldScale(inst.transform, TreasureChestModelFit.CommonWorldScale);
+            TreasureChestModelFit.SeatModelBaseOnFloor(inst.transform, inst.transform);
             AAAVisualMaterialUpgrader.UpgradeInstantiatedModel(inst, TreasureChestCatalog.CommonClosedChestModelName);
             SpawnedExpansionPropCount++;
         }

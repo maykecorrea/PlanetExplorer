@@ -145,12 +145,11 @@ namespace PlanetDiscover.Presentation.UI
         public void ShowLoot(TreasureChestOpenResult result, CombatUnitState activeHeroUnit)
         {
             if (result == null) return;
+            SyncExternalCloseState();
+            if (!result.Ok) return;
+
             EnsurePanelBuilt();
             if (_panelRoot == null) return;
-
-            SyncExternalCloseState();
-
-            if (!result.Ok) return;
 
             bool openImmediately = _state.OpenOrEnqueue(result);
             if (openImmediately)
@@ -192,10 +191,15 @@ namespace PlanetDiscover.Presentation.UI
             _heldAckKeys.Clear();
             CancelEnterAnimation();
             HideTooltip();
+            var unacknowledged = _state.IsOpen && _state.Current != null && !_state.Current.IsClaimed
+                ? _state.Current
+                : null;
             _state.ForceCloseAll();
             ClearTransitionClasses();
             if (_theme != null && _theme.ActivePanel == ExclusivePanelId.TreasureChestLootModal)
                 _theme.CloseAll();
+            if (unacknowledged != null)
+                OnChestAcknowledged?.Invoke(unacknowledged);
         }
 
         private void OnEnable()
@@ -279,7 +283,14 @@ namespace PlanetDiscover.Presentation.UI
                 _heldAckKeys.Clear();
                 CancelEnterAnimation();
                 HideTooltip();
+                var unacknowledged = _state.Current != null && !_state.Current.IsClaimed
+                    ? _state.Current
+                    : null;
+                if (unacknowledged != null)
+                    unacknowledged.IsClaimed = true;
                 _state.Reset();
+                if (unacknowledged != null)
+                    OnChestAcknowledged?.Invoke(unacknowledged);
             }
         }
 
@@ -473,7 +484,7 @@ namespace PlanetDiscover.Presentation.UI
             ApplyIconTexture(collectIcon, IconCheckOk);
             _collectButton.Add(collectIcon);
 
-            _collectLabel = new Label("COLETAR E CONTINUAR")
+            _collectLabel = new Label(TreasureChestModalTextCatalog.CollectCta(GetActiveLanguage()))
             {
                 name = "BtnLabel",
                 pickingMode = PickingMode.Ignore,
@@ -1379,20 +1390,17 @@ namespace PlanetDiscover.Presentation.UI
 
         private Texture2D LoadItemThumbnail(ItemDefinition def, string itemId)
         {
-            string cacheKey = !string.IsNullOrWhiteSpace(itemId) ? itemId : (def?.Id ?? string.Empty);
-            if (!string.IsNullOrEmpty(cacheKey) && _itemIconCache.TryGetValue(cacheKey, out var cached) && cached != null)
-                return cached;
-
             Texture2D tex = null;
-            if (!string.IsNullOrWhiteSpace(itemId))
-            {
-                tex = Resources.Load<Texture2D>($"Textures/UI/Items/{itemId}")
-                    ?? Resources.Load<Texture2D>($"Textures/UI/Items/Amulets/{itemId}")
-                    ?? Resources.Load<Texture2D>($"Textures/HUD/icon_{itemId}");
-            }
+            if (def != null && !string.IsNullOrWhiteSpace(def.ThumbnailResourcePath))
+                tex = TryLoadCachedResourceTexture(def.ThumbnailResourcePath);
 
-            if (tex == null && def != null && !string.IsNullOrWhiteSpace(def.ThumbnailResourcePath))
-                tex = Resources.Load<Texture2D>(def.ThumbnailResourcePath);
+            string id = !string.IsNullOrWhiteSpace(itemId) ? itemId.Trim() : (def?.Id?.Trim() ?? string.Empty);
+            if (tex == null && id.Length > 0)
+            {
+                tex = TryLoadCachedResourceTexture($"Textures/UI/Items/{id}")
+                    ?? TryLoadCachedResourceTexture($"Textures/UI/Items/Amulets/{id}")
+                    ?? TryLoadCachedResourceTexture($"Textures/HUD/icon_{id}");
+            }
 
             if (tex == null && def != null && !string.IsNullOrWhiteSpace(def.ResourceModelPath))
             {
@@ -1402,22 +1410,35 @@ namespace PlanetDiscover.Presentation.UI
                 if (baseName.EndsWith(".fbx", StringComparison.OrdinalIgnoreCase))
                     baseName = baseName.Substring(0, baseName.Length - 4);
                 if (!string.IsNullOrEmpty(baseName))
-                    tex = Resources.Load<Texture2D>($"Textures/UI/Items/{baseName}");
+                    tex = TryLoadCachedResourceTexture($"Textures/UI/Items/{baseName}");
             }
 
             if (tex == null && def != null)
             {
                 string fallbackPath = TreasureChestDisplayCatalog.ResolveIconFallbackResourcePath(def);
                 if (!string.IsNullOrWhiteSpace(fallbackPath))
-                    tex = Resources.Load<Texture2D>(fallbackPath);
+                    tex = TryLoadCachedResourceTexture(fallbackPath);
             }
 
             if (tex == null)
-                tex = CosmicTheme.LoadIcon(IconOurosFallback);
+                tex = TryLoadCachedResourceTexture(IconOurosFallback, tryCosmicTheme: true);
 
-            if (tex != null && !string.IsNullOrEmpty(cacheKey))
-                _itemIconCache[cacheKey] = tex;
+            return tex;
+        }
 
+        private Texture2D TryLoadCachedResourceTexture(string resourcePath, bool tryCosmicTheme = false)
+        {
+            if (string.IsNullOrWhiteSpace(resourcePath))
+                return null;
+
+            string key = resourcePath.Trim().Replace('\\', '/');
+            if (_itemIconCache.TryGetValue(key, out var cached) && (ReferenceEquals(cached, null) || cached != null))
+                return cached;
+
+            Texture2D tex = tryCosmicTheme
+                ? (CosmicTheme.LoadIcon(key) ?? Resources.Load<Texture2D>(key))
+                : Resources.Load<Texture2D>(key);
+            _itemIconCache[key] = tex;
             return tex;
         }
 
@@ -1484,14 +1505,7 @@ namespace PlanetDiscover.Presentation.UI
         private Texture2D LoadComparisonBadgeTexture(ItemComparisonType compType)
         {
             string path = ItemComparisonLocalization.ResolveComparisonIconResourcePath(compType);
-            if (string.IsNullOrEmpty(path)) return null;
-            if (_itemIconCache.TryGetValue(path, out var cached) && cached != null)
-                return cached;
-
-            var tex = CosmicTheme.LoadIcon(path) ?? Resources.Load<Texture2D>(path);
-            if (tex != null)
-                _itemIconCache[path] = tex;
-            return tex;
+            return TryLoadCachedResourceTexture(path, tryCosmicTheme: true);
         }
 
         private static List<RolledDropResult> CollectNonNullOverflowItems(List<RolledDropResult> overflowItems)

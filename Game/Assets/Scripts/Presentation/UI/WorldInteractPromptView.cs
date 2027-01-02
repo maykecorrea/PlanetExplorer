@@ -82,8 +82,29 @@ namespace PlanetDiscover.Presentation.UI
 
         private sealed class LifecycleWatcher : MonoBehaviour
         {
-            public WorldInteractPromptView Owner;
-            private void OnDestroy() => Owner?.Dispose();
+            private readonly List<WorldInteractPromptView> _owners = new List<WorldInteractPromptView>(2);
+            private bool _destroying;
+
+            public void Register(WorldInteractPromptView owner)
+            {
+                if (owner == null || _destroying) return;
+                if (!_owners.Contains(owner))
+                    _owners.Add(owner);
+            }
+
+            public void Unregister(WorldInteractPromptView owner)
+            {
+                if (owner == null || _destroying) return;
+                _owners.Remove(owner);
+            }
+
+            private void OnDestroy()
+            {
+                _destroying = true;
+                for (int i = _owners.Count - 1; i >= 0; i--)
+                    _owners[i]?.Dispose();
+                _owners.Clear();
+            }
         }
 
         private sealed class SecondaryRowUi
@@ -98,6 +119,7 @@ namespace PlanetDiscover.Presentation.UI
         }
 
         private GameObject _docGo;
+        private LifecycleWatcher _watcher;
         private UIDocument _document;
         private PanelSettings _panelSettings;
         private StyleSheet _sheet;
@@ -192,7 +214,8 @@ namespace PlanetDiscover.Presentation.UI
             var watcher = canvasRoot.gameObject.GetComponent<LifecycleWatcher>();
             if (watcher == null)
                 watcher = canvasRoot.gameObject.AddComponent<LifecycleWatcher>();
-            watcher.Owner = this;
+            _watcher = watcher;
+            _watcher.Register(this);
 
             _docGo.SetActive(false);
             _document = _docGo.AddComponent<UIDocument>();
@@ -238,7 +261,7 @@ namespace PlanetDiscover.Presentation.UI
             _card.AddToClassList("pd-wip-card");
             _card.RegisterCallback<PointerDownEvent>(evt =>
             {
-                if (evt.button == 0 && _alpha > 0.55f)
+                if (evt.button == 0 && _alpha > 0.55f && _anchor != null && _anchor.style.display != DisplayStyle.None)
                 {
                     evt.StopPropagation();
                     _onClick?.Invoke();
@@ -848,14 +871,20 @@ namespace PlanetDiscover.Presentation.UI
 
             if (cam == null)
             {
+                _alpha = 0f;
                 _anchor.style.opacity = 0f;
+                if (_anchor.style.display != DisplayStyle.None)
+                    _anchor.style.display = DisplayStyle.None;
                 return;
             }
 
             Vector3 screen = cam.WorldToScreenPoint(worldPos);
             if (screen.z < 0.05f)
             {
+                _alpha = 0f;
                 _anchor.style.opacity = 0f;
+                if (_anchor.style.display != DisplayStyle.None)
+                    _anchor.style.display = DisplayStyle.None;
                 return;
             }
 
@@ -1166,6 +1195,11 @@ namespace PlanetDiscover.Presentation.UI
         public void Dispose()
         {
             UnregisterLateral();
+            if (_watcher != null)
+            {
+                _watcher.Unregister(this);
+                _watcher = null;
+            }
             if (_docGo != null)
             {
                 if (Application.isPlaying) UnityEngine.Object.Destroy(_docGo);
@@ -1325,11 +1359,13 @@ namespace PlanetDiscover.Presentation.UI
         {
             if (string.IsNullOrEmpty(text)) return "";
             string lower = text.ToLowerInvariant();
+            if (lower.Contains("baú") || lower.Contains("bau") || lower.Contains("chest"))
+                return "pd-wip-card--loot";
             if (lower.Contains("sonho") || lower.Contains("dream") || lower.Contains("dormir") || lower.Contains("sleep") || lower.Contains("capitão") || lower.Contains("captain"))
                 return "pd-wip-card--dream";
             if (lower.Contains("cozinha") || lower.Contains("kitchen") || lower.Contains("descans") || lower.Contains("rest") || lower.Contains("cabine") || lower.Contains("cabin") || lower.Contains("checkpoint") || lower.Contains("curar"))
                 return "pd-wip-card--rest";
-            if (lower.Contains("baú") || lower.Contains("bau") || lower.Contains("chest") || lower.Contains("tesouro") || lower.Contains("cristal") || lower.Contains("crystal") || lower.Contains("coletar") || lower.Contains("pegar ") || lower.Contains("pick up ") || lower.Contains(" sob"))
+            if (lower.Contains("tesouro") || lower.Contains("cristal") || lower.Contains("crystal") || lower.Contains("coletar") || lower.Contains("pegar ") || lower.Contains("pick up ") || lower.Contains(" sob"))
                 return "pd-wip-card--loot";
             if (lower.Contains("ferreiro") || lower.Contains("forja") || lower.Contains("blacksmith") || lower.Contains("loja") || lower.Contains("shop") || lower.Contains("anão") || lower.Contains("dwarf"))
                 return "pd-wip-card--forge";

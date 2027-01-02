@@ -60,8 +60,19 @@ namespace PlanetDiscover.Core.Story
         public bool IsMiniBossDefeated(string miniBossId) =>
             !string.IsNullOrEmpty(miniBossId) && DefeatedMiniBossIds.Contains(miniBossId);
 
-        public bool IsChestOpened(string chestSocketId) =>
-            !string.IsNullOrEmpty(chestSocketId) && OpenedChestSocketIds.Contains(chestSocketId);
+        public bool IsChestOpened(string chestSocketId)
+        {
+            if (string.IsNullOrWhiteSpace(chestSocketId) || OpenedChestSocketIds == null) return false;
+            string normalized = chestSocketId.Trim();
+            for (int i = 0; i < OpenedChestSocketIds.Count; i++)
+            {
+                string existing = OpenedChestSocketIds[i];
+                if (!string.IsNullOrWhiteSpace(existing)
+                    && string.Equals(existing.Trim(), normalized, StringComparison.OrdinalIgnoreCase))
+                    return true;
+            }
+            return false;
+        }
 
         public bool MarkEncounterCleared(string encounterId)
         {
@@ -79,8 +90,11 @@ namespace PlanetDiscover.Core.Story
 
         public bool TryOpenChestOnce(string chestSocketId)
         {
-            if (string.IsNullOrEmpty(chestSocketId) || OpenedChestSocketIds.Contains(chestSocketId)) return false;
-            OpenedChestSocketIds.Add(chestSocketId);
+            if (string.IsNullOrWhiteSpace(chestSocketId)) return false;
+            string normalized = chestSocketId.Trim();
+            if (OpenedChestSocketIds == null) OpenedChestSocketIds = new List<string>();
+            if (IsChestOpened(normalized)) return false;
+            OpenedChestSocketIds.Add(normalized);
             return true;
         }
 

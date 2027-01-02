@@ -886,14 +886,12 @@ namespace PlanetDiscover.Presentation
 
             Texture2D albedo = isOpen
                 ? Resources.Load<Texture2D>("Textures/Props/treasure_chest_anu_open_albedo")
-                : (Resources.Load<Texture2D>("Textures/KharDun/treasure_chest_anu_albedo")
-                   ?? Resources.Load<Texture2D>("Textures/Props/treasure_chest_anu_albedo"));
+                : Resources.Load<Texture2D>("Textures/KharDun/treasure_chest_anu_albedo");
             if (albedo == null) return null;
 
             Texture2D normal = isOpen
                 ? Resources.Load<Texture2D>("Textures/Props/treasure_chest_anu_open_normal")
-                : (Resources.Load<Texture2D>("Textures/KharDun/treasure_chest_anu_normal")
-                   ?? Resources.Load<Texture2D>("Textures/Props/treasure_chest_anu_normal"));
+                : Resources.Load<Texture2D>("Textures/KharDun/treasure_chest_anu_normal");
             Texture2D mask = isOpen
                 ? Resources.Load<Texture2D>("Textures/Props/treasure_chest_anu_open_mask")
                 : null;
@@ -933,6 +931,13 @@ namespace PlanetDiscover.Presentation
                 mat.EnableKeyword("_EMISSION");
                 mat.SetTexture("_EmissionMap", emissive);
                 mat.SetColor("_EmissionColor", new Color(0.55f, 0.38f, 0.12f));
+                mat.globalIlluminationFlags = MaterialGlobalIlluminationFlags.RealtimeEmissive;
+            }
+            else if (isClosed)
+            {
+                // Mantém _EMISSION ativo em tom âmbar bem baixo para ApplyEmissionBoost funcionar sem deixar a pedra neon.
+                mat.EnableKeyword("_EMISSION");
+                mat.SetColor("_EmissionColor", new Color(0.08f, 0.05f, 0.02f));
                 mat.globalIlluminationFlags = MaterialGlobalIlluminationFlags.RealtimeEmissive;
             }
 

@@ -71,33 +71,44 @@ namespace PlanetDiscover.Core.Items
         public bool IsOpened(string chestId)
         {
             if (string.IsNullOrWhiteSpace(chestId) || OpenedChestIds == null) return false;
+            string cleanId = chestId.Trim();
             for (int i = 0; i < OpenedChestIds.Count; i++)
-                if (string.Equals(OpenedChestIds[i], chestId, StringComparison.OrdinalIgnoreCase))
+            {
+                string existing = OpenedChestIds[i];
+                if (existing != null && string.Equals(existing.Trim(), cleanId, StringComparison.OrdinalIgnoreCase))
                     return true;
+            }
             return false;
         }
 
         public bool MarkOpened(string chestId, bool wasJackpot, TreasureChestKind kind = TreasureChestKind.Common)
         {
-            if (string.IsNullOrWhiteSpace(chestId) || IsOpened(chestId)) return false;
+            if (string.IsNullOrWhiteSpace(chestId)) return false;
+            string cleanId = chestId.Trim();
+            if (IsOpened(cleanId)) return false;
             if (OpenedChestIds == null) OpenedChestIds = new List<string>();
-            OpenedChestIds.Add(chestId);
+            OpenedChestIds.Add(cleanId);
             TotalChestsOpened++;
             if (wasJackpot) TotalJackpotsWon++;
             if (kind == TreasureChestKind.Super) TotalSuperChestsOpened++;
-            RemovePendingDynamicChest(chestId);
+            RemovePendingDynamicChest(cleanId);
             return true;
         }
 
         public void AddPendingDynamicChest(TreasureChestWorldNode node)
         {
             if (node == null || string.IsNullOrWhiteSpace(node.ChestId)) return;
-            if (IsOpened(node.ChestId)) return;
+            string cleanId = node.ChestId.Trim();
+            node.ChestId = cleanId;
+            if (IsOpened(cleanId)) return;
             if (PendingDynamicChests == null) PendingDynamicChests = new List<TreasureChestWorldNode>();
             for (int i = 0; i < PendingDynamicChests.Count; i++)
-                if (PendingDynamicChests[i] != null &&
-                    string.Equals(PendingDynamicChests[i].ChestId, node.ChestId, StringComparison.OrdinalIgnoreCase))
+            {
+                var existing = PendingDynamicChests[i];
+                if (existing != null && existing.ChestId != null &&
+                    string.Equals(existing.ChestId.Trim(), cleanId, StringComparison.OrdinalIgnoreCase))
                     return;
+            }
             PendingDynamicChests.Add(node);
             if (node.Kind == TreasureChestKind.Super)
                 TotalSuperChestsDropped++;
@@ -106,11 +117,13 @@ namespace PlanetDiscover.Core.Items
         public TreasureChestWorldNode FindPendingDynamicChest(string chestId)
         {
             if (string.IsNullOrWhiteSpace(chestId) || PendingDynamicChests == null) return null;
+            string cleanId = chestId.Trim();
             for (int i = 0; i < PendingDynamicChests.Count; i++)
             {
-                if (PendingDynamicChests[i] != null &&
-                    string.Equals(PendingDynamicChests[i].ChestId, chestId, StringComparison.OrdinalIgnoreCase))
-                    return PendingDynamicChests[i];
+                var existing = PendingDynamicChests[i];
+                if (existing != null && existing.ChestId != null &&
+                    string.Equals(existing.ChestId.Trim(), cleanId, StringComparison.OrdinalIgnoreCase))
+                    return existing;
             }
             return null;
         }
@@ -118,16 +131,19 @@ namespace PlanetDiscover.Core.Items
         public bool RemovePendingDynamicChest(string chestId)
         {
             if (string.IsNullOrWhiteSpace(chestId) || PendingDynamicChests == null) return false;
+            string cleanId = chestId.Trim();
+            bool removed = false;
             for (int i = PendingDynamicChests.Count - 1; i >= 0; i--)
             {
-                if (PendingDynamicChests[i] != null &&
-                    string.Equals(PendingDynamicChests[i].ChestId, chestId, StringComparison.OrdinalIgnoreCase))
+                var existing = PendingDynamicChests[i];
+                if (existing != null && existing.ChestId != null &&
+                    string.Equals(existing.ChestId.Trim(), cleanId, StringComparison.OrdinalIgnoreCase))
                 {
                     PendingDynamicChests.RemoveAt(i);
-                    return true;
+                    removed = true;
                 }
             }
-            return false;
+            return removed;
         }
 
         public List<TreasureChestWorldNode> GetPendingDynamicChestsForPlanet(string planetId)
@@ -274,7 +290,7 @@ namespace PlanetDiscover.Core.Items
                 jackpotOverTier: new[] { "eq_t6_hv_deus_muralha", "eq_ultra_escudo_nacar", "ring_prot_t6", "neck_leg_bal_barrage_t6" },
                 epicItems:       new[] { "eq_t6_md_soberano", "ring_dex_t6", "wpn_ultra_espada_lira", "wpn_ultra_foice_ampulheta" },
                 rareItems:       new[] { "eq_t5_hv_monolito", "eq_t5_lt_vazio_puro", "ring_str_t5", "neck_cro_gravity_t5", "neck_ora_temporal_collapse_t5" },
-                normalItems:     new[] { "eq_t4_md_constelacao", "neck_saq_steal_gear_t4", "pot_supreme_anu", "item_warp_fuel" },
+                normalItems:     new[] { "eq_t4_md_constelacao", "neck_saq_steal_gear_t4", "pot_supreme_anu" },
                 commonItems:     new[] { "drop_void", "ore_meteor", "item_warp_fuel", "pot_heal_high" });
 
             RegisterPlanetTable("planet_eclipse",
@@ -291,6 +307,13 @@ namespace PlanetDiscover.Core.Items
                 normalItems:     new[] { "pot_supreme_anu", "pot_mana_rare", "pot_phoenix_serum", "pot_reflect_veil" },
                 commonItems:     new[] { "ore_crystal", "ore_meteor", "drop_void", "pot_heal_high" });
 
+            RegisterPlanetTable("planet_secret_aether",
+                jackpotOverTier: new[] { "eq_t6_lt_oraculo_sup", "eq_t6_md_soberano", "ring_int_t6", "ring_prot_t6" },
+                epicItems:       new[] { "eq_t5_md_infinito", "eq_t5_md_espiral", "ring_int_t5", "wpn_ultra_meialua_runica" },
+                rareItems:       new[] { "eq_t4_md_constelacao", "eq_t4_md_equilibrio", "ring_int_t4", "ring_prot_t4", "neck_ora_chrono_dart_t3" },
+                normalItems:     new[] { "pot_supreme_anu", "pot_phoenix_serum", "pot_mana_rare", "pot_reflect_veil" },
+                commonItems:     new[] { "ore_crystal", "drop_void", "ore_meteor", "pot_heal_high" });
+
             // 2. Mescla automaticamente qualquer item extra presente nos monstros do planeta no pool do Baú!
             foreach (var kv in PlanetTables)
             {
@@ -304,6 +327,7 @@ namespace PlanetDiscover.Core.Items
                         var def = ItemCatalog.Get(d.ItemId);
                         if (def == null) continue;
                         if (BossUniqueItemRules.IsBossExclusive(def)) continue; // Exclusivos de Chefe NUNCA entram em baús comuns de mapa
+                        if (def.IsStoryBound || HistoricalItemRules.IsProtected(def)) continue; // Itens históricos, Pets e Armas Únicas protegidas NUNCA entram em baús comuns
                         if (def.Category != ItemCategory.Equipment)
                             AddUnique(kv.Value.CommonLootItems, d.ItemId);
                         else
@@ -334,6 +358,15 @@ namespace PlanetDiscover.Core.Items
                         new TreasureChestWorldNode { ChestId = "chest_khardun_01_wreckage", PlanetId = pid, DisplayName = "Baú de Suprimentos da Nave", WorldX = -6.5f, WorldZ = -11.0f, WorldY = 0.45f },
                         new TreasureChestWorldNode { ChestId = "chest_khardun_02_canyon",   PlanetId = pid, DisplayName = "Baú Escondido da Horda",    WorldX = 7.2f,  WorldZ = 4.5f,   WorldY = 0.45f },
                         new TreasureChestWorldNode { ChestId = "chest_khardun_03_cavern",   PlanetId = pid, DisplayName = "Baú Ancestral da Caverna",  WorldX = -7.8f, WorldZ = -1.5f,  WorldY = 0.45f }
+                    };
+                }
+                else if (string.Equals(pid, "planet_secret_aether", StringComparison.OrdinalIgnoreCase))
+                {
+                    WorldChestsByPlanet[pid] = new List<TreasureChestWorldNode>
+                    {
+                        new TreasureChestWorldNode { ChestId = "chest_planet_secret_aether_01", PlanetId = pid, DisplayName = "Baú do Santuário do Éter (Norte)", WorldX = 8.5f,   WorldZ = 7.5f,   WorldY = 0.45f },
+                        new TreasureChestWorldNode { ChestId = "chest_planet_secret_aether_02", PlanetId = pid, DisplayName = "Baú do Santuário do Éter (Oeste)", WorldX = -10.5f, WorldZ = 2.0f,   WorldY = 0.45f },
+                        new TreasureChestWorldNode { ChestId = "chest_planet_secret_aether_03", PlanetId = pid, DisplayName = "Baú do Santuário do Éter (Sul)",   WorldX = 6.0f,   WorldZ = -10.5f, WorldY = 0.45f }
                     };
                 }
                 else
@@ -407,13 +440,36 @@ namespace PlanetDiscover.Core.Items
             TreasureChestProgressState progress)
         {
             if (string.IsNullOrWhiteSpace(chestId)) return null;
-            var dyn = progress?.FindPendingDynamicChest(chestId);
-            if (dyn != null) return dyn;
+            EnsureInitialized();
+            string cleanChestId = chestId.Trim();
+            string cleanPlanetId = string.IsNullOrWhiteSpace(planetId) ? null : planetId.Trim();
 
-            var list = GetChestsForPlanet(planetId);
+            var dyn = progress?.FindPendingDynamicChest(cleanChestId);
+            if (dyn != null &&
+                (cleanPlanetId == null ||
+                 string.Equals(dyn.PlanetId?.Trim(), cleanPlanetId, StringComparison.OrdinalIgnoreCase)))
+            {
+                return dyn;
+            }
+
+            List<TreasureChestWorldNode> list;
+            if (cleanPlanetId != null)
+            {
+                if (!WorldChestsByPlanet.TryGetValue(cleanPlanetId, out list) || list == null)
+                    return null;
+            }
+            else
+            {
+                list = GetChestsForPlanet(null);
+            }
+
             for (int i = 0; i < list.Count; i++)
-                if (string.Equals(list[i].ChestId, chestId, StringComparison.OrdinalIgnoreCase))
-                    return list[i];
+            {
+                var node = list[i];
+                if (node != null && node.ChestId != null &&
+                    string.Equals(node.ChestId.Trim(), cleanChestId, StringComparison.OrdinalIgnoreCase))
+                    return node;
+            }
             return null;
         }
 
@@ -519,6 +575,9 @@ namespace PlanetDiscover.Core.Items
         /// </summary>
         public static TreasureChestRewardTier RollRewardBracket(double unitRoll01, TreasureChestKind kind)
         {
+            if (double.IsNaN(unitRoll01) || double.IsInfinity(unitRoll01))
+                throw new ArgumentOutOfRangeException(nameof(unitRoll01), unitRoll01, "Valor de rolagem deve ser finito.");
+
             double mult = GetEffectiveProbabilityMultiplier(kind);
             double jackpotP = LegendaryJackpotChance * mult;
             double epicP = EpicChance * mult;
@@ -705,7 +764,9 @@ namespace PlanetDiscover.Core.Items
             }
 
             string itemName = primaryDef != null ? primaryDef.Name : (primaryItemId ?? "Tesouro");
-            string prefix = isSuper ? "SUPER BAÚ (3x)" : "BAÚ";
+            string prefix = isSuper
+                ? (bracket == TreasureChestRewardTier.CommonLoot ? "SUPER BAÚ" : "SUPER BAÚ (3x)")
+                : "BAÚ";
             string pctText = bracketChancePercent.ToString("0.#", CultureInfo.InvariantCulture).Replace('.', ',') + "%";
 
             result.SummaryMessage = bracket switch
@@ -760,8 +821,14 @@ namespace PlanetDiscover.Core.Items
         {
             if (string.IsNullOrWhiteSpace(itemId) || quantity <= 0) return;
 
+            var def = ItemCatalog.Get(itemId);
+            bool nonStackable = def != null && def.MaxStack <= 1;
+
             if (!rolledIds.Add(itemId))
             {
+                if (nonStackable)
+                    return;
+
                 for (int i = 0; i < drops.Count; i++)
                 {
                     if (drops[i] != null &&
@@ -773,11 +840,10 @@ namespace PlanetDiscover.Core.Items
                 }
             }
 
-            var def = ItemCatalog.Get(itemId);
             drops.Add(new RolledDropResult
             {
                 ItemId = itemId,
-                Quantity = quantity,
+                Quantity = nonStackable ? 1 : quantity,
                 RarityTier = def != null ? def.RarityTier : fallbackRarity
             });
         }
@@ -831,24 +897,44 @@ namespace PlanetDiscover.Core.Items
                 if (pid == "planet_terra_verde" || pid == "planet_khardun") baseTier = 1;
                 else if (pid == "planet_oceania" || pid == "planet_ferrum") baseTier = 2;
                 else if (pid == "planet_cristal" || pid == "planet_vulcan") baseTier = 3;
-                else if (pid == "planet_duna" || pid == "planet_vyr") baseTier = 4;
+                else if (pid == "planet_duna" || pid == "planet_vyr" || pid == "planet_secret_aether") baseTier = 4;
                 else baseTier = 5; // planet_fenda, planet_eclipse, planet_anu_core
 
                 int rareTier = Math.Min(6, baseTier + 1);
                 int epicTier = Math.Min(6, baseTier + 1);
                 int jackpotTier = Math.Min(6, baseTier + 2);
 
+                bool splitEpicFromRare = epicTier >= 3;
+                string jackpotOpala = GemSocketCatalog.BuildGemId(GemFamily.Opala, jackpotTier);
+                string epicRubi = splitEpicFromRare ? GemSocketCatalog.BuildGemId(GemFamily.Rubi, epicTier) : null;
+                string epicSafira = splitEpicFromRare ? GemSocketCatalog.BuildGemId(GemFamily.Safira, epicTier) : null;
+                string epicOpala = (splitEpicFromRare && jackpotTier != epicTier)
+                    ? GemSocketCatalog.BuildGemId(GemFamily.Opala, epicTier)
+                    : null;
+                bool excludeEpicGemsFromRare = splitEpicFromRare && epicTier == rareTier;
+                bool excludeJackpotFromRare = jackpotTier == rareTier;
+
                 foreach (string gid in GemSocketCatalog.GetAllGemIdsForTier(baseTier))
                     AddUnique(table.NormalItems, gid);
                 foreach (string gid in GemSocketCatalog.GetAllGemIdsForTier(rareTier))
-                    AddUnique(table.RareItems, gid);
-                if (epicTier >= 3)
                 {
-                    AddUnique(table.EpicItems, GemSocketCatalog.BuildGemId(GemFamily.Rubi, epicTier));
-                    AddUnique(table.EpicItems, GemSocketCatalog.BuildGemId(GemFamily.Safira, epicTier));
-                    AddUnique(table.EpicItems, GemSocketCatalog.BuildGemId(GemFamily.Opala, epicTier));
+                    if (excludeJackpotFromRare && string.Equals(gid, jackpotOpala, StringComparison.OrdinalIgnoreCase))
+                        continue;
+                    if (excludeEpicGemsFromRare &&
+                        (string.Equals(gid, epicRubi, StringComparison.OrdinalIgnoreCase) ||
+                         string.Equals(gid, epicSafira, StringComparison.OrdinalIgnoreCase) ||
+                         (epicOpala != null && string.Equals(gid, epicOpala, StringComparison.OrdinalIgnoreCase))))
+                        continue;
+                    AddUnique(table.RareItems, gid);
                 }
-                AddUnique(table.LegendaryJackpotItems, GemSocketCatalog.BuildGemId(GemFamily.Opala, jackpotTier));
+                if (splitEpicFromRare)
+                {
+                    AddUnique(table.EpicItems, epicRubi);
+                    AddUnique(table.EpicItems, epicSafira);
+                    if (epicOpala != null)
+                        AddUnique(table.EpicItems, epicOpala);
+                }
+                AddUnique(table.LegendaryJackpotItems, jackpotOpala);
             }
         }
     }

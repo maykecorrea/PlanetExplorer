@@ -80,7 +80,8 @@ namespace PlanetDiscover.Presentation.EclipsePerpetuo
                 var root = new GameObject($"Slot_{spec.SlotId}");
                 root.transform.SetParent(parent, false);
                 root.transform.position = new Vector3(spec.PosX, spec.PosY, spec.PosZ);
-                root.transform.rotation = Quaternion.Euler(0f, spec.YawDegrees, 0f);
+                var targetRotation = Quaternion.Euler(0f, spec.YawDegrees, 0f);
+                root.transform.rotation = Quaternion.identity;
 
                 var pop = new EclipsePerpetuoPopulatedSlot
                 {
@@ -112,7 +113,7 @@ namespace PlanetDiscover.Presentation.EclipsePerpetuo
                     var inst = UnityEngine.Object.Instantiate(prefab, root.transform);
                     inst.name = spec.SlotId + "_Model";
                     inst.transform.localPosition = Vector3.zero;
-                    inst.transform.localRotation = Quaternion.identity;
+                    inst.transform.localRotation = prefab.transform.localRotation;
                     inst.transform.localScale = Vector3.one;
 
                     SanitizeAndFixMaterials(inst, spec);
@@ -125,7 +126,7 @@ namespace PlanetDiscover.Presentation.EclipsePerpetuo
                     }
                     else if (spec.SolidCollider && inst.GetComponentInChildren<Collider>(true) == null)
                     {
-                        AddSafeBoxCollider(root, spec);
+                        AddSafeBoxCollider(root, spec, inst);
                     }
                 }
                 else
@@ -137,6 +138,7 @@ namespace PlanetDiscover.Presentation.EclipsePerpetuo
                         AddSafeBoxCollider(root, spec);
                 }
 
+                root.transform.rotation = targetRotation;
                 report.Slots.Add(pop);
             }
 
@@ -228,9 +230,18 @@ namespace PlanetDiscover.Presentation.EclipsePerpetuo
                 spec.SlotId + "_EclipseBeacon", parent, new Vector3(0f, sy * 0.76f, 0f), new Vector3(sx * 0.44f, sy * 0.34f, sz * 0.44f), glowMat, addCollider: false);
         }
 
-        private static void AddSafeBoxCollider(GameObject root, EclipsePerpetuoAssetSlotSpec spec)
+        private static void AddSafeBoxCollider(GameObject root, EclipsePerpetuoAssetSlotSpec spec, GameObject inst = null)
         {
             var col = root.AddComponent<BoxCollider>();
+            if (spec.IsInteractable && inst != null && TryComputeCombinedBounds(inst, out var b))
+            {
+                col.center = root.transform.InverseTransformPoint(b.center);
+                col.size = new Vector3(
+                    Mathf.Max(0.6f, b.size.x),
+                    Mathf.Max(0.8f, b.size.y),
+                    Mathf.Max(0.6f, b.size.z));
+                return;
+            }
             col.center = new Vector3(0f, spec.ExpectedSizeY * 0.5f, 0f);
             col.size = new Vector3(
                 Mathf.Max(0.8f, spec.ExpectedSizeX * 0.72f),

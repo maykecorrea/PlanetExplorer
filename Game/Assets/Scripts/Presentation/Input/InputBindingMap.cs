@@ -442,7 +442,10 @@ namespace PlanetDiscover.Presentation.Input
         public static string VerbForSocket(string socketName)
         {
             if (string.IsNullOrEmpty(socketName)) return "Interagir";
-            if (socketName.StartsWith("Socket_Chest_", StringComparison.OrdinalIgnoreCase)) return "Abrir Baú";
+            if (socketName.StartsWith("Socket_Chest_", StringComparison.OrdinalIgnoreCase)
+                || socketName.StartsWith("super_chest_", StringComparison.OrdinalIgnoreCase)
+                || socketName.StartsWith("chest_", StringComparison.OrdinalIgnoreCase))
+                return "Abrir Baú";
             if (socketName.StartsWith("Socket_Checkpoint_", StringComparison.OrdinalIgnoreCase)) return "Ativar Checkpoint";
             if (socketName == "Socket_Camp_Shelter" || socketName == "Socket_Camp_Hearth"
                 || socketName.StartsWith("Socket_Camp_Shelter") || socketName.StartsWith("Socket_Camp_Hearth"))

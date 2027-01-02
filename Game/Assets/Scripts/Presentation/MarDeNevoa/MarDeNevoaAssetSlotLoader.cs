@@ -142,7 +142,7 @@ namespace PlanetDiscover.Presentation.MarDeNevoa
                     var inst = UnityEngine.Object.Instantiate(prefab, root.transform);
                     inst.name = spec.SlotId + "_Model";
                     inst.transform.localPosition = Vector3.zero;
-                    inst.transform.localRotation = Quaternion.identity;
+                    inst.transform.localRotation = prefab.transform.localRotation;
                     inst.transform.localScale = Vector3.one;
 
                     SanitizeAndFixMaterials(inst, spec);

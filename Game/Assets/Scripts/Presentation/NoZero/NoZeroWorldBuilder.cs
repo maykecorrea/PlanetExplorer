@@ -57,7 +57,30 @@ namespace PlanetDiscover.Presentation.NoZero
     /// </summary>
     public sealed class NoZeroWorldBuilder
     {
+        private const float OddRingSegmentYOffset = -0.020f;
+        private const float OddRingSegmentWidthInset = -0.018f;
+        private const float OddRingSegmentThicknessInset = -0.008f;
+
+        private readonly struct RingDeckSpec
+        {
+            public readonly float InnerR;
+            public readonly float OuterR;
+            public readonly float TopY;
+            public readonly float Thickness;
+            public readonly int Segments;
+
+            public RingDeckSpec(float innerR, float outerR, float topY, float thickness, int segments)
+            {
+                InnerR = innerR;
+                OuterR = outerR;
+                TopY = topY;
+                Thickness = thickness;
+                Segments = segments;
+            }
+        }
+
         private readonly NoZeroAssetSlotLoader _loader = new NoZeroAssetSlotLoader();
+        private readonly List<RingDeckSpec> _ringDecks = new List<RingDeckSpec>(3);
 
         public NoZeroBuiltWorld Build(Transform hostParent)
         {
@@ -238,6 +261,7 @@ namespace PlanetDiscover.Presentation.NoZero
 
         private void BuildConcentricRingDecksAndBridges(Transform root)
         {
+            _ringDecks.Clear();
             var decksHost = new GameObject("NoZero_GyroscopeRingsAndBridges");
             decksHost.transform.SetParent(root, false);
 
@@ -681,9 +705,14 @@ namespace PlanetDiscover.Presentation.NoZero
 
                     case NoZeroInteractKind.TreasureChest:
                     case NoZeroInteractKind.SuperChest:
+                    {
+                        Vector3 chestPos = pop.RootObject.transform.position;
+                        chestPos.y = SampleRingDeckSurfaceY(chestPos.x, chestPos.z, chestPos.y);
+                        pop.RootObject.transform.position = chestPos;
                         if (!string.IsNullOrEmpty(spec.InteractRefId))
                             built.ChestRoots[spec.InteractRefId] = pop.RootObject;
                         break;
+                    }
 
                     case NoZeroInteractKind.PastCrystalAltar:
                         built.PastCrystalAltarRoot = pop.RootObject;
@@ -703,8 +732,51 @@ namespace PlanetDiscover.Presentation.NoZero
             }
         }
 
-        private static void CreateRingDeck(Transform parent, string name, float innerR, float outerR, float topY, float thickness, int segments, Material deckMat, Material trimMat)
+        private float SampleRingDeckSurfaceY(float x, float z, float fallbackY)
         {
+            bool found = false;
+            float bestY = fallbackY;
+            for (int r = 0; r < _ringDecks.Count; r++)
+            {
+                var ring = _ringDecks[r];
+                float midR = (ring.InnerR + ring.OuterR) * 0.5f;
+                float width = ring.OuterR - ring.InnerR;
+                float segArc = Mathf.Max(
+                    (2f * Mathf.PI * midR / ring.Segments) * 1.14f,
+                    (2f * Mathf.PI * ring.OuterR / ring.Segments) * 1.04f);
+                float halfArc = segArc * 0.5f;
+
+                for (int i = 0; i < ring.Segments; i++)
+                {
+                    bool isOdd = (i & 1) == 1;
+                    float yOff = isOdd ? OddRingSegmentYOffset : 0f;
+                    float wInset = isOdd ? OddRingSegmentWidthInset : 0f;
+                    float tInset = isOdd ? OddRingSegmentThicknessInset : 0f;
+                    float halfW = (width + wInset) * 0.5f;
+                    float ang = (i / (float)ring.Segments) * Mathf.PI * 2f;
+                    float cos = Mathf.Cos(ang);
+                    float sin = Mathf.Sin(ang);
+                    float dx = x - cos * midR;
+                    float dz = z - sin * midR;
+                    float localX = dx * cos + dz * sin;
+                    float localZ = -dx * sin + dz * cos;
+                    if (Mathf.Abs(localX) <= halfW && Mathf.Abs(localZ) <= halfArc)
+                    {
+                        float topSurfY = ring.TopY + yOff + tInset * 0.5f;
+                        if (!found || topSurfY > bestY)
+                        {
+                            bestY = topSurfY;
+                            found = true;
+                        }
+                    }
+                }
+            }
+            return bestY;
+        }
+
+        private void CreateRingDeck(Transform parent, string name, float innerR, float outerR, float topY, float thickness, int segments, Material deckMat, Material trimMat)
+        {
+            _ringDecks.Add(new RingDeckSpec(innerR, outerR, topY, thickness, segments));
             var ringRoot = new GameObject(name);
             ringRoot.transform.SetParent(parent, false);
             float midR = (innerR + outerR) * 0.5f;
@@ -715,9 +787,9 @@ namespace PlanetDiscover.Presentation.NoZero
             for (int i = 0; i < segments; i++)
             {
                 bool isOdd = (i & 1) == 1;
-                float yOff = isOdd ? -0.020f : 0f;
-                float wInset = isOdd ? -0.018f : 0f;
-                float tInset = isOdd ? -0.008f : 0f;
+                float yOff = isOdd ? OddRingSegmentYOffset : 0f;
+                float wInset = isOdd ? OddRingSegmentWidthInset : 0f;
+                float tInset = isOdd ? OddRingSegmentThicknessInset : 0f;
                 float ang = (i / (float)segments) * Mathf.PI * 2f;
                 Vector3 pos = new Vector3(Mathf.Cos(ang) * midR, topY - thickness * 0.5f + yOff, Mathf.Sin(ang) * midR);
                 Quaternion rot = Quaternion.Euler(0f, -ang * Mathf.Rad2Deg, 0f);

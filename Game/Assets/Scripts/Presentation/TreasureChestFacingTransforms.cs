@@ -8,11 +8,13 @@ namespace PlanetDiscover.Presentation
     {
         private const float ModelFrontYawOffsetDegrees = TreasureChestApproachFacing.ModelFrontYawOffsetDegrees;
 
-        /// <summary>Frente mundial do baú para um yaw de socket (já inclui o offset do modelo).</summary>
+        /// <summary>
+        /// Frente mundial do baú para um yaw de socket (após alinhar o modelo com
+        /// <see cref="AlignModelLocalYawToSocket"/> ou <see cref="Orient"/>, a frente visual coincide com +Z do socket).
+        /// </summary>
         public static Vector3 FrontDirection(float socketYawDegrees)
         {
-            float yaw = socketYawDegrees + ModelFrontYawOffsetDegrees;
-            float r = yaw * Mathf.Deg2Rad;
+            float r = socketYawDegrees * Mathf.Deg2Rad;
             return new Vector3(Mathf.Sin(r), 0f, Mathf.Cos(r));
         }
 
@@ -24,9 +26,9 @@ namespace PlanetDiscover.Presentation
         }
 
         /// <summary>
-        /// Depois que o modelo fechado de cena é adotado pelo socket, a rotação local fica identidade
-        /// (ou o offset do FBX) para a frente acompanhar o socket — evita o baú "de costas" se o
-        /// prefab de cenário tiver um yaw velho diferente do socket.
+        /// Depois que o modelo fechado de cena é adotado pelo socket, a rotação local recebe o offset do FBX
+        /// (<see cref="TreasureChestApproachFacing.ModelFrontYawOffsetDegrees"/> = 180°) para alinhar a frente
+        /// visual ao +Z do socket — evita o baú "de costas" se o prefab de cenário tiver um yaw diferente do socket.
         /// </summary>
         public static void AlignModelLocalYawToSocket(Transform model)
         {

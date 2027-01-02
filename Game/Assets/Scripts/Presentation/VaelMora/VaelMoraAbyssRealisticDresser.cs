@@ -677,7 +677,7 @@ namespace PlanetDiscover.Presentation.VaelMora
             System.Random rng)
         {
             // Secret Top Pocket (col 48..52, row 2..5, chest at (50,5) -> (202, -22), floor at y = -24)
-            SpawnFitted(IdGiantClam, group, "Clam_SecretPocket", new Vector3(202f, -24f, 1.9f), Quaternion.identity, new Vector3(3.1f, 3.0f, 2.8f), AnchorMode.Bottom, true, kit, trackOccupancy: true);
+            SpawnFitted(IdGiantClam, group, "Clam_SecretPocket", new Vector3(202f, -24f, 2.25f), Quaternion.identity, new Vector3(3.1f, 3.0f, 2.8f), AnchorMode.Bottom, true, kit, trackOccupancy: true);
             SpawnFitted(IdAmphoraClutter, group, "Amphora_SecretPocket_L", new Vector3(198f, -24f, 1.6f), Quaternion.Euler(0f, 25f, 0f), new Vector3(2.3f, 1.4f, 2.0f), AnchorMode.Bottom, true, kit, trackOccupancy: true);
             SpawnFitted(IdAmphoraClutter, group, "Amphora_SecretPocket_R", new Vector3(205.2f, -24f, 1.6f), Quaternion.Euler(0f, -35f, 0f), new Vector3(2.3f, 1.4f, 2.0f), AnchorMode.Bottom, true, kit, trackOccupancy: true);
             SpawnFitted(IdCoralHero, group, "Coral_SecretPocket", new Vector3(208f, -24f, 2.0f), Quaternion.Euler(0f, 15f, 0f), new Vector3(3.8f, 2.4f, 2.4f), AnchorMode.Bottom, true, kit, trackOccupancy: true);
@@ -689,7 +689,7 @@ namespace PlanetDiscover.Presentation.VaelMora
             SpawnFitted(IdAmphoraClutter, group, "Amphora_RuinsChest", new Vector3(34f, -44f, 1.6f), Quaternion.Euler(0f, -18f, 0f), new Vector3(2.2f, 1.3f, 2.0f), AnchorMode.Bottom, true, kit, trackOccupancy: true);
 
             // Low Trench Chest Vignette (col 31, row 18 -> (126, -74), floor at y = -76)
-            SpawnFitted(IdGiantClam, group, "Clam_LowTrenchChest", new Vector3(126f, -76f, 1.9f), Quaternion.identity, new Vector3(3.2f, 3.0f, 2.8f), AnchorMode.Bottom, true, kit, trackOccupancy: true);
+            SpawnFitted(IdGiantClam, group, "Clam_LowTrenchChest", new Vector3(126f, -76f, 2.25f), Quaternion.identity, new Vector3(3.2f, 3.0f, 2.8f), AnchorMode.Bottom, true, kit, trackOccupancy: true);
             SpawnPylonWithLight(group, lightGroup, "Pylon_LowTrench_L", new Vector3(119f, -76f, 1.7f), 4.0f, new Color(0.24f, 0.94f, 0.88f), 2.5f, 14f, kit, 1.1f);
             SpawnPylonWithLight(group, lightGroup, "Pylon_LowTrench_R", new Vector3(133f, -76f, 1.7f), 4.0f, new Color(0.24f, 0.94f, 0.88f), 2.5f, 14f, kit, 3.4f);
             SpawnFitted(IdAmphoraClutter, group, "Amphora_LowTrench", new Vector3(122.5f, -76f, 1.5f), Quaternion.Euler(0f, 20f, 0f), new Vector3(2.2f, 1.3f, 2.0f), AnchorMode.Bottom, true, kit, trackOccupancy: true);

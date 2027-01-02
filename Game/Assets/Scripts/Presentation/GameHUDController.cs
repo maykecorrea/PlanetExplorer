@@ -571,8 +571,8 @@ namespace PlanetDiscover.Presentation
             _worldPrompt.Ensure(canvasGo.transform, _font, () =>
             {
                 if (_ctrl == null || _ctrl.Session == null || _ctrl.IsAnyOverlayOrBuildMenuOpen) return;
-                _ctrl.TryOpenNearbyTreasureChest();
-                _ctrl.InteractWithNearbyBuilding();
+                if (!_ctrl.TryOpenNearbyTreasureChest())
+                    _ctrl.InteractWithNearbyBuilding();
             });
 
             // 6) Modais de Sistemas de Colônia / Combate Orbital + Atalhos Universais

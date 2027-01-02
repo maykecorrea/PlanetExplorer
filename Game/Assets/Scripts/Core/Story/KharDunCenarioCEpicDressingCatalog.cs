@@ -295,7 +295,7 @@ namespace PlanetDiscover.Core.Story
             Add("Z3_Pillar_BrokenLoopNorth", Z3, KharDunCenarioCAssetLibrary.VaelMoraPrefab, KharDunCenarioCPropRole.WallPerimeter,
                 "Models/VaelMora/pilar_anu_quebrado", 150.5f, 24.4f, 70f, 3.4f);
             Add("Z3_MetalVein_NorthChest", Z3, KharDunCenarioCAssetLibrary.Stage01OrProps, KharDunCenarioCPropRole.WallPerimeter,
-                "Models/Props/resource_source_metals", 142.3f, 18.7f, 40f, 1.65f);
+                "Models/Props/resource_source_metals", 142.9f, 18.4f, 40f, 1.65f);
             Add("Z3_BioMush_EchoBasinN", Z3, KharDunCenarioCAssetLibrary.Stage01OrProps, KharDunCenarioCPropRole.WaterMargin,
                 "Models/Stage01Props/prop_mushroom_bio_02", 130.3f, 20.5f, 25f, 1.15f, -0.04f, "cyan");
             Add("Z3_BioMush_EchoBasinN2", Z3, KharDunCenarioCAssetLibrary.Stage01OrProps, KharDunCenarioCPropRole.WaterMargin,

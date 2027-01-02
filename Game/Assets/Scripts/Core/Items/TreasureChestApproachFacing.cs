@@ -4,14 +4,18 @@ namespace PlanetDiscover.Core.Items
 {
     /// <summary>
     /// Orienta baús do tesouro para o lado de aproximação (o corredor / chão aberto por onde o jogador chega).
-    /// A frente visual do modelo (fechadura, tampa que abre, névoa dourada) coincide com +Z (Vector3.forward)
-    /// do transform após o yaw: offset 0. A tampa articula na face de trás (Z local negativo).
+    /// O FBX com <c>bakeAxisConversion=1</c> traz o fecho âmbar frontal em -Z local no Unity, então
+    /// <see cref="ModelFrontYawOffsetDegrees"/> (180°) gira apenas o modelo filho para alinhar a frente visual
+    /// com o +Z (Vector3.forward) do socket. Após esse alinhamento, o yaw do socket representa a frente mundial do baú.
     /// </summary>
     /// <remarks>Lógica pura (assembly Core, sem UnityEngine). Transformações: <c>PlanetDiscover.Presentation.TreasureChestFacingTransforms</c>.</remarks>
     public static class TreasureChestApproachFacing
     {
-        /// <summary>Yaw extra para o eixo "frente" do FBX coincidir com +Z (Vector3.forward). 0: frente = +Z.</summary>
-        public const float ModelFrontYawOffsetDegrees = 0f;
+        /// <summary>
+        /// Yaw local extra para alinhar a frente visual do FBX (fecho âmbar em -Z local no Unity com
+        /// <c>bakeAxisConversion=1</c>, confirmado em <c>chest_zoom.png</c>) com o +Z (Vector3.forward) do socket.
+        /// </summary>
+        public const float ModelFrontYawOffsetDegrees = 180f;
 
         /// <summary>Yaw padrão da câmera de jogo em Khar-Dûn (olha para NNW).</summary>
         public const float GameplayCameraDefaultYawDegrees = -35f;
@@ -21,30 +25,36 @@ namespace PlanetDiscover.Core.Items
             Normalize180(GameplayCameraDefaultYawDegrees + 180f);
 
         /// <summary>
-        /// Retorna true se a frente do baú (<paramref name="yawDegrees"/>) aponta para o hemisfério visível
+        /// Retorna true se a frente do socket (<paramref name="yawDegrees"/>) aponta para o hemisfério visível
         /// da câmera padrão de jogo (produto escalar positivo com o vetor rumo à câmera — sem ficar "de costas").
         /// </summary>
         public static bool IsCameraFacingYaw(float yawDegrees)
         {
+            if (float.IsNaN(yawDegrees) || float.IsInfinity(yawDegrees))
+                return false;
             double camRad = DefaultCameraFacingYawDegrees * Math.PI / 180.0;
-            double rad = (yawDegrees + ModelFrontYawOffsetDegrees) * Math.PI / 180.0;
+            double rad = yawDegrees * Math.PI / 180.0;
             double dot = Math.Sin(rad) * Math.Sin(camRad) + Math.Cos(rad) * Math.Cos(camRad);
             return dot > 0.01;
         }
 
         /// <summary>
-        /// Yaw cardinal (0 / 90 / 180 / -90) que orienta a frente do baú para um lado andável SEM deixá-lo
+        /// Yaw cardinal do socket (0 / 90 / 180 / -90) que orienta a frente do baú para um lado andável SEM deixá-lo
         /// invertido/de costas para a câmera padrão do jogo (yaw -35°, olhando para NNW):
         /// - Se houver ao menos um lado andável virado para a câmera (Sul 180° ou Leste 90°), escolhe o que
         ///   melhor enfrenta a câmera (priorizando Sul 180° — frente voltada ao jogador e à câmera — e usando
-        ///   corrida reta + largura para desempate).
+        ///   corrida reta + largura apenas para desempate).
         /// - Só cai em Norte (0°) ou Oeste (-90°) se todos os lados voltados para a câmera forem parede.
         /// - Se nenhum vizinho for andável, cai no yaw que enfrenta a câmera padrão.
         /// </summary>
         public static float ComputeYawDegrees(bool[,] walkable, int width, int height, int gx, int gy)
         {
-            if (walkable == null || width <= 0 || height <= 0)
+            if (walkable == null || width <= 0 || height <= 0
+                || walkable.GetLength(0) <= 0 || walkable.GetLength(1) <= 0)
                 return DefaultCameraFacingYawDegrees;
+
+            int safeW = Math.Min(width, walkable.GetLength(0));
+            int safeH = Math.Min(height, walkable.GetLength(1));
 
             // dir: North, East, South, West — face yaw 0, 90, 180, -90
             int[] dx = { 0, 1, 0, -1 };
@@ -55,18 +65,20 @@ namespace PlanetDiscover.Core.Items
             double camX = Math.Sin(camRad);
             double camZ = Math.Cos(camRad);
 
+            const double camDotTieEpsilon = 1e-4;
             int bestCamIdx = -1;
-            int bestCamScore = int.MinValue;
+            double bestCamDot = double.NegativeInfinity;
+            long bestCamOpenScore = long.MinValue;
             int bestAnyIdx = -1;
-            int bestAnyScore = int.MinValue;
+            long bestAnyScore = long.MinValue;
 
             for (int i = 0; i < 4; i++)
             {
-                if (!IsWalkable(walkable, width, height, gx + dx[i], gy + dy[i]))
+                if (!IsWalkable(walkable, safeW, safeH, gx + dx[i], gy + dy[i]))
                     continue;
-                int run = StraightRun(walkable, width, height, gx, gy, dx[i], dy[i]);
-                int breadth = CorridorBreadth(walkable, width, height, gx, gy, dx[i], dy[i], run);
-                int openScore = run * 100 + breadth;
+                int run = StraightRun(walkable, safeW, safeH, gx, gy, dx[i], dy[i]);
+                int breadth = CorridorBreadth(walkable, safeW, safeH, gx, gy, dx[i], dy[i], run);
+                long openScore = (long)run * 100L + breadth;
 
                 if (openScore > bestAnyScore)
                 {
@@ -74,16 +86,20 @@ namespace PlanetDiscover.Core.Items
                     bestAnyIdx = i;
                 }
 
-                double rad = (faceYaw[i] + ModelFrontYawOffsetDegrees) * Math.PI / 180.0;
+                // O yaw do socket já aponta a frente visual (Orient aplica ModelFrontYawOffsetDegrees apenas no modelo).
+                double rad = faceYaw[i] * Math.PI / 180.0;
                 double camDot = Math.Sin(rad) * camX + Math.Cos(rad) * camZ;
                 if (camDot > 0.01)
                 {
-                    // Alinhamento com a câmera manda (Sul +0,82 vence Leste +0,57 quando ambos são andáveis),
-                    // evitando que o baú abra de costas para o jogador.
-                    int camScore = (int)Math.Round(camDot * 100000.0) + openScore;
-                    if (camScore > bestCamScore)
+                    // Alinhamento com a câmera manda estritamente sobre openScore (Sul +0,82 vence Leste +0,57
+                    // mesmo em corridas enormes), evitando que o baú abra de costas para o jogador.
+                    bool betterCam = bestCamIdx < 0
+                        || camDot > bestCamDot + camDotTieEpsilon
+                        || (Math.Abs(camDot - bestCamDot) <= camDotTieEpsilon && openScore > bestCamOpenScore);
+                    if (betterCam)
                     {
-                        bestCamScore = camScore;
+                        bestCamDot = camDot;
+                        bestCamOpenScore = openScore;
                         bestCamIdx = i;
                     }
                 }
@@ -95,6 +111,7 @@ namespace PlanetDiscover.Core.Items
 
         public static float Normalize180(float yaw)
         {
+            if (float.IsNaN(yaw) || float.IsInfinity(yaw)) return 0f;
             yaw %= 360f;
             if (yaw > 180f) yaw -= 360f;
             if (yaw <= -180f) yaw += 360f;
@@ -108,7 +125,9 @@ namespace PlanetDiscover.Core.Items
 
         private static bool IsWalkable(bool[,] walkable, int w, int h, int x, int y)
         {
-            return x >= 0 && y >= 0 && x < w && y < h && walkable[x, y];
+            int maxW = Math.Min(w, walkable.GetLength(0));
+            int maxH = Math.Min(h, walkable.GetLength(1));
+            return x >= 0 && y >= 0 && x < maxW && y < maxH && walkable[x, y];
         }
 
         private static int StraightRun(bool[,] walkable, int w, int h, int gx, int gy, int dx, int dy)

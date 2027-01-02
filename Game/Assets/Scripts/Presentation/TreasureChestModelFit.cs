@@ -15,12 +15,12 @@ namespace PlanetDiscover.Presentation
     /// </summary>
     public static class TreasureChestModelFit
     {
-        /// <summary>Escala-mundo do baú comum (fechado e aberto). É o tamanho que o aberto já tinha.</summary>
-        public const float CommonWorldScale = 1.15f;
-        /// <summary>Escala-mundo do Super Baú (mesh único, sem modelo aberto).</summary>
-        public const float SuperWorldScale = 1.18f;
-        /// <summary>Altura do baú comum fechado no mundo (malha 1,632 un × 1,15).</summary>
-        public const float CommonClosedHeightMeters = 1.877f;
+        /// <summary>Escala-mundo do baú comum (fechado e aberto): 1,631 m × 0,74 = 1,207 m.</summary>
+        public const float CommonWorldScale = 0.74f;
+        /// <summary>Escala-mundo do Super Baú (mesh único, sem modelo aberto): 1,38 m × 0,95 = 1,311 m.</summary>
+        public const float SuperWorldScale = 0.95f;
+        /// <summary>Altura do baú comum fechado no mundo (malha 1,631 un × 0,74).</summary>
+        public const float CommonClosedHeightMeters = 1.207f;
         /// <summary>Tolerância relativa da base (largura/profundidade) entre fechado e aberto.</summary>
         public const float BaseFootprintTolerance = 0.05f;
         /// <summary>Raio (XZ) para achar o baú fechado de cenário que pertence a um Socket_Chest_*.</summary>
@@ -37,7 +37,8 @@ namespace PlanetDiscover.Presentation
             string n = name.ToLowerInvariant();
             return n.StartsWith(TreasureChestCatalog.CommonClosedChestModelName, StringComparison.Ordinal)
                    && n.IndexOf("_open", StringComparison.Ordinal) < 0
-                   && n.IndexOf("_hinged", StringComparison.Ordinal) < 0;
+                   && n.IndexOf("_hinged", StringComparison.Ordinal) < 0
+                   && n.IndexOf("_placeholder", StringComparison.Ordinal) < 0;
         }
 
         /// <summary>Define a escala local para que a escala no MUNDO seja <paramref name="worldScale"/> (uniforme).</summary>
@@ -81,6 +82,7 @@ namespace PlanetDiscover.Presentation
                     if (!IsClosedCommonChestName(t.name)) continue;
                     if (t.GetComponentInParent<TreasureChestInteractable3D>(true) != null) continue;
                     if (t.parent != null && IsClosedCommonChestName(t.parent.name)) continue; // só a raiz do modelo
+                    if (Mathf.Abs(t.position.y - worldPos.y) > 2.5f) continue;
                     float d = Vector2.Distance(new Vector2(t.position.x, t.position.z), new Vector2(worldPos.x, worldPos.z));
                     if (d <= bestD)
                     {
@@ -104,6 +106,13 @@ namespace PlanetDiscover.Presentation
             TreasureChestFacingTransforms.AlignModelLocalYawToSocket(closed);
             ApplyUniformWorldScale(closed, WorldScaleFor(kind));
             closed.gameObject.SetActive(true);
+            float floorY = SampleChestFloorY(closed.position, closed.position.y, visualRoot, closed, out bool hitFloor);
+            if (hitFloor && TryGetMeshBoundsIn(closed, null, out var worldBounds))
+            {
+                float delta = floorY - worldBounds.min.y;
+                if (Mathf.Abs(delta) <= 0.6f && Mathf.Abs(delta) > 0.005f)
+                    closed.position += new Vector3(0f, delta, 0f);
+            }
             EnsureTexturedMaterials(closed.gameObject, TreasureChestCatalog.CommonClosedChestModelName);
             return closed;
         }
@@ -111,7 +120,7 @@ namespace PlanetDiscover.Presentation
         /// <summary>
         /// Baú sem textura (branco liso): o FBX <c>Models/Props/treasure_chest_anu</c> não tem o remap de material do
         /// importer (o de <c>Models/KharDun/</c> tem), então instanciado direto ele vem com o material padrão branco.
-        /// Se algum slot do modelo estiver sem material ou sem textura de base, aplica o material PBR oficial do baú.
+        /// Se algum slot do modelo estiver sem material, sem textura de base ou sem normal map esperado, aplica o PBR oficial.
         /// </summary>
         public static bool EnsureTexturedMaterials(GameObject model, string modelHint)
         {
@@ -129,7 +138,7 @@ namespace PlanetDiscover.Presentation
                 var mats = renderers[i] != null ? renderers[i].sharedMaterials : null;
                 if (mats == null) continue;
                 for (int m = 0; m < mats.Length; m++)
-                    if (!MaterialHasBaseTexture(mats[m])) return true;
+                    if (!MaterialHasBaseTexture(mats[m]) || MaterialMissingExpectedNormalMap(mats[m])) return true;
             }
             return false;
         }
@@ -139,6 +148,14 @@ namespace PlanetDiscover.Presentation
             if (mat == null) return false;
             return (mat.HasProperty("_BaseMap") && mat.GetTexture("_BaseMap") != null)
                    || (mat.HasProperty("_MainTex") && mat.GetTexture("_MainTex") != null);
+        }
+
+        private static bool MaterialMissingExpectedNormalMap(Material mat)
+        {
+            if (mat == null) return false;
+            return mat.HasProperty("_BumpMap")
+                   && mat.IsKeywordEnabled("_NORMALMAP")
+                   && mat.GetTexture("_BumpMap") == null;
         }
 
         /// <summary>Bounds das malhas (MeshFilter/Skinned) de <paramref name="root"/> no espaço local de <paramref name="space"/>.</summary>
@@ -221,9 +238,18 @@ namespace PlanetDiscover.Presentation
             Transform ignoreRootA = null,
             Transform ignoreRootB = null,
             float footprintHalfRadius = 0.52f)
+            => SampleChestFloorY(worldPos, fallbackY, ignoreRootA, ignoreRootB, out _, footprintHalfRadius);
+
+        private static float SampleChestFloorY(
+            Vector3 worldPos,
+            float fallbackY,
+            Transform ignoreRootA,
+            Transform ignoreRootB,
+            out bool hitFloor,
+            float footprintHalfRadius = 0.52f)
         {
-            float centerY = SampleSingleChestFloorPoint(worldPos.x, worldPos.z, fallbackY, ignoreRootA, ignoreRootB, out bool hitCenter);
-            if (!hitCenter) return fallbackY;
+            float centerY = SampleSingleChestFloorPoint(worldPos.x, worldPos.z, fallbackY, ignoreRootA, ignoreRootB, out hitFloor);
+            if (!hitFloor) return fallbackY;
 
             float r = Mathf.Max(0f, footprintHalfRadius);
             if (r <= 0.01f) return centerY;
@@ -257,10 +283,15 @@ namespace PlanetDiscover.Presentation
         {
             foundHit = false;
             float rayStartY = referenceY + 3.5f;
-            var hits = Physics.RaycastAll(new Vector3(x, rayStartY, z), Vector3.down, 12f, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore);
+            int obstacleLayer = LayerMask.NameToLayer("WorldObstacle");
+            int layerMask = obstacleLayer >= 0
+                ? (Physics.DefaultRaycastLayers & ~(1 << obstacleLayer))
+                : Physics.DefaultRaycastLayers;
+            var hits = Physics.RaycastAll(new Vector3(x, rayStartY, z), Vector3.down, 12f, layerMask, QueryTriggerInteraction.Ignore);
             if (hits == null || hits.Length == 0) return referenceY;
 
-            float bestY = float.NegativeInfinity;
+            float bestY = referenceY;
+            float bestDist = float.MaxValue;
             float minAcceptable = referenceY - 1.6f;
             float maxAcceptable = referenceY + 1.8f;
 
@@ -280,8 +311,10 @@ namespace PlanetDiscover.Presentation
 
                 float hy = hits[i].point.y;
                 if (hy < minAcceptable || hy > maxAcceptable) continue;
-                if (!foundHit || hy > bestY)
+                float dist = Mathf.Abs(hy - referenceY);
+                if (!foundHit || dist < bestDist)
                 {
+                    bestDist = dist;
                     bestY = hy;
                     foundHit = true;
                 }

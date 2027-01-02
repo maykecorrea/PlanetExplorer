@@ -533,6 +533,11 @@ namespace PlanetDiscover.Presentation
                 ExclusiveUI.SplitCharacterModal.SetSession(Session);
                 ExclusiveUI.SplitCharacterModal.SetMedicalBackpack(Session.MedicalBackpack);
             }
+            if (ExclusiveUI.ChestLootModal != null)
+            {
+                ExclusiveUI.ChestLootModal.SetActiveHeroUnitProvider(() =>
+                    Session?.PlayerSquad != null && Session.PlayerSquad.Count > 0 ? Session.PlayerSquad[0] : null);
+            }
             SplitCharacterModalPanel.OnUnitEquipmentChanged -= HandleModalUnitEquipmentChanged;
             SplitCharacterModalPanel.OnUnitEquipmentChanged += HandleModalUnitEquipmentChanged;
             LogBootPhase("ExclusiveUI", bootSw, ref bootLastMs);
@@ -1476,8 +1481,8 @@ namespace PlanetDiscover.Presentation
                 // Exploração MMORPG limpa (sem ferramentas de blocos/quadrados estilo Minecraft nas teclas 1-6!)
                 if (!confirmBlocked && _lootCollectedFrame != Time.frameCount && GameInputBindings.WasPressed(GameInputAction.Interact))
                 {
-                    TryOpenNearbyTreasureChest();
-                    InteractWithNearbyBuilding();
+                    if (!TryOpenNearbyTreasureChest())
+                        InteractWithNearbyBuilding();
                 }
 
                 // Controles AAA de Movimento Avançado do Personagem (Exploração 360° — paridade Khar-Dûn & Vael-Mora):
@@ -1615,9 +1620,17 @@ namespace PlanetDiscover.Presentation
             {
                 Theme = ExclusiveUI != null ? ExclusiveUI.ThemeManager : null,
                 Settings = ExclusiveUI != null ? ExclusiveUI.SettingsModal : null,
-                TryCloseSubModal = () => ExclusiveUI != null && ExclusiveUI.SplitCharacterModal != null
-                    && ExclusiveUI.SplitCharacterModal.IsOpen
-                    && ExclusiveUI.SplitCharacterModal.TryConsumeCancelForSubModal(),
+                TryCloseSubModal = () =>
+                {
+                    if (ExclusiveUI?.ChestLootModal != null && ExclusiveUI.ChestLootModal.IsVisibleOrClosing)
+                    {
+                        ExclusiveUI.ChestLootModal.TryHandleEscape();
+                        return true;
+                    }
+                    return ExclusiveUI != null && ExclusiveUI.SplitCharacterModal != null
+                        && ExclusiveUI.SplitCharacterModal.IsOpen
+                        && ExclusiveUI.SplitCharacterModal.TryConsumeCancelForSubModal();
+                },
                 BlocksShortcuts = ExclusiveUI != null && ExclusiveUI.ThemeManager != null
                     && ExclusiveUI.ThemeManager.IsBlockingFrontendScreenOpen,
                 ToggleCharacterTab = tab =>
@@ -2234,10 +2247,17 @@ namespace PlanetDiscover.Presentation
             if (Session.CurrentMode == GameModeState.FarmAndExplore && mouse.leftButton.wasPressedThisFrame)
             {
                 var chestClick = hit.collider.GetComponentInParent<TreasureChestInteractable3D>();
-                if (chestClick != null && !chestClick.IsOpened)
+                if (chestClick != null && !chestClick.IsOpened && !chestClick.IsOpeningAnimationPlaying)
                 {
-                    BeginInteractiveChestOpen(chestClick.ChestId);
-                    return;
+                    float hyChest = _surfaceRenderer != null
+                        ? _surfaceRenderer.SampleLiveSurfaceY(Session.ActiveCombatOrSurfaceGrid, Session.HeroWorldX, Session.HeroWorldZ)
+                        : 0f;
+                    Vector3 heroPosChest = PlanetSurfaceRenderer.TileToWorldPos(Session.HeroWorldX, Session.HeroWorldZ, hyChest);
+                    if (Vector3.Distance(heroPosChest, chestClick.transform.position) <= 6.5f)
+                    {
+                        BeginInteractiveChestOpen(chestClick.ChestId);
+                        return;
+                    }
                 }
             }
 
@@ -2653,9 +2673,9 @@ namespace PlanetDiscover.Presentation
             }
         }
 
-        public void TryOpenNearbyTreasureChest()
+        public bool TryOpenNearbyTreasureChest()
         {
-            if (Session == null) return;
+            if (Session == null) return false;
             string planetId = Session.IsInChapter01KharDun
                 ? "planet_khardun"
                 : (Session.ActivePlanet != null ? Session.ActivePlanet.PlanetId : "planet_terra_verde");
@@ -2663,9 +2683,10 @@ namespace PlanetDiscover.Presentation
             float wx = Session.HeroWorldX * PlanetSurfaceRenderer.TileScale;
             float wz = Session.HeroWorldZ * PlanetSurfaceRenderer.TileScale;
             var nearChest = TreasureChestCatalog.FindNearestUnopenedChest(planetId, Session.TreasureChests, wx, wz, 3.6f);
-            if (nearChest == null) return;
+            if (nearChest == null) return false;
 
             BeginInteractiveChestOpen(nearChest.ChestId);
+            return true;
         }
 
         /// <summary>
@@ -2691,6 +2712,12 @@ namespace PlanetDiscover.Presentation
                     _dirtyVisual = true;
                     RefreshVisualsNow();
                     _hud?.RefreshAll();
+                }
+                else
+                {
+                    _surfaceRenderer?.TreasureChestController?.GetInteractable(chestId)?.RevertFailedOpen();
+                    if (!string.IsNullOrEmpty(res.Message))
+                        ExclusiveUI?.Feedback?.ShowToast(res.Message, CombatFeedbackStyle.NormalDamage);
                 }
             };
 

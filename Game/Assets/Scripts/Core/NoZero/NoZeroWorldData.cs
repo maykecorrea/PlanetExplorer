@@ -589,7 +589,7 @@ namespace PlanetDiscover.Core.NoZero
             // 4 Baús de Tesouro (IDs originais preservados!)
             AddSlot("Chest_01_Plaza", NoZeroAssetCategory.Interactive,
                 "Props/chest_nozero_quantum_cache", "Models/Props/treasure_chest_anu",
-                -320f, 282f, 135f, 2.0f, 1.5f, 1.6f, solid: true,
+                -320f, 282f, 56.98f, 2.0f, 1.5f, 1.6f, solid: true,
                 NoZeroInteractKind.TreasureChest, NoZeroIds.Chest01Plaza, 3.8f,
                 "Abrir Baú Quântico · Distrito do Loop 11:00", "Open Quantum Cache · 11:00 Loop District");
 
@@ -601,13 +601,13 @@ namespace PlanetDiscover.Core.NoZero
 
             AddSlot("Chest_03_Servers", NoZeroAssetCategory.Interactive,
                 "Props/chest_nozero_quantum_cache", "Models/Props/treasure_chest_anu",
-                326f, 268f, -135f, 2.0f, 1.5f, 1.6f, solid: true,
+                326f, 268f, -43.92f, 2.0f, 1.5f, 1.6f, solid: true,
                 NoZeroInteractKind.TreasureChest, NoZeroIds.Chest03Servers, 3.8f,
                 "Abrir Baú de Dados · Arquivo de Servidores", "Open Data Vault Chest · Server Archive");
 
             AddSlot("SuperChest_04_Metronome", NoZeroAssetCategory.Interactive,
                 "Props/super_chest_nozero_metronome_vault", "Models/Props/super_treasure_chest_anu",
-                26f, -242f, 0f, 2.4f, 1.9f, 2.0f, solid: true,
+                26f, -242f, -81.25f, 2.4f, 1.9f, 2.0f, solid: true,
                 NoZeroInteractKind.SuperChest, NoZeroIds.SuperChest04Metronome, 4.2f,
                 "Abrir Super Baú · Cofre do Metrônomo", "Open Metronome Vault Super Chest");
 
