@@ -893,15 +893,11 @@ namespace PlanetDiscover.Presentation
         private Text _promptText;
         private Transform _hudCanvasRoot;
         private readonly WorldInteractPromptView _worldPrompt = new WorldInteractPromptView();
-        private const float ToastWidth = 450f;
-        private const float ToastHeight = 52f;
-        private const float DefaultToastTopOffsetY = -138f;
-        private const float EvacuationToastTopOffsetY = -160f;
         public static bool IsAnyToastVisible { get; private set; }
         private Text _toastText;
         private GameObject _toastRootGo;
+        private Image _toastBg;
         private CanvasGroup _toastCanvasGroup;
-        private GlobalCosmicChatTheme.UguiChatChrome _toastChrome;
         private float _toastFade;
         private float _toastTimer;
         private bool _dwarfEvacuationDialogueRunning;
@@ -3446,7 +3442,6 @@ namespace PlanetDiscover.Presentation
                     float outFade = _toastTimer < 0.45f ? Mathf.Clamp01(_toastTimer / 0.45f) : 1f;
                     float alpha = _toastFade * outFade;
                     if (_toastCanvasGroup != null) _toastCanvasGroup.alpha = alpha * 0.96f;
-                    _toastChrome?.TickPulse(Time.unscaledTime, alpha);
                 }
             }
 
@@ -8592,69 +8587,55 @@ namespace PlanetDiscover.Presentation
             // "Crônicas de ANU" sob o minimapa (HudQuestTrackerCard). Sem faixa solta no topo.
             _objectiveText = null;
 
-            // Toast central-superior no novo padrão global AAA Cósmico-Obsidiana (substitui banner_checkpoint_saved antigo)
-            // Versão compacta e discreta (~40% mais estreita, ~46% mais baixa): moldura e crista proporcionais.
+            // Notificacao limpa sem borda, fundo levemente escuro, ancorada logo acima da barra de XP inferior esquerda.
             var toastGo = new GameObject("ToastText", typeof(RectTransform));
             toastGo.transform.SetParent(cGo.transform, false);
             var toastRt = (RectTransform)toastGo.transform;
-            toastRt.anchorMin = new Vector2(0.5f, 1f);
-            toastRt.anchorMax = new Vector2(0.5f, 1f);
-            toastRt.pivot = new Vector2(0.5f, 1f);
-            toastRt.anchoredPosition = new Vector2(0f, DefaultToastTopOffsetY);
-            toastRt.sizeDelta = new Vector2(ToastWidth, ToastHeight);
+            toastRt.anchorMin = new Vector2(0f, 0f);
+            toastRt.anchorMax = new Vector2(0f, 0f);
+            toastRt.pivot = new Vector2(0f, 0f);
+            float canvasWidth = cGo.transform is RectTransform cRt && cRt.rect.width > 1f ? cRt.rect.width : 1920f;
+            float expWidth = CosmicExpBarView.ComputeResponsiveWidth(canvasWidth);
+            float toastW = HudNoticeLayoutRules.ComputeNoticeWidth(expWidth);
+            float toastH = Mathf.Max(HudNoticeLayoutRules.NoticeHeight, 44f);
+            toastRt.anchoredPosition = new Vector2(HudNoticeLayoutRules.BottomLeftMarginX, HudNoticeLayoutRules.AnchorBottomY);
+            toastRt.sizeDelta = new Vector2(toastW, toastH);
             _toastRootGo = toastGo;
+            _toastBg = toastGo.AddComponent<Image>();
+            _toastBg.color = new Color(
+                HudNoticeLayoutRules.BackdropR / 255f,
+                HudNoticeLayoutRules.BackdropG / 255f,
+                HudNoticeLayoutRules.BackdropB / 255f,
+                HudNoticeLayoutRules.TranslucentBackdropAlpha);
+            _toastBg.raycastTarget = false;
             _toastCanvasGroup = toastGo.AddComponent<CanvasGroup>();
             _toastCanvasGroup.blocksRaycasts = false;
             _toastCanvasGroup.interactable = false;
             _toastCanvasGroup.alpha = 0f;
-            _toastChrome = GlobalCosmicChatTheme.ApplyToUguiBox(
-                toastRt,
-                existingBgImage: null,
-                accent: GlobalCosmicChatTheme.HeroAccentCyan,
-                frameInset: -5f,
-                framePpuMultiplier: 2.6f,
-                compact: false,
-                insertBehindChildren: false);
-            if (_toastChrome != null)
-            {
-                // Moldura 9-slice ~2x mais fina para acompanhar o banner compacto (o tema limita a 2.2 fora do modo compact).
-                if (_toastChrome.CustomFrameOverlay != null)
-                    _toastChrome.CustomFrameOverlay.pixelsPerUnitMultiplier = 5.5f;
-                // Sombra/halo externos proporcionais ao banner menor.
-                if (_toastChrome.OuterDepthShadow != null)
-                {
-                    var shRt = (RectTransform)_toastChrome.OuterDepthShadow.transform;
-                    shRt.offsetMin = new Vector2(-13f, -16f);
-                    shRt.offsetMax = new Vector2(13f, 10f);
-                }
-                if (_toastChrome.OuterNeonHalo != null)
-                {
-                    var haloRt = (RectTransform)_toastChrome.OuterNeonHalo.transform;
-                    haloRt.offsetMin = new Vector2(-10f, -10f);
-                    haloRt.offsetMax = new Vector2(10f, 10f);
-                }
-                if (_toastChrome.TopCrestOverlay != null)
-                {
-                    var crestRt = (RectTransform)_toastChrome.TopCrestOverlay.transform;
-                    crestRt.anchoredPosition = new Vector2(0f, 3f);
-                    crestRt.sizeDelta = new Vector2(116f, 26f);
-                }
-            }
             var toastInnerGo = new GameObject("ToastInner", typeof(RectTransform));
             toastInnerGo.transform.SetParent(toastGo.transform, false);
             var toastHost = (RectTransform)toastInnerGo.transform;
             toastHost.anchorMin = Vector2.zero;
             toastHost.anchorMax = Vector2.one;
-            toastHost.offsetMin = new Vector2(28f, 6f);
-            toastHost.offsetMax = new Vector2(-28f, -7f);
-            _toastText = CreateHudText(toastHost, "Toast", "", PartyUiKit.BodyFont, 14, GlobalCosmicChatTheme.BodyWhiteText, Vector2.zero);
-            StretchHudText(_toastText);
+            toastHost.offsetMin = Vector2.zero;
+            toastHost.offsetMax = Vector2.zero;
+            _toastText = CreateHudText(toastHost, "Toast", "", PartyUiKit.BodyFont, 14, Color.white, Vector2.zero);
+            var toastTextRt = (RectTransform)_toastText.transform;
+            toastTextRt.anchorMin = Vector2.zero;
+            toastTextRt.anchorMax = Vector2.one;
+            toastTextRt.offsetMin = new Vector2(12f, 4f);
+            toastTextRt.offsetMax = new Vector2(-12f, -4f);
+            _toastText.fontSize = 14;
             _toastText.resizeTextForBestFit = true;
             _toastText.resizeTextMinSize = 11;
             _toastText.resizeTextMaxSize = 14;
-            _toastText.alignment = TextAnchor.MiddleCenter;
-            GlobalCosmicChatTheme.StyleUguiText(_toastText, isSpeaker: false, isHint: false, colorOverride: GlobalCosmicChatTheme.BodyWhiteText);
-            HudUiKit.ApplyTopCenterSafeArea(toastRt, ToastWidth, ToastHeight, DefaultToastTopOffsetY);
+            _toastText.alignment = TextAnchor.MiddleLeft;
+            _toastText.horizontalOverflow = HorizontalWrapMode.Wrap;
+            _toastText.verticalOverflow = VerticalWrapMode.Overflow;
+            _toastText.raycastTarget = false;
+            var toastShadow = _toastText.GetComponent<Shadow>() ?? _toastText.gameObject.AddComponent<Shadow>();
+            toastShadow.effectColor = new Color(0f, 0f, 0f, HudNoticeLayoutRules.TextShadowAlpha);
+            toastShadow.effectDistance = new Vector2(HudNoticeLayoutRules.TextShadowOffsetX, HudNoticeLayoutRules.TextShadowOffsetY);
             toastGo.SetActive(false);
             { InitStep("hud.canvas"); if (sliced) { yield return null; _initSw.Restart(); } }
 
@@ -8730,10 +8711,20 @@ namespace PlanetDiscover.Presentation
                 return;
             if (_toastText != null)
             {
-                ResolveToastVisualPalette(msg, out var accent, out var textColor);
+                ResolveToastVisualPalette(msg, out var accent, out _);
+                var softTextColor = Color.Lerp(Color.white, accent, 0.35f);
+                softTextColor.a = 1f;
                 _toastText.text = msg;
-                _toastText.color = textColor;
-                _toastChrome?.SetAccent(accent);
+                _toastText.color = softTextColor;
+                if (_toastBg != null)
+                {
+                    _toastBg.color = new Color(
+                        HudNoticeLayoutRules.BackdropR / 255f,
+                        HudNoticeLayoutRules.BackdropG / 255f,
+                        HudNoticeLayoutRules.BackdropB / 255f,
+                        HudNoticeLayoutRules.TranslucentBackdropAlpha);
+                    _toastBg.raycastTarget = false;
+                }
                 _toastFade = Application.isPlaying ? 0f : 1f;
                 if (_toastCanvasGroup != null)
                     _toastCanvasGroup.alpha = Application.isPlaying ? 0f : 0.96f;
@@ -8763,11 +8754,18 @@ namespace PlanetDiscover.Presentation
             if (rootGo == null) return;
             var rt = rootGo.transform as RectTransform;
             if (rt == null) return;
-            float targetY = CenarioCSlowMoDilemmaOverlay.IsAnyEvacuationHudVisible
-                ? EvacuationToastTopOffsetY
-                : DefaultToastTopOffsetY;
-            if (Mathf.Abs(rt.anchoredPosition.y - targetY) > 0.5f)
-                HudUiKit.ApplyTopCenterSafeArea(rt, ToastWidth, ToastHeight, targetY);
+            float canvasWidth = _hudCanvasRoot is RectTransform cRt && cRt.rect.width > 1f ? cRt.rect.width : 1920f;
+            float expWidth = CosmicExpBarView.ComputeResponsiveWidth(canvasWidth);
+            float w = HudNoticeLayoutRules.ComputeNoticeWidth(expWidth);
+            float h = Mathf.Max(HudNoticeLayoutRules.NoticeHeight, 44f);
+            var targetAnchor = new Vector2(0f, 0f);
+            var targetPos = new Vector2(HudNoticeLayoutRules.BottomLeftMarginX, HudNoticeLayoutRules.AnchorBottomY);
+            var targetSize = new Vector2(w, h);
+            if (rt.anchorMin != targetAnchor) rt.anchorMin = targetAnchor;
+            if (rt.anchorMax != targetAnchor) rt.anchorMax = targetAnchor;
+            if (rt.pivot != targetAnchor) rt.pivot = targetAnchor;
+            if ((rt.anchoredPosition - targetPos).sqrMagnitude > 0.25f) rt.anchoredPosition = targetPos;
+            if ((rt.sizeDelta - targetSize).sqrMagnitude > 0.25f) rt.sizeDelta = targetSize;
         }
 
         private static Text CreateHudText(Transform parent, string name, string content, Font font, int size, Color col, Vector2 dims)

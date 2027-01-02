@@ -1,35 +1,38 @@
 /* ============================================================================
- * Planet Discover — Cosmic Mini Notification Modal (AAA Compact Transient Card)
+ * Planet Discover — Cosmic Mini Notification Modal (Clean Borderless Above XP)
  * 100% blindado sob #CosmicMiniToastHost contra .pd-root Label / VisualElement.
- * Pequeno, clean, personalizado, não-bloqueante: apresenta as infos e sai.
+ * Ancorado no canto inferior esquerdo acima da barra de XP (bottom: 98px; left: 18px).
  * ============================================================================ */
 
 #CosmicMiniToastHost {
     position: absolute;
-    left: 0;
-    right: 0;
-    top: 140px;
-    flex-direction: column;
-    align-items: center;
+    left: 18px;
+    right: auto;
+    top: auto;
+    bottom: 98px;
+    width: 480px;
+    flex-direction: column-reverse;
+    align-items: flex-start;
     justify-content: flex-start;
 }
 
 #CosmicMiniToastHost .cmt-card {
     position: relative;
-    min-width: 332px;
-    max-width: 530px;
-    margin-bottom: 10px;
-    padding: 10px 15px 12px 12px;
+    min-width: 320px;
+    max-width: 480px;
+    margin-top: 6px;
+    margin-bottom: 0;
+    padding: 6px 12px 7px 10px;
     flex-direction: row;
     align-items: center;
-    background-color: rgba(6, 6, 6, 0.94);
-    border-width: 1px;
-    border-color: rgba(114, 214, 255, 0.34);
-    border-radius: 11px;
+    background-color: rgba(8, 8, 9, 0.36);
+    border-width: 0px;
+    border-color: transparent;
+    border-radius: 4px;
     overflow: hidden;
 }
 
-/* Camada vetorial Painter2D (cantos chanfrados, brilho superior e acentos diamante) */
+/* Camada vetorial Painter2D mantida sem moldura/crista pesada para visual limpo */
 #CosmicMiniToastHost .cmt-chrome-layer {
     position: absolute;
     left: 0;
@@ -38,98 +41,112 @@
     bottom: 0;
 }
 
-/* Variantes temáticas refinadas */
+/* Variantes tematicas limpas e sem borda (apenas texto/barra de vida sinalizam o tema) */
 #CosmicMiniToastHost .cmt-card--achievement {
-    background-color: rgba(6, 6, 6, 0.95);
-    border-color: rgba(255, 212, 96, 0.46);
+    background-color: rgba(8, 8, 9, 0.36);
+    border-width: 0px;
+    border-color: transparent;
 }
 
 #CosmicMiniToastHost .cmt-card--sustenance {
-    background-color: rgba(6, 6, 6, 0.95);
-    border-color: rgba(64, 245, 168, 0.46);
+    background-color: rgba(8, 8, 9, 0.36);
+    border-width: 0px;
+    border-color: transparent;
 }
 
 #CosmicMiniToastHost .cmt-card--cosmic {
-    background-color: rgba(6, 6, 6, 0.95);
-    border-color: rgba(78, 232, 255, 0.46);
+    background-color: rgba(8, 8, 9, 0.36);
+    border-width: 0px;
+    border-color: transparent;
 }
 
 #CosmicMiniToastHost .cmt-card--forge {
-    background-color: rgba(18, 13, 20, 0.95);
-    border-color: rgba(255, 194, 78, 0.48);
+    background-color: rgba(8, 8, 9, 0.36);
+    border-width: 0px;
+    border-color: transparent;
 }
 
 #CosmicMiniToastHost .cmt-card--gems {
-    background-color: rgba(6, 6, 6, 0.95);
-    border-color: rgba(154, 178, 255, 0.48);
+    background-color: rgba(8, 8, 9, 0.36);
+    border-width: 0px;
+    border-color: transparent;
 }
 
 #CosmicMiniToastHost .cmt-card--combat {
-    background-color: rgba(22, 10, 18, 0.95);
-    border-color: rgba(255, 128, 76, 0.50);
+    background-color: rgba(8, 8, 9, 0.36);
+    border-width: 0px;
+    border-color: transparent;
 }
 
 #CosmicMiniToastHost .cmt-card--warning {
-    background-color: rgba(26, 10, 16, 0.95);
-    border-color: rgba(255, 104, 114, 0.52);
+    background-color: rgba(8, 8, 9, 0.36);
+    border-width: 0px;
+    border-color: transparent;
 }
 
-/* Medalhão circular/chanfrado para ícone PNG transparente real */
+/* Slot limpo e sem caixa opaca para icone PNG transparente real */
 #CosmicMiniToastHost .cmt-icon-socket {
-    width: 42px;
-    height: 42px;
-    border-radius: 9px;
-    border-width: 1.2px;
-    border-color: rgba(128, 224, 255, 0.42);
-    background-color: rgba(0, 0, 0, 0.92);
+    width: 28px;
+    height: 28px;
+    border-radius: 4px;
+    border-width: 0px;
+    border-color: transparent;
+    background-color: transparent;
     align-items: center;
     justify-content: center;
-    padding: 4px;
-    margin-right: 12px;
+    padding: 2px;
+    margin-right: 8px;
     flex-shrink: 0;
 }
 
 #CosmicMiniToastHost .cmt-icon-socket--achievement {
-    border-color: rgba(255, 214, 102, 0.58);
-    background-color: rgba(28, 20, 8, 0.88);
+    border-width: 0px;
+    border-color: transparent;
+    background-color: transparent;
 }
 
 #CosmicMiniToastHost .cmt-icon-socket--sustenance {
-    border-color: rgba(68, 245, 168, 0.58);
-    background-color: rgba(10, 10, 12, 0.88);
+    border-width: 0px;
+    border-color: transparent;
+    background-color: transparent;
 }
 
 #CosmicMiniToastHost .cmt-icon-socket--cosmic {
-    border-color: rgba(82, 232, 255, 0.58);
-    background-color: rgba(0, 0, 0, 0.88);
+    border-width: 0px;
+    border-color: transparent;
+    background-color: transparent;
 }
 
 #CosmicMiniToastHost .cmt-icon-socket--forge {
-    border-color: rgba(255, 192, 82, 0.60);
-    background-color: rgba(32, 18, 8, 0.88);
+    border-width: 0px;
+    border-color: transparent;
+    background-color: transparent;
 }
 
 #CosmicMiniToastHost .cmt-icon-socket--gems {
-    border-color: rgba(164, 184, 255, 0.60);
-    background-color: rgba(0, 0, 0, 0.88);
+    border-width: 0px;
+    border-color: transparent;
+    background-color: transparent;
 }
 
 #CosmicMiniToastHost .cmt-icon-socket--combat {
-    border-color: rgba(255, 128, 82, 0.62);
-    background-color: rgba(36, 12, 14, 0.88);
+    border-width: 0px;
+    border-color: transparent;
+    background-color: transparent;
 }
 
 #CosmicMiniToastHost .cmt-icon-socket--warning {
-    border-color: rgba(255, 110, 118, 0.64);
-    background-color: rgba(38, 10, 16, 0.88);
+    border-width: 0px;
+    border-color: transparent;
+    background-color: transparent;
 }
 
 #CosmicMiniToastHost .cmt-icon-img {
-    width: 32px;
-    height: 32px;
+    width: 24px;
+    height: 24px;
 }
 
-/* Coluna de conteúdo estruturado */
+/* Coluna de conteudo estruturado */
 #CosmicMiniToastHost .cmt-body {
     flex-direction: column;
     flex-grow: 1;
@@ -141,122 +158,133 @@
     flex-direction: row;
     align-items: center;
     justify-content: space-between;
-    margin-bottom: 2px;
+    margin-bottom: 1px;
 }
 
 #CosmicMiniToastHost Label.cmt-kicker {
     font-size: 9px;
     -unity-font-style: bold;
-    letter-spacing: 1.4px;
-    color: #74E8FF;
+    letter-spacing: 1.2px;
+    color: #96EEFF;
     margin: 0;
     padding: 0;
+    text-shadow: 1px 1px 2px rgba(0, 0, 0, 0.72);
 }
 
-#CosmicMiniToastHost Label.cmt-kicker--achievement { color: #FFD86E; }
-#CosmicMiniToastHost Label.cmt-kicker--sustenance  { color: #58FFA8; }
-#CosmicMiniToastHost Label.cmt-kicker--cosmic      { color: #66ECFF; }
-#CosmicMiniToastHost Label.cmt-kicker--forge       { color: #FFC662; }
-#CosmicMiniToastHost Label.cmt-kicker--gems        { color: #B4C4FF; }
-#CosmicMiniToastHost Label.cmt-kicker--combat      { color: #FF9466; }
-#CosmicMiniToastHost Label.cmt-kicker--warning     { color: #FF8892; }
+#CosmicMiniToastHost Label.cmt-kicker--achievement { color: #FFE08A; }
+#CosmicMiniToastHost Label.cmt-kicker--sustenance  { color: #7CFFBC; }
+#CosmicMiniToastHost Label.cmt-kicker--cosmic      { color: #84F0FF; }
+#CosmicMiniToastHost Label.cmt-kicker--forge       { color: #FFD07E; }
+#CosmicMiniToastHost Label.cmt-kicker--gems        { color: #C6D2FF; }
+#CosmicMiniToastHost Label.cmt-kicker--combat      { color: #FFA884; }
+#CosmicMiniToastHost Label.cmt-kicker--warning     { color: #FF9EA6; }
 
 #CosmicMiniToastHost Label.cmt-repeat-badge {
     font-size: 9px;
     -unity-font-style: bold;
     color: #FFFFFF;
-    background-color: rgba(255, 255, 255, 0.14);
-    border-width: 1px;
-    border-color: rgba(255, 255, 255, 0.30);
-    border-radius: 4px;
-    padding: 1px 6px;
+    background-color: rgba(8, 8, 9, 0.28);
+    border-width: 0px;
+    border-color: transparent;
+    border-radius: 3px;
+    padding: 1px 5px;
     margin: 0;
-    margin-left: 8px;
+    margin-left: 6px;
+    text-shadow: 1px 1px 2px rgba(0, 0, 0, 0.72);
 }
 
 #CosmicMiniToastHost Label.cmt-title {
     font-size: 13px;
     -unity-font-style: bold;
-    color: #F4FAFF;
+    color: #F5FAFF;
     white-space: normal;
     margin: 0;
     padding: 0;
+    text-shadow: 1px 1px 2px rgba(0, 0, 0, 0.72);
 }
 
 #CosmicMiniToastHost Label.cmt-subtitle {
     font-size: 11px;
     -unity-font-style: normal;
-    color: #A6CBE6;
+    color: #DCE8F2;
     white-space: normal;
-    margin: 2px 0 0 0;
+    margin: 1px 0 0 0;
     padding: 0;
+    text-shadow: 1px 1px 2px rgba(0, 0, 0, 0.72);
 }
 
-/* Linha de chips estruturados (+22 Fome, +10 Sede, Nv. 3/5, etc.) */
+/* Linha de chips estruturados sem borda (+22 Fome, +10 Sede, Nv. 3/5, etc.) */
 #CosmicMiniToastHost .cmt-chips-row {
     flex-direction: row;
     flex-wrap: wrap;
     align-items: center;
-    margin-top: 5px;
+    margin-top: 3px;
 }
 
 #CosmicMiniToastHost Label.cmt-chip {
     font-size: 10.5px;
     -unity-font-style: bold;
-    color: #DFF8FF;
-    background-color: rgba(20, 20, 22, 0.44);
-    border-width: 1px;
-    border-color: rgba(88, 220, 255, 0.44);
-    border-radius: 5px;
-    padding: 2px 8px;
-    margin: 0 6px 2px 0;
+    color: #EDF9FF;
+    background-color: rgba(8, 8, 9, 0.28);
+    border-width: 0px;
+    border-color: transparent;
+    border-radius: 3px;
+    padding: 1px 6px;
+    margin: 0 5px 1px 0;
+    text-shadow: 1px 1px 2px rgba(0, 0, 0, 0.72);
 }
 
 #CosmicMiniToastHost Label.cmt-chip--sustenance {
-    color: #82FFCA;
-    background-color: rgba(18, 18, 20, 0.42);
-    border-color: rgba(74, 245, 168, 0.50);
+    color: #A0FFD4;
+    background-color: rgba(8, 8, 9, 0.28);
+    border-width: 0px;
+    border-color: transparent;
 }
 
 #CosmicMiniToastHost Label.cmt-chip--thirst {
-    color: #8CEEFF;
-    background-color: rgba(18, 18, 20, 0.46);
-    border-color: rgba(84, 224, 255, 0.54);
+    color: #A6F2FF;
+    background-color: rgba(8, 8, 9, 0.28);
+    border-width: 0px;
+    border-color: transparent;
 }
 
 #CosmicMiniToastHost Label.cmt-chip--achievement,
 #CosmicMiniToastHost Label.cmt-chip--forge {
-    color: #FFE69C;
-    background-color: rgba(94, 62, 14, 0.44);
-    border-color: rgba(255, 206, 86, 0.52);
+    color: #FFEBAD;
+    background-color: rgba(8, 8, 9, 0.28);
+    border-width: 0px;
+    border-color: transparent;
 }
 
 #CosmicMiniToastHost Label.cmt-chip--gems {
-    color: #D2DCFF;
-    background-color: rgba(22, 22, 24, 0.46);
-    border-color: rgba(164, 184, 255, 0.52);
+    color: #DDE4FF;
+    background-color: rgba(8, 8, 9, 0.28);
+    border-width: 0px;
+    border-color: transparent;
 }
 
 #CosmicMiniToastHost Label.cmt-chip--warning,
 #CosmicMiniToastHost Label.cmt-chip--combat {
-    color: #FFB2B6;
-    background-color: rgba(112, 26, 36, 0.46);
-    border-color: rgba(255, 114, 120, 0.52);
+    color: #FFC2C6;
+    background-color: rgba(8, 8, 9, 0.28);
+    border-width: 0px;
+    border-color: transparent;
 }
 
-/* Barra luminosa fina de tempo restante na base do mini-modal */
+/* Barra discreta de 1px na base do aviso */
 #CosmicMiniToastHost .cmt-life-track {
     position: absolute;
     left: 0;
     right: 0;
     bottom: 0;
-    height: 2.5px;
-    background-color: rgba(255, 255, 255, 0.06);
+    height: 1px;
+    background-color: transparent;
 }
 
 #CosmicMiniToastHost .cmt-life-fill {
-    height: 100%;
+    height: 1px;
     width: 100%;
+    opacity: 0.45;
     background-color: #5EEBFF;
 }
 
