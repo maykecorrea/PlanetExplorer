@@ -445,7 +445,7 @@ namespace PlanetDiscover.Presentation.UI
         }
 
         /// <summary>Dock flutuante de 2 a 6 habilidades únicas da nave pilotada acima da barra central de vitais.</summary>
-        public const bool ShowFloatingUniqueSkillDock = true;
+        public static readonly bool ShowFloatingUniqueSkillDock = true;
 
         private void BuildDynamicUniqueSkillDock()
         {

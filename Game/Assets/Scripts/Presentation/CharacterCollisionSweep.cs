@@ -66,6 +66,9 @@ namespace PlanetDiscover.Presentation
             if (col == null || !col.enabled || col.isTrigger) return false;
             if (ShouldIgnore(col.transform, ignore)) return false;
             if (col.bounds.max.y <= groundY + maxStepUp + 0.02f) return false;
+            // Obstáculos explícitos (corrimãos, batentes, troncos) sempre bloqueiam, mesmo sob ancestral de horizonte/terreno.
+            if (col is TerrainCollider) return false;
+            if (SolidWorldPropColliders.HasNonWalkableBarrierToken(col.gameObject.name)) return true;
             // Terreno pisável (ZA_Chao_*, TerrainCollider...) não é parede: o piso é do grid/SampleGroundY.
             if (SolidWorldPropColliders.IsWalkableGroundCollider(col)) return false;
             return true;

@@ -1768,9 +1768,9 @@ namespace PlanetDiscover.Presentation
                 || rawName.IndexOf("QuebradoraSistemas", StringComparison.OrdinalIgnoreCase) >= 0) return "quebradora_sistemas";
             if (rawName.IndexOf("KieranAshvale", StringComparison.OrdinalIgnoreCase) >= 0
                 || rawName.IndexOf("MercenarioDimensional", StringComparison.OrdinalIgnoreCase) >= 0) return "mercenario_dimensional";
-            if (rawName.IndexOf("SeleneVaelor", StringComparison.OrdinalIgnoreCase) >= 0
-                || rawName.IndexOf("NoxianVaelor", StringComparison.OrdinalIgnoreCase) >= 0
-                || rawName.IndexOf("GemeosAnomalia", StringComparison.OrdinalIgnoreCase) >= 0) return "gemeos_anomalia";
+            if (rawName.IndexOf("SeleneVaelor", StringComparison.OrdinalIgnoreCase) >= 0) return "selene_vaelor";
+            if (rawName.IndexOf("NoxianVaelor", StringComparison.OrdinalIgnoreCase) >= 0) return "noxian_vaelor";
+            if (rawName.IndexOf("GemeosAnomalia", StringComparison.OrdinalIgnoreCase) >= 0) return "gemeos_anomalia";
             if (rawName.IndexOf("DarianLocke", StringComparison.OrdinalIgnoreCase) >= 0
                 || rawName.IndexOf("CorsarioEstelar", StringComparison.OrdinalIgnoreCase) >= 0) return "corsario_estelar";
 

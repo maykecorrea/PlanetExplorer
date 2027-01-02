@@ -230,8 +230,8 @@ jobs:
           # Node e reinstalado depois pelo setup-node.
           sudo rm -rf /opt/hostedtoolcache /usr/local/share/powershell /usr/share/swift /usr/local/julia* /usr/share/dotnet || true
           sudo rm -rf /home/packer /usr/local/lib/android || true
-          # Se /mnt nao for disco separado, recria /swapfile_unity limitado a 8 GB e reservando 14 GB livres no /
-          # para o output do player (~5,5-6,5 GB), blobs de shader e compactacao do ShaderCache.
+          # Se /mnt nao for disco separado, recria /swapfile_unity limitado a 14 GB e reservando 14 GB livres no /
+          # para o output do player (~9,4 GB), blobs de shader e compactacao do ShaderCache.
           if ! mountpoint -q /mnt; then
             if [ -f /swapfile_unity ]; then
               sudo swapoff /swapfile_unity || true
@@ -243,7 +243,7 @@ jobs:
             fi
             AVAIL_GB=$(df -BG --output=avail / | tail -n1 | tr -dc '0-9')
             EXTRA_GB=$((AVAIL_GB - RESERVE_GB))
-            if [ "$EXTRA_GB" -gt 8 ]; then EXTRA_GB=8; fi
+            if [ "$EXTRA_GB" -gt 14 ]; then EXTRA_GB=14; fi
             if [ "$EXTRA_GB" -lt 4 ]; then EXTRA_GB=4; fi
             echo "[Swap] Disco livre sem swap extra=${AVAIL_GB}G (reserva=${RESERVE_GB}G); criando swap extra de ${EXTRA_GB}G"
             sudo fallocate -l "${EXTRA_GB}G" /swapfile_unity || sudo dd if=/dev/zero of=/swapfile_unity bs=1G count="${EXTRA_GB}" status=none

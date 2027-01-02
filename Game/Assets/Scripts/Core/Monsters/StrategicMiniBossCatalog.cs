@@ -182,7 +182,7 @@ namespace PlanetDiscover.Core.Monsters
                 arenaNameEn: "Mirage Oasis (NW)",
                 shortLabelPt: "ESCORPIÃO",
                 shortLabelEn: "SCORPION",
-                gridX: 27, gridY: 7, yawDeg: 215f,
+                gridX: 31, gridY: 6, yawDeg: 215f,
                 patrolRadius: 6.5f, leashRadius: 28f,
                 level: 6,
                 namePt: "Arconte-Escorpião Carmesim", nameEn: "Crimson Scorpion Archon",

@@ -4906,9 +4906,20 @@ namespace PlanetDiscover.Presentation
                     ScanNearestInteractable();
                     if (firstLeap)
                     {
-                        ShowToast(PlanetDiscover.Core.LocalizationCatalog.T(
-                            "Salto da Fé concluído! Agora siga até a Entrada da Caverna com Valerius Korr!",
-                            "Leap of Faith complete! Now head to the Cave Entrance with Valerius Korr!"));
+                        bool valeriusRecruited = prog != null
+                            && (prog.ValeriusKorrRecruited || prog.IsPartyMember(PartyCompanionIds.ValeriusKorr));
+                        if (valeriusRecruited)
+                        {
+                            ShowToast(PlanetDiscover.Core.LocalizationCatalog.T(
+                                "Salto da Fé concluído! Agora siga até a Entrada da Caverna com Valerius Korr!",
+                                "Leap of Faith complete! Now head to the Cave Entrance with Valerius Korr!"));
+                        }
+                        else
+                        {
+                            ShowToast(PlanetDiscover.Core.LocalizationCatalog.T(
+                                "Salto da Fé concluído!",
+                                "Leap of Faith complete!"));
+                        }
                     }
                 });
         }

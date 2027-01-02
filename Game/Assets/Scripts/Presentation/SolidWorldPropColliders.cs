@@ -815,6 +815,19 @@ namespace PlanetDiscover.Presentation
         }
 
         /// <summary>
+        /// Obstáculos explícitos (corrimãos, batentes, troncos) que nunca viram piso pisável
+        /// por herança de um ancestral de terreno/horizonte (ex.: <c>ZA_HorizonteAAA</c>).
+        /// </summary>
+        private static readonly string[] NonWalkableBarrierTokens =
+        {
+            "railing", "corrimao", "handrail", "guardrail",
+            "pd_archsidejambs", "pd_trunkcollider"
+        };
+
+        internal static bool HasNonWalkableBarrierToken(string name) =>
+            !string.IsNullOrEmpty(name) && HasAny(NormalizePropName(name), NonWalkableBarrierTokens);
+
+        /// <summary>
         /// Chão/terreno pisável nunca é obstáculo da cápsula (o grid + SampleGroundY cuidam do piso). Sem isso o
         /// MeshCollider do terreno da zona A (bounds altos por causa das dunas) bloqueava subidas suaves: parede invisível.
         /// Cacheado por collider.
@@ -823,12 +836,15 @@ namespace PlanetDiscover.Presentation
         {
             if (col == null) return false;
             if (col is TerrainCollider) return true;
-            if (IsWalkableBridgeDeckName(col.gameObject.name)) return true;
+            string selfName = col.gameObject.name;
+            if (HasNonWalkableBarrierToken(selfName)) return false;
+            if (IsWalkableBridgeDeckName(selfName)) return true;
             int id = Unity67IdCompat.LegacyInstanceId(col);
             if (GroundCache.TryGetValue(id, out bool g)) return g;
             g = false;
             for (Transform t = col.transform; t != null; t = t.parent)
             {
+                if (HasNonWalkableBarrierToken(t.name)) break;
                 if (IsWalkableBridgeDeckName(t.name)) { g = true; break; }
                 if (IsSolidPropName(t.name)) break;
                 var c = CategoryFor(t.name, LargeSize);

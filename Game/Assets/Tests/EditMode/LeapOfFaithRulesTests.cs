@@ -210,6 +210,52 @@ namespace PlanetDiscover.Tests.EditMode
         }
 
         [Test]
+        public void CompleteValeriusLeapOfFaith_BeforeRecruitingValerius_MarksLeapWithoutChangingObjective()
+        {
+            var prog = new Chapter01TrilogyProgressState
+            {
+                ActiveMap = Chapter01MapId.Map1_KharDunSurface,
+                ActiveObjectiveText = Chapter01TrilogyProgressState.DefaultCrateraObjectiveText
+            };
+
+            Assert.IsFalse(prog.ValeriusKorrRecruited);
+            Assert.IsFalse(prog.CenarioBCaveUnlocked);
+            Assert.IsFalse(prog.NeedsValeriusLeapOfFaith);
+
+            Assert.IsTrue(prog.CompleteValeriusLeapOfFaith(), "First leap before recruitment must return true.");
+            Assert.IsTrue(prog.ValeriusLeapOfFaithCompleted, "Pre-recruitment leap must still be recorded as completed.");
+            Assert.IsFalse(prog.CenarioBCaveUnlocked, "Pre-recruitment leap must not unlock the cave.");
+            Assert.IsFalse(prog.NeedsValeriusLeapOfFaith);
+            Assert.AreEqual(Chapter01TrilogyProgressState.DefaultCrateraObjectiveText, prog.ActiveObjectiveText,
+                "Pre-recruitment leap must not overwrite ActiveObjectiveText with ValeriusNextObjectiveText.");
+            Assert.AreNotEqual(Chapter01TrilogyProgressState.ValeriusNextObjectiveText, prog.ActiveObjectiveText);
+
+            prog.ReconcileChronologicalState();
+            Assert.IsTrue(prog.ValeriusLeapOfFaithCompleted);
+            Assert.IsFalse(prog.CenarioBCaveUnlocked);
+            Assert.AreEqual(Chapter01TrilogyProgressState.DefaultCrateraObjectiveText, prog.ActiveObjectiveText);
+
+            Assert.IsFalse(prog.CompleteValeriusLeapOfFaith(), "Second call must remain idempotent.");
+
+            prog.RecruitValeriusKorrAtEastGate();
+            Assert.IsTrue(prog.ValeriusKorrRecruited);
+            Assert.IsTrue(prog.CenarioBCaveUnlocked);
+            Assert.IsFalse(prog.NeedsValeriusLeapOfFaith, "After recruiting Valerius with leap already done, leap must not be required again.");
+            Assert.AreEqual(Chapter01TrilogyProgressState.ValeriusNextObjectiveText, prog.ActiveObjectiveText,
+                "After recruiting Valerius, objective must advance straight to the cave entrance.");
+
+            var progPartyOnly = new Chapter01TrilogyProgressState
+            {
+                ActiveMap = Chapter01MapId.Map1_KharDunSurface,
+                ActiveObjectiveText = Chapter01TrilogyProgressState.ValeriusLeapOfFaithObjectiveText
+            };
+            progPartyOnly.PartyMemberIds.Add(PartyCompanionIds.ValeriusKorr);
+            Assert.IsTrue(progPartyOnly.CompleteValeriusLeapOfFaith());
+            Assert.IsTrue(progPartyOnly.CenarioBCaveUnlocked);
+            Assert.AreEqual(Chapter01TrilogyProgressState.ValeriusNextObjectiveText, progPartyOnly.ActiveObjectiveText);
+        }
+
+        [Test]
         public void EnterCenarioB_MarksValeriusLeapOfFaithCompleted()
         {
             var prog = new Chapter01TrilogyProgressState();

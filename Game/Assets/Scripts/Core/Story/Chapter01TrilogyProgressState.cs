@@ -114,9 +114,10 @@ namespace PlanetDiscover.Core.Story
         {
             bool firstTime = !ValeriusLeapOfFaithCompleted;
             ValeriusLeapOfFaithCompleted = true;
-            if (!CenarioBCaveUnlocked && (ValeriusKorrRecruited || IsPartyMember(PartyCompanionIds.ValeriusKorr)))
+            bool valeriusRecruited = ValeriusKorrRecruited || IsPartyMember(PartyCompanionIds.ValeriusKorr);
+            if (!CenarioBCaveUnlocked && valeriusRecruited)
                 CenarioBCaveUnlocked = true;
-            if (!Phase1Completed && ActiveMap == Chapter01MapId.Map1_KharDunSurface)
+            if (valeriusRecruited && !Phase1Completed && ActiveMap == Chapter01MapId.Map1_KharDunSurface)
                 ActiveObjectiveText = ValeriusNextObjectiveText;
             return firstTime;
         }

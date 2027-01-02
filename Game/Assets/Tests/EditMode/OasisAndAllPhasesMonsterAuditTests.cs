@@ -13,7 +13,7 @@ namespace PlanetDiscover.Tests.EditMode
     /// <summary>
     /// Guardas puro-Core EditMode (zero UnityEngine, zero Backend, zero Presentation) cobrindo:
     /// 1. Spawns secos do Oásis na Fase 1 (mb_escorpiao_carmesim, N1, L3 e todos Socket_Encounter_Z*)
-    ///    com folga mínima contra todas as Oasis_ShoreRock_*.
+    ///    com folga mínima contra todas as Oasis_ShoreRock_* e fora da água/espuma renderizadas do Oásis.
     /// 2. Travas de regressão estruturais de bounds medidos, LoS de ataque direto, detour de vantagem,
     ///    IsMounted do overlay de mini-bosses e blend aditivo de espuma do Oásis.
     /// 3. Auditoria de todos os monster_*.fbx.meta com clipAnimations explícitos (incluindo os 4 de
@@ -22,6 +22,14 @@ namespace PlanetDiscover.Tests.EditMode
     public sealed class OasisAndAllPhasesMonsterAuditTests
     {
         private const float MinShoreRockClearanceTiles = 1.2f;
+        private const float OasisCenterGridX = 24f;
+        private const float OasisCenterGridY = 7f;
+        private const float OasisWaterRadiusX = 10.5f;
+        private const float OasisWaterRadiusZ = 8.6f;
+        private const float OasisFoamOuterRadiusX = 11.4f;
+        private const float OasisFoamOuterRadiusZ = 9.5f;
+        private const float OasisOrganicWobble = 0.14f;
+        private const int OasisEllipseBoundarySamples = 720;
 
         private static readonly (string Name, float GridX, float GridY)[] OasisShoreRocks =
         {
@@ -158,6 +166,62 @@ namespace PlanetDiscover.Tests.EditMode
             }
         }
 
+        private static double OasisWobbleMod(double angleRad, double wobble)
+        {
+            if (wobble <= 0.0) return 1.0;
+            return 1.0 + wobble * (Math.Sin(angleRad * 3.0 + 0.5) * 0.6 + Math.Cos(angleRad * 5.0) * 0.4);
+        }
+
+        private static double ComputeOasisEllipseClearanceMeters(float gx, float gy, float rx, float rz, float wobble, out double normalizedRadius)
+        {
+            double ox = KharDunCenarioAGridData.GridToWorldX(OasisCenterGridX);
+            double oz = KharDunCenarioAGridData.GridToWorldZ(OasisCenterGridY);
+            double dx = KharDunCenarioAGridData.GridToWorldX(gx) - ox;
+            double dz = KharDunCenarioAGridData.GridToWorldZ(gy) - oz;
+
+            double angle = Math.Atan2(dz, dx);
+            double modAtPoint = OasisWobbleMod(angle, wobble);
+            double nx = dx / (rx * modAtPoint);
+            double nz = dz / (rz * modAtPoint);
+            normalizedRadius = Math.Sqrt(nx * nx + nz * nz);
+
+            double minDist = double.MaxValue;
+            for (int i = 0; i < OasisEllipseBoundarySamples; i++)
+            {
+                double a = (i / (double)OasisEllipseBoundarySamples) * (Math.PI * 2.0);
+                double mod = OasisWobbleMod(a, wobble);
+                double bx = Math.Cos(a) * rx * mod;
+                double bz = Math.Sin(a) * rz * mod;
+                double ddx = dx - bx;
+                double ddz = dz - bz;
+                double d = Math.Sqrt(ddx * ddx + ddz * ddz);
+                if (d < minDist) minDist = d;
+            }
+
+            return normalizedRadius < 1.0 ? -minDist : minDist;
+        }
+
+        private static void AssertOutsideOasisRenderedEllipse(
+            string label,
+            float gx,
+            float gy,
+            string surfaceName,
+            float rx,
+            float rz,
+            float wobble,
+            float minClearanceMeters)
+        {
+            double clearance = ComputeOasisEllipseClearanceMeters(gx, gy, rx, rz, wobble, out double normalizedRadius);
+            Assert.GreaterOrEqual(
+                normalizedRadius,
+                1.0,
+                $"{label} em ({gx:F2},{gy:F2}) esta dentro de {surfaceName} (rx={rx:F1}m, rz={rz:F1}m, wobble={wobble:F2}): ell={normalizedRadius:F3}, clearance={clearance:F2}m.");
+            Assert.GreaterOrEqual(
+                clearance,
+                minClearanceMeters,
+                $"{label} em ({gx:F2},{gy:F2}) esta a {clearance:F2}m de {surfaceName} (rx={rx:F1}m, rz={rz:F1}m, wobble={wobble:F2}), abaixo da folga minima {minClearanceMeters:F2}m.");
+        }
+
         private static bool StartsWith(byte[] data, byte[] prefix)
         {
             if (data.Length < prefix.Length) return false;
@@ -290,12 +354,23 @@ namespace PlanetDiscover.Tests.EditMode
         [Test]
         public void KharDunOasis_SpawnsAreDryWalkableAndClearOfShoreRocks()
         {
+            string root = ResolveRepoRoot();
+            string envSrc = ReadNormalized(root, "Game", "Assets", "Scripts", "Presentation", "Environment", "KharDunPhase1BiomeEnvironmentBuilder.cs");
+            string buildOasisBody = ExtractMethodBody(envSrc, @"private\s+void\s+BuildOasis\s*\([^)]*\)\s*\{", "BuildOasis");
+            StringAssert.Contains("KharDunCenarioAGridData.GridToWorldX(24f)", buildOasisBody);
+            StringAssert.Contains("KharDunCenarioAGridData.GridToWorldZ(7f)", buildOasisBody);
+            StringAssert.Contains("new Vector3(1f, 1f, 8.6f / 10.5f)", buildOasisBody);
+            StringAssert.Contains("CreateSubdividedDiscMesh(\"OasisWaterDisc_AAA\", 10.5f, rings: 12, sectors: 48)", buildOasisBody);
+            StringAssert.Contains("BuildOrganicDiscMesh(10.5f, 8.6f, 48, 0.14f)", buildOasisBody);
+            StringAssert.Contains("BuildOrganicRingMesh(8.8f, 11.4f, 7.1f, 9.5f, 48, 0.14f)", buildOasisBody);
+
             var grid = KharDunCenarioAGridData.Build();
             StrategicMiniBossCatalog.EnsureInitialized();
 
             // 1. Strategic mini-boss mb_escorpiao_carmesim
             var scorpion = StrategicMiniBossCatalog.GetBySpeciesId(StrategicMiniBossCatalog.IdEscorpiaoCarmesim);
             Assert.IsNotNull(scorpion, "Placement mb_escorpiao_carmesim ausente no StrategicMiniBossCatalog.");
+            Assert.IsNotNull(scorpion.Species, "Species de mb_escorpiao_carmesim ausente no StrategicMiniBossCatalog.");
             Assert.IsTrue(grid.Walkable[scorpion.GridX, scorpion.GridY],
                 $"mb_escorpiao_carmesim ({scorpion.GridX},{scorpion.GridY}) deve estar em tile Walkable.");
             Assert.IsFalse(grid.WaterTiles[scorpion.GridX, scorpion.GridY],
@@ -303,6 +378,15 @@ namespace PlanetDiscover.Tests.EditMode
             Assert.AreEqual(KharDunBiomeZone.Oasis, grid.Biomes[scorpion.GridX, scorpion.GridY],
                 $"mb_escorpiao_carmesim ({scorpion.GridX},{scorpion.GridY}) deve permanecer no bioma Oasis.");
             AssertClearOfOasisShoreRocks("mb_escorpiao_carmesim", scorpion.GridX, scorpion.GridY);
+            float scorpionHitR = scorpion.Species.HitRadiusMeters;
+            AssertOutsideOasisRenderedEllipse("mb_escorpiao_carmesim", scorpion.GridX, scorpion.GridY,
+                "Oasis_TurquoiseWater (pure)", OasisWaterRadiusX, OasisWaterRadiusZ, 0f, scorpionHitR);
+            AssertOutsideOasisRenderedEllipse("mb_escorpiao_carmesim", scorpion.GridX, scorpion.GridY,
+                "Oasis_TurquoiseWater (fallback wobble)", OasisWaterRadiusX, OasisWaterRadiusZ, OasisOrganicWobble, scorpionHitR);
+            AssertOutsideOasisRenderedEllipse("mb_escorpiao_carmesim", scorpion.GridX, scorpion.GridY,
+                "Oasis_ShoreFoam (pure)", OasisFoamOuterRadiusX, OasisFoamOuterRadiusZ, 0f, scorpionHitR);
+            AssertOutsideOasisRenderedEllipse("mb_escorpiao_carmesim", scorpion.GridX, scorpion.GridY,
+                "Oasis_ShoreFoam (wobble)", OasisFoamOuterRadiusX, OasisFoamOuterRadiusZ, OasisOrganicWobble, scorpionHitR);
 
             // 2. Sockets de Oasis: N1 (4) e L3 (1) + auditoria global de todo Socket_Encounter_Z*
             int n1Count = 0;
@@ -324,11 +408,23 @@ namespace PlanetDiscover.Tests.EditMode
                 {
                     n1Count++;
                     AssertClearOfOasisShoreRocks(socket.Name, socket.GridX, socket.GridY);
+                    AssertOutsideOasisRenderedEllipse(socket.Name, socket.GridX, socket.GridY,
+                        "Oasis_TurquoiseWater (pure)", OasisWaterRadiusX, OasisWaterRadiusZ, 0f, 0f);
+                    AssertOutsideOasisRenderedEllipse(socket.Name, socket.GridX, socket.GridY,
+                        "Oasis_TurquoiseWater (fallback wobble)", OasisWaterRadiusX, OasisWaterRadiusZ, OasisOrganicWobble, 0f);
+                    AssertOutsideOasisRenderedEllipse(socket.Name, socket.GridX, socket.GridY,
+                        "Oasis_ShoreFoam (pure)", OasisFoamOuterRadiusX, OasisFoamOuterRadiusZ, 0f, 0f);
                 }
                 else if (socket.Name.StartsWith("Socket_Encounter_ZL3_", StringComparison.Ordinal))
                 {
                     l3Count++;
                     AssertClearOfOasisShoreRocks(socket.Name, socket.GridX, socket.GridY);
+                    AssertOutsideOasisRenderedEllipse(socket.Name, socket.GridX, socket.GridY,
+                        "Oasis_TurquoiseWater (pure)", OasisWaterRadiusX, OasisWaterRadiusZ, 0f, 0f);
+                    AssertOutsideOasisRenderedEllipse(socket.Name, socket.GridX, socket.GridY,
+                        "Oasis_TurquoiseWater (fallback wobble)", OasisWaterRadiusX, OasisWaterRadiusZ, OasisOrganicWobble, 0f);
+                    AssertOutsideOasisRenderedEllipse(socket.Name, socket.GridX, socket.GridY,
+                        "Oasis_ShoreFoam (pure)", OasisFoamOuterRadiusX, OasisFoamOuterRadiusZ, 0f, 0f);
                 }
             }
 

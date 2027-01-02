@@ -469,7 +469,7 @@ namespace PlanetDiscover.Presentation.Vfx
             {
                 var b = _bursts[i];
                 if (b != null && b.Root != null)
-                    DestroyObject(b.Root);
+                    SafeDestroyObject(b.Root);
             }
             _bursts.Clear();
         }
@@ -481,13 +481,13 @@ namespace PlanetDiscover.Presentation.Vfx
                 foreach (var kv in _matCache)
                 {
                     if (kv.Value != null)
-                        DestroyObject(kv.Value);
+                        SafeDestroyObject(kv.Value);
                 }
                 _matCache.Clear();
             }
             if (_sharedQuadMesh != null)
             {
-                DestroyObject(_sharedQuadMesh);
+                SafeDestroyObject(_sharedQuadMesh);
                 _sharedQuadMesh = null;
             }
         }
@@ -497,7 +497,7 @@ namespace PlanetDiscover.Presentation.Vfx
             if (c == null) return;
             if (c.Root != null)
             {
-                DestroyObject(c.Root);
+                SafeDestroyObject(c.Root);
                 c.Root = null;
             }
             c.Layers.Clear();
@@ -660,7 +660,7 @@ namespace PlanetDiscover.Presentation.Vfx
                 if (b.Elapsed >= b.Duration)
                 {
                     if (b.Root != null)
-                        DestroyObject(b.Root);
+                        SafeDestroyObject(b.Root);
                     _bursts.RemoveAt(i);
                     continue;
                 }
@@ -1886,7 +1886,7 @@ namespace PlanetDiscover.Presentation.Vfx
             {
                 var old = _bursts[0];
                 if (old != null && old.Root != null)
-                    DestroyObject(old.Root);
+                    SafeDestroyObject(old.Root);
                 _bursts.RemoveAt(0);
             }
         }
@@ -2342,7 +2342,7 @@ namespace PlanetDiscover.Presentation.Vfx
             return Quaternion.LookRotation(-toCam.normalized, cam.transform.up);
         }
 
-        private static void DestroyObject(UnityEngine.Object obj)
+        private static void SafeDestroyObject(UnityEngine.Object obj)
         {
             if (obj == null) return;
             if (Application.isPlaying) Destroy(obj);

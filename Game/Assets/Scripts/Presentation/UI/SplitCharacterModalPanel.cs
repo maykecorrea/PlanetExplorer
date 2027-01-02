@@ -5,11 +5,13 @@ using PlanetDiscover.Core;
 using PlanetDiscover.Core.Base;
 using PlanetDiscover.Core.Combat;
 using PlanetDiscover.Core.Combat.FFXI;
+using PlanetDiscover.Core.Farming;
 using PlanetDiscover.Core.Items;
 using PlanetDiscover.Core.Localization;
 using PlanetDiscover.Core.Market;
 using PlanetDiscover.Core.UI;
 using UnityEngine;
+using UnityEngine.SceneManagement;
 using UnityEngine.UIElements;
 
 namespace PlanetDiscover.Presentation.UI
@@ -62,6 +64,7 @@ namespace PlanetDiscover.Presentation.UI
         private bool _isHandlingSessionStateChanged;
         private InventorySystem _lastRenderedInventoryRef;
         private ulong _lastRenderedInventoryGridHash;
+        private static PlanetSurfaceRenderer _cachedPlanetSurfaceRenderer;
         private bool _heroStagePreviewingOtherClass;
 
         private VisualElement _overlay;
@@ -536,11 +539,35 @@ namespace PlanetDiscover.Presentation.UI
                 MixHash(ref h, -2);
             }
 
-            bool farmModeEligible = session != null
-                && session.CurrentMode == GameModeState.FarmAndExplore
-                && !session.IsInChapter01KharDun
-                && session.IsActivePlanetConquered;
-            MixHash(ref h, farmModeEligible ? 1 : 0);
+            bool isFarmMode = session != null && session.CurrentMode == GameModeState.FarmAndExplore;
+            bool isInChapter01KharDun = session != null && session.IsInChapter01KharDun;
+            bool isActivePlanetConquered = session != null && session.IsActivePlanetConquered;
+            Scene activeScene = SceneManager.GetActiveScene();
+            string activeSceneName = activeScene.name;
+            bool isBaseScene = FarmMenuAvailabilityRules.IsPlanetaryBaseScene(activeSceneName);
+            bool squadActive = PlanetDiscover.Presentation.SquadBattle.SquadBattleLauncher.IsActive;
+            bool surfaceVisible = false;
+            bool farmMenuAvailable = false;
+            if (isFarmMode && !isInChapter01KharDun && isActivePlanetConquered && isBaseScene && !squadActive)
+            {
+                if (_cachedPlanetSurfaceRenderer == null || _cachedPlanetSurfaceRenderer.gameObject.scene != activeScene)
+                    _cachedPlanetSurfaceRenderer = FindFirstObjectByType<PlanetSurfaceRenderer>(FindObjectsInactive.Include);
+                surfaceVisible = _cachedPlanetSurfaceRenderer != null && _cachedPlanetSurfaceRenderer.IsWorldVisible;
+                farmMenuAvailable = FarmMenuAvailabilityRules.IsFarmMenuAvailable(
+                    isFarmMode,
+                    isInChapter01KharDun,
+                    isActivePlanetConquered,
+                    activeSceneName,
+                    squadActive,
+                    surfaceVisible);
+            }
+            MixHash(ref h, farmMenuAvailable ? 1 : 0);
+            MixHash(ref h, isFarmMode ? 1 : 0);
+            MixHash(ref h, isInChapter01KharDun ? 1 : 0);
+            MixHash(ref h, isActivePlanetConquered ? 1 : 0);
+            MixHash(ref h, isBaseScene ? 1 : 0);
+            MixHash(ref h, squadActive ? 1 : 0);
+            MixHash(ref h, surfaceVisible ? 1 : 0);
 
             return h;
         }
