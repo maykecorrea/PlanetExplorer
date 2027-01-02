@@ -1,0 +1,6 @@
+path=Game/Assets/Scripts/Presentation/SquadBattle/SquadBattleController.cs
+agent=mira
+task=simplify-conquest-rts-top-hud
+branch=agent/mira/simplify-conquest-rts-top-hud
+since=2027-01-02T00:09:59Z
+expires=1798877399
