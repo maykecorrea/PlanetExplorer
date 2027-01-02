@@ -198,7 +198,7 @@ namespace PlanetDiscover.Presentation
             if (p == null) { _seq = Seq.None; return; }
             KharDunPillarPuzzle.ApplyPartnerSolve(p);
             for (int i = 0; i < 4; i++) _glows[i]?.SetState(PillarGlowState.Activated, p.CenarioBPillarChosenSymbols[i], animate: true);
-            _scene.Toast("Valerius gira os pilares um a um: [C] → [◇] → [^^] → [C*].");
+            _scene.Toast("Valerius ativa os pilares um a um: [C] → [◇] → [^^] → [C*].");
             BeginSeq(Seq.CorrectFlash, 1.0f);
         }
 

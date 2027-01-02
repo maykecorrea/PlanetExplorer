@@ -8491,6 +8491,12 @@ namespace PlanetDiscover.Backend
         {
             if (CenarioCBossDilemma == null) CenarioCBossDilemma = new KharDunCenarioCBossDilemmaState();
             string cue = CenarioCBossDilemma.OnBossDefeated();
+            if (MainStory != null && MainStory.CurrentChapterIndex == 1)
+            {
+                MainStory.ChapterBossDefeated = true;
+                MainStoryChroniclesCatalog.NotifyProgress(MainStory, ChronicleStageObjectiveType.WinTacticalBattles, 1);
+                MainStoryChroniclesCatalog.NotifyProgress(MainStory, ChronicleStageObjectiveType.DefeatChapterBoss, 1);
+            }
             OnChapter01VideoCue?.Invoke(cue);
         }
 
@@ -11313,8 +11319,15 @@ namespace PlanetDiscover.Backend
             if (stance == ChapterConsequenceStance.None)
                 return ActionResult.Fail("Selecione uma postura válida (Atalho, Provação da Compaixão ou Terceira Via).");
 
+            if (!MainStory.ChapterPuzzleSolved && HasSolvedWorldEnigmaForChapter(ch.ChapterIndex))
+                MainStory.ChapterPuzzleSolved = true;
+
             if (stance == ChapterConsequenceStance.AwakenedThirdWay && !MainStory.ChapterPuzzleSolved)
-                return ActionResult.Fail($"Resolva primeiro o Enigma Integrado ('{ch.PuzzleTitle}') para despertar a Terceira Via!");
+            {
+                if (ch.ChapterIndex == 1)
+                    return ActionResult.Fail($"Resolva primeiro o Enigma Integrado ('{ch.PuzzleTitle}') na fase 3D (Cenário B · Caverna dos 4 Pilares) para despertar a Terceira Via!");
+                return ActionResult.Fail($"Resolva primeiro o Enigma Integrado ('{ch.PuzzleTitle}') na fase 3D de {ch.WorldName} para despertar a Terceira Via!");
+            }
 
             // Evita burlar a horda/formação tática vencendo uma luta fraca antes de trocar para Horda Brutal ou Terceira Via
             if ((stance == ChapterConsequenceStance.CompassionBrutalHorde || stance == ChapterConsequenceStance.AwakenedThirdWay) &&
@@ -11359,13 +11372,13 @@ namespace PlanetDiscover.Backend
             return ActionResult.Success(msg);
         }
 
-        private bool HasSolvedWorldEnigmaForChapter(int chapterIndex)
+        public bool HasSolvedWorldEnigmaForChapter(int chapterIndex)
         {
             switch (chapterIndex)
             {
                 case 1:
-                    return (Chapter01Trilogy != null && Chapter01Trilogy.CenarioBPillarPuzzleSolved)
-                        || (Chapter01 != null && Chapter01.Fragment1Collected);
+                    return (Chapter01Trilogy != null && (Chapter01Trilogy.CenarioBPillarPuzzleSolved || Chapter01Trilogy.CenarioBCrystalBridgeMaterialized))
+                        || (Chapter01 != null && (Chapter01.PillarPuzzleSolved || Chapter01.Fragment1Collected));
                 case 2:
                     return PlanetDiscover.Core.VaelMora.VaelMoraProgress.FromSaveString(VaelMoraProgressSerialized).TempleSolved;
                 case 3:
@@ -11411,6 +11424,8 @@ namespace PlanetDiscover.Backend
                 && !MainStory.ChapterPuzzleSolved
                 && !HasSolvedWorldEnigmaForChapter(ch.ChapterIndex))
             {
+                if (ch.ChapterIndex == 1)
+                    return ActionResult.Fail("Resolva o enigma 'Símbolos dos Pilares' na fase 3D (Cenário B · Caverna dos 4 Pilares: 1º NE → 2º SE → 3º NW → 4º SW · C · ◇ · ^^ · C*) antes de liberar a Terceira Via!");
                 return ActionResult.Fail($"Resolva o enigma '{ch.PuzzleTitle}' diretamente na fase 3D de {ch.WorldName} antes de liberar a Terceira Via!");
             }
 
@@ -11429,6 +11444,12 @@ namespace PlanetDiscover.Backend
             Log(msg);
             OnStateChanged?.Invoke();
             return ActionResult.Success(msg);
+        }
+
+        public void SyncMainStoryChapterOnline()
+        {
+            var puzzlePayload = StoryBackendApiClient.BuildCurrentChapterPayload(this);
+            TrySyncStoryOnline((api, token) => api.SyncChapterDetailed(token, puzzlePayload, blocking: false, null));
         }
 
         public ActionResult StartCurrentMainStoryBossEncounter()
@@ -12875,7 +12896,7 @@ namespace PlanetDiscover.Backend
             if (solved)
             {
                 if (MainStory != null) MainStory.ChapterPuzzleSolved = true;
-                string okMsg = "ORDEM CORRETA (Direita → Esquerda: C · ◇ · ↑ · ⟁)! A Ponte de Luz se materializou sobre o abismo!";
+                string okMsg = "ORDEM CORRETA (1º NE → 2º SE → 3º NW → 4º SW: C · ◇ · ^^ · C*)! A Ponte de Cristal se materializou sobre o abismo!";
                 Log(okMsg);
                 OnStateChanged?.Invoke();
                 return ActionResult.Success(okMsg);

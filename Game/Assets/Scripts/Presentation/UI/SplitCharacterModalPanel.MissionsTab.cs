@@ -163,6 +163,7 @@ namespace PlanetDiscover.Presentation.UI
         private string _missionsFallbackObjective = "";
         private string _missionsToastText = "";
         private bool _missionsToastIsError;
+        private bool _suppressMissionsToastClearOnNextDetach;
         private Label _missionsToastLabel;
 
         /// <summary>Define objetivo de fallback vindo da cena atual (ex.: fase ou estação orbital).</summary>
@@ -216,12 +217,26 @@ namespace PlanetDiscover.Presentation.UI
 
         private void BuildMissionsView(VisualElement parent)
         {
+            _suppressMissionsToastClearOnNextDetach = false;
+
             var s = ResolveSession();
             if (s != null && s.DailyMissions != null && s.Clock != null && s.Galaxy != null)
                 DailyMissionSystem.EnsureBoardForDay(s.DailyMissions, s.Clock.Day, s.Galaxy.GalaxySeed);
+            if (s != null)
+                s.SynchronizeChronologicalStoryProgress();
 
             var root = new VisualElement { name = "missions_journal_root" };
             root.AddToClassList("pd-missions-root");
+            root.RegisterCallback<DetachFromPanelEvent>(_ =>
+            {
+                if (_suppressMissionsToastClearOnNextDetach)
+                {
+                    _suppressMissionsToastClearOnNextDetach = false;
+                    return;
+                }
+                _missionsToastText = "";
+                _missionsToastIsError = false;
+            });
             EnsureMissionsStylesheet(root);
 
             var backdrop = new VisualElement { name = "missions_journal_backdrop", pickingMode = PickingMode.Ignore };
@@ -749,6 +764,7 @@ namespace PlanetDiscover.Presentation.UI
                 {
                     var r = s.ChooseChapter2BearerIdentity(false);
                     SetMissionsToast(r.Message, !r.Ok);
+                    _suppressMissionsToastClearOnNextDetach = true;
                     RefreshActiveTabContent();
                 });
                 keepBtn.name = "missions_bearer_keep_btn";
@@ -758,6 +774,7 @@ namespace PlanetDiscover.Presentation.UI
                 {
                     var r = s.ChooseChapter2BearerIdentity(true);
                     SetMissionsToast(r.Message, !r.Ok);
+                    _suppressMissionsToastClearOnNextDetach = true;
                     RefreshActiveTabContent();
                 });
                 angBtn.name = "missions_bearer_angelica_btn";
@@ -791,6 +808,7 @@ namespace PlanetDiscover.Presentation.UI
                 {
                     var r = s.StartCurrentMainStoryBossEncounter();
                     SetMissionsToast(r.Message, !r.Ok);
+                    _suppressMissionsToastClearOnNextDetach = true;
                     RefreshActiveTabContent();
                 });
                 bossBtn.name = "missions_start_chapter_boss_btn";
@@ -806,6 +824,7 @@ namespace PlanetDiscover.Presentation.UI
                 {
                     var r = s.ClaimCurrentMainStoryChapter();
                     SetMissionsToast(r.Message, !r.Ok);
+                    _suppressMissionsToastClearOnNextDetach = true;
                     RefreshActiveTabContent();
                 },
                 glowActive: ready,
@@ -824,9 +843,14 @@ namespace PlanetDiscover.Presentation.UI
             var sideCol = new VisualElement();
             sideCol.AddToClassList("pd-missions-col-side");
 
-            if (!string.IsNullOrWhiteSpace(ch.PuzzleTitle))
+            bool hasChapterPuzzle = !string.IsNullOrWhiteSpace(ch.PuzzleTitle);
+            bool chapterPuzzleSolved = hasChapterPuzzle
+                && s.MainStory != null
+                && (s.MainStory.ChapterPuzzleSolved || s.HasSolvedWorldEnigmaForChapter(ch.ChapterIndex));
+
+            if (hasChapterPuzzle)
             {
-                bool solved = s.MainStory != null && s.MainStory.ChapterPuzzleSolved;
+                bool solved = chapterPuzzleSolved;
                 var puzCard = CreateMissionsCard(ready: solved);
                 puzCard.name = "missions_enigma_card";
                 puzCard.Add(CreateMissionsTagRow("ENIGMA INTEGRADO", solved ? "✓ DECIFRADO" : "PENDENTE", cyan: !solved, emerald: solved));
@@ -851,16 +875,45 @@ namespace PlanetDiscover.Presentation.UI
 
                 if (!solved)
                 {
-                    var puzAct = new VisualElement { style = { flexDirection = FlexDirection.Row, justifyContent = Justify.FlexEnd, marginTop = 4 } };
-                    var puzBtn = CreateMissionsCtaButton("DECIFRAR ENIGMA", "pd-missions-cta-cyan", () =>
+                    bool requires3DPhase = UnityEngine.Application.isPlaying && ch.ChapterIndex >= 1 && ch.ChapterIndex <= 10;
+                    if (requires3DPhase)
                     {
-                        var r = s.SolveCurrentMainStoryPuzzle();
-                        SetMissionsToast(r.Message, !r.Ok);
-                        RefreshActiveTabContent();
-                    });
-                    puzBtn.name = "missions_solve_puzzle_btn";
-                    puzAct.Add(puzBtn);
-                    puzCard.Add(puzAct);
+                        string reqText = ch.ChapterIndex == 1
+                            ? "Requer conclusão na fase 3D · Cenário B (Caverna dos 4 Pilares)"
+                            : $"Requer conclusão na fase 3D de {ch.WorldName}";
+                        var reqLbl = new Label(reqText);
+                        reqLbl.AddToClassList("pd-missions-card-subtitle");
+                        reqLbl.style.color = new Color(245f / 255f, 206f / 255f, 120f / 255f, 1f);
+                        reqLbl.style.marginTop = 2;
+                        reqLbl.style.marginBottom = 4;
+                        puzCard.Add(reqLbl);
+
+                        var puzAct = new VisualElement { style = { flexDirection = FlexDirection.Row, justifyContent = Justify.FlexEnd, marginTop = 4 } };
+                        string hint = ch.ChapterIndex == 1
+                            ? "Vá ao Cenário B (Caverna dos 4 Pilares) e ative: 1º NE (C) → 2º SE (◇) → 3º NW (^^) → 4º SW (C*)."
+                            : $"Resolva o enigma '{ch.PuzzleTitle}' na fase 3D de {ch.WorldName} para liberar a Terceira Via.";
+                        var puzBtn = CreateMissionsCtaButton("RESOLVER NA FASE 3D", "pd-missions-cta-amber-hint", () =>
+                        {
+                            SetMissionsToast(hint, isError: false);
+                        });
+                        puzBtn.name = "missions_solve_puzzle_btn";
+                        puzAct.Add(puzBtn);
+                        puzCard.Add(puzAct);
+                    }
+                    else
+                    {
+                        var puzAct = new VisualElement { style = { flexDirection = FlexDirection.Row, justifyContent = Justify.FlexEnd, marginTop = 4 } };
+                        var puzBtn = CreateMissionsCtaButton("DECIFRAR ENIGMA", "pd-missions-cta-cyan", () =>
+                        {
+                            var r = s.SolveCurrentMainStoryPuzzle();
+                            SetMissionsToast(r.Message, !r.Ok);
+                            _suppressMissionsToastClearOnNextDetach = true;
+                            RefreshActiveTabContent();
+                        });
+                        puzBtn.name = "missions_solve_puzzle_btn";
+                        puzAct.Add(puzBtn);
+                        puzCard.Add(puzAct);
+                    }
                 }
                 sideCol.Add(puzCard);
             }
@@ -902,7 +955,8 @@ namespace PlanetDiscover.Presentation.UI
                     dilCard, s, ChapterConsequenceStance.AwakenedThirdWay,
                     "Terceira Via (Requer Enigma)",
                     !string.IsNullOrWhiteSpace(ch.AnchorSpec.ThirdWayOptionLabel) ? ch.AnchorSpec.ThirdWayOptionLabel : "Use o Enigma decifrado para vencer com maestria tática.",
-                    "pd-missions-stance-thirdway");
+                    "pd-missions-stance-thirdway",
+                    locked: hasChapterPuzzle && !chapterPuzzleSolved);
 
                 sideCol.Add(dilCard);
             }
@@ -1216,18 +1270,21 @@ namespace PlanetDiscover.Presentation.UI
             ChapterConsequenceStance stance,
             string title,
             string desc,
-            string toneClass)
+            string toneClass,
+            bool locked = false)
         {
             bool selected = s.MainStory != null && s.MainStory.SelectedChapterStance == stance;
             var btn = new Button(() =>
             {
                 var r = s.SelectMainStoryStance(stance);
                 SetMissionsToast(r.Message, !r.Ok);
+                _suppressMissionsToastClearOnNextDetach = true;
                 RefreshActiveTabContent();
             })
             { text = "" };
             btn.AddToClassList("pd-missions-stance-btn");
             btn.AddToClassList(toneClass);
+            if (locked) btn.AddToClassList("pd-missions-stance-locked");
             if (selected) btn.AddToClassList("pd-missions-stance-selected");
 
             var tLbl = new Label(selected ? $"✓ {title} (ATIVA)" : title) { pickingMode = PickingMode.Ignore };
@@ -1330,6 +1387,7 @@ namespace PlanetDiscover.Presentation.UI
                     {
                         var r = s.ClaimDailyCompletionChest();
                         SetMissionsToast(r.Message, !r.Ok);
+                        _suppressMissionsToastClearOnNextDetach = true;
                         RefreshActiveTabContent();
                     },
                     glowActive: true,
@@ -1449,6 +1507,7 @@ namespace PlanetDiscover.Presentation.UI
                         {
                             var r = s.ClaimDailyMission(tid);
                             SetMissionsToast(r.Message, !r.Ok);
+                            _suppressMissionsToastClearOnNextDetach = true;
                             RefreshActiveTabContent();
                         },
                         glowActive: true,
@@ -1659,6 +1718,7 @@ namespace PlanetDiscover.Presentation.UI
                     {
                         var r = s.WatchCrewDialogueScene(sid);
                         SetMissionsToast(r.Message, !r.Ok);
+                        _suppressMissionsToastClearOnNextDetach = true;
                         RefreshActiveTabContent();
                     });
                 watchBtn.name = "missions_watch_crew_scene_btn";
@@ -1905,6 +1965,7 @@ namespace PlanetDiscover.Presentation.UI
                     {
                         var r = s.ClaimCurrentStoryQuest();
                         SetMissionsToast(r.Message, !r.Ok);
+                        _suppressMissionsToastClearOnNextDetach = true;
                         RefreshActiveTabContent();
                     }));
                 }
@@ -2080,6 +2141,7 @@ namespace PlanetDiscover.Presentation.UI
                     {
                         var r = s.ClaimSideQuest(qid);
                         SetMissionsToast(r.Message, !r.Ok);
+                        _suppressMissionsToastClearOnNextDetach = true;
                         RefreshActiveTabContent();
                     },
                     glowActive: true,
@@ -2093,6 +2155,7 @@ namespace PlanetDiscover.Presentation.UI
                 {
                     var r = s.AcceptSideQuest(qid);
                     SetMissionsToast(r.Message, !r.Ok);
+                    _suppressMissionsToastClearOnNextDetach = true;
                     RefreshActiveTabContent();
                 }));
             }

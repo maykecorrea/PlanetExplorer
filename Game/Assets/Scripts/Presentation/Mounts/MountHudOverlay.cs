@@ -260,17 +260,19 @@ namespace PlanetDiscover.Presentation.Mounts
 
             EnsureUi();
 
-            if (!_isSceneAllowed)
+            if (!ShouldDisplayOverlay())
             {
                 SetPopoverOpen(false, instant: true);
                 if (_canvas != null)
                 {
                     _canvas.enabled = false;
                 }
-                return;
+                if (!_isSceneAllowed)
+                {
+                    return;
+                }
             }
-
-            if (_canvas != null)
+            else if (_canvas != null)
             {
                 _canvas.enabled = true;
             }
@@ -310,9 +312,25 @@ namespace PlanetDiscover.Presentation.Mounts
             RefreshVisuals();
         }
 
+        private bool ShouldDisplayOverlay() => _isSceneAllowed && !MenuOpenState.IsAnyFullMenuOpen;
+
         private void Update()
         {
             if (_canvas == null || !_isSceneAllowed)
+            {
+                return;
+            }
+
+            bool show = ShouldDisplayOverlay();
+            if (_canvas.enabled != show)
+            {
+                _canvas.enabled = show;
+                if (!show)
+                {
+                    SetPopoverOpen(false, instant: true);
+                }
+            }
+            if (!show)
             {
                 return;
             }
@@ -360,8 +378,8 @@ namespace PlanetDiscover.Presentation.Mounts
             }
 
             _isSceneAllowed = MountCatalog.IsMountAllowedInScene(_sceneName);
-            _canvas.enabled = _isSceneAllowed;
-            if (!_isSceneAllowed)
+            _canvas.enabled = ShouldDisplayOverlay();
+            if (!_isSceneAllowed || !_canvas.enabled)
             {
                 SetPopoverOpen(false, instant: true);
                 return;

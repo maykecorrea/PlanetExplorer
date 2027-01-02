@@ -1522,6 +1522,7 @@ namespace PlanetDiscover.Presentation
             if (Session?.MainStory != null && Session.MainStory.CurrentChapterIndex == 1)
                 Session.MainStory.ChapterPuzzleSolved = true;
             Session?.SynchronizeChronologicalStoryProgress();
+            Session?.SyncMainStoryChapterOnline();
             SyncSceneVisualsWithProgress();
             RefreshPropNavigationBlocks();
             Session?.NotifyStateChanged();
@@ -5008,6 +5009,8 @@ namespace PlanetDiscover.Presentation
                 if (solved && Session.MainStory != null && Session.MainStory.CurrentChapterIndex == 1)
                     Session.MainStory.ChapterPuzzleSolved = true;
                 Session.SynchronizeChronologicalStoryProgress();
+                if (solved)
+                    Session.SyncMainStoryChapterOnline();
                 SyncSceneVisualsWithProgress();
                 Session.NotifyStateChanged();
                 ShowToast(solved

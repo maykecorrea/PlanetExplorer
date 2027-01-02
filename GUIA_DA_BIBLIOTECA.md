@@ -1498,3 +1498,9 @@ Pasta: `Game/Assets/Scripts/Core/` e `Core/Story/`
 | Arquivo / Pasta | Papel |
 | :--- | :--- |
 | `Game/Assets/Tests/EditMode/HudQuestTrackerCleanAndClaimTests.cs` (`+ .meta`, GUID `7c79c2a53ff44239af0b462c9373151a`) | Travas EditMode puro-Core validando `PickingMode.Ignore` em overlays full-screen (fim do bloqueio de clique em `RESGATAR`), paleta obsidiana sem azul-escuro em `HudQuestTrackerCard`/`Model`, tolerância a nulos em `DailyMissionSystem` e ordem de flags/persistência em `GameSession`. |
+
+### Correção do Enigma, Progresso e Layout do Capítulo I em MISSÕES (2027-01-01)
+
+| Arquivo / Pasta | Papel |
+| :--- | :--- |
+| `Game/Assets/Tests/EditMode/MissionsChapter1EnigmaAndLayoutTests.cs` (`+ .meta`, GUID `318c9c77e4494cfda3b6f0ec82d56245`) | Suíte EditMode puro-Core validando catálogo do Cap. I (`anu_01_khar_dun`) sem `Bocca`/glifo `U+27C1`, flags de `VerifyCenarioBPillars` e `HasSolvedWorldEnigmaForChapter(1)`, avanço via `CompleteCenarioCBossAndPlayTremorVideo`, ocultação do `MountHudOverlay` atrás de menus, combate Khar-Dûn, `SyncMainStoryChapterOnline()`, `MissionsTab.cs` e ausência de cast azul-escuro/especificidade em `MissionsJournalTab.uss`. |

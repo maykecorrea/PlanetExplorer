@@ -30,7 +30,7 @@ namespace PlanetDiscover.Core.Story
     /// <summary>
     /// Os 4 símbolos gravados nas 4 faces de cada Pilar de Luz e inscritos no chão da clareira.
     /// Ordem correta lida DA DIREITA PARA A ESQUERDA (Pilar 1 -> Pilar 4):
-    /// 1) ArcC ("C") -> 2) DiamondPrism ("◇") -> 3) DestinyArrow ("↑") -> 4) JaggedC ("C mastigado / ⟁")
+    /// 1) ArcC ("C") -> 2) DiamondPrism ("◇") -> 3) DestinyArrow ("^^") -> 4) JaggedC ("C mastigado / C*")
     /// </summary>
     public enum CavernPillarSymbol
     {
@@ -102,7 +102,7 @@ namespace PlanetDiscover.Core.Story
         public static readonly float[] PillarWorldZ = { 3.2f, 4.8f, 4.8f, 3.2f };
 
         // Sequência correta lida DA DIREITA PARA A ESQUERDA:
-        // Pilar 1 (Direita) = C | Pilar 2 = ◇ | Pilar 3 = ↑ | Pilar 4 (Esquerda) = C Mastigado (⟁)
+        // Pilar 1 (Direita) = C | Pilar 2 = ◇ | Pilar 3 = ^^ | Pilar 4 (Esquerda) = C Mastigado (C*)
         public static readonly CavernPillarSymbol[] SolutionRightToLeft =
         {
             CavernPillarSymbol.ArcC,

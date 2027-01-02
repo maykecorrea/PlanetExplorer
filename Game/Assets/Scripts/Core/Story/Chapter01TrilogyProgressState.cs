@@ -134,7 +134,7 @@ namespace PlanetDiscover.Core.Story
         }
 
         /// <summary>
-        /// Verifica se os 4 Pilares estão alinhados na sequência exata (0=C, 1=◇, 2=↑, 3=⟁).
+        /// Verifica se os 4 Pilares estão alinhados na sequência exata (0=C, 1=◇, 2=^^, 3=C*; 1º NE → 2º SE → 3º NW → 4º SW, conforme KharDunPillarPuzzleData).
         /// Se sim, materializa a Ponte de Cristal; se errado, dispara emboscada de Monstros de Pedra do teto!
         /// </summary>
         public bool VerifyCenarioBPillars(out bool triggeredStoneAmbush)
@@ -149,6 +149,7 @@ namespace PlanetDiscover.Core.Story
             if (solved)
             {
                 triggeredStoneAmbush = false;
+                CenarioBPillarPuzzleSolved = true;
                 CenarioBCrystalBridgeMaterialized = true;
                 ActiveObjectiveText = "Ponte de Cristal materializada sobre o Precipício! Atravesse até a Ilha Central e pegue o Cristal Flutuante.";
                 return true;

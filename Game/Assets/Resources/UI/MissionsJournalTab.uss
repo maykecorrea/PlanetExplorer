@@ -152,6 +152,7 @@
     -unity-font-style: bold;
     letter-spacing: 1.8px;
     color: rgb(236, 200, 120);
+    white-space: normal;
 }
 
 .pd-missions-hero-title {
@@ -160,6 +161,7 @@
     color: rgb(255, 246, 214);
     letter-spacing: 0.7px;
     text-shadow: 0 2px 6px rgba(0, 0, 0, 0.92);
+    white-space: normal;
 }
 
 .pd-missions-hero-objective {
@@ -182,6 +184,7 @@
     letter-spacing: 1.2px;
     color: rgb(236, 200, 122);
     margin-bottom: 5px;
+    white-space: normal;
 }
 
 .pd-missions-fragments-row {
@@ -201,7 +204,7 @@
 
 .pd-missions-shard-off {
     background-color: rgba(10, 10, 10, 0.85);
-    border-color: rgba(112, 152, 198, 0.42);
+    border-color: rgba(168, 158, 138, 0.42);
 }
 
 .pd-missions-shard-on {
@@ -236,6 +239,7 @@
     font-size: 11px;
     -unity-font-style: bold;
     color: rgb(236, 244, 255);
+    white-space: normal;
 }
 
 /* ============================================================================
@@ -249,38 +253,42 @@
     margin-bottom: 9px;
 }
 
-.pd-missions-subtab-btn {
+.pd-root .pd-missions-root Button.pd-missions-subtab-btn {
     flex-direction: row;
     align-items: center;
     justify-content: center;
     flex-grow: 1;
     flex-shrink: 1;
     min-width: 112px;
-    height: 36px;
+    min-height: 36px;
+    height: auto;
     margin-right: 6px;
     margin-bottom: 4px;
+    padding-top: 4px;
+    padding-bottom: 4px;
     padding-left: 8px;
     padding-right: 8px;
+    white-space: normal;
     border-radius: 9px;
     border-width: 1.4px;
-    border-color: rgba(84, 136, 196, 0.38);
+    border-color: rgba(148, 148, 150, 0.38);
     background-color: rgba(7, 7, 7, 0.88);
     transition-property: scale, background-color, border-color;
     transition-duration: 0.14s, 0.14s, 0.14s;
 }
 
-.pd-missions-subtab-btn:hover {
+.pd-root .pd-missions-root Button.pd-missions-subtab-btn:hover {
     background-color: rgba(18, 18, 18, 0.94);
     border-color: rgba(110, 224, 255, 0.68);
     scale: 1.008 1.008;
 }
 
-.pd-missions-subtab-btn-active {
+.pd-root .pd-missions-root Button.pd-missions-subtab-btn-active {
     background-color: rgba(24, 24, 26, 0.96);
     border-color: rgb(246, 202, 98);
 }
 
-.pd-missions-subtab-btn-active:hover {
+.pd-root .pd-missions-root Button.pd-missions-subtab-btn-active:hover {
     background-color: rgba(34, 34, 36, 0.98);
     border-color: rgb(255, 224, 138);
 }
@@ -290,6 +298,7 @@
     -unity-font-style: bold;
     letter-spacing: 0.7px;
     color: rgb(192, 214, 240);
+    white-space: normal;
 }
 
 .pd-missions-subtab-btn-active .pd-missions-subtab-label {
@@ -309,6 +318,7 @@
     font-size: 10px;
     -unity-font-style: bold;
     color: rgb(6, 24, 18);
+    white-space: normal;
 }
 
 .pd-missions-subtab-icon {
@@ -319,18 +329,18 @@
     -unity-background-scale-mode: scale-to-fit;
 }
 
-.pd-missions-subtab-btn-historical {
+.pd-root .pd-missions-root Button.pd-missions-subtab-btn-historical {
     border-color: rgba(255, 120, 200, 0.36);
     background-color: rgba(12, 9, 12, 0.92);
 }
 
-.pd-missions-subtab-btn-historical:hover {
+.pd-root .pd-missions-root Button.pd-missions-subtab-btn-historical:hover {
     background-color: rgba(24, 16, 22, 0.96);
     border-color: rgba(255, 148, 213, 0.78);
 }
 
-.pd-missions-subtab-btn-historical-active,
-.pd-missions-subtab-btn-historical-active:hover {
+.pd-root .pd-missions-root Button.pd-missions-subtab-btn-historical-active,
+.pd-root .pd-missions-root Button.pd-missions-subtab-btn-historical-active:hover {
     background-color: rgba(14, 11, 14, 0.98);
     border-color: rgba(255, 120, 200, 0.94);
     border-bottom-width: 2px;
@@ -354,6 +364,7 @@
     font-size: 10px;
     -unity-font-style: bold;
     color: rgb(255, 209, 238);
+    white-space: normal;
 }
 
 .pd-missions-hist-badge-active {
@@ -465,6 +476,7 @@
 
 .pd-missions-card-header {
     flex-direction: row;
+    flex-wrap: wrap;
     align-items: center;
     justify-content: space-between;
     margin-bottom: 5px;
@@ -514,7 +526,10 @@
     background-color: rgba(22, 22, 22, 0.90);
     border-width: 1px;
     border-color: rgba(240, 194, 92, 0.56);
-    flex-shrink: 0;
+    flex-shrink: 1;
+    max-width: 100%;
+    white-space: normal;
+    margin-bottom: 3px;
 }
 
 .pd-missions-tag-cyan {
@@ -574,6 +589,7 @@
     -unity-font-style: bold;
     color: rgb(242, 202, 114);
     margin-top: 2px;
+    white-space: normal;
 }
 
 /* ============================================================================
@@ -587,6 +603,7 @@
     margin-top: 4px;
     margin-bottom: 6px;
     padding-left: 4px;
+    white-space: normal;
 }
 
 .pd-missions-list {
@@ -638,7 +655,7 @@
     margin-right: 14px;
     border-radius: 9px;
     border-width: 1.5px;
-    border-color: rgba(114, 178, 232, 0.56);
+    border-color: rgba(168, 158, 138, 0.56);
     background-color: rgb(0, 0, 0);
     overflow: hidden;
 }
@@ -742,7 +759,7 @@
     border-radius: 5px;
     background-color: rgba(0, 0, 0, 0.94);
     border-width: 1px;
-    border-color: rgba(114, 168, 222, 0.36);
+    border-color: rgba(148, 148, 150, 0.36);
     overflow: hidden;
 }
 
@@ -873,7 +890,7 @@
 
 .pd-missions-pip-empty {
     background-color: rgba(7, 7, 7, 0.92);
-    border-color: rgba(102, 142, 188, 0.42);
+    border-color: rgba(168, 158, 138, 0.42);
 }
 
 .pd-missions-pip-filled {
@@ -915,11 +932,13 @@
 }
 
 .pd-root .pd-missions-root Button.pd-missions-cta-btn {
-    height: 34px;
-    padding-top: 0;
-    padding-bottom: 0;
+    min-height: 34px;
+    height: auto;
+    padding-top: 6px;
+    padding-bottom: 6px;
     padding-left: 16px;
     padding-right: 16px;
+    white-space: normal;
     border-radius: 17px;
     border-width: 1.5px;
     font-size: 11.5px;
@@ -941,7 +960,8 @@
 }
 
 .pd-root .pd-missions-root Button.pd-missions-cta-cosmic-neon {
-    height: 38px;
+    min-height: 38px;
+    height: auto;
     padding-left: 20px;
     padding-right: 20px;
     border-radius: 19px;
@@ -957,7 +977,7 @@
 }
 
 .pd-root .pd-missions-root Button.pd-missions-cta-emerald:hover {
-    background-color: rgba(18, 138, 118, 0.99);
+    background-color: rgba(22, 24, 24, 0.99);
     border-color: rgb(192, 255, 248);
     color: rgb(255, 255, 255);
     text-shadow: 0 0 12px rgba(120, 255, 242, 0.96);
@@ -978,24 +998,37 @@
 }
 
 .pd-root .pd-missions-root Button.pd-missions-cta-cyan {
-    background-color: rgba(18, 76, 138, 0.96);
+    background-color: rgba(18, 19, 21, 0.96);
     border-color: rgb(104, 226, 255);
     color: rgb(228, 248, 255);
     text-shadow: 0 0 6px rgba(84, 216, 255, 0.56);
 }
 
 .pd-root .pd-missions-root Button.pd-missions-cta-cyan:hover {
-    background-color: rgba(26, 108, 182, 0.99);
+    background-color: rgba(28, 29, 31, 0.99);
     border-color: rgb(176, 244, 255);
     color: rgb(255, 255, 255);
     text-shadow: 0 0 10px rgba(132, 236, 255, 0.85);
+}
+
+.pd-root .pd-missions-root Button.pd-missions-cta-amber-hint {
+    background-color: rgba(24, 19, 12, 0.96);
+    border-color: rgba(244, 196, 92, 0.72);
+    color: rgb(255, 232, 166);
+    text-shadow: 0 0 6px rgba(244, 196, 92, 0.40);
+}
+
+.pd-root .pd-missions-root Button.pd-missions-cta-amber-hint:hover {
+    background-color: rgba(36, 28, 16, 0.99);
+    border-color: rgb(255, 226, 138);
+    color: rgb(255, 248, 214);
 }
 
 .pd-root .pd-missions-root Button.pd-missions-cta-locked,
 .pd-root .pd-missions-root Button.pd-missions-cta-locked:hover,
 .pd-root .pd-missions-root Button.pd-missions-cta-locked:disabled {
     background-color: rgba(16, 16, 16, 0.86);
-    border-color: rgba(102, 122, 152, 0.42);
+    border-color: rgba(148, 148, 150, 0.42);
     color: rgb(156, 174, 198);
     text-shadow: 0 0 0 rgba(0, 0, 0, 0);
     opacity: 0.72;
@@ -1004,9 +1037,13 @@
 }
 
 /* Pilares do Dilema de Peso Real */
-.pd-missions-stance-btn {
+.pd-root .pd-missions-root Button.pd-missions-stance-btn {
     flex-direction: column;
     align-items: flex-start;
+    width: 100%;
+    align-self: stretch;
+    min-width: 0;
+    white-space: normal;
     padding-top: 7px;
     padding-bottom: 7px;
     padding-left: 11px;
@@ -1018,32 +1055,42 @@
     transition-duration: 0.12s, 0.12s;
 }
 
-.pd-missions-stance-btn:hover {
+.pd-root .pd-missions-root Button.pd-missions-stance-btn:hover {
     scale: 1.008 1.008;
 }
 
-.pd-missions-stance-shortcut {
+.pd-root .pd-missions-root Button.pd-missions-stance-shortcut {
     background-color: rgba(58, 22, 22, 0.86);
     border-color: rgba(226, 102, 86, 0.56);
 }
 
-.pd-missions-stance-compassion {
+.pd-root .pd-missions-root Button.pd-missions-stance-compassion {
     background-color: rgba(18, 18, 20, 0.86);
     border-color: rgba(74, 222, 158, 0.56);
 }
 
-.pd-missions-stance-thirdway {
+.pd-root .pd-missions-root Button.pd-missions-stance-thirdway {
     background-color: rgba(18, 18, 20, 0.88);
     border-color: rgba(146, 134, 255, 0.58);
 }
 
-.pd-missions-stance-selected {
+.pd-root .pd-missions-root Button.pd-missions-stance-selected {
     border-width: 2px;
     border-color: rgb(255, 218, 112);
     background-color: rgba(68, 52, 18, 0.94);
 }
 
+.pd-root .pd-missions-root Button.pd-missions-stance-locked {
+    opacity: 0.76;
+    border-color: rgba(152, 142, 124, 0.44);
+    background-color: rgba(14, 14, 14, 0.88);
+}
+
 .pd-missions-stance-title {
+    width: 100%;
+    align-self: stretch;
+    min-width: 0;
+    flex-shrink: 1;
     font-size: 12px;
     -unity-font-style: bold;
     color: rgb(255, 246, 218);
@@ -1051,6 +1098,10 @@
 }
 
 .pd-missions-stance-desc {
+    width: 100%;
+    align-self: stretch;
+    min-width: 0;
+    flex-shrink: 1;
     font-size: 10.5px;
     color: rgb(198, 214, 236);
     white-space: normal;
@@ -1069,7 +1120,7 @@
     border-radius: 9px;
     background-color: rgba(6, 6, 6, 0.88);
     border-width: 1px;
-    border-color: rgba(114, 162, 216, 0.30);
+    border-color: rgba(148, 148, 150, 0.30);
 }
 
 .pd-missions-timeline-node {
@@ -1083,6 +1134,7 @@
     border-width: 1px;
     font-size: 10px;
     -unity-font-style: bold;
+    white-space: normal;
 }
 
 .pd-missions-node-done {
@@ -1100,7 +1152,7 @@
 .pd-missions-node-future {
     color: rgb(128, 148, 176);
     background-color: rgba(8, 8, 8, 0.74);
-    border-color: rgba(76, 102, 138, 0.30);
+    border-color: rgba(148, 148, 150, 0.30);
 }
 
 /* Chaveiros de Vael-Mora (3 Chaves) */
@@ -1121,6 +1173,7 @@
     font-size: 10.5px;
     -unity-font-style: bold;
     border-width: 1px;
+    white-space: normal;
 }
 
 .pd-missions-key-owned {
@@ -1132,5 +1185,5 @@
 .pd-missions-key-missing {
     color: rgb(148, 172, 204);
     background-color: rgba(8, 8, 8, 0.86);
-    border-color: rgba(82, 114, 158, 0.42);
+    border-color: rgba(168, 158, 138, 0.42);
 }
