@@ -1,0 +1,6 @@
+path=Game/Assets/Resources/Models/Mounts/mount_mycelium_stag.fbx
+agent=altair
+task=audit-fix-all-mounts-gait-kinematics
+branch=agent/altair/audit-fix-all-mounts-gait-kinematics
+since=2027-01-02T00:00:06Z
+expires=1798876806
