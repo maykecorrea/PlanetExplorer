@@ -1455,20 +1455,22 @@ namespace PlanetDiscover.Tests.EditMode
             StringAssert.Contains("CollectSocketedPetGemIds(", petsSrc);
             StringAssert.Contains("PotionActivationAlertModal.ShowEquipmentActionBlocked(", petsSrc);
 
-            // SplitCharacterModalPanel.InventoryTabs.cs & FarmInventoryTab.uss active pets compartment pill & Button PreLocalizedText guards
-            StringAssert.Contains("pd-inv-comp-btn--pets-active", invTabsSrc);
+            // SplitCharacterModalPanel.InventoryTabs.cs & FarmInventoryTab.uss compact dropdown ribbon & Button PreLocalizedText guards
+            StringAssert.Contains("btn_inv_dropdown_category", invTabsSrc);
             StringAssert.Contains("InventorySystem.IsPetItem", invTabsSrc);
             StringAssert.Contains("MigratePetsFromBag()", invTabsSrc);
             StringAssert.Contains(".pd-inv-comp-btn--pets-active", farmUssSrc);
             Assert.IsTrue(Regex.IsMatch(invTabsSrc, @"var\s+bagBtn\s*=\s*new\s+Button\b[\s\S]{0,600}bagBtn\.userData\s*=\s*PreLocalizedText\.Marker\s*;"),
                 "InventoryTabs.cs must mark bagBtn with PreLocalizedText.Marker so its localized tooltip is preserved.");
-            Assert.IsTrue(Regex.IsMatch(invTabsSrc, @"var\s+farmBtn\s*=\s*new\s+Button\b[\s\S]{0,600}farmBtn\.userData\s*=\s*PreLocalizedText\.Marker\s*;"),
-                "InventoryTabs.cs must mark farmBtn with PreLocalizedText.Marker so its localized tooltip is preserved.");
+            StringAssert.DoesNotContain("btn_inv_compartment_farm", invTabsSrc);
+            StringAssert.DoesNotContain("btn_inv_compartment_pets", invTabsSrc);
             StringAssert.DoesNotContain("btn_inv_compartment_historical", invTabsSrc);
             StringAssert.Contains("MissionsHistoricalSubTabIndex", missionsSrc);
             StringAssert.Contains("PreLocalizedText.Marker", missionsSrc);
-            Assert.IsTrue(Regex.IsMatch(invTabsSrc, @"var\s+petsBtn\s*=\s*new\s+Button\b[\s\S]{0,600}petsBtn\.userData\s*=\s*PreLocalizedText\.Marker\s*;"),
-                "InventoryTabs.cs must mark petsBtn with PreLocalizedText.Marker so its localized tooltip is preserved.");
+            Assert.IsTrue(Regex.IsMatch(invTabsSrc, @"var\s+catBtn\s*=\s*new\s+Button\b[\s\S]{0,700}catBtn\.userData\s*=\s*PreLocalizedText\.Marker\s*;"),
+                "InventoryTabs.cs must mark catBtn with PreLocalizedText.Marker so its localized tooltip is preserved.");
+            Assert.IsTrue(Regex.IsMatch(invTabsSrc, @"var\s+cmpBtn\s*=\s*new\s+Button\b[\s\S]{0,700}cmpBtn\.userData\s*=\s*PreLocalizedText\.Marker\s*;"),
+                "InventoryTabs.cs must mark cmpBtn with PreLocalizedText.Marker so its localized tooltip is preserved.");
 
             // SplitCharacterModalPanel.Equipment.cs shortcut to Pets tab & 7-language pet localization
             StringAssert.Contains("btn_equip_open_pets_tab", equipSrc);

@@ -95,6 +95,8 @@ namespace PlanetDiscover.Presentation.UI
         private Label _heroHpBarValue;
         private Label _heroMpBarValue;
         private float _inventoryCellStep = 40f;
+        private float _lastInvContainerWidth;
+        private float _lastInvContainerHeight;
         private CharacterModalTab _activeTab = CharacterModalTab.Attributes;
         private CoreAttributeType _selectedAttribute = CoreAttributeType.Strength;
         private string _selectedSkillId = "";
@@ -583,6 +585,7 @@ namespace PlanetDiscover.Presentation.UI
             HideHoverComparisonTooltip(force: true);
             CloseItemContextMenu();
             CloseInventoryTypeFilterMenu();
+            CloseInventoryRibbonDropdownMenus();
             _activeInventoryComparisonFilter = InventoryComparisonFilter.All;
             _inventoryMultiSelectMode = false;
             _selectedBatchPlacementIds.Clear();
@@ -919,6 +922,7 @@ namespace PlanetDiscover.Presentation.UI
             if (IsSpeedStatModalOpen) { CloseSpeedStatModal(); _subModalClosedFrame = Time.frameCount; return true; }
             if (IsQuickUseSlotPickerOpen) { CloseQuickUseSlotPicker(); _subModalClosedFrame = Time.frameCount; return true; }
             if (IsInventoryTypeFilterMenuOpen) { CloseInventoryTypeFilterMenu(); _subModalClosedFrame = Time.frameCount; return true; }
+            if (IsInventoryRibbonDropdownOpen) { CloseInventoryRibbonDropdownMenus(); _subModalClosedFrame = Time.frameCount; return true; }
             if (IsItemContextMenuOpen) { CloseItemContextMenu(); _subModalClosedFrame = Time.frameCount; PlanetDiscover.Presentation.Input.UIInputBlocker.SwallowPointer(); return true; }
             if (_inventoryMultiSelectMode) { ExitInventoryMultiSelectMode(); _subModalClosedFrame = Time.frameCount; PlanetDiscover.Presentation.Input.UIInputBlocker.SwallowPointer(); return true; }
             if (_activeTab == CharacterModalTab.Equipment && _equipSlotDrawerOpen) { CloseRightSideEquipPicker(); _subModalClosedFrame = Time.frameCount; return true; }
@@ -1618,15 +1622,27 @@ namespace PlanetDiscover.Presentation.UI
 
         private void ApplyInventoryCellSizeFromLayout(float screenWidth, float screenHeight, bool allowRebuild = true)
         {
+            bool containerResized = false;
             Vector2 newCellSize;
             if (_leftContentContainer != null && _leftContentContainer.layout.width > 100f && _leftContentContainer.layout.height > 100f)
             {
-                newCellSize = InventorySidebarLayout.CellSizeForContainer(_leftContentContainer.layout.width, _leftContentContainer.layout.height);
+                float cw = _leftContentContainer.layout.width;
+                float ch = _leftContentContainer.layout.height;
+                containerResized = Mathf.Abs(cw - _lastInvContainerWidth) > 4f || Mathf.Abs(ch - _lastInvContainerHeight) > 4f;
+                if (containerResized)
+                {
+                    _lastInvContainerWidth = cw;
+                    _lastInvContainerHeight = ch;
+                }
+                newCellSize = InventorySidebarLayout.CellSizeForContainer(cw, ch);
             }
             else if (_activeTab != CharacterModalTab.Equipment)
             {
                 float fullW = Mathf.Max(480f, screenWidth - 2f * InventorySidebarLayout.FullScreenPadding - 24f);
-                float bodyH = Mathf.Max(260f, screenHeight - InventorySidebarLayout.FullScreenHeaderAndTabsHeight - 2f * InventorySidebarLayout.FullScreenPadding);
+                float headerTabsH = _activeTab == CharacterModalTab.Inventory
+                    ? InventorySidebarLayout.FullScreenHeaderAndTabsHeight - 56f
+                    : InventorySidebarLayout.FullScreenHeaderAndTabsHeight;
+                float bodyH = Mathf.Max(260f, screenHeight - headerTabsH - 2f * InventorySidebarLayout.FullScreenPadding);
                 newCellSize = InventorySidebarLayout.CellSizeForContainer(fullW, bodyH);
             }
             else
@@ -1640,7 +1656,7 @@ namespace PlanetDiscover.Presentation.UI
 
             if (IsOpen)
                 HudSafeArea.SetRightInset(0f);
-            if (allowRebuild && cellChanged && IsOpen && _activeTab == CharacterModalTab.Inventory && _activeInventoryCompartment == InventoryCompartment.Bag)
+            if (allowRebuild && (cellChanged || containerResized) && IsOpen && _activeTab == CharacterModalTab.Inventory && _activeInventoryCompartment == InventoryCompartment.Bag)
                 RebuildLeftContent();
         }
 
@@ -2106,6 +2122,7 @@ namespace PlanetDiscover.Presentation.UI
             HideHoverComparisonTooltip(force: true);
             CloseItemContextMenu();
             CloseInventoryTypeFilterMenu();
+            CloseInventoryRibbonDropdownMenus();
             DisarmBatchDeleteConfirm();
             _farmDiscardConfirmArmed = false;
             _farmDiscardConfirmMode = string.Empty;
@@ -2173,6 +2190,9 @@ namespace PlanetDiscover.Presentation.UI
             // Personagem 3D lateral permanece EXCLUSIVAMENTE na aba EQUIPAMENTOS.
             // Todas as outras abas expandem para 100% da largura da tela!
             bool showRightHeroCol = _activeTab == CharacterModalTab.Equipment;
+            bool isInventoryTab = _activeTab == CharacterModalTab.Inventory;
+            if (_modalHeader != null)
+                _modalHeader.style.display = isInventoryTab ? DisplayStyle.None : DisplayStyle.Flex;
             if (_combatPowerPlaque != null)
             {
                 bool wasHidden = _combatPowerPlaque.Suspended;
@@ -2191,6 +2211,9 @@ namespace PlanetDiscover.Presentation.UI
                 _leftContentContainer.style.flexGrow = showRightHeroCol ? 0.88f : 1f;
                 _leftContentContainer.style.maxWidth = showRightHeroCol ? new StyleLength(740f) : new StyleLength(StyleKeyword.None);
                 _leftContentContainer.style.marginRight = showRightHeroCol ? 14f : 0f;
+                _leftContentContainer.style.paddingLeft = isInventoryTab ? new StyleLength(4f) : new StyleLength(StyleKeyword.Null);
+                _leftContentContainer.style.paddingRight = isInventoryTab ? new StyleLength(4f) : new StyleLength(StyleKeyword.Null);
+                _leftContentContainer.style.borderRightWidth = isInventoryTab ? new StyleFloat(0f) : new StyleFloat(StyleKeyword.Null);
             }
 
             bool inspectingProfession3D = IsInspectingUnlockedProfession3D();
@@ -5616,6 +5639,7 @@ namespace PlanetDiscover.Presentation.UI
         {
             _activeInventoryComparisonFilter = filter;
             CloseInventoryTypeFilterMenu();
+            CloseInventoryRibbonDropdownMenus();
             HideHoverComparisonTooltip(force: true);
             if (IsOpen && _activeTab == CharacterModalTab.Inventory)
                 RefreshActiveTabContent();
@@ -5659,6 +5683,7 @@ namespace PlanetDiscover.Presentation.UI
             CancelActiveBagDrag();
             HideHoverComparisonTooltip(force: true);
             CloseItemContextMenu();
+            CloseInventoryRibbonDropdownMenus();
 
             if (_activeInventoryCompartment == InventoryCompartment.Farm)
             {
@@ -5709,7 +5734,7 @@ namespace PlanetDiscover.Presentation.UI
                 }
             }
             bool hasOverflowItems = overflowEntryCount > 0 && overflowItemQty > 0;
-            bool showStatusBannerRow = isFilteringByType || isFilteringByComparison || hasOverflowItems;
+            bool showStatusBannerRow = hasOverflowItems;
 
             float w = _overlay != null && _overlay.layout.width > 2f ? _overlay.layout.width : Screen.width;
             float containerAvailableW = (_leftContentContainer != null && _leftContentContainer.contentRect.width > 120f)
@@ -5719,7 +5744,7 @@ namespace PlanetDiscover.Presentation.UI
                 ? _leftContentContainer.contentRect.height
                 : (cellSize.y * InventorySystem.GridRows + 40f);
 
-            int activeBannerCount = (isFilteringByType ? 1 : 0) + (isFilteringByComparison ? 1 : 0) + (hasOverflowItems ? 1 : 0);
+            int activeBannerCount = hasOverflowItems ? 1 : 0;
             float bannerReserveH = 0f;
             if (showStatusBannerRow)
             {
@@ -5733,13 +5758,23 @@ namespace PlanetDiscover.Presentation.UI
             if (_inventoryMultiSelectMode)
                 bannerReserveH += containerAvailableW < 520f ? 112f : (containerAvailableW < 860f ? 80f : 48f);
 
+            int totalRows = _inventory != null ? _inventory.EffectiveGridRows : InventorySystem.GridRows;
             var ribbon = BuildInventoryCompartmentAndFilterRibbon(containerAvailableW, out float ribbonReserveH);
             float totalReserveH = ribbonReserveH + bannerReserveH + 4f;
+            const float gridChromeH = 28f;
+            float availGridH = Mathf.Max(
+                InventorySidebarLayout.FullScreenMinCellStep * InventorySystem.GridRows,
+                bodyHeightAvail - totalReserveH - gridChromeH);
             cellStepY = Mathf.Clamp(
-                Mathf.Floor((cellStepY * InventorySystem.GridRows - totalReserveH) / InventorySystem.GridRows),
+                Mathf.Floor(availGridH / InventorySystem.GridRows),
                 InventorySidebarLayout.FullScreenMinCellStep,
-                cellSize.y);
-            cellStepX = Mathf.Clamp(cellSize.x, InventorySidebarLayout.FullScreenMinCellStep, cellStepY + 14f);
+                176f);
+            bool willScrollVert = totalRows > InventorySystem.GridRows || cellStepY * totalRows + totalReserveH + 28f > bodyHeightAvail;
+            const float gridChromeW = 28f;
+            float horizChrome = willScrollVert ? gridChromeW + 24f : gridChromeW;
+            cellStepX = Mathf.Max(
+                InventorySidebarLayout.FullScreenMinCellStep,
+                Mathf.Floor((containerAvailableW - horizChrome) / InventorySystem.GridColumns));
             float updatedGridRowWidth = InventorySystem.GridColumns * cellStepX + 24f;
             float barMaxWidth = Mathf.Max(updatedGridRowWidth, containerAvailableW);
             if (ribbon != null)
@@ -5765,10 +5800,10 @@ namespace PlanetDiscover.Presentation.UI
             {
                 var statusRow = BuildInventoryStatusBannerRow(
                     activeTypeFilter,
-                    isFilteringByType,
+                    isFilteringByType: false,
                     filteredMatchCount,
                     activeCompFilter,
-                    isFilteringByComparison,
+                    isFilteringByComparison: false,
                     comparisonMatchCount,
                     totalPlacements,
                     hasOverflowItems,
@@ -5807,7 +5842,6 @@ namespace PlanetDiscover.Presentation.UI
             SetBorderColor(gridBox.style, new Color(0.16f, 0.92f, 1.00f, 0.78f));
             SetBorderRadius(gridBox.style, 6f);
 
-            int totalRows = _inventory != null ? _inventory.EffectiveGridRows : InventorySystem.GridRows;
             for (int r = 0; r < totalRows; r++)
             {
                 var rowEl = new VisualElement();
@@ -6199,20 +6233,20 @@ namespace PlanetDiscover.Presentation.UI
             SetBorderRadius(_dragGhostEl.style, 4f);
             gridWrapper.Add(_dragGhostEl);
 
-            const float gridFrameChromeH = 30f;
+            const float gridFrameChromeH = 28f;
             bool gridOverflowsHeight = cellStepY * totalRows + totalReserveH + gridFrameChromeH > bodyHeightAvail;
             if (totalRows > InventorySystem.GridRows || gridOverflowsHeight)
             {
                 float maxScrollBudgetH = Mathf.Max(
                     InventorySidebarLayout.FullScreenMinCellStep * 4f,
-                    bodyHeightAvail - totalReserveH - 22f);
+                    bodyHeightAvail - totalReserveH - 20f);
                 float clampedScrollMaxH = Mathf.Min(InventorySystem.GridRows * cellStepY + 12f, maxScrollBudgetH);
                 if (totalReserveH + 22f + clampedScrollMaxH > bodyHeightAvail)
                     fillHost.style.justifyContent = Justify.FlexStart;
 
                 var infiniteScroll = new ScrollView(ScrollViewMode.Vertical) { name = "inventory_infinite_scroll" };
                 infiniteScroll.style.maxHeight = clampedScrollMaxH;
-                infiniteScroll.style.width = InventorySystem.GridColumns * cellStepX + 26f;
+                infiniteScroll.style.width = InventorySystem.GridColumns * cellStepX + 34f;
                 infiniteScroll.style.flexShrink = 1f;
                 infiniteScroll.style.minHeight = InventorySidebarLayout.FullScreenMinCellStep * 2f;
                 infiniteScroll.verticalScrollerVisibility = ScrollerVisibility.Auto;
@@ -7189,6 +7223,7 @@ namespace PlanetDiscover.Presentation.UI
             int qty = Mathf.Max(1, placement.Quantity);
 
             HideHoverComparisonTooltip();
+            CloseInventoryRibbonDropdownMenus();
             EnsureItemContextMenuOverlay();
             _itemContextMenu.Clear();
             _itemContextLastPointerPos = pointerPos;

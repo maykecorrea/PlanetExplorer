@@ -287,6 +287,7 @@ namespace PlanetDiscover.Presentation.UI
             }
             if (_overlay == null) return;
             CloseItemContextMenu();
+            CloseInventoryRibbonDropdownMenus();
             HideHoverComparisonTooltip();
 
             var lang = GameSettingsManager.CurrentLanguage;

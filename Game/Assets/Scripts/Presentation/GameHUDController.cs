@@ -1390,8 +1390,6 @@ namespace PlanetDiscover.Presentation
                     CreateButton(_drawerContent, "Administração da Nave (Gerenciar Itens & Skills)",
                         new Color(0.14f, 0.44f, 0.62f), () => _ctrl.OpenGroundBaseShipArsenalModal());
                     AddDrawerLabel(BuildFarmStockpileSummaryLabel(s.Inventory, includeBarnSupplies: false));
-                    CreateButton(_drawerContent, "Abrir Inventário Exclusivo da Fazenda",
-                        new Color(0.32f, 0.28f, 0.16f), OpenExclusiveFarmInventoryFromHud);
                     if (s.Upgrades != null)
                     {
                         foreach (var kv in BaseUpgradeManager.Catalog)
@@ -1492,8 +1490,6 @@ namespace PlanetDiscover.Presentation
                 case HudTab.Animals:
                     _drawerTitle.text = $"Celeiro ({s.Livestock.Animals.Count}/{s.Livestock.MaxCapacity(s.Upgrades.BarnLevel)})";
                     AddDrawerLabel(BuildFarmStockpileSummaryLabel(s.Inventory, includeBarnSupplies: true));
-                    CreateButton(_drawerContent, "Abrir Inventário Exclusivo da Fazenda",
-                        new Color(0.16f, 0.46f, 0.30f), OpenExclusiveFarmInventoryFromHud);
                     CreateButton(_drawerContent, "Comprar Moowarp (220 SOB)", new Color(0.22f, 0.40f, 0.28f), () => _ctrl.BuyAnimal(AnimalSpecies.Moowarp));
                     CreateButton(_drawerContent, "Comprar Galinha-Cristal (130 SOB)", new Color(0.22f, 0.40f, 0.28f), () => _ctrl.BuyAnimal(AnimalSpecies.CrystalHen));
                     CreateButton(_drawerContent, "Comprar Ovelha Nebulosa (280 SOB)", new Color(0.22f, 0.40f, 0.28f), () => _ctrl.BuyAnimal(AnimalSpecies.NebulaSheep));
@@ -2153,29 +2149,6 @@ namespace PlanetDiscover.Presentation
                 modal.SelectTab(CharacterModalTab.Pets);
             else
                 modal.Open(CharacterModalTab.Pets);
-        }
-
-        private void OpenExclusiveFarmInventoryFromHud()
-        {
-            var modal = SplitCharacterModalPanel.Instance ?? _ctrl?.ExclusiveUI?.SplitCharacterModal;
-            if (modal == null)
-            {
-                ShowSurfaceToast("Inventário Exclusivo da Fazenda indisponível no momento.");
-                return;
-            }
-
-            if (_ctrl?.Session != null)
-            {
-                modal.SetSession(_ctrl.Session);
-                modal.SetMedicalBackpack(_ctrl.Session.MedicalBackpack);
-            }
-            if (_openTab != HudTab.None)
-                ToggleTab(HudTab.None);
-
-            if (SplitCharacterModalPanel.Instance != null)
-                SplitCharacterModalPanel.Instance?.OpenFarmInventory();
-            else
-                modal.OpenFarmInventory();
         }
 
         private void AppendMarketSellButtons(InventorySystem inv, PlanetNode planet)
