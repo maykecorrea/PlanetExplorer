@@ -1,0 +1,6 @@
+path=Game/Assets/Scripts/Core/Cosmos/PlayableShipCatalog.cs
+agent=mira
+task=fix-pending-batch-b-art-pbr-pets-ships
+branch=agent/mira/fix-pending-batch-b-art-pbr-pets-ships
+since=2027-01-02T14:22:43Z
+expires=1798928563
