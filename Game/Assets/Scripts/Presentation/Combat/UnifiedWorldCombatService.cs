@@ -138,6 +138,8 @@ namespace PlanetDiscover.Presentation.Combat
         {
             _fluidity.RegisterHeroDamaged();
             if (IsCastingActive) _heroTookHitDuringCast = true;
+            if (_host != null && !_host.IsDeathRewinding)
+                _host.Session?.NotifyHeroEnteredCombat();
             NotifyCombatEngagementActive();
             CheckHeroLowHpBanter();
         }
@@ -2142,12 +2144,14 @@ namespace PlanetDiscover.Presentation.Combat
             _lastHeroUnitId = null;
             _lastHeroPotionBuffCount = 0;
             _lastHeroPotionBuffSumSeconds = 0f;
+            _host?.Session?.ClearMountCombatLock();
             _host.ResetAliveBossesAndTelegraphs();
         }
 
         private void NotifyCombatEngagementActive()
         {
             if (_host == null || _host.IsDeathRewinding) return;
+            _host.Session?.NotifyHeroEnteredCombat();
             _combatIdleSeconds = 0f;
             if (_combatBanterTriggered) return;
 

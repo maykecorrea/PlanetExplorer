@@ -2654,7 +2654,17 @@ namespace PlanetDiscover.Presentation.VaelMora
         {
             if (_invulnT > 0f || InvulnerabilityGuard.IsInvulnerable || Mode == VmMode.Dead || amount <= 0f) return;
             LastHeroDamageTaken = amount;
-            if (!DebugGodMode) _heroHp = Mathf.Max(0f, _heroHp - amount);
+            if (!DebugGodMode)
+            {
+                float prevHp = _heroHp;
+                _heroHp = Mathf.Max(0f, _heroHp - amount);
+                if (_heroHp < prevHp)
+                {
+                    int dmgInt = Mathf.Max(1, Mathf.RoundToInt(amount));
+                    int maxHpInt = Mathf.Max(1, Mathf.RoundToInt(HeroMaxHp));
+                    Session?.NotifyHeroDamagedAndRollMountKnockOff(dmgInt, maxHpInt, allowKnockOff: _heroHp > 0f);
+                }
+            }
             if (_hero != null)
             {
                 FloatingDamageNumberSystem.Spawn(_hero.position + Vector3.up * 1.5f, Mathf.Max(1, Mathf.RoundToInt(amount)), DamagePopupKind.IncomingEnemyDamage);

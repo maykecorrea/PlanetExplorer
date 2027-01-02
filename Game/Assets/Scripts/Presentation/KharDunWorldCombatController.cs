@@ -2301,6 +2301,7 @@ namespace PlanetDiscover.Presentation
                     return;
                 }
             }
+            Session?.NotifyHeroEnteredCombat();
             Vector3 hp = HeroPos;
             Vector3 ep = EnemyPos(e);
             int defendProbe = 1000;
@@ -3544,6 +3545,8 @@ namespace PlanetDiscover.Presentation
             // CRÍTICO: avalia reação passiva ANTES da subtração de CurrentHp (AetherChroniclesCatalog calcula postHitHp = CurrentHp - dmg).
             var passiveReaction = EvaluateAndStagePassiveReaction(unit, dmg);
             unit.CurrentHp = Mathf.Max(0, unit.CurrentHp - dmg);
+            if (!isPartner && unit != null && unit == Hero && dmg > 0)
+                Session?.NotifyHeroDamagedAndRollMountKnockOff(dmg, Mathf.Max(1, unit.MaxHp), allowKnockOff: unit.CurrentHp > 0);
             Transform t = isExtraAlly
                 ? (_scene != null ? _scene.ExtraAllyTransform : null)
                 : (effectivePartner ? (_scene != null ? _scene.PartnerTransform : null) : (_scene != null ? _scene.HeroTransform : null));

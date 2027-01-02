@@ -1155,6 +1155,7 @@ namespace PlanetDiscover.Presentation.CoracaoAnu
             _combatService?.NotifyHeroDamaged();
             int mit = Mathf.Max(1, rawDmg - Mathf.RoundToInt(_heroUnit.EffectiveDef * 0.25f));
             _heroUnit.CurrentHp = Mathf.Max(0, _heroUnit.CurrentHp - mit);
+            if (mit > 0) _session?.NotifyHeroDamagedAndRollMountKnockOff(mit, Mathf.Max(1, _heroUnit.MaxHp), allowKnockOff: _heroUnit.CurrentHp > 0);
             if (_heroActor != null)
             {
                 FloatingDamageNumberSystem.Spawn(_heroActor.position + Vector3.up * 1.6f, mit, DamagePopupKind.IncomingEnemyDamage);

@@ -475,6 +475,32 @@ namespace PlanetDiscover.Core.Mounts
                 "Mounts cannot be used in this zone.", "Montarias não são permitidas nesta área.", "Não é permitido usar montadas nesta zona.", "当前区域禁止使用坐骑。", "Les montures sont interdites dans cette zone.", "Reittiere sind in diesem Bereich gesperrt.", "لا يُسمح باستخدام المراكب في هذه المنطقة.");
             Add(d, "mount.msg.equipped_fmt",
                 "Equipped: {0}", "Equipada: {0}", "Montada equipada: {0}", "已装备：{0}", "Équipée : {0}", "Ausgerüstet: {0}", "تم التجهيز: {0}");
+            Add(d, "mount.msg.blocked_combat",
+                "In combat: cannot mount ({0}s)",
+                "Em combate: não é possível montar ({0}s)",
+                "Em combate: não é possível montar ({0}s)",
+                "战斗中：无法上坐骑 ({0}s)",
+                "En combat : impossible de monter ({0}s)",
+                "Im Kampf: Aufsitzen nicht möglich ({0}s)",
+                "في القتال: لا يمكن الركوب ({0}s)");
+            Add(d, "mount.msg.blocked_combat_now",
+                "In combat: cannot mount right now",
+                "Em combate: não é possível montar agora",
+                "Em combate: não é possível montar agora",
+                "战斗中：现在无法上坐骑",
+                "En combat : impossible de monter maintenant",
+                "Im Kampf: Aufsitzen jetzt nicht möglich",
+                "في القتال: لا يمكن الركوب الآن");
+            Add(d, "mount.msg.knocked_off",
+                "Knocked off your mount! ({0}% chance from damage taken)",
+                "Derrubado da montaria! ({0}% de chance pelo dano recebido)",
+                "Derrubado da montaria! ({0}% de chance pelo dano recebido)",
+                "被击落坐骑！（受击掉落概率 {0}%）",
+                "Déséquilibré de votre monture ! ({0}% de chance selon les dégâts reçus)",
+                "Vom Reittier abgeworfen! ({0}% Chance durch erlittenen Schaden)",
+                "تم إسقاطك عن المركبة! (احتمال {0}% حسب الضرر)");
+            Add(d, "mount.hud.combat_locked",
+                "COMBAT", "COMBATE", "COMBATE", "战斗", "COMBAT", "KAMPF", "قتال");
 
             return d;
         }

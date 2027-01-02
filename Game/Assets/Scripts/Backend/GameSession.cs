@@ -720,6 +720,104 @@ namespace PlanetDiscover.Backend
         public float ActiveMountAltitudeMeters =>
             IsMounted ? MountCatalog.ResolveAltitudeMeters(MountCatalog.GetOrDefault(EquippedMountId), ActiveMountMode) : 0f;
 
+        private float _mountCombatLockRemaining;
+        private int _lastMountCombatStepFrame = -1;
+        /// <summary>Remaining seconds during which mounting is blocked due to recent combat.</summary>
+        public float MountCombatLockRemainingSeconds => _mountCombatLockRemaining;
+        /// <summary>True when mounting is blocked by the combat lock timer or an active combat mode.</summary>
+        public bool IsMountBlockedByCombat =>
+            _mountCombatLockRemaining > 0f || CurrentMode == GameModeState.TacticalCombat || CurrentMode == GameModeState.PvPArena;
+        /// <summary>Calculated knock-off probability (0..1) from the most recent knock-off event.</summary>
+        public float LastMountKnockOffChance01 { get; private set; }
+        /// <summary>Damage amount that caused the most recent knock-off event.</summary>
+        public int LastMountKnockOffDamage { get; private set; }
+        /// <summary>Fired when attempting to mount is rejected (reason, remaining combat lock seconds).</summary>
+        public event Action<MountBlockReason, float> OnMountActionBlocked;
+        /// <summary>Fired when the hero is knocked off a mount by incoming damage (damage, maxHp, chance01).</summary>
+        public event Action<int, int, float> OnKnockedOffMount;
+
+        /// <summary>Starts or refreshes the mount combat lock timer without spamming state-changed events.</summary>
+        public void NotifyHeroEnteredCombat(float lockSeconds = MountCombatRules.CombatLockSeconds)
+        {
+            bool wasLocked = _mountCombatLockRemaining > 0f;
+            _mountCombatLockRemaining = MountCombatRules.RefreshCombatLock(_mountCombatLockRemaining, lockSeconds);
+            if (!wasLocked && _mountCombatLockRemaining > 0f)
+                NotifyStateChanged();
+        }
+
+        /// <summary>Clears the mount combat lock timer and knock-off telemetry.</summary>
+        public void ClearMountCombatLock()
+        {
+            bool wasLocked = _mountCombatLockRemaining > 0f;
+            _mountCombatLockRemaining = 0f;
+            _lastMountCombatStepFrame = -1;
+            LastMountKnockOffChance01 = 0f;
+            LastMountKnockOffDamage = 0;
+            if (wasLocked)
+                NotifyStateChanged();
+        }
+
+        private static int TryResolveUnityFrameCount()
+        {
+            try
+            {
+                if (UnityEngine.Application.isPlaying)
+                    return UnityEngine.Time.frameCount;
+            }
+            catch
+            {
+                // Ignora quando chamado fora de runtime Unity (testes unitários puros/headless).
+            }
+
+            return -1;
+        }
+
+        /// <summary>Advances the mount combat lock timer at most once per Unity frame in Play Mode.</summary>
+        public void StepMountCombatLock(float deltaSeconds)
+        {
+            int frame = TryResolveUnityFrameCount();
+            if (frame >= 0 && frame == _lastMountCombatStepFrame)
+                return;
+            if (frame >= 0)
+                _lastMountCombatStepFrame = frame;
+
+            float prev = _mountCombatLockRemaining;
+            _mountCombatLockRemaining = MountCombatRules.StepCombatLock(prev, deltaSeconds);
+            if (prev > 0f && _mountCombatLockRemaining <= 0f)
+                NotifyStateChanged();
+        }
+
+        /// <summary>Applies combat lock on hero damage and optionally rolls to knock the hero off an active mount.</summary>
+        public bool NotifyHeroDamagedAndRollMountKnockOff(int damage, int maxHp, bool allowKnockOff = true, double? rollOverride01 = null)
+        {
+            if (damage <= 0)
+                return false;
+
+            NotifyHeroEnteredCombat(MountCombatRules.CombatLockSeconds);
+            if (!IsMounted || !allowKnockOff)
+                return false;
+
+            var def = MountCatalog.GetOrDefault(EquippedMountId);
+            float chance = MountCombatRules.ComputeKnockOffChance01(damage, maxHp, def.Archetype, ActiveMountMode);
+            double roll = rollOverride01.HasValue
+                ? rollOverride01.Value
+                : (LootRng != null ? LootRng.NextDouble() : (Rng != null ? Rng.NextDouble() : 0.5));
+
+            if (MountCombatRules.ShouldKnockOff(chance, roll))
+            {
+                LastMountKnockOffChance01 = chance;
+                LastMountKnockOffDamage = damage;
+                IsMounted = false;
+                ActiveMountMode = MountTravelMode.GroundHover;
+                _mountCombatLockRemaining = MountCombatRules.RefreshCombatLock(_mountCombatLockRemaining, MountCombatRules.CombatLockSeconds);
+                OnKnockedOffMount?.Invoke(damage, maxHp, chance);
+                NotifyStateChanged();
+                return true;
+            }
+
+            return false;
+        }
+
         private static bool ContainsMountId(List<string> list, string mountId)
         {
             if (list == null || string.IsNullOrEmpty(mountId)) return false;
@@ -789,7 +887,7 @@ namespace PlanetDiscover.Backend
             return string.IsNullOrWhiteSpace(CurrentSaveSceneName) ? null : CurrentSaveSceneName;
         }
 
-        /// <summary>Mounts or dismounts the hero, rejecting mount activation in disallowed scenes.</summary>
+        /// <summary>Mounts or dismounts the hero, rejecting mount activation in disallowed scenes or combat.</summary>
         public bool SetMounted(bool mounted, string sceneName = null)
         {
             if (mounted)
@@ -798,7 +896,16 @@ namespace PlanetDiscover.Backend
                     ? TryResolveActiveSceneName()
                     : sceneName;
                 if (!string.IsNullOrWhiteSpace(effectiveScene) && !MountCatalog.IsMountAllowedInScene(effectiveScene))
+                {
+                    OnMountActionBlocked?.Invoke(MountBlockReason.SceneDisallowed, 0f);
                     return false;
+                }
+
+                if (IsMountBlockedByCombat)
+                {
+                    OnMountActionBlocked?.Invoke(MountBlockReason.InCombat, _mountCombatLockRemaining);
+                    return false;
+                }
             }
 
             EnsureStarterMountsOwned();
@@ -2159,6 +2266,7 @@ namespace PlanetDiscover.Backend
             ConsumableAndFoodRules.ApplyRewoundPartyVitals(PlayerSquad, LastLoadedPartyVitals, restored);
             if (restored) ConsumableAndFoodRules.EnsureLeaderMinHpAfterRewind(PlayerSquad); // líder volta com no mínimo 25% do HP máx
             SurvivalNeedsSystem.EnsurePostRewindSafeMinimum(PlayerSquad); // garante que rewind após Game Over por Fome/Sede não caia em loop de morte
+            ClearMountCombatLock();
 
             status = missingSpaceFlightSnapshot
                 ? LocalizationCatalog.T(
@@ -2183,6 +2291,7 @@ namespace PlanetDiscover.Backend
 
         public bool HandlePlayerDefeatAndRespawnAtCheckpoint(out string status)
         {
+            ClearMountCombatLock();
             return TryRewindToLastCheckpoint(out status);
         }
 
@@ -2250,6 +2359,8 @@ namespace PlanetDiscover.Backend
 
         public void Tick(float deltaSeconds)
         {
+            StepMountCombatLock(deltaSeconds);
+
             // Tick em tempo real dos Buffs de Poções (Regen HP/s + contagem regressiva em exploração e combate!)
             var expiredPotionLogs = new List<string>();
             PotionBuffSystem.TickPotionBuffs(PlayerSquad, deltaSeconds, expiredPotionLogs);
@@ -14424,6 +14535,7 @@ namespace PlanetDiscover.Backend
             Combat = new TacticalCombatEngine(ActiveGrid, Rng);
             ActivePvPMatch = null;
             CurrentMode = GameModeState.FarmAndExplore;
+            ClearMountCombatLock();
             OnStateChanged?.Invoke();
         }
     }
