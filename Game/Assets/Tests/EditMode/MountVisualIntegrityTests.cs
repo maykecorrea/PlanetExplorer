@@ -10,7 +10,7 @@ namespace PlanetDiscover.Tests.EditMode
 {
     /// <summary>
     /// Pure-C# EditMode regression suite (zero Unity engine or editor assembly references) guarding:
-    /// 1) All 14 mount materials disable backface culling (_Cull: 0) for double-sided rendering.
+    /// 1) All 24 mount materials disable backface culling (_Cull: 0) for double-sided rendering.
     /// 2) MountBoundsUtility resolves SkinnedMeshRenderer bounds via rootBone/localBounds and all
     ///    three callers (MountShowcase3DStage, MountVfxController, HeroMountRigController) use it
     ///    without pairing transform.localToWorldMatrix with localBounds on a skinned mesh renderer.
@@ -20,21 +20,31 @@ namespace PlanetDiscover.Tests.EditMode
     /// </summary>
     public sealed class MountVisualIntegrityTests
     {
-        private const int ExpectedMountCount = 14;
+        private const int ExpectedMountCount = 24;
 
         private static readonly string[] ExpectedMountMaterialFiles =
         {
+            "Mat_mount_abyssal_eel_serpent.mat",
+            "Mat_mount_amethyst_wyvern.mat",
             "Mat_mount_anu_draco_seraph.mat",
             "Mat_mount_anu_khor_lupine.mat",
             "Mat_mount_anu_solaris_skiff.mat",
             "Mat_mount_anu_zephyr_speeder.mat",
+            "Mat_mount_astral_kraken_glider.mat",
             "Mat_mount_astral_siren_leviathan.mat",
             "Mat_mount_capy_serafim.mat",
+            "Mat_mount_celestial_quadwing_dragon.mat",
+            "Mat_mount_chitin_stalker.mat",
             "Mat_mount_chrono_prism_steed.mat",
             "Mat_mount_cosmic_macaw.mat",
+            "Mat_mount_crimson_void_drake.mat",
+            "Mat_mount_crystal_rhino.mat",
             "Mat_mount_eclipse_strider.mat",
+            "Mat_mount_glacial_aegis_bear.mat",
             "Mat_mount_mycelium_stag.mat",
             "Mat_mount_nebula_pegasus.mat",
+            "Mat_mount_obsidian_arachnid.mat",
+            "Mat_mount_seraphic_sixwing_griffin.mat",
             "Mat_mount_solar_comet_steed.mat",
             "Mat_mount_spectral_aurora_steed.mat",
             "Mat_mount_void_prism_drill.mat"
@@ -430,7 +440,7 @@ namespace PlanetDiscover.Tests.EditMode
 
             string[] diskMaterials = Directory.GetFiles(matDir, "Mat_mount_*.mat", SearchOption.TopDirectoryOnly);
             Assert.AreEqual(ExpectedMountCount, diskMaterials.Length,
-                "Expected exactly 14 Mat_mount_*.mat files in Resources/Materials/Mounts/.");
+                "Expected exactly 24 Mat_mount_*.mat files in Resources/Materials/Mounts/.");
 
             var failures = new List<string>();
             for (int i = 0; i < ExpectedMountMaterialFiles.Length; i++)

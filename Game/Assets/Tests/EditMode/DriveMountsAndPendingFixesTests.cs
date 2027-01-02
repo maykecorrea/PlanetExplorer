@@ -15,7 +15,7 @@ namespace PlanetDiscover.Tests.EditMode
     /// <summary>
     /// Pure-Core EditMode regression suite (compatible with both run_core_editmode.py and Unity EditMode)
     /// guarding:
-    /// 1) All 14 Drive mount 3D models, materials, PBR textures, UI Sprite icons, 12 VFX textures, and unique GUIDs.
+    /// 1) All 24 Drive mount 3D models, materials, PBR textures, UI Sprite icons, 12 VFX textures, and unique GUIDs.
     /// 2) Mount VFX profile contracts, MountShowcaseModal.uss zero-blue obsidian rules, showcase/HUD wiring.
     /// 3) Pending fixes: EscudoFornalhaKargos model path, ring prefix mock shapes, PasswordRecoveryService
     ///    failure handling, PvPOnlineClient winner/auth rules, archon scene localization, and starter mounts reset.
@@ -23,7 +23,7 @@ namespace PlanetDiscover.Tests.EditMode
     /// </summary>
     public sealed class DriveMountsAndPendingFixesTests
     {
-        private const int ExpectedMountCount = 14;
+        private const int ExpectedMountCount = 24;
         private const int ExpectedVfxTextureCount = 12;
 
         private static readonly GameLanguage[] AllLanguages =
@@ -518,7 +518,7 @@ namespace PlanetDiscover.Tests.EditMode
         }
 
         // =====================================================================
-        // 1) 14 Drive Mount 3D Assets on Disk
+        // 1) 24 Drive Mount 3D Assets on Disk
         // =====================================================================
 
         [Test]
@@ -529,7 +529,7 @@ namespace PlanetDiscover.Tests.EditMode
 
             IReadOnlyList<MountDefinition> all = MountCatalog.All;
             Assert.IsNotNull(all);
-            Assert.AreEqual(ExpectedMountCount, all.Count, "MountCatalog must define 14 Drive mounts.");
+            Assert.AreEqual(ExpectedMountCount, all.Count, "MountCatalog must define 24 Drive mounts.");
 
             var seenIds = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
 
@@ -692,7 +692,7 @@ namespace PlanetDiscover.Tests.EditMode
         {
             IReadOnlyList<MountVfxProfile> profiles = MountVfxProfileCatalog.All;
             Assert.IsNotNull(profiles);
-            Assert.AreEqual(ExpectedMountCount, profiles.Count, "MountVfxProfileCatalog must have 14 profiles.");
+            Assert.AreEqual(ExpectedMountCount, profiles.Count, "MountVfxProfileCatalog must have 24 profiles.");
 
             var seenIds = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             var seenStyles = new HashSet<MountVfxStyle>();

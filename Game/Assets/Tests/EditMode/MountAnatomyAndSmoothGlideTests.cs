@@ -8,7 +8,7 @@ using NUnit.Framework;
 namespace PlanetDiscover.Tests.EditMode
 {
     /// <summary>
-    /// Pure-Core EditMode contract tests for the 11 anatomical BioCyber creature
+    /// Pure-Core EditMode contract tests for the 21 anatomical BioCyber creature
     /// mount FBXs, their legacy rig and material meta bindings, calm hover glide
     /// motion in Aurea Nexo and Mothership collector drone controllers, and LF/icon
     /// hygiene across touched C# files and Blender re-rig recipes.
@@ -26,6 +26,31 @@ namespace PlanetDiscover.Tests.EditMode
         private const float MaxMothershipSuspensionDrop = 0.025f;
 
         private static readonly string[] CreatureMountIds =
+        {
+            "mount_abyssal_eel_serpent",
+            "mount_amethyst_wyvern",
+            "mount_anu_draco_seraph",
+            "mount_anu_khor_lupine",
+            "mount_astral_kraken_glider",
+            "mount_astral_siren_leviathan",
+            "mount_capy_serafim",
+            "mount_celestial_quadwing_dragon",
+            "mount_chitin_stalker",
+            "mount_chrono_prism_steed",
+            "mount_cosmic_macaw",
+            "mount_crimson_void_drake",
+            "mount_crystal_rhino",
+            "mount_eclipse_strider",
+            "mount_glacial_aegis_bear",
+            "mount_mycelium_stag",
+            "mount_nebula_pegasus",
+            "mount_obsidian_arachnid",
+            "mount_seraphic_sixwing_griffin",
+            "mount_solar_comet_steed",
+            "mount_spectral_aurora_steed"
+        };
+
+        private static readonly string[] LegacyRecipeMountIds =
         {
             "mount_anu_draco_seraph",
             "mount_anu_khor_lupine",
@@ -236,7 +261,7 @@ namespace PlanetDiscover.Tests.EditMode
         [Test]
         public void AllElevenCreatureMountFbxsExistAndAreValidBinaryWithClips()
         {
-            Assert.AreEqual(11, CreatureMountIds.Length);
+            Assert.AreEqual(21, CreatureMountIds.Length);
             string mountsDir = Path.Combine(ResolveGameAssetsRoot(), "Resources", "Models", "Mounts");
 
             for (int i = 0; i < CreatureMountIds.Length; i++)
@@ -275,7 +300,7 @@ namespace PlanetDiscover.Tests.EditMode
         [Test]
         public void AllElevenCreatureMountMetasPreserveLegacyRigAndMaterialBindings()
         {
-            Assert.AreEqual(11, CreatureMountIds.Length);
+            Assert.AreEqual(21, CreatureMountIds.Length);
             string mountsDir = Path.Combine(ResolveGameAssetsRoot(), "Resources", "Models", "Mounts");
 
             for (int i = 0; i < CreatureMountIds.Length; i++)
@@ -582,7 +607,8 @@ namespace PlanetDiscover.Tests.EditMode
                 Path.Combine(assetsRoot, "Scripts", "Presentation", "Mounts", "MountVfxController.cs"),
                 Path.Combine(assetsRoot, "Tests", "EditMode", "MountAnatomyAndSmoothGlideTests.cs"),
                 Path.Combine(blenderScripts, "re_rig_mounts_anatomical_aaa.py"),
-                Path.Combine(blenderScripts, "mount_anat_common.py")
+                Path.Combine(blenderScripts, "mount_anat_common.py"),
+                Path.Combine(blenderScripts, "build_new_10_mounts_aaa.py")
             };
 
             for (int i = 0; i < staticTargets.Length; i++)
@@ -592,9 +618,9 @@ namespace PlanetDiscover.Tests.EditMode
             }
 
             string recipesDir = Path.Combine(blenderScripts, "mount_recipes");
-            for (int i = 0; i < CreatureMountIds.Length; i++)
+            for (int i = 0; i < LegacyRecipeMountIds.Length; i++)
             {
-                string fileName = CreatureMountIds[i] + ".py";
+                string fileName = LegacyRecipeMountIds[i] + ".py";
                 string recipePath = Path.Combine(recipesDir, fileName);
                 AssertFilePureLfAndNoForbiddenIcons(recipePath, "mount_recipes/" + fileName);
             }
