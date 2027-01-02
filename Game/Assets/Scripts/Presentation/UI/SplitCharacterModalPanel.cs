@@ -708,7 +708,7 @@ namespace PlanetDiscover.Presentation.UI
             }
             if (IsAutoLevelUpModalOpen)
             {
-                if (DesktopInputRouter.WasCloseModalPressed())
+                if (DesktopInputRouter.WasCloseModalPressed() && !LevelUpPointsTutorial.IsMandatoryAutoEvolutionModalStep)
                     TryConsumeCancelForSubModal();
                 return;
             }
@@ -781,6 +781,8 @@ namespace PlanetDiscover.Presentation.UI
             }
             if (DesktopInputRouter.WasCloseModalPressed())
             {
+                if (LevelUpPointsTutorial.IsMandatoryActive || LevelUpPointsTutorial.CancelConsumedFrame == Time.frameCount)
+                    return;
                 if (TryConsumeCancelForSubModal())
                     return;
                 Close();
@@ -792,15 +794,18 @@ namespace PlanetDiscover.Presentation.UI
                 HandleHoverTooltip3DInteraction(kb);
                 HandleAstralPassivesHotkeyInput(kb);
             }
-            if (DesktopInputRouter.WasTabPrevPressed() || (!textFocused && kb != null && kb.qKey.wasPressedThisFrame))
+            if (!LevelUpPointsTutorial.IsMandatoryActive)
             {
-                SelectPreviousTab();
-                return;
-            }
-            if (DesktopInputRouter.WasTabNextPressed() || (!textFocused && kb != null && kb.eKey.wasPressedThisFrame))
-            {
-                SelectNextTab();
-                return;
+                if (DesktopInputRouter.WasTabPrevPressed() || (!textFocused && kb != null && kb.qKey.wasPressedThisFrame))
+                {
+                    SelectPreviousTab();
+                    return;
+                }
+                if (DesktopInputRouter.WasTabNextPressed() || (!textFocused && kb != null && kb.eKey.wasPressedThisFrame))
+                {
+                    SelectNextTab();
+                    return;
+                }
             }
             Vector2 rStick = DesktopInputRouter.GetRightStickVector();
             if (_activeTab == CharacterModalTab.Party && _partyFormationStage != null)
@@ -1165,7 +1170,7 @@ namespace PlanetDiscover.Presentation.UI
                     marketBtn.style.borderLeftColor = marketBtn.style.borderRightColor = marketBorderIdle;
             });
 
-            var closeBtn = new Button(() => Close()) { text = "FECHAR (ESC)" };
+            var closeBtn = new Button(() => { if (!LevelUpPointsTutorial.IsMandatoryActive) Close(); }) { text = "FECHAR (ESC)" };
             closeBtn.AddToClassList("pd-btn-secondary");
             closeBtn.AddToClassList(PDDesignSystem.TypoFixedClass);
             closeBtn.style.flexShrink = 0;

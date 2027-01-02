@@ -164,6 +164,7 @@ namespace PlanetDiscover.Presentation.Input
                 || UIInputBlocker.IsModalOpenFor(UI.SpaceDeathModalOverlay.InputGateOwner)
                 || UIInputBlocker.IsModalOpenFor(UI.CosmicMapPathMinigameOverlay.ModalOwnerKey)
                 || UI.SkillHotbarPickerModal.IsOpen
+                || UI.LevelUpPointsTutorial.IsMandatoryActive
                 || UIInputBlocker.IsModalOpenFor("GlobalOnlineChatInput")
                 || GameInputBindings.IsListening
                 || GameInputBindings.IsTextInputFocused();

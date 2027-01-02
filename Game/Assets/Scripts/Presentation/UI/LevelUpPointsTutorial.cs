@@ -27,9 +27,13 @@ namespace PlanetDiscover.Presentation.UI
 
         /// <summary>Verdadeiro enquanto o guia aberto deve ficar com o [ESC] (o roteador de atalhos não abre Configurações).</summary>
         public static bool CancelGuard;
+        /// <summary>Verdadeiro enquanto o tutorial obrigatório da 1ª subida de nível estiver ativo.</summary>
+        public static bool IsMandatoryActive { get; private set; }
+        /// <summary>Verdadeiro enquanto o tutorial obrigatório estiver apontando para o modal de Auto Evolução (bloqueia fechamento manual).</summary>
+        public static bool IsMandatoryAutoEvolutionModalStep { get; private set; }
         /// <summary>Frame em que o guia consumiu um Cancelar.</summary>
         public static int CancelConsumedFrame = -1;
-        public static bool ConsumesCancelNow => CancelGuard || CancelConsumedFrame == Time.frameCount;
+        public static bool ConsumesCancelNow => CancelGuard || IsMandatoryActive || CancelConsumedFrame == Time.frameCount;
 
         private readonly UIThemeAndPanelManager _ui;
         private readonly SplitCharacterModalPanel _modal;
@@ -52,10 +56,12 @@ namespace PlanetDiscover.Presentation.UI
 
         private int _step = -1;
         private int _level = 2;
+        private bool _isMandatoryFirstRun;
         private string _fullBody = "";
         private float _typed;
         private float _openTime;
         private float _sheetGraceUntil;
+        private float _nextSheetRestoreAttempt;
         private float _nextResolve;
         private VisualElement _targetEl;
         private bool _hasRect;
@@ -64,6 +70,7 @@ namespace PlanetDiscover.Presentation.UI
         private IVisualElementScheduledItem _scheduledSync;
 
         public bool IsOpen { get; private set; }
+        public bool IsMandatoryFirstRun => _isMandatoryFirstRun;
         public int CurrentStep => _step;
         public TutorialSpotlightCoach Coach => _coach;
 
@@ -74,18 +81,32 @@ namespace PlanetDiscover.Presentation.UI
             _onClosed = onClosed;
         }
 
-        public void Open(int level)
+        public void Open(int level, bool isMandatory = false)
         {
             if (_ui == null || _ui.Root == null || _modal == null) return;
             _level = Mathf.Max(LevelUpPointsTutorialRules.MinLevel, level);
-            if (IsOpen) { ShowStep(0); return; }
+            if (IsOpen)
+            {
+                if (!_isMandatoryFirstRun && isMandatory)
+                {
+                    _isMandatoryFirstRun = true;
+                    IsMandatoryActive = true;
+                    if (_coach != null) _coach.BlockOutside = true;
+                }
+                ShowStep(0);
+                return;
+            }
+            _isMandatoryFirstRun = isMandatory;
+            IsMandatoryActive = _isMandatoryFirstRun;
+            IsMandatoryAutoEvolutionModalStep = false;
+            _nextSheetRestoreAttempt = 0f;
             BuildUi();
             if (_layer.parent != _ui.Root) _ui.Root.Add(_layer);
             UIInputBlocker.RegisterPickArea(_card);
+            if (_coach != null) _coach.BlockOutside = _isMandatoryFirstRun;
             IsOpen = true;
             InvulnerabilityGuard.SetActive(InvulnerableOwnerId, true, InvulnerabilityReason.Tutorial);
             _openTime = Time.realtimeSinceStartup;
-            LevelUpPointsTutorialRules.MarkSeen(); // a 1ª vez nunca se repete sozinha, mesmo se o jogador fechar o jogo no meio
             _layer.style.display = DisplayStyle.Flex;
             ShowStep(0);
         }
@@ -95,6 +116,10 @@ namespace PlanetDiscover.Presentation.UI
         {
             if (!IsOpen) return;
             IsOpen = false;
+            _isMandatoryFirstRun = false;
+            IsMandatoryActive = false;
+            IsMandatoryAutoEvolutionModalStep = false;
+            _nextSheetRestoreAttempt = 0f;
             InvulnerabilityGuard.Release(InvulnerableOwnerId);
             _scheduledSync?.Pause();
             _scheduledSync = null;
@@ -104,14 +129,30 @@ namespace PlanetDiscover.Presentation.UI
             CancelGuard = false;
             _syraaStrip?.StopVoiceAndReset();
             _coach?.ClearFocus();
+            if (_modal != null && _modal.IsAutoLevelUpModalOpen)
+                _modal.CloseAutoLevelUpDestinyModal();
             if (_layer != null) _layer.style.display = DisplayStyle.None;
             _onClosed?.Invoke();
+        }
+
+        private void FinishAndClose()
+        {
+            if (!IsOpen) return;
+            // Marca como visto SOMENTE ao concluir o passo final (sair/fechar no meio nunca pula o guia obrigatório).
+            LevelUpPointsTutorialRules.MarkSeen();
+            Close();
+        }
+
+        private void OnSkipClicked()
+        {
+            if (!IsOpen || _isMandatoryFirstRun) return;
+            Close();
         }
 
         public void Next()
         {
             if (!IsOpen) return;
-            if (_step >= LevelUpPointsTutorialContent.StepCount - 1) { Close(); return; }
+            if (_step >= LevelUpPointsTutorialContent.StepCount - 1) { FinishAndClose(); return; }
             ShowStep(_step + 1);
         }
 
@@ -125,14 +166,52 @@ namespace PlanetDiscover.Presentation.UI
         public void Tick(float unscaledDt, bool allowKeys)
         {
             if (!IsOpen) { CancelGuard = false; return; }
-            CancelGuard = allowKeys;
+            CancelGuard = allowKeys || _isMandatoryFirstRun;
 
-            // O jogador fechou a ficha no meio de um passo que precisa dela: encerra (já conta como visto).
             var st = LevelUpPointsTutorialContent.Get(_step, _level);
-            if (st.Tab != LevelUpTutorialTab.None && (_modal == null || !_modal.IsOpen) && Time.realtimeSinceStartup > _sheetGraceUntil)
+            if (st.Tab != LevelUpTutorialTab.None)
             {
-                Close();
-                return;
+                if (_modal == null || !_modal.IsOpen)
+                {
+                    if (_isMandatoryFirstRun)
+                    {
+                        if (_modal != null && Time.realtimeSinceStartup >= _nextSheetRestoreAttempt)
+                        {
+                            EnsureSheetFor(st);
+                            if (!_modal.IsOpen)
+                                _nextSheetRestoreAttempt = Time.realtimeSinceStartup + 0.25f;
+                        }
+                    }
+                    else if (Time.realtimeSinceStartup > _sheetGraceUntil)
+                    {
+                        Close();
+                        return;
+                    }
+                }
+                else
+                {
+                    if (_isMandatoryFirstRun)
+                    {
+                        var want = st.Tab == LevelUpTutorialTab.Attributes ? CharacterModalTab.Attributes : CharacterModalTab.SkillTree;
+                        if (_modal.ActiveTab != want)
+                            _modal.SelectTab(want);
+                    }
+                    bool needsAutoModal = IsAutoEvolutionModalStep(st);
+                    if (_isMandatoryFirstRun && needsAutoModal && !_modal.IsAutoLevelUpModalOpen)
+                    {
+                        _modal.OpenAutoLevelUpDestinyModal();
+                        IsMandatoryAutoEvolutionModalStep = _modal.IsAutoLevelUpModalOpen;
+                    }
+                    else if (st.Tab == LevelUpTutorialTab.AutoEvolution
+                        && !needsAutoModal
+                        && _modal.IsAutoLevelUpModalOpen
+                        && _step + 1 < LevelUpPointsTutorialContent.StepCount
+                        && IsAutoEvolutionModalStep(LevelUpPointsTutorialContent.Get(_step + 1, _level)))
+                    {
+                        ShowStep(_step + 1);
+                        return;
+                    }
+                }
             }
 
             AdvanceTypewriter(unscaledDt);
@@ -146,7 +225,8 @@ namespace PlanetDiscover.Presentation.UI
             if (escape)
             {
                 CancelConsumedFrame = Time.frameCount;
-                Close();
+                if (!_isMandatoryFirstRun)
+                    Close();
                 return;
             }
 
@@ -173,7 +253,7 @@ namespace PlanetDiscover.Presentation.UI
             var s = LevelUpPointsTutorialContent.Get(_step, _level);
             bool last = _step >= LevelUpPointsTutorialContent.StepCount - 1;
 
-            EnsureSheetFor(s.Tab);
+            EnsureSheetFor(s);
 
             SetText(_kicker, LocalizationCatalog.T("GUIA DE PONTOS", "POINTS GUIDE"));
             SetText(_badge, (_step + 1) + "/" + LevelUpPointsTutorialContent.StepCount);
@@ -187,13 +267,17 @@ namespace PlanetDiscover.Presentation.UI
             ApplyBody();
 
             SetText(_skipBtn, LocalizationCatalog.T("Pular", "Skip"));
+            if (_skipBtn != null) _skipBtn.style.display = _isMandatoryFirstRun ? DisplayStyle.None : DisplayStyle.Flex;
             SetText(_prevBtn, LocalizationCatalog.T("Voltar", "Back"));
             _prevBtn.style.display = _step > 0 ? DisplayStyle.Flex : DisplayStyle.None;
             SetText(_nextBtn, last
                 ? LocalizationCatalog.T("CONCLUIR", "FINISH")
                 : LocalizationCatalog.T("PRÓXIMO", "NEXT"));
-            SetText(_keysHint, "[ENTER] " + LocalizationCatalog.T("Próximo", "Next") + "   ·   "
-                + LevelUpPointsTutorialContent.Key(GameInputAction.Cancel, "ESC") + " " + LocalizationCatalog.T("Pular guia", "Skip guide"));
+            SetText(_keysHint, _isMandatoryFirstRun
+                ? "[ENTER] " + LocalizationCatalog.T(last ? "Concluir guia" : "Próximo", last ? "Finish guide" : "Next")
+                    + "   ·   " + LocalizationCatalog.T("Guia obrigatório", "Mandatory guide")
+                : "[ENTER] " + LocalizationCatalog.T("Próximo", "Next") + "   ·   "
+                    + LevelUpPointsTutorialContent.Key(GameInputAction.Cancel, "ESC") + " " + LocalizationCatalog.T("Pular guia", "Skip guide"));
 
             RebuildDots();
             _coach.Accent = s.Accent;
@@ -245,10 +329,34 @@ namespace PlanetDiscover.Presentation.UI
             _cardCentered = true;
         }
 
-        /// <summary>Abre/troca a aba da ficha exigida pelo passo. Abrir pela tecla do host mantém o herói certo carregado na ficha.</summary>
-        private void EnsureSheetFor(LevelUpTutorialTab tab)
+        private static bool IsAutoEvolutionModalStep(LevelUpTutorialStep s)
         {
-            if (tab == LevelUpTutorialTab.None || _modal == null) return;
+            if (s.Tab != LevelUpTutorialTab.AutoEvolution || s.ElementNames == null) return false;
+            for (int i = 0; i < s.ElementNames.Length; i++)
+            {
+                string name = s.ElementNames[i];
+                if (name == LevelUpPointsTutorialContent.ElAutoCardsRow
+                    || name == LevelUpPointsTutorialContent.ElAutoModal
+                    || name == LevelUpPointsTutorialContent.ElAutoDisableBtn
+                    || name == LevelUpPointsTutorialContent.ElAutoFooter
+                    || name == LevelUpPointsTutorialContent.ElAutoCloseBtn)
+                    return true;
+            }
+            return false;
+        }
+
+        /// <summary>Abre/troca a aba da ficha e sincroniza o modal de Auto Evolução exigido pelo passo.</summary>
+        private void EnsureSheetFor(LevelUpTutorialStep s)
+        {
+            var tab = s.Tab;
+            if (tab == LevelUpTutorialTab.None || _modal == null)
+            {
+                IsMandatoryAutoEvolutionModalStep = false;
+                if (_modal != null && _modal.IsAutoLevelUpModalOpen)
+                    _modal.CloseAutoLevelUpDestinyModal();
+                return;
+            }
+
             var want = tab == LevelUpTutorialTab.Attributes ? CharacterModalTab.Attributes : CharacterModalTab.SkillTree;
             _sheetGraceUntil = Time.realtimeSinceStartup + SheetGraceSeconds;
             if (!_modal.IsOpen)
@@ -261,6 +369,19 @@ namespace PlanetDiscover.Presentation.UI
             else if (_modal.ActiveTab != want)
             {
                 _modal.SelectTab(want);
+            }
+
+            if (tab == LevelUpTutorialTab.AutoEvolution && IsAutoEvolutionModalStep(s))
+            {
+                if (_modal.IsOpen && !_modal.IsAutoLevelUpModalOpen)
+                    _modal.OpenAutoLevelUpDestinyModal();
+                IsMandatoryAutoEvolutionModalStep = _isMandatoryFirstRun && _modal.IsAutoLevelUpModalOpen;
+            }
+            else
+            {
+                IsMandatoryAutoEvolutionModalStep = false;
+                if (_modal.IsAutoLevelUpModalOpen)
+                    _modal.CloseAutoLevelUpDestinyModal();
             }
         }
 
@@ -451,8 +572,8 @@ namespace PlanetDiscover.Presentation.UI
                     InvulnerabilityGuard.Release(InvulnerableOwnerId);
             });
 
-            // Coach AAA com Backdrop Blur real + recorte spotlight nítido (não bloqueia cliques reais da ficha)
-            _coach = new TutorialSpotlightCoach(blockOutside: false, dimAlpha: 0.62f);
+            // Coach AAA com Backdrop Blur real + recorte spotlight nítido (bloqueia fora do recorte no modo obrigatório)
+            _coach = new TutorialSpotlightCoach(blockOutside: _isMandatoryFirstRun, dimAlpha: 0.62f);
             _layer.Add(_coach);
 
             _card = new VisualElement { name = CardName, pickingMode = PickingMode.Position };
@@ -561,7 +682,7 @@ namespace PlanetDiscover.Presentation.UI
             btnRow.style.justifyContent = Justify.SpaceBetween;
             btnRow.style.alignItems = Align.Center;
 
-            _skipBtn = MakeGhostButton(() => Close(), cyanTint: false);
+            _skipBtn = MakeGhostButton(OnSkipClicked, cyanTint: false);
             btnRow.Add(_skipBtn);
 
             var nav = new VisualElement();

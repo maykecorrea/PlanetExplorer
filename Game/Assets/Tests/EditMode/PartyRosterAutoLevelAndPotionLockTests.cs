@@ -195,15 +195,20 @@ namespace PlanetDiscover.Tests.EditMode
         }
 
         [Test]
-        public void AutoLevelUp_DefaultsTrue_AndAutoEquipsBestGearForDestiny()
+        public void AutoLevelUp_DefaultsFalse_AndAutoEquipsBestGearWhenEnabled()
         {
             var freshUnit = new CombatUnitState { UnitId = "def_auto", Name = "Default Hero", IsPlayerTeam = true };
-            Assert.IsTrue(freshUnit.AutoLevelUpEnabled, "Auto Level Up deve vir ligado por padrão.");
+            Assert.IsFalse(freshUnit.AutoLevelUpEnabled, "Auto Level Up deve vir desligado (MANUAL) por padrão.");
             Assert.AreEqual(AutoLevelUpDestinyMode.Balanced, freshUnit.AutoLevelUpDestiny);
 
             var session = new GameSession(8842);
             var hero = session.PlayerSquad[0];
-            Assert.IsTrue(hero.AutoLevelUpEnabled, "Herói inicial da sessão deve iniciar com Auto Level Up ativo.");
+            Assert.IsFalse(hero.AutoLevelUpEnabled, "Herói inicial da sessão deve iniciar com Auto Level Up desligado (MANUAL).");
+
+            // Subir de nível no modo padrão (MANUAL) deve preservar pontos pendentes para o jogador distribuir
+            int xpFirst = ExperienceSystem.XpForNextLevel(hero.Level);
+            ExperienceSystem.AwardExperience(hero, xpFirst + 10, 50);
+            Assert.Greater(hero.UnspentAttributePoints, 0, "Ao subir de nível no modo padrão (MANUAL), pontos não devem ser gastos automaticamente.");
 
             session.Inventory.MaxWeight = 500f;
             var armorT1 = ItemCatalog.Get("eq_t1_md_explorador");
@@ -216,13 +221,14 @@ namespace PlanetDiscover.Tests.EditMode
             session.Inventory.AddItem(armorT4.Id, 1);
             var cfg = session.ConfigureUnitAutoLevelUp(hero.UnitId, true, AutoLevelUpDestinyMode.Balanced, applyImmediately: true);
             Assert.IsTrue(cfg.Ok);
+            Assert.IsTrue(hero.AutoLevelUpEnabled);
             Assert.AreEqual(armorT4.Id, hero.EquippedArmorId, "Auto Evolução deve equipar a melhor armadura (T4) da bolsa.");
             Assert.AreEqual(1, session.Inventory.GetCount(armorT1.Id), "Item inferior (T1) permanece na bolsa.");
 
-            // Subir de nível com item ainda melhor no inventário também auto-equipa (sem jamais rebaixar)
+            // Subir de nível após ativar Auto Evolução aloca pontos automaticamente (sem jamais rebaixar)
             int xpNeed = ExperienceSystem.XpForNextLevel(hero.Level);
             ExperienceSystem.AwardExperience(hero, xpNeed + 10, 50);
-            Assert.AreEqual(0, hero.UnspentAttributePoints, "Ao subir de nível no modo padrão, pontos devem ser alocados automaticamente.");
+            Assert.AreEqual(0, hero.UnspentAttributePoints, "Ao subir de nível com Auto Evolução ligada, pontos devem ser alocados automaticamente.");
             Assert.AreEqual(armorT4.Id, hero.EquippedArmorId, "Não deve trocar T4 por T1 inferior.");
         }
 
