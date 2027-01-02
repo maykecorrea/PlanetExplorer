@@ -1,6 +1,0 @@
-path=Server/account_store.mjs
-agent=mira
-task=fix-pending-batch-a-loc-ui-hygiene-docs
-branch=agent/mira/fix-pending-batch-a-loc-ui-hygiene-docs
-since=2027-01-02T13:17:37Z
-expires=1798924657
