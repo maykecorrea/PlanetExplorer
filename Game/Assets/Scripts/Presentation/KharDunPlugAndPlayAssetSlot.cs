@@ -1,3 +1,4 @@
+using System;
 using UnityEngine;
 
 namespace PlanetDiscover.Presentation
@@ -53,12 +54,21 @@ namespace PlanetDiscover.Presentation
             var inst = Instantiate(prefab, transform);
             inst.name = string.IsNullOrEmpty(AssetKey) ? prefab.name : AssetKey;
             inst.transform.localPosition = Vector3.zero;
-            inst.transform.localRotation = Quaternion.Euler(0f, YawOffsetDegrees, 0f);
+            inst.transform.localRotation = Quaternion.Euler(0f, YawOffsetDegrees, 0f) * prefab.transform.localRotation;
             inst.transform.localScale = Vector3.one;
 
             ScaleAndGroundToHeight(inst, transform.position.y, TargetHeightMeters);
             MountedRealModel = inst;
             SolidWorldPropColliders.EnsureOnProp(inst);
+            if (IsTreasureChestAsset(inst.name, prefab.name, ResourcesModelPath))
+            {
+                if (NeedsChestMaterialUpgrade(inst))
+                {
+                    string modelHint = string.IsNullOrWhiteSpace(AssetKey) ? prefab.name : AssetKey;
+                    AAAVisualMaterialUpgrader.UpgradeInstantiatedModel(inst, modelHint);
+                }
+                EnsureSnugBoxCollider(inst);
+            }
             var khar = FindFirstObjectByType<KharDunSceneRuntimeController>();
             khar?.RefreshPropNavigationBlocks();
 
@@ -66,6 +76,120 @@ namespace PlanetDiscover.Presentation
                 PlaceholderVisual.SetActive(false);
 
             return true;
+        }
+
+        private static bool IsTreasureChestAsset(string instanceName, string prefabName, string resourcesPath)
+        {
+            return ContainsChestToken(instanceName)
+                || ContainsChestToken(prefabName)
+                || ContainsChestToken(resourcesPath);
+        }
+
+        private static bool ContainsChestToken(string value)
+        {
+            if (string.IsNullOrEmpty(value)) return false;
+            return value.IndexOf("treasure_chest_anu", StringComparison.OrdinalIgnoreCase) >= 0
+                || value.IndexOf("super_treasure_chest_anu", StringComparison.OrdinalIgnoreCase) >= 0;
+        }
+
+        private static bool NeedsChestMaterialUpgrade(GameObject root)
+        {
+            var renderers = root.GetComponentsInChildren<MeshRenderer>(true);
+            for (int i = 0; i < renderers.Length; i++)
+            {
+                var mats = renderers[i].sharedMaterials;
+                if (mats == null || mats.Length == 0) return true;
+                for (int m = 0; m < mats.Length; m++)
+                {
+                    var mat = mats[m];
+                    if (mat == null) return true;
+                    bool hasTex = (mat.HasProperty("_BaseMap") && mat.GetTexture("_BaseMap") != null)
+                        || (mat.HasProperty("_MainTex") && mat.GetTexture("_MainTex") != null);
+                    if (!hasTex || !mat.IsKeywordEnabled("_EMISSION"))
+                        return true;
+                }
+            }
+            return false;
+        }
+
+        private static void EnsureSnugBoxCollider(GameObject inst)
+        {
+            if (inst == null || inst.GetComponentInChildren<Collider>(true) != null)
+                return;
+
+            var t = inst.transform;
+            bool hasBounds = false;
+            Bounds localBounds = default;
+
+            var filters = inst.GetComponentsInChildren<MeshFilter>(true);
+            for (int i = 0; i < filters.Length; i++)
+            {
+                var mf = filters[i];
+                if (mf == null || mf.sharedMesh == null) continue;
+                EncapsulateTransformedBounds(ref localBounds, ref hasBounds, mf.sharedMesh.bounds, mf.transform, t);
+            }
+
+            if (!hasBounds)
+            {
+                var renderers = inst.GetComponentsInChildren<Renderer>(true);
+                for (int i = 0; i < renderers.Length; i++)
+                {
+                    var r = renderers[i];
+                    if (r == null) continue;
+                    EncapsulateWorldBounds(ref localBounds, ref hasBounds, r.bounds, t);
+                }
+            }
+
+            if (!hasBounds) return;
+            var box = inst.AddComponent<BoxCollider>();
+            box.center = localBounds.center;
+            box.size = new Vector3(
+                Mathf.Max(0.05f, localBounds.size.x),
+                Mathf.Max(0.05f, localBounds.size.y),
+                Mathf.Max(0.05f, localBounds.size.z));
+        }
+
+        private static void EncapsulateTransformedBounds(ref Bounds localBounds, ref bool hasBounds, Bounds meshBounds, Transform meshTransform, Transform root)
+        {
+            Vector3 c = meshBounds.center;
+            Vector3 e = meshBounds.extents;
+            for (int sx = -1; sx <= 1; sx += 2)
+            for (int sy = -1; sy <= 1; sy += 2)
+            for (int sz = -1; sz <= 1; sz += 2)
+            {
+                Vector3 worldPt = meshTransform.TransformPoint(c + new Vector3(e.x * sx, e.y * sy, e.z * sz));
+                Vector3 localPt = root.InverseTransformPoint(worldPt);
+                if (!hasBounds)
+                {
+                    localBounds = new Bounds(localPt, Vector3.zero);
+                    hasBounds = true;
+                }
+                else
+                {
+                    localBounds.Encapsulate(localPt);
+                }
+            }
+        }
+
+        private static void EncapsulateWorldBounds(ref Bounds localBounds, ref bool hasBounds, Bounds worldBounds, Transform root)
+        {
+            Vector3 c = worldBounds.center;
+            Vector3 e = worldBounds.extents;
+            for (int sx = -1; sx <= 1; sx += 2)
+            for (int sy = -1; sy <= 1; sy += 2)
+            for (int sz = -1; sz <= 1; sz += 2)
+            {
+                Vector3 localPt = root.InverseTransformPoint(c + new Vector3(e.x * sx, e.y * sy, e.z * sz));
+                if (!hasBounds)
+                {
+                    localBounds = new Bounds(localPt, Vector3.zero);
+                    hasBounds = true;
+                }
+                else
+                {
+                    localBounds.Encapsulate(localPt);
+                }
+            }
         }
 
         private static void ScaleAndGroundToHeight(GameObject go, float groundY, float targetHeight)

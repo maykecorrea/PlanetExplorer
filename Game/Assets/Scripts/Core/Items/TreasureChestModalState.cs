@@ -65,7 +65,7 @@ namespace PlanetDiscover.Core.Items
         /// </returns>
         public bool OpenOrEnqueue(TreasureChestOpenResult result)
         {
-            if (result == null || !result.Ok)
+            if (result == null || !result.Ok || result.IsClaimed)
                 return false;
 
             if (!IsOpen)
@@ -295,21 +295,25 @@ namespace PlanetDiscover.Core.Items
 
         private bool ContainsChestId(string chestId)
         {
-            if (string.IsNullOrWhiteSpace(chestId))
-                return false;
+            string normalized = NormalizeChestId(chestId);
 
             if (Current != null &&
-                string.Equals(Current.ChestId, chestId, StringComparison.OrdinalIgnoreCase))
+                string.Equals(NormalizeChestId(Current.ChestId), normalized, StringComparison.OrdinalIgnoreCase))
                 return true;
 
             foreach (var queued in _queue)
             {
                 if (queued != null &&
-                    string.Equals(queued.ChestId, chestId, StringComparison.OrdinalIgnoreCase))
+                    string.Equals(NormalizeChestId(queued.ChestId), normalized, StringComparison.OrdinalIgnoreCase))
                     return true;
             }
 
             return false;
+        }
+
+        private static string NormalizeChestId(string chestId)
+        {
+            return string.IsNullOrWhiteSpace(chestId) ? string.Empty : chestId.Trim();
         }
     }
 }

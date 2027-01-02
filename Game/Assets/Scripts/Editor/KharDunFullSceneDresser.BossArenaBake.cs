@@ -419,6 +419,22 @@ namespace PlanetDiscover.EditorTools
                         PlaceOrCreateLight(scene, rootBoss, "Light_MagmaRift_South", WorldPosC(grid, 2, 36) + Vector3.up * 2.6f, new Color(1.0f, 0.34f, 0.08f), 26f, 18.0f);
                         break;
                     }
+                    case KharDunCenarioCSocketCategory.TreasureChest:
+                    {
+                        var chest = FindDeepNear(rootActors, "treasure_chest_anu", pos, 2.4f);
+                        if (chest != null)
+                        {
+                            chest.position = pos;
+                            var socketTr = FindDeep(rootSockets, s.Name);
+                            PlanetDiscover.Presentation.TreasureChestFacingTransforms.Orient(socketTr, chest, s.YawDegrees);
+                            PlanetDiscover.Presentation.TreasureChestModelFit.ApplyUniformWorldScale(chest, PlanetDiscover.Presentation.TreasureChestModelFit.CommonWorldScale);
+                            PlanetDiscover.Presentation.TreasureChestModelFit.SeatModelBaseOnFloor(chest, chest);
+                        }
+                        var light = FindInScene(scene, "Light_" + s.Name);
+                        if (light != null)
+                            light.position = pos + Vector3.up * 2.4f;
+                        break;
+                    }
                     case KharDunCenarioCSocketCategory.CollapsingGalleryTrigger:
                         Respawn(rootBoss, "prop_mine_support_arch", OldPos(13, 35), pos, rootBoss, 90f, 4.2f, true, true, null);
                         break;

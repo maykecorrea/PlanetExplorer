@@ -945,7 +945,7 @@ namespace PlanetDiscover.Presentation.SelvaVyr
 
                 case SelvaVyrInteractKind.TreasureChest:
                 case SelvaVyrInteractKind.SuperChest:
-                    OpenSelvaVyrTreasureChest(st.InteractRefId, st.InteractKind == SelvaVyrInteractKind.SuperChest);
+                    OpenSelvaVyrTreasureChest(st.InteractRefId, st.InteractKind == SelvaVyrInteractKind.SuperChest, st.DisplayNamePt, st.DisplayNameEn);
                     break;
 
                 case SelvaVyrInteractKind.LifeCrystalAltar:
@@ -1301,26 +1301,35 @@ namespace PlanetDiscover.Presentation.SelvaVyr
             }
         }
 
-        private void OpenSelvaVyrTreasureChest(string chestId, bool isSuper)
+        private void OpenSelvaVyrTreasureChest(string chestId, bool isSuper, string slotDisplayNamePt = null, string slotDisplayNameEn = null)
         {
             if (string.IsNullOrEmpty(chestId) || _progress.OpenedChests.Contains(chestId)) return;
             _progress.OpenedChests.Add(chestId);
             if (_world != null && _world.ChestRoots.TryGetValue(chestId, out var go) && go != null)
                 go.SetActive(false);
 
+            string rawName = IsEnglish && !string.IsNullOrWhiteSpace(slotDisplayNameEn)
+                ? slotDisplayNameEn
+                : slotDisplayNamePt;
+            string chestDisplayName = StripOpenVerb(rawName);
+            if (string.IsNullOrWhiteSpace(chestDisplayName))
+                chestDisplayName = isSuper ? "Super Baú da Draga Alquímica" : "Baú de Esporos de Vyr";
+
+            var chestKind = isSuper ? TreasureChestKind.Super : TreasureChestKind.Common;
             var rng = new System.Random(chestId.GetHashCode() ^ System.Environment.TickCount);
             var res = TreasureChestCatalog.RollChestContents(
                 chestId,
                 SelvaVyrIds.SpacePlanetId,
                 rng,
                 planetDangerLevel: 5,
-                chestKind: isSuper ? TreasureChestKind.Super : TreasureChestKind.Common,
-                displayName: isSuper ? "Super Baú da Draga Alquímica" : "Baú de Esporos de Vyr");
+                chestKind: chestKind,
+                displayName: chestDisplayName);
+            _session?.TreasureChests?.MarkOpened(chestId, res != null && res.IsJackpot, chestKind);
 
             int gold = res != null ? res.GoldEarned : (isSuper ? 960 : 420);
             int dust = res != null ? res.CrystalDustEarned : 0;
-            string firstItemName = "Relíquias da Copa-Mãe";
-            bool droppedOverflow = false;
+            var itemSummaries = new List<string>();
+            int droppedOverflowCount = 0;
             Vector3 dropPos = _heroActor != null ? _heroActor.position : new Vector3(SelvaVyrWorldData.DefaultSpawnX, _floorY, SelvaVyrWorldData.DefaultSpawnZ);
             if (_session?.Inventory != null)
             {
@@ -1332,26 +1341,57 @@ namespace PlanetDiscover.Presentation.SelvaVyr
                     {
                         var d = res.DroppedItems[i];
                         if (d == null || string.IsNullOrEmpty(d.ItemId)) continue;
-                        if (!_session.Inventory.TryAddItemWithReason(d.ItemId, Math.Max(1, d.Quantity), out _))
+                        int qty = Math.Max(1, d.Quantity);
+                        if (!_session.Inventory.TryAddItemWithReason(d.ItemId, qty, out var rejectReason))
                         {
-                            DropOverflowItemOnGround(d, dropPos);
-                            droppedOverflow = true;
+                            if (rejectReason == InventoryRejectReason.InvalidItem) continue;
+                            DropOverflowItemOnGround(new RolledDropResult
+                            {
+                                ItemId = d.ItemId,
+                                Quantity = qty,
+                                RarityTier = d.RarityTier
+                            }, dropPos);
+                            droppedOverflowCount++;
                         }
-                        if (i == 0) firstItemName = ItemCatalog.Get(d.ItemId)?.Name ?? d.ItemId;
+                        string nm = ItemCatalog.Get(d.ItemId)?.Name ?? d.ItemId;
+                        itemSummaries.Add(qty > 1 ? $"{qty}x {nm}" : nm);
                     }
                 }
             }
             PersistProgress();
             _unifiedCompactHud?.Refresh(_session);
 
+            var rewardParts = new List<string> { $"+{gold} SOB" };
+            if (dust > 0)
+                rewardParts.Add(Tr($"+{dust} Pó de Estrela", $"+{dust} Star Dust"));
+            string itemsText = itemSummaries.Count > 0
+                ? string.Join(", ", itemSummaries)
+                : Tr("Relíquias da Copa-Mãe", "Mother-Canopy Relics");
+            rewardParts.Add(itemsText);
+            string summary = string.Join(" · ", rewardParts);
+
             string chestLabelPt = isSuper ? "SUPER BAÚ" : "BAÚ";
             string chestLabelEn = isSuper ? "SUPER CHEST" : "CHEST";
-            string msg = droppedOverflow
-                ? Tr($"✦ {chestLabelPt} ABERTO: +{gold} SOB · {firstItemName} (inventário cheio — item caiu no chão!)",
-                     $"✦ {chestLabelEn} OPENED: +{gold} SOB · {firstItemName} (inventory full — item dropped on ground!)")
-                : Tr($"✦ {chestLabelPt} ABERTO: +{gold} SOB · {firstItemName}!",
-                     $"✦ {chestLabelEn} OPENED: +{gold} SOB · {firstItemName}!");
-            ShowToast(msg, 4.2f);
+            string msg = droppedOverflowCount > 1
+                ? Tr($"{chestLabelPt} ABERTO: {summary} (inventário cheio — {droppedOverflowCount} itens caíram no chão!)",
+                     $"{chestLabelEn} OPENED: {summary} (inventory full — {droppedOverflowCount} items dropped on ground!)")
+                : droppedOverflowCount == 1
+                    ? Tr($"{chestLabelPt} ABERTO: {summary} (inventário cheio — item caiu no chão!)",
+                         $"{chestLabelEn} OPENED: {summary} (inventory full — item dropped on ground!)")
+                    : Tr($"{chestLabelPt} ABERTO: {summary}!",
+                         $"{chestLabelEn} OPENED: {summary}!");
+            ShowToast(msg, droppedOverflowCount > 0 ? 5.0f : 4.2f);
+        }
+
+        private static string StripOpenVerb(string raw)
+        {
+            if (string.IsNullOrWhiteSpace(raw)) return string.Empty;
+            string s = raw.Trim();
+            if (s.StartsWith("Abrir ", StringComparison.OrdinalIgnoreCase))
+                return s.Substring(6).Trim();
+            if (s.StartsWith("Open ", StringComparison.OrdinalIgnoreCase))
+                return s.Substring(5).Trim();
+            return s;
         }
 
         private void ClaimLifeCrystalFragment06()

@@ -715,7 +715,7 @@ namespace PlanetDiscover.Presentation.MarDeNevoa
             }
 
             var kb = Keyboard.current;
-            if (kb != null && kb.fKey.wasPressedThisFrame) ExecuteCurrentInteract();
+            if (kb != null && kb.fKey.wasPressedThisFrame && !UIInputBlocker.AreGameplayKeysBlocked) ExecuteCurrentInteract();
         }
 
         private void ExecuteCurrentInteract()
@@ -985,37 +985,45 @@ namespace PlanetDiscover.Presentation.MarDeNevoa
             if (_world != null && _world.ChestRoots.TryGetValue(chestId, out var go) && go != null) go.SetActive(false);
 
             var rng = new System.Random(chestId.GetHashCode() ^ System.Environment.TickCount);
+            var chestKind = isSuper ? TreasureChestKind.Super : TreasureChestKind.Common;
             var res = TreasureChestCatalog.RollChestContents(
                 chestId, MarDeNevoaIds.SpaceAnchorPlanetId, rng, planetDangerLevel: 6,
-                chestKind: isSuper ? TreasureChestKind.Super : TreasureChestKind.Common,
+                chestKind: chestKind,
                 displayName: isSuper ? "Super Bau do Porao Corsario" : "Bau do Mar de Nevoa");
+            _session?.TreasureChests?.MarkOpened(chestId, res != null && res.IsJackpot, chestKind);
 
             int gold = res != null ? res.GoldEarned : (isSuper ? 1400 : 620);
             int dust = res != null ? res.CrystalDustEarned : (isSuper ? 80 : 30);
+            var droppedLabels = new List<string>();
             var overflowDrops = new List<PlanetDiscover.Core.Monsters.RolledDropResult>();
             if (_session?.Inventory != null)
             {
                 _session.Inventory.Gold += gold;
                 _session.CrystalDust += dust;
-                if (res?.DroppedItems != null)
+            }
+            if (res?.DroppedItems != null)
+            {
+                foreach (var d in res.DroppedItems)
                 {
-                    foreach (var d in res.DroppedItems)
+                    if (d == null || string.IsNullOrEmpty(d.ItemId)) continue;
+                    int qty = Math.Max(1, d.Quantity);
+                    var def = ItemCatalog.Get(d.ItemId);
+                    string itemName = def != null && !string.IsNullOrWhiteSpace(def.Name) ? def.Name : d.ItemId;
+                    droppedLabels.Add(qty > 1 ? $"{qty}x {itemName}" : itemName);
+                    if (_session?.Inventory != null && !_session.Inventory.TryAddItemWithReason(d.ItemId, qty, out _))
                     {
-                        if (d == null || string.IsNullOrEmpty(d.ItemId)) continue;
-                        int qty = Math.Max(1, d.Quantity);
-                        if (!_session.Inventory.TryAddItemWithReason(d.ItemId, qty, out _))
+                        overflowDrops.Add(new PlanetDiscover.Core.Monsters.RolledDropResult
                         {
-                            var def = ItemCatalog.Get(d.ItemId);
-                            overflowDrops.Add(new PlanetDiscover.Core.Monsters.RolledDropResult
-                            {
-                                ItemId = d.ItemId,
-                                Quantity = qty,
-                                RarityTier = def != null ? def.RarityTier : EquipmentRarityTier.Normal
-                            });
-                        }
+                            ItemId = d.ItemId,
+                            Quantity = qty,
+                            RarityTier = def != null ? def.RarityTier : EquipmentRarityTier.Normal
+                        });
                     }
                 }
             }
+            string chestLabelPt = isSuper ? "SUPER BAU" : "BAU";
+            string chestLabelEn = isSuper ? "SUPER CHEST" : "CHEST";
+            string itemsSuffix = droppedLabels.Count > 0 ? $" · {string.Join(", ", droppedLabels)}" : "";
             if (overflowDrops.Count > 0 && _heroActor != null)
             {
                 WorldLootDropManager.EnsureForScene(gameObject.scene)?.SpawnMonsterLootDrops(
@@ -1023,14 +1031,14 @@ namespace PlanetDiscover.Presentation.MarDeNevoa
                     (p, unused) => MarDeNevoaWorldData.SampleWalkableFloorY(p.x, p.z, out _),
                     p => { MarDeNevoaWorldData.SampleWalkableFloorY(p.x, p.z, out bool ok); return ok; });
                 ShowToast(LocalizationCatalog.T(
-                    "Inventario cheio! Itens do bau cairam no chao — colete com [F].",
-                    "Inventory full! Chest items dropped on the ground — press [F] to collect."), 4.4f);
+                    $"{chestLabelPt}: +{gold} SOB · +{dust} Po{itemsSuffix} · Inventario cheio (colete no chao com [F]).",
+                    $"{chestLabelEn}: +{gold} SOB · +{dust} Dust{itemsSuffix} · Inventory full (collect on ground with [F])."), 4.6f);
             }
             else
             {
                 ShowToast(LocalizationCatalog.T(
-                    $"✦ {(isSuper ? "SUPER BAU" : "BAU")} ABERTO: +{gold} SOB · +{dust} Po!",
-                    $"✦ {(isSuper ? "SUPER CHEST" : "CHEST")} OPENED: +{gold} SOB · +{dust} Dust!"), 3.8f);
+                    $"{chestLabelPt} ABERTO: +{gold} SOB · +{dust} Po{itemsSuffix}!",
+                    $"{chestLabelEn} OPENED: +{gold} SOB · +{dust} Dust{itemsSuffix}!"), 4.2f);
             }
             PersistProgress();
             _unifiedCompactHud?.Refresh(_session);

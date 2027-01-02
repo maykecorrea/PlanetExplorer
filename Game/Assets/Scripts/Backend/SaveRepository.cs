@@ -1015,7 +1015,7 @@ namespace PlanetDiscover.Backend
                 SideQuests = session.SideQuests,
                 DailyMissions = session.DailyMissions,
                 Bestiary = session.Bestiary,
-                TreasureChests = session.TreasureChests,
+                TreasureChests = CloneTreasureChestState(session.TreasureChests),
                 KoorDwarfMerchant = CloneKoorDwarfMerchant(session.KoorDwarfMerchant),
                 CustomNpcShops = CloneCustomNpcShops(session.CustomNpcShops),
                 CenarioCBossDilemma = session.CenarioCBossDilemma,
@@ -1373,6 +1373,47 @@ namespace PlanetDiscover.Backend
                     session.ApplyQaSandboxGrant(autoPersist: false);
                 }
             }
+        }
+
+        private static TreasureChestProgressState CloneTreasureChestState(TreasureChestProgressState source)
+        {
+            if (source == null) return null;
+
+            var openedCopy = source.OpenedChestIds != null
+                ? new List<string>(source.OpenedChestIds)
+                : new List<string>();
+
+            var pendingCopy = new List<TreasureChestWorldNode>();
+            if (source.PendingDynamicChests != null)
+            {
+                for (int i = 0; i < source.PendingDynamicChests.Count; i++)
+                {
+                    var node = source.PendingDynamicChests[i];
+                    if (node == null) continue;
+                    pendingCopy.Add(new TreasureChestWorldNode
+                    {
+                        ChestId = node.ChestId,
+                        PlanetId = node.PlanetId,
+                        DisplayName = node.DisplayName,
+                        Kind = node.Kind,
+                        IsDynamicDrop = node.IsDynamicDrop,
+                        SourceEnemyName = node.SourceEnemyName,
+                        WorldX = node.WorldX,
+                        WorldZ = node.WorldZ,
+                        WorldY = node.WorldY
+                    });
+                }
+            }
+
+            return new TreasureChestProgressState
+            {
+                OpenedChestIds = openedCopy,
+                PendingDynamicChests = pendingCopy,
+                TotalChestsOpened = source.TotalChestsOpened,
+                TotalJackpotsWon = source.TotalJackpotsWon,
+                TotalSuperChestsDropped = source.TotalSuperChestsDropped,
+                TotalSuperChestsOpened = source.TotalSuperChestsOpened
+            };
         }
 
         private static KoorDwarfMerchantSystem CloneKoorDwarfMerchant(KoorDwarfMerchantSystem source)

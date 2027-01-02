@@ -799,9 +799,9 @@ namespace PlanetDiscover.Core.EclipsePerpetuo
 
             AddSlot("SuperChest_01_PolarVault", EclipsePerpetuoAssetCategory.Interactive,
                 "Props/prop_eclipse_super_chest", "Models/KharDun/super_treasure_chest_anu",
-                46f, 252f, -135f, 2.4f, 1.9f, 2.0f, solid: true,
+                0f, 224f, 180f, 2.4f, 1.9f, 2.0f, solid: true,
                 EclipsePerpetuoInteractKind.SuperChest, EclipsePerpetuoIds.SuperChest01PolarVault, 4.4f,
-                "Abrir Super Bau do Cofre Polar", "Open Polar Vault Super Chest");
+                "Abrir Super Baú do Cofre Polar", "Open Polar Vault Super Chest");
 
             AddSlot("Altar_PolarityCrystal07", EclipsePerpetuoAssetCategory.Interactive,
                 "Props/prop_eclipse_crystal_07", "Models/Crystals/cristal_destino_07",

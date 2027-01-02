@@ -480,7 +480,7 @@ namespace PlanetDiscover.Presentation.CoracaoAnu
             }
 
             var kb = Keyboard.current;
-            if (kb != null && kb.fKey.wasPressedThisFrame) ExecuteCurrentInteract();
+            if (kb != null && kb.fKey.wasPressedThisFrame && !UIInputBlocker.AreGameplayKeysBlocked) ExecuteCurrentInteract();
         }
 
         private void ExecuteCurrentInteract()
@@ -532,7 +532,7 @@ namespace PlanetDiscover.Presentation.CoracaoAnu
                     break;
                 case CoracaoAnuInteractKind.TreasureChest:
                 case CoracaoAnuInteractKind.SuperChest:
-                    OpenChest(st.InteractRefId, st.InteractKind == CoracaoAnuInteractKind.SuperChest);
+                    OpenChest(st.InteractRefId, st.InteractKind == CoracaoAnuInteractKind.SuperChest, IsEnglish ? st.DisplayNameEn : st.DisplayNamePt);
                     break;
                 case CoracaoAnuInteractKind.ButterflyMonumentAltar:
                     OpenButterflyMonumentModal();
@@ -705,42 +705,60 @@ namespace PlanetDiscover.Presentation.CoracaoAnu
                 SceneManager.LoadScene(CoracaoAnuIds.EpilogueSceneName, LoadSceneMode.Single);
         }
 
-        private void OpenChest(string chestId, bool isSuper)
+        private void OpenChest(string chestId, bool isSuper, string slotDisplayName = null)
         {
             if (string.IsNullOrEmpty(chestId) || _progress.HasOpenedChest(chestId)) return;
             _progress.MarkChestOpened(chestId);
             if (_world != null && _world.ChestRoots.TryGetValue(chestId, out var go) && go != null) go.SetActive(false);
+
+            string resolvedDisplayName = slotDisplayName != null ? slotDisplayName.Trim() : "";
+            if (resolvedDisplayName.StartsWith("Abrir ", StringComparison.OrdinalIgnoreCase))
+                resolvedDisplayName = resolvedDisplayName.Substring(6).Trim();
+            else if (resolvedDisplayName.StartsWith("Open ", StringComparison.OrdinalIgnoreCase))
+                resolvedDisplayName = resolvedDisplayName.Substring(5).Trim();
+            if (string.IsNullOrEmpty(resolvedDisplayName))
+                resolvedDisplayName = isSuper ? "Super Bau da Convergencia" : "Bau do Salao Fraturado";
+
             var rng = new System.Random(chestId.GetHashCode() ^ System.Environment.TickCount);
+            var chestKind = isSuper ? TreasureChestKind.Super : TreasureChestKind.Common;
             var res = TreasureChestCatalog.RollChestContents(
                 chestId, CoracaoAnuIds.SpacePlanetId, rng, planetDangerLevel: 6,
-                chestKind: isSuper ? TreasureChestKind.Super : TreasureChestKind.Common,
-                displayName: isSuper ? "Super Bau da Convergencia" : "Bau do Salao Fraturado");
+                chestKind: chestKind,
+                displayName: resolvedDisplayName);
+            _session?.TreasureChests?.MarkOpened(chestId, res != null && res.IsJackpot, chestKind);
+
             int gold = res != null ? res.GoldEarned : (isSuper ? 1800 : 800);
             int dust = res != null ? res.CrystalDustEarned : (isSuper ? 120 : 50);
+            var droppedLabels = new List<string>();
             var overflowDrops = new List<PlanetDiscover.Core.Monsters.RolledDropResult>();
             if (_session?.Inventory != null)
             {
                 _session.Inventory.Gold += gold;
                 _session.CrystalDust += dust;
-                if (res?.DroppedItems != null)
+            }
+            if (res?.DroppedItems != null)
+            {
+                foreach (var d in res.DroppedItems)
                 {
-                    foreach (var d in res.DroppedItems)
+                    if (d == null || string.IsNullOrEmpty(d.ItemId)) continue;
+                    int qty = Math.Max(1, d.Quantity);
+                    var def = ItemCatalog.Get(d.ItemId);
+                    string itemName = def != null && !string.IsNullOrWhiteSpace(def.Name) ? def.Name : d.ItemId;
+                    droppedLabels.Add(qty > 1 ? $"{qty}x {itemName}" : itemName);
+                    if (_session?.Inventory != null && !_session.Inventory.TryAddItemWithReason(d.ItemId, qty, out _))
                     {
-                        if (d == null || string.IsNullOrEmpty(d.ItemId)) continue;
-                        int qty = Math.Max(1, d.Quantity);
-                        if (!_session.Inventory.TryAddItemWithReason(d.ItemId, qty, out _))
+                        overflowDrops.Add(new PlanetDiscover.Core.Monsters.RolledDropResult
                         {
-                            var def = ItemCatalog.Get(d.ItemId);
-                            overflowDrops.Add(new PlanetDiscover.Core.Monsters.RolledDropResult
-                            {
-                                ItemId = d.ItemId,
-                                Quantity = qty,
-                                RarityTier = def != null ? def.RarityTier : EquipmentRarityTier.Normal
-                            });
-                        }
+                            ItemId = d.ItemId,
+                            Quantity = qty,
+                            RarityTier = def != null ? def.RarityTier : EquipmentRarityTier.Normal
+                        });
                     }
                 }
             }
+            string chestLabelPt = isSuper ? "SUPER BAU" : "BAU";
+            string chestLabelEn = isSuper ? "SUPER CHEST" : "CHEST";
+            string itemsSuffix = droppedLabels.Count > 0 ? $" · {string.Join(", ", droppedLabels)}" : "";
             if (overflowDrops.Count > 0 && _heroActor != null)
             {
                 WorldLootDropManager.EnsureForScene(gameObject.scene)?.SpawnMonsterLootDrops(
@@ -748,14 +766,14 @@ namespace PlanetDiscover.Presentation.CoracaoAnu
                     (p, unused) => CoracaoAnuWorldData.SampleWalkableFloorY(p.x, p.z, out _),
                     p => { CoracaoAnuWorldData.SampleWalkableFloorY(p.x, p.z, out bool ok); return ok; });
                 ShowToast(LocalizationCatalog.T(
-                    "Inventario cheio! Itens do bau cairam no chao — colete com [F].",
-                    "Inventory full! Chest items dropped on the ground — press [F] to collect."), 4.4f);
+                    $"{chestLabelPt}: +{gold} SOB · +{dust} Po{itemsSuffix} · Inventario cheio (colete no chao com [F]).",
+                    $"{chestLabelEn}: +{gold} SOB · +{dust} Dust{itemsSuffix} · Inventory full (collect on ground with [F])."), 4.6f);
             }
             else
             {
                 ShowToast(LocalizationCatalog.T(
-                    $"✦ {(isSuper ? "SUPER BAU" : "BAU")} ABERTO: +{gold} SOB · +{dust} Po!",
-                    $"✦ {(isSuper ? "SUPER CHEST" : "CHEST")} OPENED: +{gold} SOB · +{dust} Dust!"), 3.8f);
+                    $"{chestLabelPt} ABERTO: +{gold} SOB · +{dust} Po{itemsSuffix}!",
+                    $"{chestLabelEn} OPENED: +{gold} SOB · +{dust} Dust{itemsSuffix}!"), 4.2f);
             }
             PersistProgress();
             _unifiedCompactHud?.Refresh(_session);

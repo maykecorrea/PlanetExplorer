@@ -1844,12 +1844,37 @@ namespace PlanetDiscover.Presentation
                 foreach (Transform child in socketsRoot.transform)
                 {
                     if (!child.name.StartsWith("Socket_Chest_", StringComparison.OrdinalIgnoreCase)) continue;
+                    if (_gridA != null)
+                    {
+                        float groundY = PlanetDiscover.Presentation.Environment.KharDunPhase1BiomeEnvironmentBuilder.SampleUnifiedGroundY(
+                            _gridA, child.position.x, child.position.z);
+                        if (Mathf.Abs(groundY - child.position.y) <= 0.8f)
+                        {
+                            Vector3 cp = child.position;
+                            cp.y = groundY;
+                            child.position = cp;
+                        }
+                    }
                     var existingCol = child.GetComponent<BoxCollider>();
                     if (existingCol == null)
                     {
                         existingCol = child.gameObject.AddComponent<BoxCollider>();
                         existingCol.center = new Vector3(0f, 0.6f, 0f);
                         existingCol.size = new Vector3(1.6f, 1.3f, 1.4f);
+                    }
+                    var visualPivot = child.Find("ChestVisualPivot");
+                    if (visualPivot == null)
+                    {
+                        visualPivot = new GameObject("ChestVisualPivot").transform;
+                        visualPivot.SetParent(child, false);
+                        visualPivot.localPosition = Vector3.zero;
+                        visualPivot.localRotation = Quaternion.identity;
+                        visualPivot.localScale = Vector3.one;
+                    }
+                    var sceneClosed = TreasureChestModelFit.FindSceneClosedChestNear(child.position);
+                    if (TryComputeChestApproachYaw(child.position, out float chestYaw))
+                    {
+                        TreasureChestFacingTransforms.Orient(child, sceneClosed, chestYaw);
                     }
                     var inter = child.GetComponent<TreasureChestInteractable3D>();
                     if (inter == null)
@@ -1863,24 +1888,37 @@ namespace PlanetDiscover.Presentation
                             lg.transform.localPosition = new Vector3(0f, 1.3f, 0f);
                             light = lg.AddComponent<Light>();
                             light.type = LightType.Point;
-                            light.color = new Color(0.55f, 0.90f, 1.00f);
-                            light.intensity = 3.2f;
-                            light.range = 6.5f;
+                            light.shadows = LightShadows.None;
                         }
+                        light.color = new Color(1.00f, 0.78f, 0.36f);
+                        light.intensity = 2.6f;
+                        light.range = 6.0f;
+                        var envLight = light.GetComponent<KharDunEnvLight>();
+                        if (envLight == null) envLight = light.gameObject.AddComponent<KharDunEnvLight>();
+                        envLight.LightMode = KharDunEnvLight.Mode.Steady;
+                        envLight.BaseIntensity = light.intensity;
+                        envLight.BaseRange = light.range;
+                        envLight.CullDistance = 40f;
+                        envLight.Priority = 2f;
+                        envLight.AllowShadows = false;
                         var chestLang = Session != null ? Session.ActiveLanguage : GameSettingsManager.CurrentLanguage;
-                        inter.Configure(child.name, TreasureChestKind.Common, TreasureChestDisplayCatalog.FormatStaticChestTitle(child.name, chestLang), child, null, light, null);
+                        inter.Configure(child.name, TreasureChestKind.Common, TreasureChestDisplayCatalog.FormatStaticChestTitle(child.name, chestLang), visualPivot, null, light, null);
                     }
-
-                    if (TryComputeChestApproachYaw(child.position, out float chestYaw))
+                    if (sceneClosed != null && inter.ClosedModelRoot == null)
                     {
-                        var sceneClosed = TreasureChestModelFit.FindSceneClosedChestNear(child.position);
-                        TreasureChestFacingTransforms.Orient(child, sceneClosed, chestYaw);
+                        TreasureChestModelFit.AdoptSceneClosedModel(visualPivot, sceneClosed, inter.ChestKind);
                     }
                     TreasureChestWorldController.TryAttachOpenModel(inter);
                     bool alreadyOpened =
                         IsChapter01ChestOpened(child.name)
                         || (Session?.TreasureChests != null && Session.TreasureChests.IsOpened(inter.ChestId));
                     inter.SetOpenedVisual(alreadyOpened);
+                    if (inter.GlowLight != null)
+                    {
+                        var chestEnvLight = inter.GlowLight.GetComponent<KharDunEnvLight>();
+                        if (chestEnvLight != null)
+                            chestEnvLight.enabled = !alreadyOpened;
+                    }
                 }
                 RefreshPropNavigationBlocks(); // colisor do baú agora tem o tamanho real (fechado == aberto)
             }
@@ -1918,6 +1956,25 @@ namespace PlanetDiscover.Presentation
                     return false;
                 yaw = TreasureChestApproachFacing.ComputeYawDegrees(
                     _gridA.Walkable, KharDunCenarioAGridData.Width, KharDunCenarioAGridData.Height, gx, gy);
+                return true;
+            }
+            if (_gridB != null)
+            {
+                int gx = Mathf.FloorToInt(worldPos.x / KharDunCenarioBGridData.TileSizeMeters);
+                int gy = (KharDunCenarioBGridData.Height - 1) - Mathf.FloorToInt(worldPos.z / KharDunCenarioBGridData.TileSizeMeters);
+                if (gx < 0 || gy < 0 || gx >= KharDunCenarioBGridData.Width || gy >= KharDunCenarioBGridData.Height)
+                    return false;
+                bool bridgeUp = Session?.Chapter01Trilogy != null && Session.Chapter01Trilogy.CenarioBCrystalBridgeMaterialized;
+                bool[,] walkable = _gridB.WalkableBase;
+                if (bridgeUp)
+                {
+                    walkable = new bool[KharDunCenarioBGridData.Width, KharDunCenarioBGridData.Height];
+                    for (int x = 0; x < KharDunCenarioBGridData.Width; x++)
+                    for (int y = 0; y < KharDunCenarioBGridData.Height; y++)
+                        walkable[x, y] = _gridB.IsWalkable(x, y, true);
+                }
+                yaw = TreasureChestApproachFacing.ComputeYawDegrees(
+                    walkable, KharDunCenarioBGridData.Width, KharDunCenarioBGridData.Height, gx, gy);
                 return true;
             }
             if (_gridC != null)
@@ -4547,6 +4604,7 @@ namespace PlanetDiscover.Presentation
                 && (Session?.CenarioCBossDilemma == null || !Session.CenarioCBossDilemma.KorrCityAbandoned);
 
             float bestDist = float.MaxValue;
+            Vector3 actorPos = _heroActor != null ? _heroActor.position : CameraFocusPoint;
             if (socketsRoot != null)
             {
                 foreach (Transform child in socketsRoot.transform)
@@ -4556,8 +4614,8 @@ namespace PlanetDiscover.Presentation
                     if (IsDecorativeSocketWithoutAction(n)) continue;
                     if (IsCombatSocket(n)) continue; // inimigos: combate em tempo real (clique), não há mais "F para lutar"
                     if (n == "Socket_CrashedShip" && dwarfWaitingByShip) continue; // falar deve ser com O Anão, nunca com a nave
-                    if (n.StartsWith("Socket_Chest_", StringComparison.OrdinalIgnoreCase)
-                        && IsOpenedChestSocket(child, n))
+                    bool isChestSocket = n.StartsWith("Socket_Chest_", StringComparison.OrdinalIgnoreCase);
+                    if (isChestSocket && IsOpenedChestSocket(child, n))
                         continue;
                     // party: some só depois de entrar E ver o modal (save antigo recrutado pelo toast ainda mostra o modal 1×)
                     if (n == PartyCompanionDirector.ValeriusSocketName && IsValeriusJoinDone()) continue;
@@ -4565,8 +4623,17 @@ namespace PlanetDiscover.Presentation
                         && Session?.Chapter01Trilogy != null && Session.Chapter01Trilogy.CenarioBFloatingCrystalCollected)
                         continue;
                     float radius = ResolveInteractRadiusForSocket(n);
-                    float d = Vector3.Distance(new Vector3(CameraFocusPoint.x, 0f, CameraFocusPoint.z),
-                        new Vector3(child.position.x, 0f, child.position.z));
+                    Vector3 targetPos = child.position;
+                    if (isChestSocket)
+                    {
+                        var chestCol = child.GetComponent<BoxCollider>();
+                        if (chestCol != null && chestCol.enabled)
+                            targetPos = chestCol.bounds.center;
+                        if (Mathf.Abs(actorPos.y - targetPos.y) > 3.0f) continue;
+                    }
+                    Vector3 distOrigin = isChestSocket ? actorPos : CameraFocusPoint;
+                    float d = Vector3.Distance(new Vector3(distOrigin.x, 0f, distOrigin.z),
+                        new Vector3(targetPos.x, 0f, targetPos.z));
                     if (d < radius && d < bestDist)
                     {
                         bestDist = d;
@@ -4596,9 +4663,12 @@ namespace PlanetDiscover.Presentation
                 foreach (var dynChest in _sceneChestController.GetActiveInteractables())
                 {
                     if (dynChest == null || !dynChest.gameObject.activeInHierarchy || !dynChest.CanShowInteractPrompt) continue;
+                    var dynCol = dynChest.GetComponent<BoxCollider>();
+                    Vector3 chestPos = (dynCol != null && dynCol.enabled) ? dynCol.bounds.center : dynChest.transform.position;
+                    if (Mathf.Abs(actorPos.y - chestPos.y) > 3.0f) continue;
                     float d = Vector3.Distance(
-                        new Vector3(CameraFocusPoint.x, 0f, CameraFocusPoint.z),
-                        new Vector3(dynChest.transform.position.x, 0f, dynChest.transform.position.z));
+                        new Vector3(actorPos.x, 0f, actorPos.z),
+                        new Vector3(chestPos.x, 0f, chestPos.z));
                     if (d < 4.6f && d < bestDist)
                     {
                         bestDist = d;
@@ -4993,7 +5063,9 @@ namespace PlanetDiscover.Presentation
                 ActivateAndAutoSaveCheckpoint(_nearestInteractable != null ? _nearestInteractable.transform : null, openSaveSlotsModal: true);
                 return;
             }
-            if (n.StartsWith("Socket_Chest_") || n.StartsWith("super_chest_", StringComparison.OrdinalIgnoreCase))
+            if (n.StartsWith("Socket_Chest_", StringComparison.OrdinalIgnoreCase)
+                || n.StartsWith("super_chest_", StringComparison.OrdinalIgnoreCase)
+                || n.StartsWith("chest_", StringComparison.OrdinalIgnoreCase))
             {
                 var chestComp = _nearestInteractable != null
                     ? _nearestInteractable.GetComponent<TreasureChestInteractable3D>()
@@ -5191,8 +5263,13 @@ namespace PlanetDiscover.Presentation
                 var chest = hit.collider.GetComponentInParent<TreasureChestInteractable3D>();
                 if (chest != null && !chest.IsOpened && !chest.IsOpeningAnimationPlaying)
                 {
-                    TriggerKharDunChestInteractiveOpen(chest.ChestId, chest);
-                    return true;
+                    Vector3 heroPos = _heroActor != null ? _heroActor.position : CameraFocusPoint;
+                    Vector3 chestTarget = hit.collider.bounds.center;
+                    if (Vector3.Distance(heroPos, chestTarget) <= 6.5f && Mathf.Abs(heroPos.y - chestTarget.y) <= 3.0f)
+                    {
+                        TriggerKharDunChestInteractiveOpen(chest.ChestId, chest);
+                        return true;
+                    }
                 }
 
                 // Clique direto no Checkpoint 3D: salva e abre os 4 slots se o jogador quiser gerenciar!
@@ -6216,9 +6293,28 @@ namespace PlanetDiscover.Presentation
             }
         }
 
+        private bool IsAnyKharDunChestOpening()
+        {
+            if (_sceneChestController != null && _sceneChestController.IsAnyChestOpeningAnimationPlaying())
+                return true;
+            var socketsRoot = GameObject.Find("06_Gameplay_Sockets_And_Triggers") ?? GameObject.Find("05_Gameplay_Sockets_And_Triggers");
+            if (socketsRoot != null)
+            {
+                foreach (Transform child in socketsRoot.transform)
+                {
+                    if (!child.name.StartsWith("Socket_Chest_", StringComparison.OrdinalIgnoreCase)) continue;
+                    var ch = child.GetComponent<TreasureChestInteractable3D>();
+                    if (ch != null && ch.IsOpeningAnimationPlaying)
+                        return true;
+                }
+            }
+            return false;
+        }
+
         private void TriggerKharDunChestInteractiveOpen(string chestId, TreasureChestInteractable3D interactable)
         {
             if (Session == null || string.IsNullOrWhiteSpace(chestId)) return;
+            if (IsAnyKharDunChestOpening()) return;
             if ((Session.TreasureChests != null && Session.TreasureChests.IsOpened(chestId))
                 || IsChapter01ChestOpened(chestId))
             {
@@ -6229,9 +6325,17 @@ namespace PlanetDiscover.Presentation
             Action onClimax = () =>
             {
                 if (Session == null) return;
+                var targetInter = interactable != null
+                    ? interactable
+                    : (_sceneChestController != null ? _sceneChestController.GetInteractable(chestId) : null);
+                var chestEnvLight = targetInter != null && targetInter.GlowLight != null
+                    ? targetInter.GlowLight.GetComponent<KharDunEnvLight>()
+                    : null;
+
                 if ((Session.TreasureChests != null && Session.TreasureChests.IsOpened(chestId))
                     || IsChapter01ChestOpened(chestId))
                 {
+                    if (chestEnvLight != null) chestEnvLight.enabled = false;
                     SyncSceneVisualsWithProgress();
                     return;
                 }
@@ -6244,6 +6348,8 @@ namespace PlanetDiscover.Presentation
                 var res = Session.TryOpenTreasureChest(chestId, out var lootResult);
                 if (!res.Ok || lootResult == null)
                 {
+                    targetInter?.RevertFailedOpen();
+                    if (chestEnvLight != null) chestEnvLight.enabled = true;
                     if (!res.Ok && !string.IsNullOrWhiteSpace(res.Message))
                         ShowToast(res.Message);
                     SyncSceneVisualsWithProgress();
@@ -6263,6 +6369,7 @@ namespace PlanetDiscover.Presentation
                     && !IsChapter01ChestOpened(chestId))
                     TryOpenChestOnce(chestId);
 
+                if (chestEnvLight != null) chestEnvLight.enabled = false;
                 _chestLootModal?.ShowLoot(lootResult);
                 LootFeedOverlay.PresentChest(lootResult);
                 PlanetDiscover.Presentation.Audio.SfxBus.RaisePickup(); // SFX

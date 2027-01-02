@@ -1,10 +1,13 @@
 using System;
 using System.Collections.Generic;
+using System.IO;
+using System.Reflection;
 using NUnit.Framework;
 using PlanetDiscover.Core;
 using PlanetDiscover.Core.Items;
 using PlanetDiscover.Core.Localization;
 using PlanetDiscover.Core.Monsters;
+using PlanetDiscover.Core.Story;
 
 namespace PlanetDiscover.Tests.EditMode
 {
@@ -865,6 +868,332 @@ namespace PlanetDiscover.Tests.EditMode
                 $"Expected FR 'prod_egg' description to contain 'Œuf', got '{frDesc}'.");
             StringAssert.DoesNotContain("Oeuf", frDesc,
                 $"Expected FR 'prod_egg' description not to contain ASCII 'Oeuf', got '{frDesc}'.");
+        }
+
+        // ------------------------------------------------------------------
+        // Regression tests (#3035-#3037 / #3050)
+        // ------------------------------------------------------------------
+
+        [Test]
+        public void ProgressState_AndTrilogy_TrimAndCaseInsensitiveChestIdDedupe()
+        {
+            var progress = new TreasureChestProgressState();
+            Assert.IsTrue(progress.MarkOpened("chest_trim_01 ", false, TreasureChestKind.Common));
+            Assert.IsTrue(progress.IsOpened("chest_trim_01"));
+            Assert.IsTrue(progress.IsOpened(" CHEST_TRIM_01 "));
+            Assert.IsFalse(progress.MarkOpened("CHEST_TRIM_01", false, TreasureChestKind.Common));
+            Assert.AreEqual(1, progress.TotalChestsOpened);
+            Assert.AreEqual(1, progress.OpenedChestIds.Count);
+
+            var dynA = new TreasureChestWorldNode
+            {
+                ChestId = " super_trim_01 ",
+                PlanetId = "planet_khardun",
+                DisplayName = "Super Baú",
+                Kind = TreasureChestKind.Super,
+                IsDynamicDrop = true
+            };
+            var dynB = new TreasureChestWorldNode
+            {
+                ChestId = "SUPER_TRIM_01",
+                PlanetId = "planet_khardun",
+                DisplayName = "Super Baú",
+                Kind = TreasureChestKind.Super,
+                IsDynamicDrop = true
+            };
+
+            progress.AddPendingDynamicChest(dynA);
+            progress.AddPendingDynamicChest(dynB);
+            Assert.AreEqual(1, progress.PendingDynamicChests.Count);
+            Assert.AreEqual(1, progress.TotalSuperChestsDropped);
+            Assert.IsNotNull(progress.FindPendingDynamicChest("super_trim_01"));
+            Assert.IsNotNull(TreasureChestCatalog.FindChestNodeById(" super_trim_01 ", "planet_khardun", progress));
+            Assert.IsTrue(progress.RemovePendingDynamicChest(" SUPER_TRIM_01 "));
+            Assert.AreEqual(0, progress.PendingDynamicChests.Count);
+
+            Assert.IsTrue(progress.MarkOpened(" super_opened_trim ", false, TreasureChestKind.Super));
+            progress.AddPendingDynamicChest(new TreasureChestWorldNode
+            {
+                ChestId = "SUPER_OPENED_TRIM",
+                PlanetId = "planet_khardun",
+                Kind = TreasureChestKind.Super,
+                IsDynamicDrop = true
+            });
+            Assert.AreEqual(0, progress.PendingDynamicChests.Count);
+            Assert.AreEqual(1, progress.TotalSuperChestsDropped);
+
+            var trilogy = new Chapter01TrilogyProgressState();
+            Assert.IsTrue(trilogy.TryOpenChestOnce(" Socket_Chest_M "));
+            Assert.IsTrue(trilogy.IsChestOpened("socket_chest_m"));
+            Assert.IsTrue(trilogy.IsChestOpened(" SOCKET_CHEST_M "));
+            Assert.IsFalse(trilogy.TryOpenChestOnce("SOCKET_CHEST_M"));
+            Assert.AreEqual(1, trilogy.OpenedChestSocketIds.Count);
+        }
+
+        [Test]
+        public void DisplayCatalog_FormatChestHeader_RetainsKragAndTrimsDanglingDash()
+        {
+            var kragSuper = new TreasureChestOpenResult
+            {
+                Ok = true,
+                ChestId = "super_krag",
+                ChestKind = TreasureChestKind.Super,
+                ChestDisplayName = "Super Baú \u2014 Krag (Elite)"
+            };
+            foreach (GameLanguage lang in new[] { GameLanguage.BR, GameLanguage.EN })
+            {
+                ChestSourcePresentation header = TreasureChestDisplayCatalog.FormatChestHeader(kragSuper, lang);
+                AssertCleanUiText(header.Title, $"KragHeader[{lang}]");
+                StringAssert.Contains("Krag", header.Title, $"Expected 'Krag' retained in [{lang}]: '{header.Title}'.");
+                Assert.IsFalse(header.Title.TrimEnd().EndsWith("\u2014", StringComparison.Ordinal),
+                    $"Dangling em-dash in [{lang}]: '{header.Title}'.");
+            }
+
+            var tieredPrefix = new TreasureChestOpenResult
+            {
+                Ok = true,
+                ChestId = "common_krag_t2",
+                ChestKind = TreasureChestKind.Common,
+                ChestDisplayName = "Baú (T2) \u2014 Krag"
+            };
+            ChestSourcePresentation tieredHeader = TreasureChestDisplayCatalog.FormatChestHeader(tieredPrefix, GameLanguage.BR);
+            AssertCleanUiText(tieredHeader.Title, "TieredKragHeader[BR]");
+            StringAssert.Contains("Krag", tieredHeader.Title);
+
+            var miniBossDashOnly = new TreasureChestOpenResult
+            {
+                Ok = true,
+                ChestId = "common_miniboss_dangling",
+                ChestKind = TreasureChestKind.Common,
+                ChestDisplayName = "Baú do Tesouro \u2014 (Mini-Chefe)"
+            };
+            foreach (GameLanguage lang in new[] { GameLanguage.BR, GameLanguage.EN })
+            {
+                ChestSourcePresentation header = TreasureChestDisplayCatalog.FormatChestHeader(miniBossDashOnly, lang);
+                AssertCleanUiText(header.Title, $"DanglingDashHeader[{lang}]");
+                Assert.IsTrue(header.IsMiniBoss, $"Expected IsMiniBoss=true for [{lang}].");
+                StringAssert.DoesNotContain("\u2014", header.Title,
+                    $"Dangling em-dash remained in [{lang}]: '{header.Title}'.");
+            }
+        }
+
+        [Test]
+        public void DisplayCatalog_FormatStaticChestTitle_OnlySocketChestCUnderscoreIsAncestral()
+        {
+            foreach (GameLanguage lang in AllLanguages)
+            {
+                string plainC = TreasureChestDisplayCatalog.FormatStaticChestTitle("Socket_Chest_C", lang);
+                string subC = TreasureChestDisplayCatalog.FormatStaticChestTitle("Socket_Chest_C_North", lang);
+                AssertCleanUiText(plainC, $"FormatStaticChestTitle(Socket_Chest_C, {lang})");
+                AssertCleanUiText(subC, $"FormatStaticChestTitle(Socket_Chest_C_North, {lang})");
+                Assert.AreEqual(TreasureChestModalTextCatalog.CommonChestTitle(lang), plainC,
+                    $"Plain Socket_Chest_C must use common chest title [{lang}], got '{plainC}'.");
+                Assert.AreNotEqual(subC, plainC,
+                    $"Plain Socket_Chest_C must differ from Socket_Chest_C_North [{lang}].");
+            }
+
+            Assert.AreNotEqual("Baú Ancestral", TreasureChestDisplayCatalog.FormatStaticChestTitle("Socket_Chest_C", GameLanguage.BR));
+            Assert.AreEqual("Baú Ancestral", TreasureChestDisplayCatalog.FormatStaticChestTitle("Socket_Chest_C_North", GameLanguage.BR));
+            Assert.AreEqual("Baú Ancestral", TreasureChestDisplayCatalog.FormatStaticChestTitle("Socket_Chest_C_01", GameLanguage.BR));
+        }
+
+        [Test]
+        public void ModalTextCatalog_ChanceChip_AndSuperSummary_NeverPrint3xForCommonLoot()
+        {
+            foreach (GameLanguage lang in AllLanguages)
+            {
+                string chip67 = TreasureChestModalTextCatalog.ChanceChip(lang, 6.7, true);
+                AssertCleanUiText(chip67, $"ChanceChip(6.7,true)[{lang}]");
+                Assert.IsFalse(
+                    chip67.IndexOf("3x", StringComparison.OrdinalIgnoreCase) >= 0
+                    || chip67.Contains("3\u00D7")
+                    || chip67.Contains("3\u500D"),
+                    $"Super CommonLoot 6.7% chip must not claim 3x [{lang}]: '{chip67}'.");
+
+                string expectedMult = lang == GameLanguage.CH ? "3\u500D" : "3x";
+                foreach (double boosted in new[] { 0.3, 3.0, 15.0 })
+                {
+                    string chip = TreasureChestModalTextCatalog.ChanceChip(lang, boosted, true);
+                    StringAssert.Contains(expectedMult, chip,
+                        $"Expected '{expectedMult}' on boosted super chance {boosted}% [{lang}]: '{chip}'.");
+                }
+            }
+
+            TreasureChestCatalog.EnsureInitialized();
+            TreasureChestOpenResult superCommon = null;
+            for (int seed = 1; seed <= 2000 && superCommon == null; seed++)
+            {
+                var res = TreasureChestCatalog.RollChestContents(
+                    $"super_common_{seed}",
+                    "planet_khardun",
+                    new Random(seed * 37),
+                    planetDangerLevel: 2,
+                    chestKind: TreasureChestKind.Super);
+                if (res.RolledBracket == TreasureChestRewardTier.CommonLoot)
+                    superCommon = res;
+            }
+
+            Assert.IsNotNull(superCommon, "Expected at least one Super CommonLoot roll within 2000 seeds.");
+            StringAssert.Contains("6,7%", superCommon.SummaryMessage);
+            Assert.IsFalse(
+                superCommon.SummaryMessage.IndexOf("(3x)", StringComparison.OrdinalIgnoreCase) >= 0,
+                $"Super CommonLoot SummaryMessage must not print '(3x)': '{superCommon.SummaryMessage}'.");
+        }
+
+        [Test]
+        public void Catalog_FindChestNodeById_RespectsPlanetId_NoTerraVerdeFallback_AndResolvesSecretAether()
+        {
+            TreasureChestCatalog.EnsureInitialized();
+
+            var progress = new TreasureChestProgressState();
+            progress.AddPendingDynamicChest(new TreasureChestWorldNode
+            {
+                ChestId = "dyn_kd_only",
+                PlanetId = "planet_khardun",
+                DisplayName = "Super Baú",
+                Kind = TreasureChestKind.Super,
+                IsDynamicDrop = true
+            });
+
+            Assert.IsNotNull(TreasureChestCatalog.FindChestNodeById("dyn_kd_only", "planet_khardun", progress));
+            Assert.IsNull(TreasureChestCatalog.FindChestNodeById("dyn_kd_only", "planet_oceania", progress));
+            Assert.IsNotNull(TreasureChestCatalog.FindChestNodeById("dyn_kd_only", null, progress));
+
+            Assert.IsNotNull(TreasureChestCatalog.FindChestNodeById("chest_planet_terra_verde_01", "planet_terra_verde", null));
+            Assert.IsNull(TreasureChestCatalog.FindChestNodeById("chest_planet_terra_verde_01", "planet_unknown_xyz", null),
+                "Unknown planetId must not fall back to planet_terra_verde static chests.");
+
+            PlanetChestLootTable aetherTable = TreasureChestCatalog.GetTableForPlanet("planet_secret_aether");
+            Assert.IsNotNull(aetherTable);
+            Assert.AreEqual("planet_secret_aether", aetherTable.PlanetId);
+
+            List<TreasureChestWorldNode> aetherChests = TreasureChestCatalog.GetChestsForPlanet("planet_secret_aether");
+            Assert.IsNotNull(aetherChests);
+            Assert.IsNotEmpty(aetherChests);
+            for (int i = 0; i < aetherChests.Count; i++)
+                Assert.AreEqual("planet_secret_aether", aetherChests[i].PlanetId);
+            Assert.IsNotNull(TreasureChestCatalog.FindChestNodeById(aetherChests[0].ChestId, "planet_secret_aether", null));
+        }
+
+        [Test]
+        public void Catalog_RollRewardBracket_RejectsNonFinite_AndAddOrMergeDropDoesNotStackMaxStackOne()
+        {
+            Assert.Throws<ArgumentOutOfRangeException>(() =>
+                TreasureChestCatalog.RollRewardBracket(double.NaN, TreasureChestKind.Common));
+            Assert.Throws<ArgumentOutOfRangeException>(() =>
+                TreasureChestCatalog.RollRewardBracket(double.NaN, TreasureChestKind.Super));
+            Assert.Throws<ArgumentOutOfRangeException>(() =>
+                TreasureChestCatalog.RollRewardBracket(double.PositiveInfinity, TreasureChestKind.Common));
+            Assert.Throws<ArgumentOutOfRangeException>(() =>
+                TreasureChestCatalog.RollRewardBracket(double.NegativeInfinity, TreasureChestKind.Super));
+
+            ItemDefinition nonStackable = ItemCatalog.Get("eq_exoarmor");
+            ItemDefinition stackable = ItemCatalog.Get("ore_iron");
+            Assert.IsNotNull(nonStackable);
+            Assert.AreEqual(1, nonStackable.MaxStack);
+            Assert.IsNotNull(stackable);
+            Assert.Greater(stackable.MaxStack, 1);
+
+            MethodInfo addOrMerge = typeof(TreasureChestCatalog).GetMethod(
+                "AddOrMergeDrop",
+                BindingFlags.NonPublic | BindingFlags.Static);
+            Assert.IsNotNull(addOrMerge, "Expected private static AddOrMergeDrop helper on TreasureChestCatalog.");
+
+            var drops = new List<RolledDropResult>();
+            var rolledIds = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+            addOrMerge.Invoke(null, new object[] { drops, rolledIds, "eq_exoarmor", 1, EquipmentRarityTier.Normal });
+            addOrMerge.Invoke(null, new object[] { drops, rolledIds, "eq_exoarmor", 1, EquipmentRarityTier.Normal });
+            Assert.IsNotEmpty(drops);
+            foreach (RolledDropResult drop in drops)
+            {
+                if (string.Equals(drop.ItemId, "eq_exoarmor", StringComparison.OrdinalIgnoreCase))
+                    Assert.AreEqual(1, drop.Quantity, "AddOrMergeDrop must never stack a MaxStack == 1 item above Quantity 1.");
+            }
+
+            addOrMerge.Invoke(null, new object[] { drops, rolledIds, "ore_iron", 2, EquipmentRarityTier.Normal });
+            addOrMerge.Invoke(null, new object[] { drops, rolledIds, "ore_iron", 3, EquipmentRarityTier.Normal });
+            RolledDropResult oreRow = drops.Find(d => d != null && string.Equals(d.ItemId, "ore_iron", StringComparison.OrdinalIgnoreCase));
+            Assert.IsNotNull(oreRow);
+            Assert.AreEqual(5, oreRow.Quantity, "Stackable items should still merge quantities in AddOrMergeDrop.");
+        }
+
+        [Test]
+        public void ApproachFacing_Offset180_SanitizesNonFinite_AndCamDotBeatsHugeRun()
+        {
+            Assert.AreEqual(180f, TreasureChestApproachFacing.ModelFrontYawOffsetDegrees, 1e-4f);
+            Assert.AreEqual(0f, TreasureChestApproachFacing.Normalize180(float.NaN), 1e-4f);
+            Assert.AreEqual(0f, TreasureChestApproachFacing.Normalize180(float.PositiveInfinity), 1e-4f);
+            Assert.AreEqual(0f, TreasureChestApproachFacing.Normalize180(float.NegativeInfinity), 1e-4f);
+
+            const int w = 320;
+            const int h = 8;
+            var walkable = new bool[w, h];
+            for (int x = 2; x < w; x++)
+            {
+                walkable[x, 1] = true;
+                walkable[x, 2] = true;
+                walkable[x, 3] = true;
+            }
+            walkable[2, 4] = true;
+
+            float yaw = TreasureChestApproachFacing.ComputeYawDegrees(walkable, w, h, 2, 2);
+            Assert.IsTrue(
+                TreasureChestApproachFacing.YawMatches(yaw, 180f),
+                $"Huge East openScore must not overpower South camera alignment (180f); got {yaw}.");
+        }
+
+        [Test]
+        public void ModalTextCatalog_ArabicItemsCountLabel_Mod100Pluralization()
+        {
+            string arTwo = TreasureChestModalTextCatalog.ItemsCountLabel(GameLanguage.AR, 2);
+            AssertCleanUiText(arTwo, "ItemsCountLabel(AR, 2)");
+            Assert.AreEqual("مكافأتان", arTwo);
+
+            string ar102 = TreasureChestModalTextCatalog.ItemsCountLabel(GameLanguage.AR, 102);
+            AssertCleanUiText(ar102, "ItemsCountLabel(AR, 102)");
+            StringAssert.Contains("102", ar102);
+            StringAssert.Contains("مكافأة", ar102);
+            StringAssert.DoesNotContain("مكافأتان", ar102);
+
+            string ar105 = TreasureChestModalTextCatalog.ItemsCountLabel(GameLanguage.AR, 105);
+            AssertCleanUiText(ar105, "ItemsCountLabel(AR, 105)");
+            StringAssert.Contains("105", ar105);
+            StringAssert.Contains("مكافآت", ar105);
+
+            string ar111 = TreasureChestModalTextCatalog.ItemsCountLabel(GameLanguage.AR, 111);
+            AssertCleanUiText(ar111, "ItemsCountLabel(AR, 111)");
+            StringAssert.Contains("111", ar111);
+            StringAssert.Contains("مكافأة", ar111);
+        }
+
+        [Test]
+        public void SaveRepository_SourceGuard_ClonesTreasureChestsSnapshot()
+        {
+            string path = FindRepoFile("Game/Assets/Scripts/Backend/SaveRepository.cs", "Assets/Scripts/Backend/SaveRepository.cs");
+            Assert.IsNotNull(path, "Could not locate SaveRepository.cs from current working directory.");
+
+            string src = File.ReadAllText(path);
+            StringAssert.Contains("TreasureChests = CloneTreasureChestState(session.TreasureChests)", src);
+            StringAssert.DoesNotContain("TreasureChests = session.TreasureChests,", src);
+            StringAssert.Contains("private static TreasureChestProgressState CloneTreasureChestState(TreasureChestProgressState source)", src);
+            StringAssert.Contains("new List<string>(source.OpenedChestIds)", src);
+            StringAssert.Contains("new TreasureChestWorldNode", src);
+        }
+
+        private static string FindRepoFile(string fromRepoRoot, string fromGameRoot)
+        {
+            string dir = Directory.GetCurrentDirectory();
+            for (int depth = 0; depth < 8 && !string.IsNullOrEmpty(dir); depth++)
+            {
+                string candA = Path.Combine(dir, fromRepoRoot);
+                if (File.Exists(candA)) return candA;
+                string candB = Path.Combine(dir, fromGameRoot);
+                if (File.Exists(candB)) return candB;
+                DirectoryInfo parent = Directory.GetParent(dir);
+                dir = parent != null ? parent.FullName : null;
+            }
+            return null;
         }
     }
 }

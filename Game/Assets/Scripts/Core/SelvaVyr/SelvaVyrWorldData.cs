@@ -807,7 +807,7 @@ namespace PlanetDiscover.Core.SelvaVyr
                 "Architecture/arch_vyr_dredge_spore_gate", "Models/VaelMora/portao_de_luz_arco",
                 BarrierGateX, BarrierGateZ, 0f, 14.0f, 10.2f, 4.0f, solid: true,
                 SelvaVyrInteractKind.DredgeSporeBarrier, "gate_dredge_barrier", 8.0f,
-                "Abrir Barreira de Esporos / Comporta Alquimica", "Open Spore Barrier / Alchemical Floodgate");
+                "Abrir Barreira de Esporos / Comporta Alquímica", "Open Spore Barrier / Alchemical Floodgate");
 
             // Altar do Fragmento 6/7 - Cristal da Vida
             AddSlot("Altar_LifeCrystal06", SelvaVyrAssetCategory.Interactive,
@@ -819,27 +819,27 @@ namespace PlanetDiscover.Core.SelvaVyr
             // 4 Baus de Tesouro (3 Normais + 1 Super Bau na Antecamara Norte)
             AddSlot("Chest_01_Spores", SelvaVyrAssetCategory.Interactive,
                 "Props/prop_vyr_spore_chest", "Models/KharDun/treasure_chest_anu",
-                -362f, -326f, -40f, 2.0f, 1.5f, 1.6f, solid: true,
+                -362f, -326f, 145f, 2.0f, 1.5f, 1.6f, solid: true,
                 SelvaVyrInteractKind.TreasureChest, SelvaVyrIds.Chest01Spores, 4.0f,
-                "Abrir Bau do Delta dos Esporos", "Open Spore Delta Chest");
+                "Abrir Baú do Delta dos Esporos", "Open Spore Delta Chest");
 
             AddSlot("Chest_02_Canopy", SelvaVyrAssetCategory.Interactive,
                 "Props/prop_vyr_spore_chest", "Models/KharDun/treasure_chest_anu",
-                -394f, 48f, 55f, 2.0f, 1.5f, 1.6f, solid: true,
+                -394f, 48f, 145f, 2.0f, 1.5f, 1.6f, solid: true,
                 SelvaVyrInteractKind.TreasureChest, SelvaVyrIds.Chest02Canopy, 4.0f,
-                "Abrir Bau da Floresta de Cogumelos", "Open Mushroom Forest Chest");
+                "Abrir Baú da Floresta de Cogumelos", "Open Mushroom Forest Chest");
 
             AddSlot("Chest_03_Nursery", SelvaVyrAssetCategory.Interactive,
                 "Props/prop_vyr_spore_chest", "Models/KharDun/treasure_chest_anu",
-                374f, 34f, -55f, 2.0f, 1.5f, 1.6f, solid: true,
+                374f, 34f, 160f, 2.0f, 1.5f, 1.6f, solid: true,
                 SelvaVyrInteractKind.TreasureChest, SelvaVyrIds.Chest03Nursery, 4.0f,
-                "Abrir Bau do Bercario Draconico", "Open Draconic Nursery Chest");
+                "Abrir Baú do Berçário Dracônico", "Open Draconic Nursery Chest");
 
             AddSlot("SuperChest_04_Dredge", SelvaVyrAssetCategory.Interactive,
                 "Props/prop_vyr_dredge_super_chest", "Models/KharDun/super_treasure_chest_anu",
                 88f, 256f, -135f, 2.4f, 1.9f, 2.0f, solid: true,
                 SelvaVyrInteractKind.SuperChest, SelvaVyrIds.SuperChest04Dredge, 4.2f,
-                "Abrir Super Bau da Draga Alquimica", "Open Alchemical Dredge Super Chest");
+                "Abrir Super Baú da Draga Alquímica", "Open Alchemical Dredge Super Chest");
 
             // =========================================================================
             // 2. COLOSSAL COPA-MAE, ARCOS DE RAIZ & ARQUITETURA ORGANICA

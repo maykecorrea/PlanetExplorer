@@ -86,7 +86,7 @@ namespace PlanetDiscover.Tests.EditMode
             Assert.IsNotNull(loot);
             Assert.IsTrue(loot.IsSuperChest);
             Assert.AreEqual(3.0f, loot.DropProbabilityMultiplier, 1e-4f);
-            Assert.GreaterOrEqual(loot.DroppedItems.Count, 2);
+            Assert.AreEqual(3, loot.DroppedItems.Count);
             Assert.Greater(session.Inventory.Gold, beforeGold);
             Assert.Greater(session.CrystalDust, beforeDust);
             Assert.AreEqual(1, session.TreasureChests.TotalSuperChestsOpened);
@@ -142,8 +142,12 @@ namespace PlanetDiscover.Tests.EditMode
         {
             string superJackpot = TreasureChestLootModalPanel.FormatBracketBadge(TreasureChestRewardTier.LegendaryJackpot, isSuper: true);
             string commonJackpot = TreasureChestLootModalPanel.FormatBracketBadge(TreasureChestRewardTier.LegendaryJackpot, isSuper: false);
+            string superCommon = TreasureChestLootModalPanel.FormatBracketBadge(TreasureChestRewardTier.CommonLoot, isSuper: true);
             Assert.IsTrue(superJackpot.Contains("0,3%") && superJackpot.Contains("3×"));
             Assert.IsTrue(commonJackpot.Contains("0,1%"));
+            Assert.IsTrue(superCommon.Contains("6,7%"));
+            Assert.IsFalse(superCommon.Contains("3×") || superCommon.Contains("3x"),
+                $"Super CommonLoot badge must not display 3x multiplier: '{superCommon}'.");
         }
     }
 }

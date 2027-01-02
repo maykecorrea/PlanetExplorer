@@ -403,6 +403,42 @@ namespace PlanetDiscover.Presentation.VaelMora
                 Mathf.Max(0.25f, wb.size.z * xzScale) / sz);
         }
 
+        /// <summary>Adiciona BoxCollider ajustado no espaço local do objeto (preserva a geometria real em pivots rotacionados).</summary>
+        private static void AddLocalBoxCollider(GameObject go, float xzScale = 0.85f, float yScale = 0.96f)
+        {
+            if (go == null || go.GetComponent<Collider>() != null) return;
+            Matrix4x4 toLocal = go.transform.worldToLocalMatrix;
+            bool has = false;
+            Bounds lb = default;
+            var filters = go.GetComponentsInChildren<MeshFilter>(true);
+            for (int i = 0; i < filters.Length; i++)
+            {
+                var mf = filters[i];
+                if (mf == null || mf.sharedMesh == null) continue;
+                var mr = mf.GetComponent<MeshRenderer>();
+                if (mr != null && !mr.enabled) continue;
+                Bounds mb = mf.sharedMesh.bounds;
+                Matrix4x4 m = toLocal * mf.transform.localToWorldMatrix;
+                for (int c = 0; c < 8; c++)
+                {
+                    Vector3 corner = mb.center + Vector3.Scale(mb.extents, new Vector3(
+                        (c & 1) == 0 ? -1f : 1f,
+                        (c & 2) == 0 ? -1f : 1f,
+                        (c & 4) == 0 ? -1f : 1f));
+                    Vector3 lp = m.MultiplyPoint3x4(corner);
+                    if (!has) { lb = new Bounds(lp, Vector3.zero); has = true; }
+                    else lb.Encapsulate(lp);
+                }
+            }
+            if (!has || lb.size.sqrMagnitude <= 1e-6f) return;
+            var bc = go.AddComponent<BoxCollider>();
+            bc.center = lb.center;
+            bc.size = new Vector3(
+                Mathf.Max(0.25f, lb.size.x * xzScale),
+                Mathf.Max(0.25f, lb.size.y * yScale),
+                Mathf.Max(0.25f, lb.size.z * xzScale));
+        }
+
         private static void AddTrunkCollider(GameObject go, float radiusWorld = 0.55f, float heightWorld = 6.5f)
         {
             if (go == null || go.GetComponent<Collider>() != null) return;
@@ -802,7 +838,7 @@ namespace PlanetDiscover.Presentation.VaelMora
             var trunkC = SlotOrPrim(w, "tronco_rachado", root, G(132f + bx, 290f + bz), 4f, PrimitiveType.Cylinder, new Vector3(2f, 2f, 2f), Lit("bark", new Color(0.3f, 0.25f, 0.2f)), 70f);
             AddSnugBoxCollider(trunkC, 0.78f);
             VaelMoraMobObstacles.RegisterRuntimeObstacle(132f + bx, 290f + bz, 2.4f);
-            var chest = SlotOrPrim(w, "bau_reliquia", root, G(129.5f + bx, 292f + bz), 1.1f, PrimitiveType.Cube, new Vector3(1.2f, 0.8f, 0.8f), Gold(false), 160f);
+            var chest = SlotOrPrim(w, "bau_reliquia", root, G(135.4f + bx, 291.2f + bz), 1.1f, PrimitiveType.Cube, new Vector3(1.2f, 0.8f, 0.8f), Gold(false), 160f);
             AddSnugBoxCollider(chest, 0.80f);
             Interact(chest, "vm_chest_bosque_tronco", VmInteractKind.Chest, 2.6f);
             AddMob(root, VaelMoraMobKind.DroneOrdemCrepuscular, G(168f + bx, 236f + bz, 3f), "drone_bosque_1");
@@ -938,7 +974,7 @@ namespace PlanetDiscover.Presentation.VaelMora
                 w.RuinsPrisms.Add(pr.transform);
                 Interact(pr, "ruins_prism_" + i, VmInteractKind.PrismRotate, 2.2f, i);
             }
-            var relic = SlotOrPrim(w, "bau_reliquia", root, G(VaelMoraLayout.RuinsPrismPedestal.X, VaelMoraLayout.RuinsPrismPedestal.Z + 10f), 1.1f, PrimitiveType.Cube, new Vector3(1.2f, 0.8f, 0.8f), Gold(false), 180f);
+            var relic = SlotOrPrim(w, "bau_reliquia", root, G(VaelMoraLayout.RuinsPrismPedestal.X + 2.0f, VaelMoraLayout.RuinsPrismPedestal.Z + 10f), 1.1f, PrimitiveType.Cube, new Vector3(1.2f, 0.8f, 0.8f), Gold(false), 180f);
             AddSnugBoxCollider(relic, 0.80f);
             Interact(relic, "vm_chest_ruinas_prisma", VmInteractKind.Chest, 2.6f);
             var insc = new[] { new VmVec2(334f + rx, 240f + rz), new VmVec2(372f + rx, 280f + rz), new VmVec2(394f + rx, 246f + rz) };
@@ -1136,14 +1172,14 @@ namespace PlanetDiscover.Presentation.VaelMora
                 fallenArt.transform.localPosition = new Vector3(0f, -4.5f, 0f);
                 fallenArt.transform.localRotation = Quaternion.identity;
             }
-            AddSnugBoxCollider(fallenPivot, 0.85f);
+            AddLocalBoxCollider(fallenPivot, 0.85f, 0.96f);
             w.StatueFallen = fallenPivot.transform;
             if (TryComputeExactWorldBounds(fallenPivot, out Bounds fallenStatueBounds))
                 w.PresentFloors.Add(fallenStatueBounds);
             var statueChest = SlotOrPrim(w, "bau_reliquia", pres, G(VaelMoraLayout.StatueBridgeSpot.X - 6f, VaelMoraLayout.StatueBridgeSpot.Z + 3f, 2.40f), 1.1f, PrimitiveType.Cube, new Vector3(1.2f, 0.8f, 0.8f), Gold(false), 180f);
             AddSnugBoxCollider(statueChest, 0.80f);
             Interact(statueChest, "vm_chest_estatua_rampa", VmInteractKind.Chest, 2.6f);
-            Sculpt(PrimitiveType.Cube, "Statue_Ledge", root, G(VaelMoraLayout.StatueBridgeSpot.X - 6f, VaelMoraLayout.StatueBridgeSpot.Z + 3f, 1.2f), new Vector3(4f, 2.4f, 4f), Stone, true);
+            Sculpt(PrimitiveType.Cube, "Statue_Ledge", pres, G(VaelMoraLayout.StatueBridgeSpot.X - 6f, VaelMoraLayout.StatueBridgeSpot.Z + 3f, 1.2f), new Vector3(4f, 2.4f, 4f), Stone, true);
 
             // ===== compartilhado: redoma, núcleo, travas =====
             var dome = Sculpt(PrimitiveType.Sphere, "EnergyDome", root, new Vector3(c.X, 0.5f, c.Z), new Vector3(9f, 9f, 9f), Fresnel("dome", new Color(0.55f, 0.75f, 1f), 0.45f), false);
@@ -2832,7 +2868,7 @@ namespace PlanetDiscover.Presentation.VaelMora
                 switch (m.Kind)
                 {
                     case AbyssMarkerKind.BauDeReliquia:
-                        var ch = SlotOrPrim(w, "bau_reliquia", mid, root.TransformPoint(p + Vector3.down * 1.9f), 1.1f, PrimitiveType.Cube, new Vector3(1.2f, 0.8f, 0.8f), Gold(false), 180f);
+                        var ch = SlotOrPrim(w, "bau_reliquia", mid, root.TransformPoint(p + Vector3.down * 1.97f), 1.1f, PrimitiveType.Cube, new Vector3(1.2f, 0.8f, 0.8f), Gold(false), 180f);
                         Interact(ch, m.Id, VmInteractKind.AbyssChest, 2.6f);
                         break;
                     case AbyssMarkerKind.AncoraDeLuz:

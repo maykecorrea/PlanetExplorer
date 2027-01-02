@@ -417,11 +417,14 @@ namespace PlanetDiscover.Core.Localization
             string fr = safe == 1 ? "1 récompense" : $"{safe} récompenses";
             string al = safe == 1 ? "1 Belohnung" : $"{safe} Belohnungen";
             string ch = $"{safe} 项奖励";
+            int arMod100 = safe % 100;
             string ar = safe == 1
                 ? "مكافأة واحدة"
                 : (safe == 2
                     ? "مكافأتان"
-                    : (safe >= 3 && safe <= 10 ? $"{safe} مكافآت" : $"{safe} مكافأة"));
+                    : (arMod100 >= 3 && arMod100 <= 10
+                        ? $"{safe} مكافآت"
+                        : $"{safe} مكافأة"));
 
             return Pick(lang, br, pt, en, fr, al, ch, ar);
         }
@@ -452,9 +455,10 @@ namespace PlanetDiscover.Core.Localization
             if (!isSuper && chancePercent >= 50.0)
                 return string.Empty;
 
+            double rounded = Math.Round(chancePercent, 1, MidpointRounding.AwayFromZero);
             string pct = FormatChanceNumber(chancePercent, lang);
 
-            if (isSuper && chancePercent <= 15.05)
+            if (isSuper && chancePercent <= 15.05 && Math.Abs(rounded - 6.7) >= 0.001)
             {
                 return Pick(
                     lang,

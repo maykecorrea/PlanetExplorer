@@ -36,6 +36,10 @@ namespace PlanetDiscover.Tests.EditMode
         [Test]
         public void CommonChest_ClosedAndOpen_HaveSameBaseBoundsAndWorldScale()
         {
+            Assert.AreEqual(0.74f, TreasureChestModelFit.CommonWorldScale, 1e-4f, "escala-mundo do baú comum");
+            Assert.AreEqual(0.95f, TreasureChestModelFit.SuperWorldScale, 1e-4f, "escala-mundo do Super Baú");
+            Assert.AreEqual(1.207f, TreasureChestModelFit.CommonClosedHeightMeters, 1e-4f, "altura do baú comum fechado (1,631 × 0,74)");
+
             var closedPrefab = TreasureChestWorldController.LoadCustomChestPrefab();
             var openPrefab = TreasureChestWorldController.LoadOpenChestPrefab();
             Assert.IsNotNull(closedPrefab, "modelo do baú fechado");
@@ -167,11 +171,12 @@ namespace PlanetDiscover.Tests.EditMode
                 var lid = hinge.Lid;
                 Assert.IsNotNull(baseT); Assert.IsNotNull(lid);
 
-                // Mesmo visual: base, tampa e forro com o MESMO material do fechado; pilha com o do tesouro.
+                // Mesmo visual: base e tampa com o material do fechado; interior escuro, forro e pilha com materiais próprios.
                 foreach (var r in open.GetComponentsInChildren<Renderer>(true))
                 {
                     if (r.name.StartsWith(ChestLidHinge.LootNamePrefix)) Assert.AreNotSame(closedMat, r.sharedMaterial);
                     else if (r.name == ChestLidHinge.LinerName) continue;
+                    else if (r.name == ChestLidHinge.InteriorName) Assert.AreNotSame(closedMat, r.sharedMaterial, r.name + " usa material escuro próprio");
                     else Assert.AreSame(closedMat, r.sharedMaterial, r.name + " tem que usar o material do fechado");
                 }
 
@@ -238,23 +243,115 @@ namespace PlanetDiscover.Tests.EditMode
                 guids.Add(Regex.Match(File.ReadAllText(metaPath), @"guid: ([0-9a-f]{32})").Groups[1].Value);
             }
             Assert.IsNotEmpty(guids);
-            int found = 0;
+            int foundInstances = 0;
+            int foundScale = 0;
+            int foundRotation = 0;
+            bool foundSouthChest = false;
+            var inv = System.Globalization.CultureInfo.InvariantCulture;
             foreach (var scene in new[] { "Scene_KharDun_CenarioA.unity", "Scene_KharDun_CenarioC.unity" })
             {
                 string text = File.ReadAllText(Path.Combine(Application.dataPath, "Scenes", scene));
                 var docs = Regex.Split(text, @"^--- !u!", RegexOptions.Multiline);
+                bool hasSouthSocket = false;
+                Vector3 southSocketPos = Vector3.zero;
+                if (scene == "Scene_KharDun_CenarioC.unity")
+                    hasSouthSocket = TryFindGameObjectLocalPosition(docs, "Socket_Chest_C_South", out southSocketPos);
+
                 foreach (var d in docs)
                 {
                     if (!d.StartsWith("1001 ") || !guids.Exists(g => d.Contains("m_SourcePrefab: {fileID: 100100000, guid: " + g))) continue;
+                    foundInstances++;
+
+                    int instScaleCount = 0;
                     foreach (Match m in Regex.Matches(d, @"propertyPath: m_LocalScale\.[xyz]\s+value: ([-0-9.eE]+)"))
                     {
-                        float v = float.Parse(m.Groups[1].Value, System.Globalization.CultureInfo.InvariantCulture);
+                        float v = float.Parse(m.Groups[1].Value, inv);
+                        Assert.AreEqual(0.74f, v, 1e-3f, $"{scene}: baú fechado fora da escala-mundo 0.74");
                         Assert.AreEqual(TreasureChestModelFit.CommonWorldScale, v, 1e-3f, $"{scene}: baú fechado fora da escala do aberto");
-                        found++;
+                        instScaleCount++;
+                        foundScale++;
+                    }
+                    Assert.AreEqual(3, instScaleCount, $"{scene}: esperado m_LocalScale.x/y/z no prefab de baú");
+
+                    int instRotCount = 0;
+                    foreach (Match m in Regex.Matches(d, @"propertyPath: m_LocalRotation\.([xyzw])\s+value: ([-0-9.eE]+)"))
+                    {
+                        string axis = m.Groups[1].Value;
+                        float v = float.Parse(m.Groups[2].Value, inv);
+                        float want = axis == "w" ? 1f : 0f;
+                        Assert.AreEqual(want, v, 1e-4f, $"{scene}: m_LocalRotation.{axis} deve corresponder a yaw 0 (w=1, y=0)");
+                        instRotCount++;
+                        foundRotation++;
+                    }
+                    Assert.AreEqual(4, instRotCount, $"{scene}: esperado m_LocalRotation.x/y/z/w no prefab de baú");
+
+                    if (hasSouthSocket
+                        && TryReadOverrideVector3(d, "m_LocalPosition", out var pos)
+                        && Mathf.Abs(pos.x - southSocketPos.x) <= 0.5f
+                        && Mathf.Abs(pos.z - southSocketPos.z) <= 0.5f)
+                    {
+                        foundSouthChest = true;
+                        Assert.AreEqual(0.454f, pos.y, 0.02f, "Socket_Chest_C_South: baú deve ficar apoiado no piso (~0.454), não flutuando em 0.904");
+                        Assert.AreEqual(southSocketPos.y, pos.y, 0.05f, "Socket_Chest_C_South: altura do baú deve bater com o socket");
                     }
                 }
+                if (scene == "Scene_KharDun_CenarioC.unity")
+                    Assert.IsTrue(hasSouthSocket, "Scene_KharDun_CenarioC.unity deve conter Socket_Chest_C_South");
             }
-            Assert.GreaterOrEqual(found, 3, "esperava os baús fechados das cenas A e C");
+            Assert.GreaterOrEqual(foundInstances, 4, "esperava os 4 baús fechados das cenas A e C");
+            Assert.GreaterOrEqual(foundScale, 12, "esperava escala x/y/z dos 4 baús fechados das cenas A e C");
+            Assert.GreaterOrEqual(foundRotation, 16, "esperava rotação x/y/z/w dos 4 baús fechados das cenas A e C");
+            Assert.IsTrue(foundSouthChest, "esperava encontrar a instância de treasure_chest_anu de Socket_Chest_C_South");
+        }
+
+        private static bool TryReadOverrideVector3(string doc, string propertyPrefix, out Vector3 value)
+        {
+            value = Vector3.zero;
+            int found = 0;
+            var inv = System.Globalization.CultureInfo.InvariantCulture;
+            foreach (Match m in Regex.Matches(doc, $@"propertyPath: {Regex.Escape(propertyPrefix)}\.([xyz])\s+value: ([-0-9.eE]+)"))
+            {
+                float v = float.Parse(m.Groups[2].Value, inv);
+                string axis = m.Groups[1].Value;
+                if (axis == "x") { value.x = v; found |= 1; }
+                else if (axis == "y") { value.y = v; found |= 2; }
+                else if (axis == "z") { value.z = v; found |= 4; }
+            }
+            return found == 7;
+        }
+
+        private static bool TryFindGameObjectLocalPosition(string[] docs, string gameObjectName, out Vector3 value)
+        {
+            value = Vector3.zero;
+            var componentIds = new System.Collections.Generic.HashSet<string>();
+            for (int i = 0; i < docs.Length; i++)
+            {
+                string d = docs[i];
+                if (!d.StartsWith("1 ")) continue;
+                if (!Regex.IsMatch(d, $@"^\s*m_Name:\s*{Regex.Escape(gameObjectName)}\s*$", RegexOptions.Multiline)) continue;
+                foreach (Match cm in Regex.Matches(d, @"component:\s*\{fileID:\s*(\d+)\}"))
+                    componentIds.Add(cm.Groups[1].Value);
+                if (componentIds.Count > 0) break;
+            }
+            if (componentIds.Count == 0) return false;
+
+            var inv = System.Globalization.CultureInfo.InvariantCulture;
+            for (int i = 0; i < docs.Length; i++)
+            {
+                string d = docs[i];
+                var hm = Regex.Match(d, @"\A4 &(\d+)\r?\n");
+                if (!hm.Success) continue;
+                string id = hm.Groups[1].Value;
+                if (!componentIds.Contains(id)) continue;
+                var pm = Regex.Match(d, @"m_LocalPosition:\s*\{x:\s*([-0-9.eE]+),\s*y:\s*([-0-9.eE]+),\s*z:\s*([-0-9.eE]+)\}");
+                if (!pm.Success) return false;
+                value = new Vector3(
+                    float.Parse(pm.Groups[1].Value, inv),
+                    float.Parse(pm.Groups[2].Value, inv),
+                    float.Parse(pm.Groups[3].Value, inv));
+                return true;
+            }
+            return false;
         }
 
         [Test]

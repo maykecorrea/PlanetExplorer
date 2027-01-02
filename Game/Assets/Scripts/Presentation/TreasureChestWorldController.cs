@@ -41,7 +41,7 @@ namespace PlanetDiscover.Presentation
             "Models/Props/" + TreasureChestModelFit.CommonHingedChestModelName
         };
 
-        public const float RetiringChestCleanupDelaySeconds = 1.8f;
+        public const float RetiringChestCleanupDelaySeconds = 4.5f;
 
         private readonly struct RetiringChestEntry
         {
@@ -85,8 +85,20 @@ namespace PlanetDiscover.Presentation
         /// Inicia a animação de balançar para os lados + explodir brilho no baú 3D indicado;
         /// se o baú não existir em cena, invoca onClimax imediatamente como fallback seguro.
         /// </summary>
+        public bool IsAnyChestOpeningAnimationPlaying()
+        {
+            foreach (var kv in _interactables)
+            {
+                if (kv.Value != null && kv.Value.IsOpeningAnimationPlaying)
+                    return true;
+            }
+            return false;
+        }
+
         public bool TryStartChestOpenAnimation(string chestId, Action onClimax)
         {
+            if (IsAnyChestOpeningAnimationPlaying())
+                return false;
             if (_interactables.TryGetValue(chestId, out var interactable) && interactable != null)
             {
                 return interactable.TriggerShakeAndGlowOpen(onClimax);
@@ -138,7 +150,12 @@ namespace PlanetDiscover.Presentation
                 var c = staticChests[i];
                 bool opened = session.TreasureChests != null && session.TreasureChests.IsOpened(c.ChestId);
                 if (_interactables.TryGetValue(c.ChestId, out var inter) && inter != null)
-                    inter.SetOpenedVisual(opened);
+                {
+                    if (!opened && inter.IsOpened && !inter.IsOpeningAnimationPlaying)
+                        inter.RevertFailedOpen();
+                    else
+                        inter.SetOpenedVisual(opened);
+                }
             }
 
             // 2) Sincroniza Super Baús dinâmicos dropados por Chefes (100%) e Generais (1%)!
@@ -166,6 +183,14 @@ namespace PlanetDiscover.Presentation
                         var spawned = SpawnChestInstance(node, node.Kind == TreasureChestKind.Super ? superPrefab : commonPrefab, i, groundYSampler);
                         if (playSkyDropOnNewDynamic && spawned != null && node.IsDynamicDrop && node.Kind == TreasureChestKind.Super)
                             spawned.TriggerSkyDropArrival();
+                    }
+                    else if (_interactables.TryGetValue(node.ChestId, out var existingInter)
+                             && existingInter != null
+                             && existingInter.IsOpened
+                             && !existingInter.IsOpeningAnimationPlaying)
+                    {
+                        // Backend manteve o baú dinâmico pendente (ex.: TryOpenTreasureChest retornou !res.Ok).
+                        existingInter.RevertFailedOpen();
                     }
                 }
             }
@@ -330,7 +355,8 @@ namespace PlanetDiscover.Presentation
                 inst.transform.localPosition = Vector3.zero;
                 // Preserva a rotação intrínseca do prefab FBX (ex.: super_treasure_chest_anu traz -90° em X no root
                 // para ficar em pé; zerar para Quaternion.identity tombava o baú de lado e enterrava metade no chão!).
-                inst.transform.localRotation = prefab.transform.localRotation;
+                inst.transform.localRotation = Quaternion.Euler(0f, TreasureChestApproachFacing.ModelFrontYawOffsetDegrees, 0f)
+                    * prefab.transform.localRotation;
                 TreasureChestModelFit.ApplyUniformWorldScale(inst.transform, TreasureChestModelFit.WorldScaleFor(node.Kind));
                 TreasureChestModelFit.SeatModelBaseOnFloor(inst.transform, visualPivot);
                 AAAVisualMaterialUpgrader.UpgradeInstantiatedModel(
@@ -440,12 +466,12 @@ namespace PlanetDiscover.Presentation
 
             var lidPivot = new GameObject("ChestLidPivot").transform;
             lidPivot.SetParent(parent, false);
-            lidPivot.localPosition = new Vector3(0f, isSuper ? 0.77f : 0.72f, isSuper ? 0.46f : 0.39f);
+            lidPivot.localPosition = new Vector3(0f, isSuper ? 0.77f : 0.72f, isSuper ? -0.46f : -0.39f);
 
             var lidBox = GameObject.CreatePrimitive(PrimitiveType.Cube);
             lidBox.name = "ChestLid";
             lidBox.transform.SetParent(lidPivot, false);
-            lidBox.transform.localPosition = new Vector3(0f, 0.15f, isSuper ? -0.46f : -0.39f);
+            lidBox.transform.localPosition = new Vector3(0f, 0.15f, isSuper ? 0.46f : 0.39f);
             lidBox.transform.localScale = isSuper ? new Vector3(1.40f, 0.34f, 0.96f) : new Vector3(1.20f, 0.30f, 0.82f);
             RemoveCollider(lidBox);
             ApplyChestColor(lidBox, new Color(0.95f, 0.76f, 0.24f), new Color(0.35f, 0.24f, 0.04f));
@@ -453,7 +479,7 @@ namespace PlanetDiscover.Presentation
             var lockGem = GameObject.CreatePrimitive(PrimitiveType.Cube);
             lockGem.name = "ChestLockGem";
             lockGem.transform.SetParent(parent, false);
-            lockGem.transform.localPosition = new Vector3(0f, 0.62f, isSuper ? -0.48f : -0.41f);
+            lockGem.transform.localPosition = new Vector3(0f, 0.62f, isSuper ? 0.48f : 0.41f);
             lockGem.transform.localScale = new Vector3(0.24f, 0.26f, 0.08f);
             RemoveCollider(lockGem);
             Color gemCol = isSuper ? new Color(1.00f, 0.84f, 0.26f) : new Color(0.24f, 0.90f, 1.00f);
@@ -525,7 +551,8 @@ namespace PlanetDiscover.Presentation
             else
             {
                 inst.transform.localPosition = Vector3.zero;
-                inst.transform.localRotation = Quaternion.identity;
+                inst.transform.localRotation = Quaternion.Euler(0f, TreasureChestApproachFacing.ModelFrontYawOffsetDegrees, 0f)
+                    * prefab.transform.localRotation;
                 TreasureChestModelFit.ApplyUniformWorldScale(inst.transform, TreasureChestModelFit.CommonWorldScale);
             }
             AAAVisualMaterialUpgrader.UpgradeInstantiatedModel(
@@ -536,14 +563,34 @@ namespace PlanetDiscover.Presentation
 
         /// <summary>
         /// "Aberto" = o próprio baú fechado articulado (base + tampa na dobradiça + forro + pilha de tesouro).
-        /// Base, tampa e forro usam o MESMO material do fechado em cena; a pilha usa o material do tesouro.
+        /// Base e tampa usam o MESMO material do fechado em cena; o forro e o interior usam materiais próprios e a pilha usa o material do tesouro.
         /// Com a tampa a 0° é idêntico ao fechado: a troca é invisível e a tampa anima abrindo.
         /// </summary>
         private static Material _lidLinerMaterial;
+        private static Material _chestInteriorMaterial;
         public static Material LoadLidLinerMaterial()
         {
             if (_lidLinerMaterial == null) _lidLinerMaterial = Resources.Load<Material>(ChestLidHinge.LinerMaterialResourcePath);
             return _lidLinerMaterial;
+        }
+
+        public static Material GetChestInteriorMaterial()
+        {
+            if (_chestInteriorMaterial != null) return _chestInteriorMaterial;
+            var shader = Shader.Find("Universal Render Pipeline/Lit")
+                ?? Shader.Find("Standard")
+                ?? Shader.Find("Universal Render Pipeline/Unlit")
+                ?? Shader.Find("Sprites/Default");
+            if (shader == null) return null;
+            var mat = new Material(shader) { name = "PD_ChestInteriorMatte" };
+            var dark = new Color(0.08f, 0.06f, 0.045f, 1f);
+            mat.color = dark;
+            if (mat.HasProperty("_BaseColor")) mat.SetColor("_BaseColor", dark);
+            if (mat.HasProperty("_Metallic")) mat.SetFloat("_Metallic", 0f);
+            if (mat.HasProperty("_Smoothness")) mat.SetFloat("_Smoothness", 0.08f);
+            if (mat.HasProperty("_Glossiness")) mat.SetFloat("_Glossiness", 0.08f);
+            _chestInteriorMaterial = mat;
+            return _chestInteriorMaterial;
         }
 
         public static Transform AttachHingedChestModel(Transform visualRoot, Transform closedMesh, GameObject hingedPrefab)
@@ -555,7 +602,8 @@ namespace PlanetDiscover.Presentation
             else
             {
                 inst.transform.localPosition = Vector3.zero;
-                inst.transform.localRotation = Quaternion.identity;
+                inst.transform.localRotation = Quaternion.Euler(0f, TreasureChestApproachFacing.ModelFrontYawOffsetDegrees, 0f)
+                    * hingedPrefab.transform.localRotation;
                 TreasureChestModelFit.ApplyUniformWorldScale(inst.transform, TreasureChestModelFit.CommonWorldScale);
             }
 
@@ -579,6 +627,12 @@ namespace PlanetDiscover.Presentation
                 {
                     var linerMat = LoadLidLinerMaterial();
                     if (linerMat != null) { r.sharedMaterial = linerMat; continue; }
+                }
+                if (r.name == ChestLidHinge.InteriorName)
+                {
+                    var interiorMat = GetChestInteriorMaterial();
+                    if (interiorMat != null) r.sharedMaterial = interiorMat;
+                    continue;
                 }
                 if (closedMat != null) r.sharedMaterial = closedMat;
                 else AAAVisualMaterialUpgrader.UpgradeInstantiatedModel(r.gameObject, TreasureChestCatalog.CommonClosedChestModelName);

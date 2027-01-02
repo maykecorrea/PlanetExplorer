@@ -39,6 +39,14 @@ namespace PlanetDiscover.Presentation
         private float _flashElapsed = -1f;
         private float _phase;
         private float _time;
+        private bool _useGuardedGroundAnchor;
+        private Transform _anchorTarget;
+        private float _anchorLift;
+        private Vector2 _anchorPlanarOffset;
+        private Vector3 _anchorGroundPoint;
+        private Vector3 _anchorLastSamplePos;
+        private float _anchorResampleClock = -1f;
+        private bool _hasAnchorSample;
         private static Material _mistMat;
         private static Material _sparkMat;
 
@@ -66,7 +74,25 @@ namespace PlanetDiscover.Presentation
                 anchor.AlignToTerrain = false;
                 anchor.PlanarOffset = new Vector2(mouthLocal.x, mouthLocal.z);
                 anchor.ResampleInterval = 1.5f; // baú é estático
-                anchor.Snap();
+                if (ShouldGuardAnchorIgnoreRoot(parent))
+                {
+                    // VfxGroundAnchor ignora Target.root: sob PlanetSurfaceRenderer (ou root com Terrain), isso
+                    // ignoraria o chão inteiro. Ancoramos aqui usando apenas a subárvore do baú como ignoreA.
+                    anchor.enabled = false;
+                    vfx._useGuardedGroundAnchor = true;
+                    vfx._anchorTarget = parent;
+                    vfx._anchorLift = mouthLocal.y;
+                    vfx._anchorPlanarOffset = anchor.PlanarOffset;
+                    vfx._hasAnchorSample = false;
+                    vfx._anchorResampleClock = -1f;
+                    vfx.StepLocalGroundAnchor(0f, forceResample: true);
+                }
+                else
+                {
+                    vfx._useGuardedGroundAnchor = false;
+                    anchor.enabled = true;
+                    anchor.Snap();
+                }
             }
             return vfx;
         }
@@ -138,7 +164,57 @@ namespace PlanetDiscover.Presentation
             return Mathf.Lerp(LightFlashIntensity, pulse, ease);
         }
 
-        private void Update() => Step(Time.deltaTime);
+        private void Update() => Step(Time.unscaledDeltaTime);
+
+        private void LateUpdate()
+        {
+            if (_useGuardedGroundAnchor)
+                StepLocalGroundAnchor(Time.unscaledDeltaTime, forceResample: false);
+        }
+
+        private static bool ShouldGuardAnchorIgnoreRoot(Transform target)
+        {
+            if (target == null || target.root == target) return false;
+            return target.GetComponentInParent<PlanetSurfaceRenderer>(true) != null
+                   || target.root.GetComponentInChildren<Terrain>(true) != null;
+        }
+
+        private static Transform ResolveChestIgnoreSubtree(Transform target)
+        {
+            if (target == null) return null;
+            var chest = target.GetComponentInParent<TreasureChestInteractable3D>(true);
+            return chest != null ? chest.transform : target;
+        }
+
+        private void StepLocalGroundAnchor(float dt, bool forceResample)
+        {
+            Transform target = _anchorTarget;
+            Vector3 pivot = target != null ? target.position : (_hasAnchorSample ? _anchorGroundPoint : transform.position);
+            Quaternion yaw = target != null ? VfxGroundAlign.YawOnly(target.rotation) : Quaternion.identity;
+            Vector3 near = pivot + yaw * new Vector3(_anchorPlanarOffset.x, 0f, _anchorPlanarOffset.y);
+
+            _anchorResampleClock -= dt;
+            bool moved = !_hasAnchorSample || (near - _anchorLastSamplePos).sqrMagnitude > 0.0025f;
+            if (forceResample || _anchorResampleClock <= 0f || moved)
+            {
+                _anchorResampleClock = 1.5f;
+                _anchorLastSamplePos = near;
+                _hasAnchorSample = true;
+                Transform ignoreA = ResolveChestIgnoreSubtree(target);
+                if (VfxGroundAlign.TrySampleGround(near, out var p, out _, ignoreA, transform))
+                    _anchorGroundPoint = p;
+                else
+                    _anchorGroundPoint = near;
+            }
+            else
+            {
+                _anchorGroundPoint = new Vector3(near.x, _anchorGroundPoint.y, near.z);
+            }
+
+            transform.SetPositionAndRotation(
+                _anchorGroundPoint + Vector3.up * _anchorLift,
+                VfxGroundAlign.GroundRotation(Vector3.up, yaw * Vector3.forward));
+        }
 
         /// <summary>Avança luz (e opcionalmente partículas) — usado pelo Update e pelas capturas em batch.</summary>
         public void Step(float dt, bool simulateParticles = false)

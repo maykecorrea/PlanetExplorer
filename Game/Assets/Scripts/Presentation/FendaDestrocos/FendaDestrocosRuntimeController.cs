@@ -848,7 +848,7 @@ namespace PlanetDiscover.Presentation.FendaDestrocos
                     break;
                 case FendaDestrocosInteractKind.TreasureChest:
                 case FendaDestrocosInteractKind.SuperChest:
-                    OpenFendaTreasureChest(st.InteractRefId, st.InteractKind == FendaDestrocosInteractKind.SuperChest);
+                    OpenFendaTreasureChest(st.InteractRefId, st.InteractKind == FendaDestrocosInteractKind.SuperChest, st.DisplayNamePt, st.DisplayNameEn);
                     break;
                 case FendaDestrocosInteractKind.EclipseMapConsole:
                     ClaimEclipseMapRelic();
@@ -1073,23 +1073,31 @@ namespace PlanetDiscover.Presentation.FendaDestrocos
                 });
         }
 
-        private void OpenFendaTreasureChest(string chestId, bool isSuper)
+        private void OpenFendaTreasureChest(string chestId, bool isSuper, string slotDisplayNamePt = null, string slotDisplayNameEn = null)
         {
             if (string.IsNullOrEmpty(chestId) || _progress.OpenedChests.Contains(chestId)) return;
             _progress.OpenedChests.Add(chestId);
             if (_world != null && _world.ChestRoots.TryGetValue(chestId, out var go) && go != null) go.SetActive(false);
 
+            string rawName = IsEnglish && !string.IsNullOrWhiteSpace(slotDisplayNameEn)
+                ? slotDisplayNameEn
+                : slotDisplayNamePt;
+            string chestDisplayName = StripOpenVerb(rawName);
+            if (string.IsNullOrWhiteSpace(chestDisplayName))
+                chestDisplayName = isSuper ? "Super Baú do Cofre do Cruzador" : "Baú dos Cascos Partidos";
+
+            var chestKind = isSuper ? TreasureChestKind.Super : TreasureChestKind.Common;
             var rng = new System.Random(chestId.GetHashCode() ^ System.Environment.TickCount);
             var res = TreasureChestCatalog.RollChestContents(
                 chestId, FendaDestrocosIds.SpacePlanetId, rng,
                 planetDangerLevel: 6,
-                chestKind: isSuper ? TreasureChestKind.Super : TreasureChestKind.Common,
-                displayName: isSuper ? "Super Baú do Cofre do Cruzador" : "Baú dos Cascos Partidos");
+                chestKind: chestKind,
+                displayName: chestDisplayName);
+            _session?.TreasureChests?.MarkOpened(chestId, res != null && res.IsJackpot, chestKind);
 
             int gold = res != null ? res.GoldEarned : (isSuper ? 1200 : 540);
             int dust = res != null ? res.CrystalDustEarned : 0;
-            string firstItem = LocalizationCatalog.T("Relíquias da Fenda", "Rift Relics");
-            bool hasFirstItem = false;
+            var itemSummaries = new List<string>();
             List<RolledDropResult> overflowDrops = null;
             Vector3 dropPos = _heroActor != null
                 ? _heroActor.position
@@ -1116,11 +1124,8 @@ namespace PlanetDiscover.Presentation.FendaDestrocos
                                 RarityTier = d.RarityTier
                             });
                         }
-                        if (!hasFirstItem)
-                        {
-                            firstItem = ItemCatalog.Get(d.ItemId)?.Name ?? d.ItemId;
-                            hasFirstItem = true;
-                        }
+                        string nm = ItemCatalog.Get(d.ItemId)?.Name ?? d.ItemId;
+                        itemSummaries.Add(qty > 1 ? $"{qty}x {nm}" : nm);
                     }
                 }
             }
@@ -1130,20 +1135,40 @@ namespace PlanetDiscover.Presentation.FendaDestrocos
             PersistProgress();
             _unifiedCompactHud?.Refresh(_session);
 
+            var rewardParts = new List<string> { $"+{gold} SOB" };
+            if (dust > 0)
+                rewardParts.Add(LocalizationCatalog.T($"+{dust} Pó de Estrela", $"+{dust} Star Dust"));
+            string itemsText = itemSummaries.Count > 0
+                ? string.Join(", ", itemSummaries)
+                : LocalizationCatalog.T("Relíquias da Fenda", "Rift Relics");
+            rewardParts.Add(itemsText);
+            string summary = string.Join(" · ", rewardParts);
+
             string chestLabelPt = isSuper ? "SUPER BAÚ" : "BAÚ";
             string chestLabelEn = isSuper ? "SUPER CHEST" : "CHEST";
             string msg = droppedOverflowCount > 1
                 ? LocalizationCatalog.T(
-                    $"{chestLabelPt} ABERTO: +{gold} SOB · {firstItem} (inventário cheio — {droppedOverflowCount} itens caíram no chão!)",
-                    $"{chestLabelEn} OPENED: +{gold} SOB · {firstItem} (inventory full — {droppedOverflowCount} items dropped on ground!)")
+                    $"{chestLabelPt} ABERTO: {summary} (inventário cheio — {droppedOverflowCount} itens caíram no chão!)",
+                    $"{chestLabelEn} OPENED: {summary} (inventory full — {droppedOverflowCount} items dropped on ground!)")
                 : droppedOverflowCount == 1
                     ? LocalizationCatalog.T(
-                        $"{chestLabelPt} ABERTO: +{gold} SOB · {firstItem} (inventário cheio — item caiu no chão!)",
-                        $"{chestLabelEn} OPENED: +{gold} SOB · {firstItem} (inventory full — item dropped on ground!)")
+                        $"{chestLabelPt} ABERTO: {summary} (inventário cheio — item caiu no chão!)",
+                        $"{chestLabelEn} OPENED: {summary} (inventory full — item dropped on ground!)")
                     : LocalizationCatalog.T(
-                        $"{chestLabelPt} ABERTO: +{gold} SOB · {firstItem}!",
-                        $"{chestLabelEn} OPENED: +{gold} SOB · {firstItem}!");
+                        $"{chestLabelPt} ABERTO: {summary}!",
+                        $"{chestLabelEn} OPENED: {summary}!");
             ShowToast(msg, droppedOverflowCount > 0 ? 5.0f : 4.2f);
+        }
+
+        private static string StripOpenVerb(string raw)
+        {
+            if (string.IsNullOrWhiteSpace(raw)) return string.Empty;
+            string s = raw.Trim();
+            if (s.StartsWith("Abrir ", StringComparison.OrdinalIgnoreCase))
+                return s.Substring(6).Trim();
+            if (s.StartsWith("Open ", StringComparison.OrdinalIgnoreCase))
+                return s.Substring(5).Trim();
+            return s;
         }
 
         private void ClaimEclipseMapRelic()

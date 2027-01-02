@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using PlanetDiscover.Core.Items;
 using PlanetDiscover.Presentation.Audio;
 using UnityEngine;
@@ -62,7 +63,8 @@ namespace PlanetDiscover.Presentation
         public void TriggerSkyDropArrival(float dropHeightMeters = 4.2f, float durationSeconds = 0.78f)
         {
             if (VisualRoot == null) return;
-            _restVisualLocalPos = Vector3.zero;
+            if (!_isSkyDropping)
+                _restVisualLocalPos = VisualRoot.localPosition;
             _skyDropStartOffsetY = Mathf.Max(0.8f, dropHeightMeters);
             _skyDropDuration = Mathf.Max(0.30f, durationSeconds);
             _skyDropElapsed = 0f;
@@ -135,9 +137,9 @@ namespace PlanetDiscover.Presentation
 
             _restLocalRotation = VisualRoot.localRotation;
             _restLocalScale = VisualRoot.localScale;
+            _restVisualLocalPos = VisualRoot.localPosition;
             if (GlowLight != null) _glowBaseColor = GlowLight.color;
-            _cachedRenderers = VisualRoot.GetComponentsInChildren<Renderer>(true);
-            _mpb = new MaterialPropertyBlock();
+            RefreshCachedRenderers();
             _idlePhase = Mathf.Abs((chestId ?? "").GetHashCode() % 100) * 0.06f;
         }
 
@@ -182,6 +184,47 @@ namespace PlanetDiscover.Presentation
             {
                 GoldMist.SetOpened(false);
             }
+        }
+
+        /// <summary>
+        /// Restaura o baú para o estado fechado e interagível caso TryOpenTreasureChest falhe no backend,
+        /// impedindo que o baú fique preso como aberto e impossível de resgatar.
+        /// </summary>
+        public void RevertFailedOpen()
+        {
+            IsOpeningAnimationPlaying = false;
+            IsOpened = false;
+            OpenedTimestamp = -1f;
+            _animElapsed = 0f;
+            _onFlashClimax = null;
+            _isSkyDropping = false;
+
+            if (VisualRoot != null)
+            {
+                VisualRoot.localPosition = _restVisualLocalPos;
+                VisualRoot.localRotation = _restLocalRotation;
+                VisualRoot.localScale = _restLocalScale;
+            }
+            if (ProceduralLidPivot != null)
+                ProceduralLidPivot.localRotation = Quaternion.identity;
+            if (BurstParticles != null)
+                BurstParticles.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
+            if (GlowLight != null)
+            {
+                GlowLight.enabled = true;
+                GlowLight.intensity = ChestKind == TreasureChestKind.Super ? 5.6f : 3.2f;
+                GlowLight.range = ChestKind == TreasureChestKind.Super ? 8.5f : 6.5f;
+                GlowLight.color = _glowBaseColor;
+            }
+
+            if (OpenModelRoot != null)
+                OpenModelRoot.GetComponent<ChestLidHinge>()?.SetOpenInstant(false);
+            ApplyOpenedModelSwap(false, playImpactFx: false);
+            if (GoldMist != null)
+                GoldMist.SetOpened(false);
+            if (_superBeaconBeam != null && ChestKind == TreasureChestKind.Super)
+                EnsureSuperDropBeacon(visible: true);
+            ApplyEmissionBoost(ChestKind == TreasureChestKind.Super ? 2.1f : 0.25f, warmGold: true);
         }
 
         /// <summary>Cria a névoa dourada na boca do baú (medida pela malha fechada; tamanho igual ao aberto).</summary>
@@ -234,7 +277,17 @@ namespace PlanetDiscover.Presentation
         private void RefreshCachedRenderers()
         {
             var root = VisualRoot != null ? VisualRoot : transform;
-            _cachedRenderers = root.GetComponentsInChildren<Renderer>(false);
+            var all = root.GetComponentsInChildren<Renderer>(false);
+            var filtered = new List<Renderer>(all.Length);
+            for (int i = 0; i < all.Length; i++)
+            {
+                var r = all[i];
+                if (r == null) continue;
+                if (r is ParticleSystemRenderer) continue;
+                if (string.Equals(r.gameObject.name, "SuperChestGoldenBeacon", StringComparison.Ordinal)) continue;
+                filtered.Add(r);
+            }
+            _cachedRenderers = filtered.ToArray();
             if (_mpb == null)
                 _mpb = new MaterialPropertyBlock();
         }
@@ -382,17 +435,18 @@ namespace PlanetDiscover.Presentation
             }
 
             // Brilho idle pulsante enquanto o baú está fechado/aguardando clique
-            if (!IsOpened && GlowLight != null)
+            if (!IsOpened)
             {
-                float pulse = 0.5f + 0.5f * Mathf.Sin(Time.time * (ChestKind == TreasureChestKind.Super ? 4.2f : 2.6f) + _idlePhase);
+                float pulse = 0.5f + 0.5f * Mathf.Sin(Time.unscaledTime * (ChestKind == TreasureChestKind.Super ? 4.2f : 2.6f) + _idlePhase);
                 if (ChestKind == TreasureChestKind.Super)
                 {
-                    GlowLight.intensity = Mathf.Lerp(4.6f, 7.6f, pulse);
+                    if (GlowLight != null) GlowLight.intensity = Mathf.Lerp(4.6f, 7.6f, pulse);
                     ApplyEmissionBoost(Mathf.Lerp(2.1f, 3.0f, pulse)); // perfil ENCANTADO: pulso do baú sempre acima do limiar do Bloom
                 }
                 else
                 {
-                    GlowLight.intensity = Mathf.Lerp(2.4f, 4.0f, pulse);
+                    if (GlowLight != null) GlowLight.intensity = Mathf.Lerp(2.4f, 4.0f, pulse);
+                    ApplyEmissionBoost(Mathf.Lerp(0.25f, 0.65f, pulse), warmGold: true);
                 }
             }
         }

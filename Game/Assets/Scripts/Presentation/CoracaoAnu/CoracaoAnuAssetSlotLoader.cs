@@ -149,7 +149,7 @@ namespace PlanetDiscover.Presentation.CoracaoAnu
                     var inst = UnityEngine.Object.Instantiate(prefab, root.transform);
                     inst.name = spec.SlotId + "_Model";
                     inst.transform.localPosition = Vector3.zero;
-                    inst.transform.localRotation = Quaternion.identity;
+                    inst.transform.localRotation = prefab.transform.localRotation;
                     inst.transform.localScale = Vector3.one;
 
                     SanitizeAndFixMaterials(inst, spec.SlotId);
@@ -193,7 +193,7 @@ namespace PlanetDiscover.Presentation.CoracaoAnu
                 var inst = UnityEngine.Object.Instantiate(prefab, root.transform);
                 inst.name = name + "_Model";
                 inst.transform.localPosition = Vector3.zero;
-                inst.transform.localRotation = Quaternion.identity;
+                inst.transform.localRotation = prefab.transform.localRotation;
                 inst.transform.localScale = Vector3.one;
                 foreach (var c in inst.GetComponentsInChildren<Collider>(true)) DestroySafe(c);
                 SanitizeAndFixMaterials(inst, name);

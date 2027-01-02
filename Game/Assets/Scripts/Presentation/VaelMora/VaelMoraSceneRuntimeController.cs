@@ -446,11 +446,25 @@ namespace PlanetDiscover.Presentation.VaelMora
                 Session.SaveVaelMoraProgress(Progress.ToSaveString());
         }
 
+        private bool _suppressInventoryAddInGrant;
+        private readonly Dictionary<VaelMoraInteractable, Vector3> _chestBaseScales = new Dictionary<VaelMoraInteractable, Vector3>();
+
         private void OnItemGranted(string itemId)
         {
-            if (Session != null && Session.Inventory != null && !itemId.StartsWith("buff_", StringComparison.Ordinal))
-                Session.Inventory.AddItem(itemId, 1);
+            if (string.IsNullOrEmpty(itemId)) return;
             var def = PlanetDiscover.Core.Items.ItemCatalog.Get(itemId);
+            if (!_suppressInventoryAddInGrant && Session != null && Session.Inventory != null && !itemId.StartsWith("buff_", StringComparison.Ordinal))
+            {
+                if (!Session.Inventory.AddItem(itemId, 1))
+                {
+                    string itemLabel = def != null ? def.Name : itemId;
+                    _hud?.Toast(LocalizationCatalog.T(
+                        "Mochila cheia! Não foi possível guardar " + itemLabel + ".",
+                        "Inventory full! Could not store " + itemLabel + ".",
+                        Lang), 3f);
+                    return;
+                }
+            }
             _hud?.Toast("+ " + (def != null ? def.Name : itemId), 3f);
             _audio?.Play(_audio.Chime, 0.6f);
             TryAutoEquipAmulet(itemId);
@@ -2170,7 +2184,8 @@ namespace PlanetDiscover.Presentation.VaelMora
             {
                 if (it == null || it.Consumed || !it.enabled || it.Radius <= 0f || !it.gameObject.activeInHierarchy) continue;
                 float d = Vector3.Distance(Flat(feet), Flat(it.transform.position));
-                if (Mathf.Abs(feet.y - it.transform.position.y) > 6f) continue;
+                float maxDy = it.Id == "vm_chest_estatua_rampa" ? 2.2f : 6f;
+                if (Mathf.Abs(feet.y - it.transform.position.y) > maxDy) continue;
                 if (d <= it.Radius && d < bestD) { best = it; bestD = d; }
             }
 
@@ -2609,17 +2624,69 @@ namespace PlanetDiscover.Presentation.VaelMora
             }
         }
 
+        private void ApplyChestVisualState(VaelMoraInteractable it, bool opened)
+        {
+            if (it == null) return;
+            if (!_chestBaseScales.TryGetValue(it, out var baseScale))
+            {
+                baseScale = it.transform.localScale;
+                _chestBaseScales[it] = baseScale;
+            }
+            it.Consumed = opened;
+            it.transform.localScale = opened
+                ? Vector3.Scale(baseScale, new Vector3(1f, 0.6f, 1f))
+                : baseScale;
+        }
+
         private void TryOpenChest(VaelMoraInteractable it)
         {
-            if (Progress.IsChestOpened(it.Id)) return;
+            if (it == null || Progress.IsChestOpened(it.Id)) return;
             if (it.Id == "vm_chest_ruinas_prisma" && !RuinsPrisms.Solved) { _hud.Toast(Ui("vaelmora.ui.chest_sealed_prism"), 2.5f); return; }
             if (it.Id == "vm_chest_bosque_tronco" && !Progress.ScannerOutpostActivated) { _hud.Toast(Ui("vaelmora.ui.chest_hidden"), 2.5f); return; }
-            if (!Progress.MarkChestOpened(it.Id)) return;
-            foreach (var reward in ChestRewards(it.Id)) Progress.Grant(reward);
+
+            var rewards = ChestRewards(it.Id);
+            var addedIds = new List<string>();
+            if (Session != null && Session.Inventory != null)
+            {
+                foreach (var reward in rewards)
+                {
+                    if (string.IsNullOrEmpty(reward) || reward.StartsWith("buff_", StringComparison.Ordinal)) continue;
+                    if (!Session.Inventory.AddItem(reward, 1))
+                    {
+                        for (int i = addedIds.Count - 1; i >= 0; i--)
+                            Session.Inventory.RemoveItem(addedIds[i], 1);
+                        _hud?.Toast(LocalizationCatalog.T(
+                            "Mochila cheia! Libere espaço para abrir o baú.",
+                            "Inventory full! Free up space to open the chest.",
+                            Lang), 3f);
+                        return;
+                    }
+                    addedIds.Add(reward);
+                }
+            }
+
+            if (!Progress.MarkChestOpened(it.Id))
+            {
+                if (Session != null && Session.Inventory != null)
+                    for (int i = addedIds.Count - 1; i >= 0; i--)
+                        Session.Inventory.RemoveItem(addedIds[i], 1);
+                return;
+            }
+
+            _suppressInventoryAddInGrant = Session != null && Session.Inventory != null;
+            try
+            {
+                foreach (var reward in rewards) Progress.Grant(reward);
+            }
+            finally
+            {
+                _suppressInventoryAddInGrant = false;
+            }
+
             if (it.Id == "vm_chest_ruinas_prisma") Progress.RuinsPrismRelicOpened = true;
             SaveVaelMoraProgressToSession();
-            it.transform.localScale = Vector3.Scale(it.transform.localScale, new Vector3(1f, 0.6f, 1f));
-            _audio.Play(_audio.Chime, 0.7f);
+            ApplyChestVisualState(it, true);
+            _audio?.Play(_audio.Chime, 0.7f);
         }
 
         public static IEnumerable<string> ChestRewards(string chestId)
@@ -3051,6 +3118,17 @@ namespace PlanetDiscover.Presentation.VaelMora
                     for (int i = 0; i < World.AbyssWallPieces.Count; i++)
                         if (World.AbyssWallPieces[i] != null) World.AbyssWallPieces[i].SetActive(false);
                 if (World.AbyssSecretFog != null) World.AbyssSecretFog.SetActive(false);
+            }
+            if (World != null)
+            {
+                if (_interactables.Count == 0) _interactables.AddRange(World.GetComponentsInChildren<VaelMoraInteractable>(true));
+                for (int i = 0; i < _interactables.Count; i++)
+                {
+                    var it = _interactables[i];
+                    if (it == null) continue;
+                    if (it.Kind == VmInteractKind.Chest || it.Kind == VmInteractKind.AbyssChest)
+                        ApplyChestVisualState(it, Progress != null && Progress.IsChestOpened(it.Id));
+                }
             }
         }
 

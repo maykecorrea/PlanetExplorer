@@ -724,7 +724,7 @@ namespace PlanetDiscover.Core.MiragemDeVidro
             // 4 Baus de Tesouro (3 Normais + 1 Super Bau na Antecamara NE)
             AddSlot("Chest_01_Chains", MiragemAssetCategory.Interactive,
                 "Props/chest_miragem_reliquary", "Models/KharDun/treasure_chest_anu",
-                -378f, -310f, 45f, 2.0f, 1.5f, 1.6f, solid: true,
+                -378f, -310f, 128.29f, 2.0f, 1.5f, 1.6f, solid: true,
                 MiragemInteractKind.TreasureChest, MiragemIds.Chest01Chains, 4.0f,
                 "Abrir Bau do Atracadouro das Correntes", "Open Chain Bridge Pier Chest");
 
@@ -742,7 +742,7 @@ namespace PlanetDiscover.Core.MiragemDeVidro
 
             AddSlot("SuperChest_04_Labyrinth", MiragemAssetCategory.Interactive,
                 "Props/super_chest_miragem_oracle_vault", "Models/KharDun/super_treasure_chest_anu",
-                242f, 206f, -135f, 2.4f, 1.9f, 2.0f, solid: true,
+                242f, 206f, -45f, 2.4f, 1.9f, 2.0f, solid: true,
                 MiragemInteractKind.SuperChest, MiragemIds.SuperChest04Labyrinth, 4.2f,
                 "Abrir Super Bau do Cofre do Oraculo", "Open Silent Oracle Vault Super Chest");
 

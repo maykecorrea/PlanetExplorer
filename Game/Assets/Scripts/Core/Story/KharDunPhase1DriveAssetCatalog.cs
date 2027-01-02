@@ -91,7 +91,7 @@ namespace PlanetDiscover.Core.Story
             new Phase1DriveAssetEntry("clt_wall_rubble_skirt_4m", "Props", ModelsResourcesRoot + "clt_wall_rubble_skirt_4m", "Models/ScenarioPhase1/rock_rubble_small_01", true, 1.0f, true),
             new Phase1DriveAssetEntry("clt_cobble_curb_trim_4m", "Props", ModelsResourcesRoot + "clt_cobble_curb_trim_4m", "Models/ScenarioPhase1/rock_stone_01", false, 1.0f, true),
             new Phase1DriveAssetEntry("clt_explorer_camp_tent", "Props", ModelsResourcesRoot + "clt_explorer_camp_tent", "Models/ScenarioPhase1/drive_prop_01", true, 1.0f, true),
-            new Phase1DriveAssetEntry("clt_supply_barrels_crates", "Props", ModelsResourcesRoot + "clt_supply_barrels_crates", "Models/Props/treasure_chest_anu", true, 1.0f, true),
+            new Phase1DriveAssetEntry("clt_supply_barrels_crates", "Props", ModelsResourcesRoot + "clt_supply_barrels_crates", "Models/KharDun/camp_supplies_khardun", true, 1.0f, true),
             new Phase1DriveAssetEntry("clt_waystone_signpost", "Props", ModelsResourcesRoot + "clt_waystone_signpost", "Models/ScenarioPhase1/ruin_vm_serpent_pillar", true, 1.0f, true),
             new Phase1DriveAssetEntry("clt_iron_lantern_post", "Props", ModelsResourcesRoot + "clt_iron_lantern_post", "Models/ScenarioPhase1/ruin_vm_serpent_pillar", true, 1.0f, true),
             new Phase1DriveAssetEntry("kd_stone_fire_pit", "Props", ModelsResourcesRoot + "kd_stone_fire_pit", "Models/ScenarioPhase1/rock_rubble_small_01", true, 1.0f, true),
@@ -112,7 +112,7 @@ namespace PlanetDiscover.Core.Story
 
             // Mistico (2)
             new Phase1DriveAssetEntry("kd_sanctuary_braziers", "Mistico", ModelsResourcesRoot + "kd_sanctuary_braziers", "Models/ScenarioPhase1/ruin_vm_serpent_altar", true, 1.0f, true),
-            new Phase1DriveAssetEntry("clt_mystic_amphora_candles", "Mistico", ModelsResourcesRoot + "clt_mystic_amphora_candles", "Models/Props/treasure_chest_anu", true, 1.0f, true),
+            new Phase1DriveAssetEntry("clt_mystic_amphora_candles", "Mistico", ModelsResourcesRoot + "clt_mystic_amphora_candles", "Models/ScenarioPhase1/ruin_vm_serpent_altar", true, 1.0f, true),
 
             // Flora (6)
             new Phase1DriveAssetEntry("kd_grass_dry_tuft", "Flora", ModelsResourcesRoot + "kd_grass_dry_tuft", "Models/ScenarioPhase1/veg_grass_bermuda_01", false, 1.0f, true),

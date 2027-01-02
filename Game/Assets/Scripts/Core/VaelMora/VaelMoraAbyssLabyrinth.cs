@@ -65,7 +65,7 @@ namespace PlanetDiscover.Core.VaelMora
         public static readonly AbyssChestDef[] Chests =
         {
             new AbyssChestDef { Id = "vm_abyss_chest_ruinas", NamePt = "Baú das Ruínas Afundadas", NameEn = "Sunken Ruins Chest", PurposePt = "Upgrade de arma + cura", RewardItemIds = new[] { "ore_meteor", "pot_heal_t2" } },
-            new AbyssChestDef { Id = "vm_abyss_chest_fossa", NamePt = "Baú da Fossa Baixa", NameEn = "Low Trench Chest", PurposePt = "Relíquia ofensiva (guardada por patrulha dupla)", RewardItemIds = new[] { VaelMoraIds.AmostraPlasmaEstelarItemId } },
+            new AbyssChestDef { Id = "vm_abyss_chest_fossa", NamePt = "Baú da Fossa Baixa", NameEn = "Low Trench Chest", PurposePt = "Relíquia ofensiva (guardada por patrulha dupla)", RewardItemIds = new[] { "ore_meteor", VaelMoraIds.CristalCianoItemId } },
             new AbyssChestDef { Id = "vm_abyss_chest_secreto", NamePt = "Baú Secreto do Topo", NameEn = "Secret Top Chest", PurposePt = "Amuleto raro (velocidade de nado / recarga do Anel)", RewardItemIds = new[] { VaelMoraIds.AmuletoCorrenteAbissalItemId } },
             new AbyssChestDef { Id = "vm_abyss_chest_preboss", NamePt = "Baú Pré-Boss", NameEn = "Pre-Boss Chest", PurposePt = "Suprimentos de recuperação", RewardItemIds = new[] { "pot_heal_t2", "pot_heal_t2", "pot_mana" } },
         };

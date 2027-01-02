@@ -8,7 +8,8 @@ namespace PlanetDiscover.Tests.EditMode
 {
     /// <summary>
     /// Permanent pure-Core EditMode guard:
-    /// 1) Parses the 13 repaired static binary FBX v7400 scene props (6 KharDun + 7 ScenarioPhase1)
+    /// 1) Parses the 28 guarded static binary FBX v7400 scene props (6 KharDun + 7 ScenarioPhase1 + 15 chest FBXs
+    ///    across KharDun, Props, VaelMora, FerrumIX, NoZero, MiragemDeVidro, and SelvaVyr)
     ///    and verifies UnitScaleFactor == 100.0 (+/- 1e-3) with no Model Lcl Scaling near (100, 100, 100),
     ///    preventing PR #38's 100x shrink regression when scene instances override local scale.
     /// 2) Verifies deployment nginx SSE/WebSocket routes and smoke-test script presence.
@@ -21,8 +22,23 @@ namespace PlanetDiscover.Tests.EditMode
             "Game/Assets/Resources/Models/KharDun/cavern_crystal_bridge.fbx",
             "Game/Assets/Resources/Models/KharDun/cavern_light_pillar_4sides.fbx",
             "Game/Assets/Resources/Models/KharDun/floor_inscription_tablet.fbx",
+            "Game/Assets/Resources/Models/KharDun/super_treasure_chest_anu.fbx",
+            "Game/Assets/Resources/Models/KharDun/treasure_chest_anu.fbx",
             "Game/Assets/Resources/Models/KharDun/treasure_chest_anu_open.fbx",
             "Game/Assets/Resources/Models/KharDun/wreckage_debris_03.fbx",
+            "Game/Assets/Resources/Models/Props/super_treasure_chest_anu.fbx",
+            "Game/Assets/Resources/Models/Props/treasure_chest_anu.fbx",
+            "Game/Assets/Resources/Models/Props/treasure_chest_anu_hinged.fbx",
+            "Game/Assets/Resources/Models/Props/treasure_chest_anu_open.fbx",
+            "Game/Assets/Resources/Models/VaelMora/bau_reliquia.fbx",
+            "Game/Assets/Resources/Models/FerrumIX/Interactives/chest_ferrum_supply.fbx",
+            "Game/Assets/Resources/Models/FerrumIX/Interactives/super_chest_ferrum_vault.fbx",
+            "Game/Assets/Resources/Models/NoZero/Props/chest_nozero_quantum_cache.fbx",
+            "Game/Assets/Resources/Models/NoZero/Props/super_chest_nozero_metronome_vault.fbx",
+            "Game/Assets/Resources/Models/MiragemDeVidro/Props/chest_miragem_reliquary.fbx",
+            "Game/Assets/Resources/Models/MiragemDeVidro/Props/super_chest_miragem_oracle_vault.fbx",
+            "Game/Assets/Resources/Models/SelvaVyr/Props/prop_vyr_dredge_super_chest.fbx",
+            "Game/Assets/Resources/Models/SelvaVyr/Props/prop_vyr_spore_chest.fbx",
             "Game/Assets/Resources/Models/ScenarioPhase1/ruin_vm_serpent_altar.fbx",
             "Game/Assets/Resources/Models/ScenarioPhase1/ruin_vm_serpent_pillar.fbx",
             "Game/Assets/Resources/Models/ScenarioPhase1/ruin_vm_serpent_wall_arch.fbx",

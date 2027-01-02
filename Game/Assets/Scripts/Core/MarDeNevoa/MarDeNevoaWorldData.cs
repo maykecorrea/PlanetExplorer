@@ -661,33 +661,33 @@ namespace PlanetDiscover.Core.MarDeNevoa
 
             AddSlot("SuperChest_01_Hold", MarDeNevoaAssetCategory.Interactive,
                 "Props/prop_nevoa_super_chest", "Models/KharDun/super_treasure_chest_anu",
-                -404f, -258f, 35f, 2.4f, 1.9f, 2.0f, solid: true,
+                -404f, -258f, 144f, 2.4f, 1.9f, 2.0f, solid: true,
                 MarDeNevoaInteractKind.SuperChest, MarDeNevoaIds.SuperChest01CorsairHold, 4.4f,
-                "Abrir Super Bau do Porao Corsario", "Open Corsair Hold Super Chest");
+                "Abrir Super Baú do Porão Corsário", "Open Corsair Hold Super Chest");
 
             AddSlot("Chest_01_Bow", MarDeNevoaAssetCategory.Interactive,
                 "Props/prop_nevoa_chest", "Models/KharDun/treasure_chest_anu",
                 -296f, -362f, -35f, 2.0f, 1.5f, 1.6f, solid: true,
                 MarDeNevoaInteractKind.TreasureChest, "chest_nevoa_01_bow", 4.0f,
-                "Abrir Bau de Suprimentos da Proa", "Open Bow Supply Chest");
+                "Abrir Baú de Suprimentos da Proa", "Open Bow Supply Chest");
 
             AddSlot("Chest_02_Sextant", MarDeNevoaAssetCategory.Interactive,
                 "Props/prop_nevoa_chest", "Models/KharDun/treasure_chest_anu",
                 -42f, 62f, 45f, 2.0f, 1.5f, 1.6f, solid: true,
                 MarDeNevoaInteractKind.TreasureChest, "chest_nevoa_02_sextant", 4.0f,
-                "Abrir Bau do Observatorio Ionico", "Open Ionic Observatory Chest");
+                "Abrir Baú do Observatório Iônico", "Open Ionic Observatory Chest");
 
             AddSlot("Chest_03_Turbines", MarDeNevoaAssetCategory.Interactive,
                 "Props/prop_nevoa_chest", "Models/KharDun/treasure_chest_anu",
                 368f, 34f, -45f, 2.0f, 1.5f, 1.6f, solid: true,
                 MarDeNevoaInteractKind.TreasureChest, "chest_nevoa_03_turbines", 4.0f,
-                "Abrir Bau do Cemiterio de Turbinas", "Open Turbine Graveyard Chest");
+                "Abrir Baú do Cemitério de Turbinas", "Open Turbine Graveyard Chest");
 
             AddSlot("Chest_04_Corsairs", MarDeNevoaAssetCategory.Interactive,
                 "Props/prop_nevoa_chest", "Models/KharDun/treasure_chest_anu",
                 -350f, 340f, 20f, 2.0f, 1.5f, 1.6f, solid: true,
                 MarDeNevoaInteractKind.TreasureChest, "chest_nevoa_04_corsairs", 4.0f,
-                "Abrir Bau dos Corsarios da Nevoa", "Open Mist Corsairs Chest");
+                "Abrir Baú dos Corsários da Névoa", "Open Mist Corsairs Chest");
 
             // Enigma Sextante da Mare Gravitacional (Farol Central (20, 20))
             AddSlot("Console_CurrentAlpha", MarDeNevoaAssetCategory.Interactive,

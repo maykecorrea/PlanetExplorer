@@ -810,7 +810,7 @@ namespace PlanetDiscover.Core.FerrumIX
 
             AddSlot("SuperChest_04_Refinery", FerrumIXAssetCategory.Interactive,
                 "Interactives/super_chest_ferrum_vault", "Models/KharDun/super_treasure_chest_anu",
-                194f, -334f, 45f, 2.4f, 1.9f, 2.0f, solid: true,
+                194f, -334f, -38.37f, 2.4f, 1.9f, 2.0f, solid: true,
                 FerrumIXInteractKind.SuperChest, FerrumIXIds.SuperChest04Refinery, 4.2f,
                 "Abrir Super Baú do Cofre da Refinaria", "Open Refinery Vault Super Chest");
 

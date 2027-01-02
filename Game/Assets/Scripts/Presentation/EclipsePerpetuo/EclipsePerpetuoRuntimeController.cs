@@ -1085,11 +1085,11 @@ namespace PlanetDiscover.Presentation.EclipsePerpetuo
                 planetDangerLevel: 7,
                 chestKind: TreasureChestKind.Super,
                 displayName: "Super Baú do Cofre Polar");
+            _session?.TreasureChests?.MarkOpened(chestId, res != null && res.IsJackpot, TreasureChestKind.Super);
 
             int gold = res != null ? res.GoldEarned : 1450;
             int dust = res != null ? res.CrystalDustEarned : 0;
-            string firstItem = LocalizationCatalog.T("Relíquias da Polaridade", "Polarity Relics");
-            bool hasFirstItem = false;
+            var itemSummaries = new List<string>();
             List<RolledDropResult> overflowDrops = null;
             Vector3 dropPos = _heroActor != null
                 ? _heroActor.position
@@ -1116,11 +1116,8 @@ namespace PlanetDiscover.Presentation.EclipsePerpetuo
                                 RarityTier = d.RarityTier
                             });
                         }
-                        if (!hasFirstItem)
-                        {
-                            firstItem = ItemCatalog.Get(d.ItemId)?.Name ?? d.ItemId;
-                            hasFirstItem = true;
-                        }
+                        string nm = ItemCatalog.Get(d.ItemId)?.Name ?? d.ItemId;
+                        itemSummaries.Add(qty > 1 ? $"{qty}x {nm}" : nm);
                     }
                 }
             }
@@ -1130,17 +1127,26 @@ namespace PlanetDiscover.Presentation.EclipsePerpetuo
             PersistProgress();
             _unifiedCompactHud?.Refresh(_session);
 
+            var rewardParts = new List<string> { $"+{gold} SOB" };
+            if (dust > 0)
+                rewardParts.Add(LocalizationCatalog.T($"+{dust} Pó de Estrela", $"+{dust} Star Dust"));
+            string itemsText = itemSummaries.Count > 0
+                ? string.Join(", ", itemSummaries)
+                : LocalizationCatalog.T("Relíquias da Polaridade", "Polarity Relics");
+            rewardParts.Add(itemsText);
+            string summary = string.Join(" · ", rewardParts);
+
             string msg = droppedOverflowCount > 1
                 ? LocalizationCatalog.T(
-                    $"SUPER BAÚ POLAR ABERTO: +{gold} SOB · {firstItem} (inventário cheio — {droppedOverflowCount} itens caíram no chão!)",
-                    $"POLAR SUPER CHEST OPENED: +{gold} SOB · {firstItem} (inventory full — {droppedOverflowCount} items dropped on ground!)")
+                    $"SUPER BAÚ POLAR ABERTO: {summary} (inventário cheio — {droppedOverflowCount} itens caíram no chão!)",
+                    $"POLAR SUPER CHEST OPENED: {summary} (inventory full — {droppedOverflowCount} items dropped on ground!)")
                 : droppedOverflowCount == 1
                     ? LocalizationCatalog.T(
-                        $"SUPER BAÚ POLAR ABERTO: +{gold} SOB · {firstItem} (inventário cheio — item caiu no chão!)",
-                        $"POLAR SUPER CHEST OPENED: +{gold} SOB · {firstItem} (inventory full — item dropped on ground!)")
+                        $"SUPER BAÚ POLAR ABERTO: {summary} (inventário cheio — item caiu no chão!)",
+                        $"POLAR SUPER CHEST OPENED: {summary} (inventory full — item dropped on ground!)")
                     : LocalizationCatalog.T(
-                        $"SUPER BAÚ POLAR ABERTO: +{gold} SOB · {firstItem}!",
-                        $"POLAR SUPER CHEST OPENED: +{gold} SOB · {firstItem}!");
+                        $"SUPER BAÚ POLAR ABERTO: {summary}!",
+                        $"POLAR SUPER CHEST OPENED: {summary}!");
             ShowToast(msg, droppedOverflowCount > 0 ? 5.0f : 4.2f);
         }
 

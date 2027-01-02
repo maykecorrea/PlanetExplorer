@@ -1306,49 +1306,57 @@ namespace PlanetDiscover.Presentation.NoZero
             if (_world != null && _world.ChestRoots.TryGetValue(chestId, out var go) && go != null)
                 go.SetActive(false);
 
+            var chestKind = isSuper ? TreasureChestKind.Super : TreasureChestKind.Common;
             var rng = new System.Random(chestId.GetHashCode() ^ System.Environment.TickCount);
             var res = TreasureChestCatalog.RollChestContents(
                 chestId,
                 NoZeroIds.SpacePlanetId,
                 rng,
                 planetDangerLevel: 3,
-                chestKind: isSuper ? TreasureChestKind.Super : TreasureChestKind.Common,
+                chestKind: chestKind,
                 displayName: isSuper ? "Super Baú do Cofre do Metrônomo" : "Baú Quântico de Nó-Zero");
+
+            _session?.TreasureChests?.MarkOpened(chestId, res != null && res.IsJackpot, chestKind);
 
             int gold = res != null ? res.GoldEarned : (isSuper ? 560 : 240);
             int dust = res != null ? res.CrystalDustEarned : 0;
-            string firstItemName = "Relíquia Quântica de Nó-Zero";
+            var itemNames = new List<string>();
             bool droppedOverflow = false;
             Vector3 dropPos = _heroActor != null ? _heroActor.position : new Vector3(NoZeroWorldData.DefaultSpawnX, _floorY, NoZeroWorldData.DefaultSpawnZ);
             if (_session?.Inventory != null)
             {
                 _session.Inventory.Gold += gold;
                 _session.CrystalDust += dust;
-                if (res?.DroppedItems != null)
+            }
+            if (res?.DroppedItems != null)
+            {
+                for (int i = 0; i < res.DroppedItems.Count; i++)
                 {
-                    for (int i = 0; i < res.DroppedItems.Count; i++)
+                    var d = res.DroppedItems[i];
+                    if (d == null || string.IsNullOrEmpty(d.ItemId)) continue;
+                    int qty = Math.Max(1, d.Quantity);
+                    if (_session?.Inventory != null && !_session.Inventory.TryAddItemWithReason(d.ItemId, qty, out _))
                     {
-                        var d = res.DroppedItems[i];
-                        if (d == null || string.IsNullOrEmpty(d.ItemId)) continue;
-                        if (!_session.Inventory.TryAddItemWithReason(d.ItemId, Math.Max(1, d.Quantity), out _))
-                        {
-                            DropOverflowItemOnGround(d, dropPos);
-                            droppedOverflow = true;
-                        }
-                        if (i == 0) firstItemName = ItemCatalog.Get(d.ItemId)?.Name ?? d.ItemId;
+                        DropOverflowItemOnGround(d, dropPos);
+                        droppedOverflow = true;
                     }
+                    string itemName = ItemCatalog.Get(d.ItemId)?.Name ?? d.ItemId;
+                    itemNames.Add(qty > 1 ? $"{qty}x {itemName}" : itemName);
                 }
             }
             PersistProgress();
             _unifiedCompactHud?.Refresh(_session);
 
+            string itemsSummary = itemNames.Count > 0 ? string.Join(", ", itemNames) : "Relíquia Quântica de Nó-Zero";
+            string dustPartPt = dust > 0 ? $" · +{dust} Pó de Estrela" : "";
+            string dustPartEn = dust > 0 ? $" · +{dust} Star Dust" : "";
             string chestLabelPt = isSuper ? "SUPER BAÚ" : "BAÚ";
             string chestLabelEn = isSuper ? "SUPER CHEST" : "CHEST";
             string msg = droppedOverflow
-                ? Tr($"✦ {chestLabelPt} ABERTO: +{gold} SOB · {firstItemName} (inventário cheio — item caiu no chão!)",
-                     $"✦ {chestLabelEn} OPENED: +{gold} SOB · {firstItemName} (inventory full — item dropped on ground!)")
-                : Tr($"✦ {chestLabelPt} ABERTO: +{gold} SOB · {firstItemName}!",
-                     $"✦ {chestLabelEn} OPENED: +{gold} SOB · {firstItemName}!");
+                ? Tr($"✦ {chestLabelPt} ABERTO: +{gold} SOB{dustPartPt} · {itemsSummary} (inventário cheio — item caiu no chão!)",
+                     $"✦ {chestLabelEn} OPENED: +{gold} SOB{dustPartEn} · {itemsSummary} (inventory full — item dropped on ground!)")
+                : Tr($"✦ {chestLabelPt} ABERTO: +{gold} SOB{dustPartPt} · {itemsSummary}!",
+                     $"✦ {chestLabelEn} OPENED: +{gold} SOB{dustPartEn} · {itemsSummary}!");
             ShowToast(msg, 4.2f);
         }
 
