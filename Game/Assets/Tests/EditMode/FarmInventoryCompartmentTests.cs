@@ -1102,9 +1102,16 @@ namespace PlanetDiscover.Tests.EditMode
             StringAssert.Contains("\"Textures/UI/Tabs/tab_inventory_icon\"", tabsSrc);
             StringAssert.Contains("\"Textures/UI/Tabs/tab_pets_icon\"", tabsSrc);
             StringAssert.Contains("btn_inv_compartment_bag", tabsSrc);
-            StringAssert.Contains("btn_inv_compartment_farm", tabsSrc);
-            StringAssert.Contains("btn_inv_compartment_pets", tabsSrc);
-            StringAssert.Contains("SelectTab(CharacterModalTab.Pets)", tabsSrc);
+            StringAssert.DoesNotContain("btn_inv_compartment_farm", tabsSrc);
+            StringAssert.DoesNotContain("btn_inv_compartment_pets", tabsSrc);
+            StringAssert.Contains("btn_inv_dropdown_category", tabsSrc);
+            StringAssert.Contains("btn_inv_dropdown_compare", tabsSrc);
+            StringAssert.Contains("btn_inv_clear_filters_inline", tabsSrc);
+            StringAssert.Contains("inventory_bag_category_menu", tabsSrc);
+            StringAssert.Contains("inventory_comparison_filter_menu", tabsSrc);
+            StringAssert.Contains("CloseInventoryRibbonDropdownMenus", tabsSrc);
+            StringAssert.Contains("ClearAllInventoryFilters", tabsSrc);
+            StringAssert.DoesNotContain("SelectTab(CharacterModalTab.Pets)", tabsSrc);
             StringAssert.Contains("InventorySortFilterLocalization.BagTypeFilters", tabsSrc);
             StringAssert.Contains("FarmInventoryLocalization.AllFarmCategories", tabsSrc);
             StringAssert.Contains("SelectFarmCategoryFilter(", tabsSrc);
@@ -1154,7 +1161,10 @@ namespace PlanetDiscover.Tests.EditMode
                 "Textures/UI/Items/crop_crystalberry",
                 "Textures/UI/BaseBuild/thumb_barn_building",
                 "Textures/UI/panels/icon_resource_organic",
-                "Textures/UI/Missions/Icons/icon_daily_harvest"
+                "Textures/UI/Missions/Icons/icon_daily_harvest",
+                "Textures/UI/Equipment/SetPanel/icon_set_arrow_down",
+                "Textures/UI/AureaNexo/icon_aurea_check",
+                "Textures/UI/AureaNexo/icon_aurea_close"
             };
             foreach (string resPath in referencedPngResources)
             {
@@ -1203,10 +1213,8 @@ namespace PlanetDiscover.Tests.EditMode
             StringAssert.Contains("inv.FarmStacks", sellBody);
             StringAssert.Contains("AccumulateMarketSellEntries(", sellBody);
 
-            string openHudBody = ExtractMethodBody(hudSrc, "private void OpenExclusiveFarmInventoryFromHud(");
-            StringAssert.Contains("OpenFarmInventory()", openHudBody);
-
-            StringAssert.Contains("\"Abrir Inventário Exclusivo da Fazenda\"", hudSrc);
+            StringAssert.DoesNotContain("OpenExclusiveFarmInventoryFromHud", hudSrc);
+            StringAssert.DoesNotContain("\"Abrir Inventário Exclusivo da Fazenda\"", hudSrc);
             StringAssert.Contains("BuildFarmStockpileSummaryLabel(", hudSrc);
             StringAssert.Contains("TotalFarmItemQuantity", hudSrc);
 
@@ -1252,7 +1260,14 @@ namespace PlanetDiscover.Tests.EditMode
                 ".pd-farm-inspector-card",
                 ".pd-farm-stat-row",
                 ".pd-farm-empty-box",
-                ".pd-farm-danger-btn"
+                ".pd-farm-danger-btn",
+                ".pd-inv-dropdown-trigger",
+                ".pd-inv-clear-chip",
+                "#inventory_bag_category_menu",
+                "#inventory_comparison_filter_menu",
+                ".pd-inv-dropdown-popover",
+                ".pd-inv-dropdown-opt",
+                ".pd-inv-dropdown-check"
             };
             foreach (string sel in requiredSelectors)
                 StringAssert.Contains(sel, ussCode, $"Seletor USS obrigatorio ausente em FarmInventoryTab.uss: {sel}");

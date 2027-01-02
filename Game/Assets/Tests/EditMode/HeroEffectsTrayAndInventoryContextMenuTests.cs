@@ -151,6 +151,7 @@ namespace PlanetDiscover.Tests.EditMode
 
                 var header = ui.Root.Q("character_modal_header");
                 Assert.IsNotNull(header);
+                Assert.AreEqual(DisplayStyle.None, header.style.display.value, "Cabeçalho superior deve ficar oculto na aba INVENTÁRIO.");
                 Assert.IsNotNull(header.Q("header_weight_chip"), "Peso deve estar no cabeçalho ao lado de FICHA / INVENTÁRIO.");
                 Assert.IsNotNull(header.Q("header_weight_icon"), "Peso deve ter ícone vetorial procedural.");
                 Assert.IsNotNull(header.Q("header_sovereigns_chip"), "Soberanos deve estar no cabeçalho ao lado de FICHA / INVENTÁRIO.");
@@ -180,6 +181,9 @@ namespace PlanetDiscover.Tests.EditMode
                 Vector2 cellSize = InventorySidebarLayout.FullScreenCellSizeFor(1920f, 1080f);
                 Assert.GreaterOrEqual(cellSize.x, 80f, "Células do inventário devem preencher amplamente a largura disponível em 1080p.");
                 Assert.GreaterOrEqual(cellSize.y, 80f, "Células do inventário devem preencher amplamente a altura disponível em 1080p.");
+
+                modal.SelectTab(CharacterModalTab.Equipment);
+                Assert.AreEqual(DisplayStyle.Flex, header.style.display.value, "Cabeçalho superior deve permanecer visível nas demais abas (ex.: EQUIP.).");
             }
             finally
             {

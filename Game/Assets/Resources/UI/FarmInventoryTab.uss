@@ -283,6 +283,803 @@
     color: #FFE7A4;
 }
 
+/* Gatilhos dropdown da faixa compacta de 1 linha (Categoria / Comparacao) */
+.pd-inv-dropdown-trigger,
+#inventory_compartment_bar .pd-inv-dropdown-trigger,
+#inventory_compartment_bar Button.pd-inv-dropdown-trigger {
+    flex-direction: row;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+    height: 30px;
+    min-height: 30px;
+    padding-top: 3px;
+    padding-bottom: 3px;
+    padding-left: 10px;
+    padding-right: 9px;
+    margin-top: 0;
+    margin-bottom: 0;
+    margin-left: 0;
+    margin-right: 6px;
+    background-color: #0D0D0D;
+    background-image: none;
+    border-top-width: 1px;
+    border-bottom-width: 1px;
+    border-left-width: 1px;
+    border-right-width: 1px;
+    border-top-color: rgba(255, 255, 255, 0.16);
+    border-bottom-color: rgba(255, 255, 255, 0.16);
+    border-left-color: rgba(255, 255, 255, 0.14);
+    border-right-color: rgba(255, 255, 255, 0.14);
+    border-radius: 6px;
+    color: #D8D8D8;
+    font-size: 11px;
+    -unity-font-style: bold;
+    letter-spacing: 0.45px;
+    white-space: nowrap;
+    -unity-text-align: middle-center;
+    translate: 0 0;
+    scale: 1 1;
+    text-shadow: 0 1px 2px rgba(0, 0, 0, 0.90);
+    transition-property: background-color, border-color, color;
+    transition-duration: 0.14s, 0.14s, 0.14s;
+    transition-timing-function: ease-out, ease-out, ease-out;
+}
+
+.pd-inv-dropdown-trigger:hover,
+#inventory_compartment_bar .pd-inv-dropdown-trigger:hover,
+#inventory_compartment_bar Button.pd-inv-dropdown-trigger:hover {
+    background-color: #161616;
+    border-top-color: rgba(218, 180, 96, 0.58);
+    border-bottom-color: rgba(218, 180, 96, 0.58);
+    border-left-color: rgba(218, 180, 96, 0.52);
+    border-right-color: rgba(218, 180, 96, 0.52);
+    color: #FFFFFF;
+    translate: 0 0;
+    scale: 1 1;
+    text-shadow: 0 1px 2px rgba(0, 0, 0, 0.92);
+}
+
+.pd-inv-dropdown-trigger:active,
+#inventory_compartment_bar .pd-inv-dropdown-trigger:active,
+#inventory_compartment_bar Button.pd-inv-dropdown-trigger:active {
+    background-color: #0B0B0B;
+    translate: 0 1px;
+    scale: 0.99 0.99;
+    text-shadow: 0 1px 2px rgba(0, 0, 0, 0.92);
+}
+
+.pd-inv-dropdown-trigger--active,
+.pd-inv-dropdown-trigger--active:hover,
+#inventory_compartment_bar .pd-inv-dropdown-trigger--active,
+#inventory_compartment_bar .pd-inv-dropdown-trigger--active:hover,
+#inventory_compartment_bar Button.pd-inv-dropdown-trigger.pd-inv-dropdown-trigger--active {
+    background-color: #141414;
+    border-top-width: 1.5px;
+    border-left-width: 1.5px;
+    border-right-width: 1.5px;
+    border-bottom-width: 2.5px;
+    border-top-color: rgba(56, 222, 252, 0.86);
+    border-left-color: rgba(56, 222, 252, 0.86);
+    border-right-color: rgba(56, 222, 252, 0.86);
+    border-bottom-color: #F2CA66;
+    color: #F9E9B0;
+    translate: 0 0;
+    scale: 1 1;
+    text-shadow: 0 1px 3px rgba(0, 0, 0, 0.95);
+}
+
+#inventory_compartment_bar .pd-inv-dropdown-trigger--active:hover,
+#inventory_compartment_bar Button.pd-inv-dropdown-trigger.pd-inv-dropdown-trigger--active:hover {
+    background-color: #1A1A1A;
+    border-top-color: #6CEEFF;
+    border-left-color: #6CEEFF;
+    border-right-color: #6CEEFF;
+    border-bottom-color: #FFD978;
+    color: #FFFFFF;
+}
+
+.pd-inv-dropdown-trigger--all,
+#inventory_compartment_bar .pd-inv-dropdown-trigger--all,
+#inventory_compartment_bar Button.pd-inv-dropdown-trigger.pd-inv-dropdown-trigger--all {
+    border-top-color: rgba(56, 222, 252, 0.30);
+    border-bottom-color: rgba(56, 222, 252, 0.30);
+    border-left-color: rgba(56, 222, 252, 0.28);
+    border-right-color: rgba(56, 222, 252, 0.28);
+}
+
+#inventory_compartment_bar .pd-inv-dropdown-trigger--all:hover,
+#inventory_compartment_bar Button.pd-inv-dropdown-trigger.pd-inv-dropdown-trigger--all:hover {
+    background-color: #161616;
+    border-top-color: rgba(56, 222, 252, 0.72);
+    border-bottom-color: rgba(56, 222, 252, 0.72);
+    border-left-color: rgba(56, 222, 252, 0.72);
+    border-right-color: rgba(56, 222, 252, 0.72);
+    color: #FFFFFF;
+}
+
+.pd-inv-dropdown-trigger--better,
+#inventory_compartment_bar .pd-inv-dropdown-trigger--better,
+#inventory_compartment_bar Button.pd-inv-dropdown-trigger.pd-inv-dropdown-trigger--better {
+    border-top-color: rgba(52, 211, 153, 0.36);
+    border-bottom-color: rgba(52, 211, 153, 0.36);
+    border-left-color: rgba(52, 211, 153, 0.34);
+    border-right-color: rgba(52, 211, 153, 0.34);
+}
+
+#inventory_compartment_bar .pd-inv-dropdown-trigger--better:hover,
+#inventory_compartment_bar Button.pd-inv-dropdown-trigger.pd-inv-dropdown-trigger--better:hover {
+    background-color: #161616;
+    border-top-color: rgba(52, 211, 153, 0.76);
+    border-bottom-color: rgba(52, 211, 153, 0.76);
+    border-left-color: rgba(52, 211, 153, 0.76);
+    border-right-color: rgba(52, 211, 153, 0.76);
+    color: #FFFFFF;
+}
+
+.pd-inv-dropdown-trigger--equal,
+#inventory_compartment_bar .pd-inv-dropdown-trigger--equal,
+#inventory_compartment_bar Button.pd-inv-dropdown-trigger.pd-inv-dropdown-trigger--equal {
+    border-top-color: rgba(255, 210, 74, 0.36);
+    border-bottom-color: rgba(255, 210, 74, 0.36);
+    border-left-color: rgba(255, 210, 74, 0.34);
+    border-right-color: rgba(255, 210, 74, 0.34);
+}
+
+#inventory_compartment_bar .pd-inv-dropdown-trigger--equal:hover,
+#inventory_compartment_bar Button.pd-inv-dropdown-trigger.pd-inv-dropdown-trigger--equal:hover {
+    background-color: #161616;
+    border-top-color: rgba(255, 210, 74, 0.76);
+    border-bottom-color: rgba(255, 210, 74, 0.76);
+    border-left-color: rgba(255, 210, 74, 0.76);
+    border-right-color: rgba(255, 210, 74, 0.76);
+    color: #FFFFFF;
+}
+
+.pd-inv-dropdown-trigger--worse,
+#inventory_compartment_bar .pd-inv-dropdown-trigger--worse,
+#inventory_compartment_bar Button.pd-inv-dropdown-trigger.pd-inv-dropdown-trigger--worse {
+    border-top-color: rgba(248, 113, 113, 0.36);
+    border-bottom-color: rgba(248, 113, 113, 0.36);
+    border-left-color: rgba(248, 113, 113, 0.34);
+    border-right-color: rgba(248, 113, 113, 0.34);
+}
+
+#inventory_compartment_bar .pd-inv-dropdown-trigger--worse:hover,
+#inventory_compartment_bar Button.pd-inv-dropdown-trigger.pd-inv-dropdown-trigger--worse:hover {
+    background-color: #161616;
+    border-top-color: rgba(248, 113, 113, 0.76);
+    border-bottom-color: rgba(248, 113, 113, 0.76);
+    border-left-color: rgba(248, 113, 113, 0.76);
+    border-right-color: rgba(248, 113, 113, 0.76);
+    color: #FFFFFF;
+}
+
+.pd-inv-dropdown-trigger--active-all,
+.pd-inv-dropdown-trigger--active-all:hover,
+#inventory_compartment_bar .pd-inv-dropdown-trigger--active-all,
+#inventory_compartment_bar Button.pd-inv-dropdown-trigger.pd-inv-dropdown-trigger--active-all {
+    background-color: #141414;
+    border-top-width: 1.5px;
+    border-left-width: 1.5px;
+    border-right-width: 1.5px;
+    border-bottom-width: 2.5px;
+    border-top-color: rgba(56, 222, 252, 0.88);
+    border-left-color: rgba(56, 222, 252, 0.88);
+    border-right-color: rgba(56, 222, 252, 0.88);
+    border-bottom-color: #F2CA66;
+    color: #F9E9B0;
+    translate: 0 0;
+    scale: 1 1;
+    text-shadow: 0 1px 3px rgba(0, 0, 0, 0.95);
+}
+
+#inventory_compartment_bar .pd-inv-dropdown-trigger--active-all:hover,
+#inventory_compartment_bar Button.pd-inv-dropdown-trigger.pd-inv-dropdown-trigger--active-all:hover {
+    background-color: #1A1A1A;
+    border-top-color: #6CEEFF;
+    border-left-color: #6CEEFF;
+    border-right-color: #6CEEFF;
+    border-bottom-color: #FFD978;
+    color: #FFFFFF;
+}
+
+.pd-inv-dropdown-trigger--active-better,
+.pd-inv-dropdown-trigger--active-better:hover,
+#inventory_compartment_bar .pd-inv-dropdown-trigger--active-better,
+#inventory_compartment_bar Button.pd-inv-dropdown-trigger.pd-inv-dropdown-trigger--active-better {
+    background-color: rgba(15, 28, 16, 0.98);
+    border-top-width: 1.5px;
+    border-left-width: 1.5px;
+    border-right-width: 1.5px;
+    border-bottom-width: 2.5px;
+    border-top-color: #34D399;
+    border-left-color: #34D399;
+    border-right-color: #34D399;
+    border-bottom-color: #6EF2C0;
+    color: #DCFFF0;
+    translate: 0 0;
+    scale: 1 1;
+    text-shadow: 0 1px 3px rgba(0, 0, 0, 0.95);
+}
+
+#inventory_compartment_bar .pd-inv-dropdown-trigger--active-better:hover,
+#inventory_compartment_bar Button.pd-inv-dropdown-trigger.pd-inv-dropdown-trigger--active-better:hover {
+    background-color: rgba(21, 38, 22, 0.98);
+    border-top-color: #4BEAA8;
+    border-left-color: #4BEAA8;
+    border-right-color: #4BEAA8;
+    border-bottom-color: #99FAD4;
+    color: #FFFFFF;
+}
+
+.pd-inv-dropdown-trigger--active-equal,
+.pd-inv-dropdown-trigger--active-equal:hover,
+#inventory_compartment_bar .pd-inv-dropdown-trigger--active-equal,
+#inventory_compartment_bar Button.pd-inv-dropdown-trigger.pd-inv-dropdown-trigger--active-equal {
+    background-color: #1C1507;
+    border-top-width: 1.5px;
+    border-left-width: 1.5px;
+    border-right-width: 1.5px;
+    border-bottom-width: 2.5px;
+    border-top-color: #FFD24A;
+    border-left-color: #FFD24A;
+    border-right-color: #FFD24A;
+    border-bottom-color: #FFE588;
+    color: #FFF0B8;
+    translate: 0 0;
+    scale: 1 1;
+    text-shadow: 0 1px 3px rgba(0, 0, 0, 0.95);
+}
+
+#inventory_compartment_bar .pd-inv-dropdown-trigger--active-equal:hover,
+#inventory_compartment_bar Button.pd-inv-dropdown-trigger.pd-inv-dropdown-trigger--active-equal:hover {
+    background-color: #261C09;
+    border-top-color: #FFE07A;
+    border-left-color: #FFE07A;
+    border-right-color: #FFE07A;
+    border-bottom-color: #FFF3BD;
+    color: #FFFFFF;
+}
+
+.pd-inv-dropdown-trigger--active-worse,
+.pd-inv-dropdown-trigger--active-worse:hover,
+#inventory_compartment_bar .pd-inv-dropdown-trigger--active-worse,
+#inventory_compartment_bar Button.pd-inv-dropdown-trigger.pd-inv-dropdown-trigger--active-worse {
+    background-color: #1E0B0D;
+    border-top-width: 1.5px;
+    border-left-width: 1.5px;
+    border-right-width: 1.5px;
+    border-bottom-width: 2.5px;
+    border-top-color: #F87171;
+    border-left-color: #F87171;
+    border-right-color: #F87171;
+    border-bottom-color: #FF8A94;
+    color: #FFD8DC;
+    translate: 0 0;
+    scale: 1 1;
+    text-shadow: 0 1px 3px rgba(0, 0, 0, 0.95);
+}
+
+#inventory_compartment_bar .pd-inv-dropdown-trigger--active-worse:hover,
+#inventory_compartment_bar Button.pd-inv-dropdown-trigger.pd-inv-dropdown-trigger--active-worse:hover {
+    background-color: #2C1013;
+    border-top-color: #FF8A94;
+    border-left-color: #FF8A94;
+    border-right-color: #FF8A94;
+    border-bottom-color: #FFB3BA;
+    color: #FFFFFF;
+}
+
+#inventory_compartment_bar .pd-inv-dropdown-trigger Label {
+    font-size: 11px;
+    -unity-font-style: bold;
+    color: #D8D8D8;
+    margin-top: 0;
+    margin-bottom: 0;
+    margin-left: 0;
+    margin-right: 0;
+    padding-top: 0;
+    padding-bottom: 0;
+    padding-left: 0;
+    padding-right: 0;
+    white-space: nowrap;
+}
+
+#inventory_compartment_bar .pd-inv-dropdown-trigger:hover Label {
+    color: #FFFFFF;
+}
+
+#inventory_compartment_bar .pd-inv-dropdown-trigger Label.pd-inv-pill-count,
+#inventory_compartment_bar .pd-inv-dropdown-trigger Label.pd-inv-cmp-count {
+    flex-shrink: 0;
+    margin-top: 0;
+    margin-bottom: 0;
+    margin-left: 6px;
+    margin-right: 0;
+    padding-top: 1px;
+    padding-bottom: 1px;
+    padding-left: 5px;
+    padding-right: 5px;
+    font-size: 10px;
+    -unity-font-style: bold;
+    border-radius: 4px;
+    background-color: #050505;
+    border-width: 1px;
+    border-color: rgba(218, 180, 96, 0.34);
+    color: #EED488;
+    white-space: nowrap;
+    -unity-text-align: middle-center;
+}
+
+#inventory_compartment_bar .pd-inv-dropdown-trigger:hover Label.pd-inv-pill-count,
+#inventory_compartment_bar .pd-inv-dropdown-trigger:hover Label.pd-inv-cmp-count {
+    background-color: #050505;
+    border-color: rgba(218, 180, 96, 0.34);
+    color: #EED488;
+}
+
+#inventory_compartment_bar .pd-inv-dropdown-trigger--active Label,
+#inventory_compartment_bar .pd-inv-dropdown-trigger--active-all Label {
+    color: #F9E9B0;
+}
+
+#inventory_compartment_bar .pd-inv-dropdown-trigger--active-better Label {
+    color: #DCFFF0;
+}
+
+#inventory_compartment_bar .pd-inv-dropdown-trigger--active-equal Label {
+    color: #FFF0B8;
+}
+
+#inventory_compartment_bar .pd-inv-dropdown-trigger--active-worse Label {
+    color: #FFD8DC;
+}
+
+#inventory_compartment_bar .pd-inv-dropdown-trigger--active .pd-inv-pill-count,
+#inventory_compartment_bar .pd-inv-dropdown-trigger--active Label.pd-inv-pill-count,
+#inventory_compartment_bar .pd-inv-dropdown-trigger--active:hover Label.pd-inv-pill-count,
+#inventory_compartment_bar .pd-inv-dropdown-trigger--active-all .pd-inv-cmp-count,
+#inventory_compartment_bar .pd-inv-dropdown-trigger--active-all Label.pd-inv-cmp-count,
+#inventory_compartment_bar .pd-inv-dropdown-trigger--active-all:hover Label.pd-inv-cmp-count {
+    background-color: #080808;
+    border-color: rgba(56, 222, 252, 0.72);
+    color: #8AEFFF;
+}
+
+#inventory_compartment_bar .pd-inv-dropdown-trigger--better Label.pd-inv-cmp-count,
+#inventory_compartment_bar .pd-inv-dropdown-trigger--better:hover Label.pd-inv-cmp-count,
+#inventory_compartment_bar .pd-inv-dropdown-trigger--active-better Label.pd-inv-cmp-count,
+#inventory_compartment_bar .pd-inv-dropdown-trigger--active-better:hover Label.pd-inv-cmp-count {
+    background-color: #081008;
+    border-color: rgba(52, 211, 153, 0.78);
+    color: #7BF4C4;
+}
+
+#inventory_compartment_bar .pd-inv-dropdown-trigger--equal Label.pd-inv-cmp-count,
+#inventory_compartment_bar .pd-inv-dropdown-trigger--equal:hover Label.pd-inv-cmp-count,
+#inventory_compartment_bar .pd-inv-dropdown-trigger--active-equal Label.pd-inv-cmp-count,
+#inventory_compartment_bar .pd-inv-dropdown-trigger--active-equal:hover Label.pd-inv-cmp-count {
+    background-color: #0E0A04;
+    border-color: rgba(255, 210, 74, 0.80);
+    color: #FFD24A;
+}
+
+#inventory_compartment_bar .pd-inv-dropdown-trigger--worse Label.pd-inv-cmp-count,
+#inventory_compartment_bar .pd-inv-dropdown-trigger--worse:hover Label.pd-inv-cmp-count,
+#inventory_compartment_bar .pd-inv-dropdown-trigger--active-worse Label.pd-inv-cmp-count,
+#inventory_compartment_bar .pd-inv-dropdown-trigger--active-worse:hover Label.pd-inv-cmp-count {
+    background-color: #100607;
+    border-color: rgba(248, 113, 113, 0.78);
+    color: #FF9AA4;
+}
+
+.pd-inv-dropdown-chevron {
+    width: 12px;
+    height: 12px;
+    margin-left: 5px;
+    margin-right: 0;
+    margin-top: 0;
+    margin-bottom: 0;
+    flex-shrink: 0;
+    opacity: 0.86;
+}
+
+/* Chip inline de limpar filtros ativos */
+.pd-inv-clear-chip,
+#inventory_compartment_bar .pd-inv-clear-chip,
+#inventory_compartment_bar Button.pd-inv-clear-chip {
+    flex-direction: row;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+    height: 28px;
+    min-height: 28px;
+    padding-top: 2px;
+    padding-bottom: 2px;
+    padding-left: 9px;
+    padding-right: 9px;
+    margin-top: 0;
+    margin-bottom: 0;
+    margin-left: 2px;
+    margin-right: 6px;
+    background-color: #0D0D0D;
+    background-image: none;
+    border-top-width: 1px;
+    border-bottom-width: 1px;
+    border-left-width: 1px;
+    border-right-width: 1px;
+    border-top-color: rgba(242, 202, 102, 0.56);
+    border-bottom-color: rgba(56, 222, 252, 0.58);
+    border-left-color: rgba(242, 202, 102, 0.42);
+    border-right-color: rgba(56, 222, 252, 0.42);
+    border-radius: 6px;
+    color: #F9E9B0;
+    font-size: 10.5px;
+    -unity-font-style: bold;
+    letter-spacing: 0.45px;
+    white-space: nowrap;
+    -unity-text-align: middle-center;
+    translate: 0 0;
+    scale: 1 1;
+    text-shadow: 0 1px 2px rgba(0, 0, 0, 0.92);
+    transition-property: background-color, border-color, color;
+    transition-duration: 0.12s, 0.12s, 0.12s;
+    transition-timing-function: ease-out, ease-out, ease-out;
+}
+
+.pd-inv-clear-chip:hover,
+#inventory_compartment_bar .pd-inv-clear-chip:hover,
+#inventory_compartment_bar Button.pd-inv-clear-chip:hover {
+    background-color: #161616;
+    border-top-color: #FFD978;
+    border-bottom-color: #6CEEFF;
+    border-left-color: #F2CA66;
+    border-right-color: #38DEFC;
+    color: #FFFFFF;
+    translate: 0 0;
+    scale: 1 1;
+    text-shadow: 0 1px 2px rgba(0, 0, 0, 0.95);
+}
+
+.pd-inv-clear-chip:active,
+#inventory_compartment_bar .pd-inv-clear-chip:active,
+#inventory_compartment_bar Button.pd-inv-clear-chip:active {
+    background-color: #0A0A0A;
+    translate: 0 1px;
+    scale: 0.99 0.99;
+    text-shadow: 0 1px 2px rgba(0, 0, 0, 0.92);
+}
+
+#inventory_compartment_bar .pd-inv-clear-chip Label {
+    font-size: 10.5px;
+    -unity-font-style: bold;
+    color: #F9E9B0;
+    margin-top: 0;
+    margin-bottom: 0;
+    margin-left: 0;
+    margin-right: 0;
+    padding-top: 0;
+    padding-bottom: 0;
+    padding-left: 0;
+    padding-right: 0;
+    white-space: nowrap;
+}
+
+#inventory_compartment_bar .pd-inv-clear-chip:hover Label {
+    color: #FFFFFF;
+}
+
+/* Popovers obsidiana de filtros (Categoria / Comparacao) */
+#inventory_bag_category_menu,
+#inventory_comparison_filter_menu,
+.pd-inv-dropdown-popover {
+    position: absolute;
+    flex-direction: column;
+    align-items: stretch;
+    min-width: 210px;
+    padding-top: 8px;
+    padding-bottom: 8px;
+    padding-left: 8px;
+    padding-right: 8px;
+    background-color: rgba(8, 8, 8, 0.98);
+    border-top-width: 1.5px;
+    border-bottom-width: 1.5px;
+    border-left-width: 1.5px;
+    border-right-width: 1.5px;
+    border-top-color: rgba(242, 202, 102, 0.72);
+    border-bottom-color: rgba(56, 222, 252, 0.78);
+    border-left-color: rgba(56, 222, 252, 0.44);
+    border-right-color: rgba(242, 202, 102, 0.44);
+    border-radius: 8px;
+}
+
+.pd-inv-dropdown-popover-title,
+.pd-inv-dropdown-popover Label.pd-inv-dropdown-popover-title {
+    flex-shrink: 0;
+    margin-top: 0;
+    margin-bottom: 6px;
+    margin-left: 0;
+    margin-right: 0;
+    padding-top: 0;
+    padding-bottom: 4px;
+    padding-left: 2px;
+    padding-right: 2px;
+    border-bottom-width: 1px;
+    border-bottom-color: rgba(242, 202, 102, 0.24);
+    color: #F2CA66;
+    font-size: 10px;
+    -unity-font-style: bold;
+    letter-spacing: 0.7px;
+    white-space: nowrap;
+    -unity-text-align: middle-left;
+}
+
+.pd-inv-dropdown-opt,
+.pd-inv-dropdown-popover .pd-inv-dropdown-opt,
+.pd-inv-dropdown-popover Button.pd-inv-dropdown-opt,
+#inventory_bag_category_menu Button.pd-inv-dropdown-opt,
+#inventory_comparison_filter_menu Button.pd-inv-dropdown-opt {
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-between;
+    flex-shrink: 0;
+    height: 30px;
+    min-height: 30px;
+    margin-top: 0;
+    margin-bottom: 3px;
+    margin-left: 0;
+    margin-right: 0;
+    padding-top: 3px;
+    padding-bottom: 3px;
+    padding-left: 8px;
+    padding-right: 8px;
+    background-color: #0E0E0E;
+    background-image: none;
+    border-top-width: 1px;
+    border-bottom-width: 1px;
+    border-left-width: 1px;
+    border-right-width: 1px;
+    border-top-color: rgba(255, 255, 255, 0.08);
+    border-bottom-color: rgba(255, 255, 255, 0.08);
+    border-left-color: rgba(255, 255, 255, 0.08);
+    border-right-color: rgba(255, 255, 255, 0.08);
+    border-radius: 6px;
+    color: #DCDCDC;
+    font-size: 11px;
+    -unity-font-style: bold;
+    white-space: nowrap;
+    translate: 0 0;
+    scale: 1 1;
+    text-shadow: 0 1px 2px rgba(0, 0, 0, 0.90);
+    transition-property: background-color, border-color, color;
+    transition-duration: 0.12s, 0.12s, 0.12s;
+    transition-timing-function: ease-out, ease-out, ease-out;
+}
+
+.pd-inv-dropdown-opt:hover,
+.pd-inv-dropdown-popover .pd-inv-dropdown-opt:hover,
+.pd-inv-dropdown-popover Button.pd-inv-dropdown-opt:hover,
+#inventory_bag_category_menu Button.pd-inv-dropdown-opt:hover,
+#inventory_comparison_filter_menu Button.pd-inv-dropdown-opt:hover {
+    background-color: #161616;
+    border-top-color: rgba(218, 180, 96, 0.56);
+    border-bottom-color: rgba(218, 180, 96, 0.56);
+    border-left-color: rgba(218, 180, 96, 0.52);
+    border-right-color: rgba(218, 180, 96, 0.52);
+    color: #FFFFFF;
+    translate: 0 0;
+    scale: 1 1;
+    text-shadow: 0 1px 2px rgba(0, 0, 0, 0.92);
+}
+
+.pd-inv-dropdown-opt:active,
+.pd-inv-dropdown-popover Button.pd-inv-dropdown-opt:active,
+#inventory_bag_category_menu Button.pd-inv-dropdown-opt:active,
+#inventory_comparison_filter_menu Button.pd-inv-dropdown-opt:active {
+    background-color: #0A0A0A;
+    translate: 0 1px;
+    scale: 0.99 0.99;
+    text-shadow: 0 1px 2px rgba(0, 0, 0, 0.92);
+}
+
+.pd-inv-dropdown-opt--empty,
+.pd-inv-dropdown-popover Button.pd-inv-dropdown-opt.pd-inv-dropdown-opt--empty {
+    opacity: 0.50;
+}
+
+.pd-inv-dropdown-opt--empty:hover,
+.pd-inv-dropdown-popover Button.pd-inv-dropdown-opt.pd-inv-dropdown-opt--empty:hover {
+    opacity: 0.80;
+}
+
+.pd-inv-dropdown-opt--better,
+.pd-inv-dropdown-popover Button.pd-inv-dropdown-opt.pd-inv-dropdown-opt--better {
+    border-left-width: 2px;
+    border-left-color: rgba(52, 211, 153, 0.62);
+}
+
+.pd-inv-dropdown-opt--better:hover,
+.pd-inv-dropdown-popover Button.pd-inv-dropdown-opt.pd-inv-dropdown-opt--better:hover {
+    background-color: #161616;
+    border-top-color: rgba(52, 211, 153, 0.66);
+    border-bottom-color: rgba(52, 211, 153, 0.66);
+    border-left-color: #34D399;
+    border-right-color: rgba(52, 211, 153, 0.66);
+}
+
+.pd-inv-dropdown-opt--equal,
+.pd-inv-dropdown-popover Button.pd-inv-dropdown-opt.pd-inv-dropdown-opt--equal {
+    border-left-width: 2px;
+    border-left-color: rgba(255, 210, 74, 0.62);
+}
+
+.pd-inv-dropdown-opt--equal:hover,
+.pd-inv-dropdown-popover Button.pd-inv-dropdown-opt.pd-inv-dropdown-opt--equal:hover {
+    background-color: #161616;
+    border-top-color: rgba(255, 210, 74, 0.66);
+    border-bottom-color: rgba(255, 210, 74, 0.66);
+    border-left-color: #FFD24A;
+    border-right-color: rgba(255, 210, 74, 0.66);
+}
+
+.pd-inv-dropdown-opt--worse,
+.pd-inv-dropdown-popover Button.pd-inv-dropdown-opt.pd-inv-dropdown-opt--worse {
+    border-left-width: 2px;
+    border-left-color: rgba(248, 113, 113, 0.62);
+}
+
+.pd-inv-dropdown-opt--worse:hover,
+.pd-inv-dropdown-popover Button.pd-inv-dropdown-opt.pd-inv-dropdown-opt--worse:hover {
+    background-color: #161616;
+    border-top-color: rgba(248, 113, 113, 0.66);
+    border-bottom-color: rgba(248, 113, 113, 0.66);
+    border-left-color: #F87171;
+    border-right-color: rgba(248, 113, 113, 0.66);
+}
+
+.pd-inv-dropdown-opt--active,
+.pd-inv-dropdown-popover .pd-inv-dropdown-opt--active,
+.pd-inv-dropdown-popover Button.pd-inv-dropdown-opt.pd-inv-dropdown-opt--active,
+#inventory_bag_category_menu Button.pd-inv-dropdown-opt.pd-inv-dropdown-opt--active,
+#inventory_comparison_filter_menu Button.pd-inv-dropdown-opt.pd-inv-dropdown-opt--active {
+    background-color: #161616;
+    border-top-width: 1.5px;
+    border-bottom-width: 1.5px;
+    border-left-width: 2.5px;
+    border-right-width: 1.5px;
+    border-top-color: rgba(56, 222, 252, 0.80);
+    border-bottom-color: rgba(242, 202, 102, 0.82);
+    border-left-color: #38DEFC;
+    border-right-color: rgba(242, 202, 102, 0.64);
+    color: #F9E9B0;
+    translate: 0 0;
+    scale: 1 1;
+    text-shadow: 0 1px 2px rgba(0, 0, 0, 0.95);
+}
+
+#inventory_comparison_filter_menu Button.pd-inv-dropdown-opt.pd-inv-dropdown-opt--better.pd-inv-dropdown-opt--active {
+    background-color: rgba(15, 28, 16, 0.98);
+    border-top-color: #34D399;
+    border-bottom-color: #6EF2C0;
+    border-left-color: #34D399;
+    border-right-color: #34D399;
+    color: #DCFFF0;
+}
+
+#inventory_comparison_filter_menu Button.pd-inv-dropdown-opt.pd-inv-dropdown-opt--equal.pd-inv-dropdown-opt--active {
+    background-color: #1C1507;
+    border-top-color: #FFD24A;
+    border-bottom-color: #FFE588;
+    border-left-color: #FFD24A;
+    border-right-color: #FFD24A;
+    color: #FFF0B8;
+}
+
+#inventory_comparison_filter_menu Button.pd-inv-dropdown-opt.pd-inv-dropdown-opt--worse.pd-inv-dropdown-opt--active {
+    background-color: #1E0B0D;
+    border-top-color: #F87171;
+    border-bottom-color: #FF8A94;
+    border-left-color: #F87171;
+    border-right-color: #F87171;
+    color: #FFD8DC;
+}
+
+.pd-inv-dropdown-opt-label,
+.pd-inv-dropdown-popover Label.pd-inv-dropdown-opt-label {
+    flex-grow: 1;
+    flex-shrink: 1;
+    margin-top: 0;
+    margin-bottom: 0;
+    margin-left: 0;
+    margin-right: 6px;
+    padding-top: 0;
+    padding-bottom: 0;
+    padding-left: 0;
+    padding-right: 0;
+    color: #DCDCDC;
+    font-size: 11px;
+    -unity-font-style: bold;
+    white-space: nowrap;
+    -unity-text-align: middle-left;
+}
+
+.pd-inv-dropdown-popover Button.pd-inv-dropdown-opt:hover Label.pd-inv-dropdown-opt-label {
+    color: #FFFFFF;
+}
+
+.pd-inv-dropdown-popover Button.pd-inv-dropdown-opt--active Label.pd-inv-dropdown-opt-label {
+    color: #F9E9B0;
+}
+
+#inventory_comparison_filter_menu Button.pd-inv-dropdown-opt--better.pd-inv-dropdown-opt--active Label.pd-inv-dropdown-opt-label {
+    color: #DCFFF0;
+}
+
+#inventory_comparison_filter_menu Button.pd-inv-dropdown-opt--equal.pd-inv-dropdown-opt--active Label.pd-inv-dropdown-opt-label {
+    color: #FFF0B8;
+}
+
+#inventory_comparison_filter_menu Button.pd-inv-dropdown-opt--worse.pd-inv-dropdown-opt--active Label.pd-inv-dropdown-opt-label {
+    color: #FFD8DC;
+}
+
+.pd-inv-dropdown-opt-count,
+.pd-inv-dropdown-popover Label.pd-inv-dropdown-opt-count {
+    flex-shrink: 0;
+    margin-top: 0;
+    margin-bottom: 0;
+    margin-left: 6px;
+    margin-right: 0;
+    padding-top: 1px;
+    padding-bottom: 1px;
+    padding-left: 6px;
+    padding-right: 6px;
+    border-radius: 4px;
+    background-color: #060606;
+    border-width: 1px;
+    border-color: rgba(255, 255, 255, 0.14);
+    color: #C8C8C8;
+    font-size: 10px;
+    -unity-font-style: bold;
+    white-space: nowrap;
+    -unity-text-align: middle-center;
+}
+
+.pd-inv-dropdown-popover Button.pd-inv-dropdown-opt--active Label.pd-inv-dropdown-opt-count {
+    background-color: #080808;
+    border-color: rgba(56, 222, 252, 0.72);
+    color: #8AEFFF;
+}
+
+.pd-inv-dropdown-popover Button.pd-inv-dropdown-opt--better Label.pd-inv-dropdown-opt-count {
+    background-color: #081008;
+    border-color: rgba(52, 211, 153, 0.62);
+    color: #7BF4C4;
+}
+
+.pd-inv-dropdown-popover Button.pd-inv-dropdown-opt--equal Label.pd-inv-dropdown-opt-count {
+    background-color: #0E0A04;
+    border-color: rgba(255, 210, 74, 0.64);
+    color: #FFD24A;
+}
+
+.pd-inv-dropdown-popover Button.pd-inv-dropdown-opt--worse Label.pd-inv-dropdown-opt-count {
+    background-color: #100607;
+    border-color: rgba(248, 113, 113, 0.62);
+    color: #FF9AA4;
+}
+
+.pd-inv-dropdown-check {
+    width: 13px;
+    height: 13px;
+    margin-top: 0;
+    margin-bottom: 0;
+    margin-left: 6px;
+    margin-right: 0;
+    flex-shrink: 0;
+}
+
 /* Sub-faixa de filtros rapidos (Mochila 9 categorias | Fazenda 5 categorias) */
 #inventory_subtabs_ribbon {
     flex-direction: row;
