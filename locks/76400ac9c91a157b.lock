@@ -1,6 +1,0 @@
-path=Game/Assets/Scripts/Presentation/FendaDestrocos/FendaDestrocosRuntimeController.Combat.cs
-agent=altair
-task=mount-combat-lock-and-dismount-chance
-branch=agent/altair/mount-combat-lock-and-dismount-chance
-since=2027-01-02T04:20:22Z
-expires=1798892421

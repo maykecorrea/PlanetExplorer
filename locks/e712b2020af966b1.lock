@@ -1,6 +1,0 @@
-path=Game/Assets/Scripts/Core/Mounts/MountCombatRules.cs
-agent=altair
-task=mount-combat-lock-and-dismount-chance
-branch=agent/altair/mount-combat-lock-and-dismount-chance
-since=2027-01-02T04:20:21Z
-expires=1798892421
