@@ -333,142 +333,158 @@ def bake_all_clips(arm_obj):
             local_delta_euler_deg(arm_obj, bn, rx, ry, rz),
         )
 
-    # 1. IDLE (61 frames = 2.0s @ 30fps): breathing, subtle head turn, tail sway, soft micro-flex
+    # 1. IDLE (61 frames = 2.0s @ 30fps): breathing, subtle head turn, tail sway, balanced micro-flex
+    # Balanced phase-shifted leg breathing removes the old FR cancellation bug so ALL 16 leg joints
+    # animate smoothly in [3.4, 5.2] deg geodesic pp while paws stay grounded near Z=0.
     def eval_idle(t):
         a = TAU * t
         s = math.sin(a)
         c = math.cos(a)
         s2 = math.sin(2.0 * a)
         pose = {
-            "Spine_Rear": QL("Spine_Rear", dz=0.011 + 0.011 * s, rx=0.8 * s, rz=0.7 * math.sin(a - 0.3)),
-            "Spine_Mid":  Q("Spine_Mid",  rx=-1.2 * s, ry=0.5 * c, rz=0.8 * s),
-            "Chest":      Q("Chest",      rx=1.6 * math.sin(a - 0.5), rz=0.9 * math.sin(a - 0.6)),
-            "Neck_1":     Q("Neck_1",     rx=-1.8 * math.sin(a - 0.4), rz=3.8 * math.sin(a - 0.2)),
+            "Spine_Rear": QL("Spine_Rear", dz=0.015 + 0.009 * s, rx=0.7 * s, rz=0.7 * math.sin(a - 0.3)),
+            "Spine_Mid":  Q("Spine_Mid",  rx=-1.1 * s, ry=0.5 * c, rz=0.8 * s),
+            "Chest":      Q("Chest",      rx=1.3 * math.sin(a - 0.5), rz=0.9 * math.sin(a - 0.6)),
+            "Neck_1":     Q("Neck_1",     rx=-1.6 * math.sin(a - 0.4), rz=3.8 * math.sin(a - 0.2)),
             "Neck_2":     Q("Neck_2",     rx=-1.2 * math.sin(a - 0.7), ry=1.5 * s, rz=4.6 * math.sin(a - 0.6)),
             "Head":       Q("Head",       rx=1.8 * s2, ry=2.4 * math.sin(a - 0.5), rz=5.2 * math.sin(a - 0.9)),
             "Tail_1":     Q("Tail_1",     rx=2.5 * s + 2.0,  rz=6.5 * math.sin(a - 0.3)),
             "Tail_2":     Q("Tail_2",     rx=4.0 * math.sin(a - 0.8), rz=10.5 * math.sin(a - 1.0)),
             "Tail_3":     Q("Tail_3",     rx=5.5 * math.sin(a - 1.6), rz=14.5 * math.sin(a - 1.7)),
         }
-        for side, ph in [("FL", 0.0), ("FR", 0.5), ("BL", 0.25), ("BR", 0.75)]:
+        for side, ph in [("FL", 0.00), ("FR", 0.50), ("BL", 0.25), ("BR", 0.75)]:
             ms = math.sin(a + ph * TAU)
             if side[0] == "F":
-                pose[f"Leg_{side}_1"] = Q(f"Leg_{side}_1", rx=-1.5 * ms - 1.0 * s)
-                pose[f"Leg_{side}_2"] = Q(f"Leg_{side}_2", rx=2.2 * ms + 1.8 * s)
-                pose[f"Leg_{side}_3"] = Q(f"Leg_{side}_3", rx=-1.2 * ms - 0.8 * s)
-                pose[f"Leg_{side}_4"] = Q(f"Leg_{side}_4", rx=0.5 * ms)
+                pose[f"Leg_{side}_1"] = Q(f"Leg_{side}_1", rx=-2.0 * ms)  # 4.0° pp
+                pose[f"Leg_{side}_2"] = Q(f"Leg_{side}_2", rx=2.5 * ms)   # 5.0° pp
+                pose[f"Leg_{side}_3"] = Q(f"Leg_{side}_3", rx=-2.1 * ms)  # 4.2° pp
+                pose[f"Leg_{side}_4"] = Q(f"Leg_{side}_4", rx=1.8 * ms)   # 3.6° pp
             else:
-                pose[f"Leg_{side}_1"] = Q(f"Leg_{side}_1", rx=-1.4 * ms - 0.8 * s)
-                pose[f"Leg_{side}_2"] = Q(f"Leg_{side}_2", rx=2.4 * ms + 1.8 * s)
-                pose[f"Leg_{side}_3"] = Q(f"Leg_{side}_3", rx=-2.2 * ms - 1.2 * s)
-                pose[f"Leg_{side}_4"] = Q(f"Leg_{side}_4", rx=1.0 * ms)
+                pose[f"Leg_{side}_1"] = Q(f"Leg_{side}_1", rx=-1.9 * ms)  # 3.8° pp
+                pose[f"Leg_{side}_2"] = Q(f"Leg_{side}_2", rx=2.6 * ms)   # 5.2° pp
+                pose[f"Leg_{side}_3"] = Q(f"Leg_{side}_3", rx=-2.2 * ms)  # 4.4° pp
+                pose[f"Leg_{side}_4"] = Q(f"Leg_{side}_4", rx=1.8 * ms)   # 3.6° pp
         return pose
 
-    # 2. RUN (31 frames = 1.0s @ 30fps): TRUE ROTARY WOLF GALLOP (FL -> FR -> BR -> BL)
-    # Smooth C^inf curves on all 4 segments per leg (NO max(0,...) locking knees straight!).
-    # Calm vertical oscillation: dz_pp = 0.044m (<= 0.06m!), lifted +0.175m baseline so paws kiss Z=0 cleanly!
+    # 2. RUN (31 frames = 1.0s @ 30fps): TRUE STAGGERED ROTARY WOLF GALLOP (FL -> FR -> BR -> BL)
+    # Smooth C^inf curves on all 4 segments per leg; 2Hz subtle vertical bounce keeps L/R heights
+    # symmetric (dz_pp = 0.036m <= 0.060m!) so ALL 4 paws kiss Z=0 cleanly with wide FL<->BL clearance.
+    # Foreleg swing uses true canine anatomy: elbow flexes forward (-rx) and carpus folds back (+rx)
+    # during forward swing (dY/dt < 0), extending low/straight through stance (dY/dt > 0).
     def eval_run(t):
         a = TAU * t
         pose = {
             "Spine_Rear": QL(
                 "Spine_Rear",
-                dy=0.015 * math.cos(a),
-                dz=0.175 + 0.022 * math.sin(a - 0.30),
-                rx=4.2 * math.sin(a),
-                ry=1.2 * math.sin(a - 0.25),
-                rz=1.5 * math.cos(a),
+                dy=0.012 * math.cos(a),
+                dz=0.118 + 0.018 * math.sin(2.0 * a - 0.40),
+                rx=3.0 * math.sin(a),
+                ry=0.9 * math.sin(a - 0.25),
+                rz=1.3 * math.cos(a),
             ),
             "Spine_Mid": Q(
                 "Spine_Mid",
-                rx=-6.8 * math.sin(a - 0.35),
-                ry=-1.0 * math.sin(a - 0.35),
-                rz=1.8 * math.cos(a - 0.35),
+                rx=-5.8 * math.sin(a - 0.35),
+                ry=-0.8 * math.sin(a - 0.35),
+                rz=1.5 * math.cos(a - 0.35),
             ),
             "Chest": Q(
                 "Chest",
-                rx=4.2 * math.sin(a - 0.70),
-                ry=0.9 * math.sin(a - 0.70),
-                rz=-1.6 * math.cos(a - 0.70),
+                rx=3.0 * math.sin(a - 0.70),
+                ry=0.7 * math.sin(a - 0.70),
+                rz=-1.3 * math.cos(a - 0.70),
             ),
-            "Neck_1": Q("Neck_1", rx=5.0 - 3.6 * math.sin(a - 0.90), rz=-1.2 * math.cos(a - 0.85)),
-            "Neck_2": Q("Neck_2", rx=-2.8 - 2.6 * math.sin(a - 1.15), rz=-0.8 * math.cos(a - 1.10)),
-            "Head":   Q("Head",   rx=-2.2 + 2.2 * math.sin(a - 1.35), ry=-1.0 * math.sin(a - 0.6), rz=-1.2 * math.cos(a - 1.3)),
+            "Neck_1": Q("Neck_1", rx=4.2 - 3.0 * math.sin(a - 0.90), rz=-1.2 * math.cos(a - 0.85)),
+            "Neck_2": Q("Neck_2", rx=-2.4 - 2.2 * math.sin(a - 1.15), rz=-0.8 * math.cos(a - 1.10)),
+            "Head":   Q("Head",   rx=-1.8 + 2.0 * math.sin(a - 1.35), ry=-0.9 * math.sin(a - 0.6), rz=-1.2 * math.cos(a - 1.3)),
             "Tail_1": Q("Tail_1", rx=14.0 + 7.5 * math.sin(a - 0.60),  rz=4.0 * math.sin(a - 0.4)),
             "Tail_2": Q("Tail_2", rx=9.0  + 11.5 * math.sin(a - 1.40), rz=6.5 * math.sin(a - 1.1)),
             "Tail_3": Q("Tail_3", rx=5.0  + 15.0 * math.sin(a - 2.20), rz=9.5 * math.sin(a - 1.9)),
         }
 
-        # Rotary gallop footfall order: FL (0.00) -> FR (0.14) -> BR (0.50) -> BL (0.64)
-        for side, ph in [("FL", 0.00), ("FR", 0.14)]:
+        # Staggered rotary gallop footfall order: FL (0.00) -> FR (0.18) -> BR (0.50) -> BL (0.68)
+        for side, ph in [("FL", 0.00), ("FR", 0.18)]:
             p = (t - ph) % 1.0
-            # Shoulder: -28° reach (p=0.00) -> +20° rear drive (p=0.50) [cleaner hind clearance]
-            sh = -4.0 - 24.0 * math.cos(TAU * p)
-            # Elbow: +13° loaded stance (p=0.12) -> +43° flexed tuck (p=0.62) [NO max(0,...)]
-            el = 28.0 - 15.0 * math.cos(TAU * (p - 0.12))
-            # Carpus/wrist: -7° springy stance load (p=0.19) -> +51° crisp palmar tuck (p=0.69)
-            ca = 22.0 - 29.0 * math.cos(TAU * (p - 0.19))
-            # Paw: -10° toes-up reach (p=0.08) -> +28° plantar curl (p=0.58)
-            pw = 9.0 - 19.0 * math.cos(TAU * (p - 0.08))
+            # Shoulder: -30° forward reach (p=0.00) -> +20° rear drive (p=0.50)
+            sh = -5.0 - 25.0 * math.cos(TAU * p)
+            # Elbow: +19° loaded stance extension (p=0.25) -> -25° canine forward flexion (p=0.75)
+            el = -3.0 + 22.0 * math.cos(TAU * (p - 0.25))
+            # Carpus/wrist: -9° springy push-off (p=0.41) -> +37° palmar tuck in forward swing (p=0.91)
+            ca = 14.0 - 23.0 * math.cos(TAU * (p - 0.41))
+            # Paw: -10° toes-up lift (p=0.56) -> +18° grounded/curled pad
+            pw = 4.0 - 14.0 * math.cos(TAU * (p - 0.56))
             pose[f"Leg_{side}_1"] = Q(f"Leg_{side}_1", rx=sh)
             pose[f"Leg_{side}_2"] = Q(f"Leg_{side}_2", rx=el)
             pose[f"Leg_{side}_3"] = Q(f"Leg_{side}_3", rx=ca)
             pose[f"Leg_{side}_4"] = Q(f"Leg_{side}_4", rx=pw)
 
-        for side, ph in [("BR", 0.50), ("BL", 0.64)]:
+        for side, ph in [("BR", 0.50), ("BL", 0.68)]:
             p = (t - ph) % 1.0
             # Hip: -28° forward gather under belly (p=0.00) -> +24° rear propulsion (p=0.50)
             hp = -2.0 - 26.0 * math.cos(TAU * p)
-            # Stifle/knee: -1° extended drive (p=0.36) -> +37° flexed tuck (p=0.86)
-            st = 18.0 - 19.0 * math.cos(TAU * (p - 0.36))
-            # Hock/tarsus: +22° open push-off (p=0.30) -> -46° iconic forward hock fold (p=0.80)
+            # Stifle/knee: -3° extended drive (p=0.36) -> +35° flexed tuck (p=0.86)
+            st = 16.0 - 19.0 * math.cos(TAU * (p - 0.36))
+            # Hock/tarsus: +22° open push-off (p=0.30) -> -46° forward hock fold (p=0.80)
             hk = -12.0 + 34.0 * math.cos(TAU * (p - 0.30))
-            # Paw: -11° dorsiflexed reach (p=0.06) -> +27° curled plantar push-off/tuck (p=0.56)
-            pw = 8.0 - 19.0 * math.cos(TAU * (p - 0.06))
+            # Paw: -10° dorsiflexed reach (p=0.06) -> +26° curled plantar push-off/tuck (p=0.56)
+            pw = 8.0 - 18.0 * math.cos(TAU * (p - 0.06))
             pose[f"Leg_{side}_1"] = Q(f"Leg_{side}_1", rx=hp)
             pose[f"Leg_{side}_2"] = Q(f"Leg_{side}_2", rx=st)
             pose[f"Leg_{side}_3"] = Q(f"Leg_{side}_3", rx=hk)
             pose[f"Leg_{side}_4"] = Q(f"Leg_{side}_4", rx=pw)
         return pose
 
-    # 3. FLY (41 frames = 1.33s @ 30fps): dynamic mid-air bounding gallop using ALL 4 joints per leg
-    # Calm vertical oscillation: dz_pp = 0.056m (<= 0.07m!).
+    # 3. FLY (41 frames = 1.33s @ 30fps): lifted mid-air staggered rotary bounding gallop (FL->FR->BR->BL)
+    # Lifted baseline (dz=0.295m, dz_pp=0.044m <= 0.060m!) clears Z=0 cleanly (mesh minZ >= +0.10m).
     def eval_fly(t):
         a = TAU * t
         pose = {
             "Spine_Rear": QL(
                 "Spine_Rear",
-                dz=0.145 + 0.028 * math.sin(a - 0.25),
-                rx=-2.0 + 4.5 * math.sin(a),
-                ry=1.4 * math.sin(a - 0.3),
-                rz=1.2 * math.cos(a),
+                dy=0.012 * math.cos(a),
+                dz=0.295 + 0.022 * math.sin(2.0 * a - 0.30),
+                rx=-1.5 + 3.2 * math.sin(a),
+                ry=0.9 * math.sin(a - 0.25),
+                rz=1.3 * math.cos(a),
             ),
-            "Spine_Mid": Q("Spine_Mid", rx=-6.0 * math.sin(a - 0.35), rz=1.4 * math.cos(a - 0.3)),
-            "Chest":     Q("Chest",     rx=3.8 * math.sin(a - 0.70) - 2.0, rz=-1.4 * math.cos(a - 0.7)),
-            "Neck_1":    Q("Neck_1",    rx=2.5 - 3.8 * math.sin(a - 0.90), rz=1.6 * math.sin(a - 0.6)),
-            "Neck_2":    Q("Neck_2",    rx=-2.0 - 2.8 * math.sin(a - 1.20), rz=1.8 * math.sin(a - 1.0)),
-            "Head":      Q("Head",      rx=-1.5 + 2.4 * math.sin(a - 1.45), ry=1.4 * math.sin(a - 0.8), rz=1.5 * math.sin(a - 1.2)),
-            "Tail_1":    Q("Tail_1",    rx=20.0 + 9.0 * math.sin(a - 0.55), rz=5.5 * math.sin(a - 0.4)),
-            "Tail_2":    Q("Tail_2",    rx=10.0 + 13.0 * math.sin(a - 1.35), rz=8.5 * math.sin(a - 1.1)),
-            "Tail_3":    Q("Tail_3",    rx=6.0  + 17.0 * math.sin(a - 2.15), rz=12.0 * math.sin(a - 1.9)),
+            "Spine_Mid": Q(
+                "Spine_Mid",
+                rx=-5.6 * math.sin(a - 0.35),
+                ry=-0.8 * math.sin(a - 0.35),
+                rz=1.5 * math.cos(a - 0.35),
+            ),
+            "Chest": Q(
+                "Chest",
+                rx=-1.5 + 3.0 * math.sin(a - 0.70),
+                ry=0.7 * math.sin(a - 0.70),
+                rz=-1.3 * math.cos(a - 0.70),
+            ),
+            "Neck_1": Q("Neck_1", rx=2.5 - 3.2 * math.sin(a - 0.90), rz=1.6 * math.sin(a - 0.6)),
+            "Neck_2": Q("Neck_2", rx=-2.0 - 2.4 * math.sin(a - 1.20), rz=1.8 * math.sin(a - 1.0)),
+            "Head":   Q("Head",   rx=-1.5 + 2.2 * math.sin(a - 1.45), ry=1.4 * math.sin(a - 0.8), rz=1.5 * math.sin(a - 1.2)),
+            "Tail_1": Q("Tail_1", rx=20.0 + 9.0 * math.sin(a - 0.55), rz=5.5 * math.sin(a - 0.4)),
+            "Tail_2": Q("Tail_2", rx=10.0 + 13.0 * math.sin(a - 1.35), rz=8.5 * math.sin(a - 1.1)),
+            "Tail_3": Q("Tail_3", rx=6.0  + 17.0 * math.sin(a - 2.15), rz=12.0 * math.sin(a - 1.9)),
         }
 
-        for side, ph in [("FL", 0.00), ("FR", 0.07)]:
+        # Staggered rotary aerial gallop: FL (0.00) -> FR (0.18) -> BR (0.50) -> BL (0.68)
+        for side, ph in [("FL", 0.00), ("FR", 0.18)]:
             p = (t - ph) % 1.0
-            sh = 0.0 - 28.0 * math.cos(TAU * p)            # -28° forward reach to +28° sleek sweep back
-            el = 27.0 - 15.0 * math.cos(TAU * (p - 0.14))  # +12° extended to +42° tucked
-            ca = 26.0 - 27.0 * math.cos(TAU * (p - 0.18))  # -1° sleek reach to +53° aerial tuck
-            pw = 16.0 - 15.0 * math.cos(TAU * (p - 0.10))  # +1° streamlined to +31° curled
+            sh = -2.0 - 26.0 * math.cos(TAU * p)
+            el = -2.0 + 23.0 * math.cos(TAU * (p - 0.25))
+            ca = 17.0 - 24.0 * math.cos(TAU * (p - 0.41))
+            pw = 6.0 - 15.0 * math.cos(TAU * (p - 0.56))
             pose[f"Leg_{side}_1"] = Q(f"Leg_{side}_1", rx=sh)
             pose[f"Leg_{side}_2"] = Q(f"Leg_{side}_2", rx=el)
             pose[f"Leg_{side}_3"] = Q(f"Leg_{side}_3", rx=ca)
             pose[f"Leg_{side}_4"] = Q(f"Leg_{side}_4", rx=pw)
 
-        for side, ph in [("BR", 0.48), ("BL", 0.55)]:
+        for side, ph in [("BR", 0.50), ("BL", 0.68)]:
             p = (t - ph) % 1.0
-            hp = 4.0 - 28.0 * math.cos(TAU * p)            # -24° forward gather to +32° trailing soar
-            st = 15.0 - 19.0 * math.cos(TAU * (p - 0.36))  # -4° sleek extension to +34° tucked gather
-            hk = -6.0 + 35.0 * math.cos(TAU * (p - 0.30))  # +29° swept back to -41° gathered hock
-            pw = 14.0 - 16.0 * math.cos(TAU * (p - 0.08))  # -2° reach to +30° streamlined curl
+            hp = 2.0 - 26.0 * math.cos(TAU * p)
+            st = 14.0 - 19.0 * math.cos(TAU * (p - 0.36))
+            hk = -8.0 + 34.0 * math.cos(TAU * (p - 0.30))
+            pw = 10.0 - 17.0 * math.cos(TAU * (p - 0.06))
             pose[f"Leg_{side}_1"] = Q(f"Leg_{side}_1", rx=hp)
             pose[f"Leg_{side}_2"] = Q(f"Leg_{side}_2", rx=st)
             pose[f"Leg_{side}_3"] = Q(f"Leg_{side}_3", rx=hk)

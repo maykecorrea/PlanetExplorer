@@ -417,11 +417,11 @@ def build_animations(arm_obj):
     def eval_idle(t):
         th = TAU * t
         pose = {}
-        # Calm breathing (total dz <= 0.024m)
-        dz = 0.011 * math.sin(th)
-        pose["Spine_Rear"] = (loc_arm("Spine_Rear", 0.0, 0.0, dz), rot_arm("Spine_Rear", rx_deg=0.6 * math.sin(th - 0.3)))
-        pose["Spine_Mid"] = (None, rot_arm("Spine_Mid", rx_deg=-0.9 * math.sin(th)))
-        pose["Chest"] = (None, rot_arm("Chest", rx_deg=1.1 * math.sin(th + 0.2), ry_deg=0.6 * math.sin(th)))
+        # Quiet 2Hz breathing (dz = 0.012m total <= 0.060m) with +0.014m base lift so hooves kiss Z=0 cleanly
+        dz = 0.014 + 0.006 * math.sin(2.0 * th)
+        pose["Spine_Rear"] = (loc_arm("Spine_Rear", 0.0, 0.0, dz), rot_arm("Spine_Rear", rx_deg=0.30 * math.sin(th - 0.3)))
+        pose["Spine_Mid"] = (None, rot_arm("Spine_Mid", rx_deg=-0.45 * math.sin(th)))
+        pose["Chest"] = (None, rot_arm("Chest", rx_deg=0.50 * math.sin(th + 0.2), ry_deg=0.40 * math.sin(th)))
         # Alive proud head glance & breathing nod
         pose["Neck_1"] = (None, rot_arm("Neck_1", rx_deg=-2.0 * math.sin(th - 0.3), rz_deg=2.2 * math.sin(th)))
         pose["Neck_2"] = (None, rot_arm("Neck_2", rx_deg=1.4 * math.sin(th - 0.6), rz_deg=2.8 * math.sin(th - 0.25)))
@@ -430,89 +430,93 @@ def build_animations(arm_obj):
         pose["Tail_1"] = (None, rot_arm("Tail_1", rx_deg=2.5 * math.sin(th), rz_deg=5.0 * math.sin(th)))
         pose["Tail_2"] = (None, rot_arm("Tail_2", rx_deg=3.2 * math.sin(th - 0.7), rz_deg=7.5 * math.sin(th - 0.65)))
         pose["Tail_3"] = (None, rot_arm("Tail_3", rx_deg=4.0 * math.sin(th - 1.4), rz_deg=9.5 * math.sin(th - 1.30)))
-        # Subtle alive micro-relaxation across ALL 4 joints of each leg
-        for idx, side in enumerate(("FL", "FR")):
-            ph = th + idx * 0.5
-            pose[f"Leg_{side}_1"] = (None, rot_arm(f"Leg_{side}_1", rx_deg=-1.0 + 0.7 * math.sin(ph)))
-            pose[f"Leg_{side}_2"] = (None, rot_arm(f"Leg_{side}_2", rx_deg=1.0 - 0.5 * math.sin(ph)))
-            pose[f"Leg_{side}_3"] = (None, rot_arm(f"Leg_{side}_3", rx_deg=2.0 + 1.0 * math.sin(ph + 0.4)))
-            pose[f"Leg_{side}_4"] = (None, rot_arm(f"Leg_{side}_4", rx_deg=-1.5 - 0.8 * math.sin(ph + 0.2)))
-        for idx, side in enumerate(("BL", "BR")):
-            ph = th + 1.2 + idx * 0.5
-            pose[f"Leg_{side}_1"] = (None, rot_arm(f"Leg_{side}_1", rx_deg=1.0 + 0.7 * math.sin(ph)))
-            pose[f"Leg_{side}_2"] = (None, rot_arm(f"Leg_{side}_2", rx_deg=-1.5 + 0.6 * math.sin(ph)))
-            pose[f"Leg_{side}_3"] = (None, rot_arm(f"Leg_{side}_3", rx_deg=-2.5 - 1.0 * math.sin(ph + 0.3)))
-            pose[f"Leg_{side}_4"] = (None, rot_arm(f"Leg_{side}_4", rx_deg=1.0 + 0.7 * math.sin(ph + 0.2)))
+        # Staggered alive weight-shift breathing across ALL 16 leg joints (3.8-4.6 deg pp, all 4 CCW, no floor sink)
+        idle_offsets = {"BL": 0.00, "FL": 0.22, "BR": 0.52, "FR": 0.78}
+        for side in ("FL", "FR"):
+            ph = (t - idle_offsets[side]) % 1.0
+            a = TAU * ph
+            pose[f"Leg_{side}_1"] = (None, rot_arm(f"Leg_{side}_1", rx_deg=-0.5 + 1.9 * math.sin(a)))
+            pose[f"Leg_{side}_2"] = (None, rot_arm(f"Leg_{side}_2", rx_deg=-0.5 + 1.8 * math.sin(a) + 1.1 * math.cos(a)))
+            pose[f"Leg_{side}_3"] = (None, rot_arm(f"Leg_{side}_3", rx_deg=-0.5 + 2.2 * math.cos(a)))
+            pose[f"Leg_{side}_4"] = (None, rot_arm(f"Leg_{side}_4", rx_deg=-1.0 + 2.0 * math.cos(a)))
+        for side in ("BL", "BR"):
+            ph = (t - idle_offsets[side]) % 1.0
+            a = TAU * ph
+            pose[f"Leg_{side}_1"] = (None, rot_arm(f"Leg_{side}_1", rx_deg=-0.5 + 1.9 * math.sin(a)))
+            pose[f"Leg_{side}_2"] = (None, rot_arm(f"Leg_{side}_2", rx_deg=2.2 - 2.3 * math.cos(a)))
+            pose[f"Leg_{side}_3"] = (None, rot_arm(f"Leg_{side}_3", rx_deg=-1.5 + 2.0 * math.cos(a)))
+            pose[f"Leg_{side}_4"] = (None, rot_arm(f"Leg_{side}_4", rx_deg=-0.8 + 1.9 * math.cos(a)))
         return pose
 
     def eval_equine_front_leg(phase, amp=1.0):
-        """Smooth continuous equine foreleg gallop kinematics (ALL 4 joints articulated!).
-        `phase` in [0, 1): 0.0 = forward reach peak, 0.25 = hoof strike/stance load,
-        0.50 = push-off/retract, 0.75 = high swing lift tuck.
+        """Smooth unimodal equine foreleg gallop kinematics (ALL 4 joints articulated!).
+        `phase` in [0, 1): 0.00 = mid-stance (minZ), 0.25 = rear push-off (+Y max),
+        0.50 = high swing lift tuck (maxZ, dY/dt < 0), 0.75 = forward reach (-Y min).
         +rx swings leg segment backward (+Y); -rx swings segment forward (-Y)."""
-        s1 = math.sin(TAU * (phase - 0.25))      # -1 at 0.0 (forward), +1 at 0.5 (back)
-        c1 = math.cos(TAU * (phase - 0.25))      # +1 at 0.25 (stance), -1 at 0.75 (swing)
-        stance = 0.5 * (1.0 + c1)                # smooth [0..1] peaking at 0.25 (stance)
-        swing_hi = smooth_bump(phase, 0.76, 0.30)
+        s = math.sin(TAU * phase)
+        c = math.cos(TAU * phase)
+        # Slightly delayed swing fold produces a pure unimodal egg loop (1 minZ, 1 maxZ)
+        swing = 0.5 * (1.0 - math.cos(TAU * (phase - 0.08)))
+        stance = 0.5 * (1.0 + c)
 
-        # Shoulder->Elbow (humerus): smooth forward reach (-21) to push back (+17)
-        rx1 = amp * (-2.0 + 19.0 * s1)
-        # Elbow->Knee (forearm/radius): flexes forward smoothly as leg lifts into swing
-        rx2 = amp * (-4.0 + 14.0 * math.sin(TAU * (phase - 0.16)) - 6.0 * swing_hi)
-        # Knee/Carpus->Fetlock (cannon): TRUE equine backward knee fold (+4..+48 deg), smooth C1!
-        rx3 = amp * (4.0 + 40.0 * swing_hi + 4.0 * (0.5 * (1.0 + math.sin(TAU * (phase - 0.62)))))
-        # Fetlock/Pastern->Hoof: cushions forward under load (-11), curls backward smoothly in swing (+24)
-        rx4 = amp * (-10.0 * stance + 24.0 * smooth_bump(phase, 0.74, 0.30) + 3.0 * s1)
+        # Shoulder->Elbow (humerus)
+        rx1 = amp * (1.0 + 14.0 * s)
+        # Elbow->Knee (forearm/radius): lively articulated swing (~24 deg pp)
+        rx2 = amp * (-2.0 + 12.0 * math.sin(TAU * (phase + 0.03)))
+        # Knee/Carpus->Fetlock (cannon): TRUE equine backward knee fold (+4..+48 deg)
+        rx3 = amp * (4.0 + 44.0 * swing)
+        # Fetlock/Pastern->Hoof: cushions forward under stance load, curls back smoothly in swing
+        rx4 = amp * (-8.0 * stance + 22.0 * swing)
         return rx1, rx2, rx3, rx4
 
     def eval_equine_hind_leg(phase, amp=1.0):
-        """Smooth continuous equine hindleg gallop kinematics (ALL 4 joints articulated!).
-        +rx swings segment backward (+Y); -rx swings segment forward (-Y)."""
-        s1 = math.sin(TAU * (phase - 0.25))      # -1 at 0.0 (forward drive), +1 at 0.5 (full push back)
-        c1 = math.cos(TAU * (phase - 0.25))      # +1 at 0.25 (mid-stance), -1 at 0.75 (gathering swing)
-        stance = 0.5 * (1.0 + c1)
-        gather = smooth_bump(phase, 0.78, 0.30)
-        push = smooth_bump(phase, 0.44, 0.28)
+        """Smooth unimodal equine hindleg gallop kinematics (ALL 4 joints articulated!).
+        Rest hind angles from -Z: femur -7, tibia +35, cannon -4, pastern -16 deg.
+        Rotating tibia +rx2 folds it BACKWARD raising the hock and shortening the leg cleanly."""
+        s = math.sin(TAU * phase)
+        c = math.cos(TAU * phase)
+        swing = 0.5 * (1.0 - c)
+        hock_hi = smooth_bump(phase, 0.56, 0.42)
+        stance = 0.5 * (1.0 + c)
 
-        # Hip->Stifle (femur): sweeps forward under belly (-19) to rear extension (+23)
-        rx1 = amp * (2.0 + 21.0 * s1)
-        # Stifle->Hock (tibia/gaskin): smoothly opens on push, bends smoothly on gather
-        rx2 = amp * (-2.0 + 13.0 * math.sin(TAU * (phase - 0.14)) - 8.0 * gather)
-        # Hock/Tarsus->Fetlock (cannon): bends FORWARD (-28) during gather tuck, extends (+12) on push!
-        rx3 = amp * (-2.0 - 26.0 * gather + 14.0 * push)
-        # Fetlock/Pastern->Hoof: cushions forward (-11) on load, curls back (+22) in swing lift
-        rx4 = amp * (-10.0 * stance + 22.0 * smooth_bump(phase, 0.72, 0.30) + 4.0 * push)
+        # Hip->Stifle (femur)
+        rx1 = amp * (-0.5 + 15.0 * s - 3.0 * swing)
+        # Stifle->Hock (tibia/gaskin): +rx2 folds tibia back sharply raising the hock in forward swing
+        rx2 = amp * (-4.0 + 18.0 * swing + 18.0 * hock_hi)
+        # Hock/Tarsus->Fetlock (cannon): counter-rotates relative to folded tibia, crisp ~1.1m stride
+        rx3 = amp * (6.0 - 14.0 * swing - 12.0 * hock_hi + 4.0 * s)
+        # Fetlock/Pastern->Hoof: cushions forward on stance, curls back cleanly in swing
+        rx4 = amp * (-8.0 * stance + 19.0 * swing + 4.0 * hock_hi)
         return rx1, rx2, rx3, rx4
 
     def eval_run(t):
         th = TAU * t
         pose = {}
-        # TRUE equine rotary gallop phase offsets: BR -> BL -> FL -> FR
-        # (dynamic asymmetric 4-beat gallop with airborne suspension phase!)
-        ph_BR = (t + 0.00) % 1.0
-        ph_BL = (t + 0.14) % 1.0
-        ph_FL = (t + 0.48) % 1.0
-        ph_FR = (t + 0.62) % 1.0
+        # TRUE real-time equine 4-beat gallop (-offset!): BL(0.00) -> BR(0.22) -> FL(0.50) -> FR(0.72)
+        ph_BL = (t - 0.00) % 1.0
+        ph_BR = (t - 0.22) % 1.0
+        ph_FL = (t - 0.50) % 1.0
+        ph_FR = (t - 0.72) % 1.0
 
-        # Calm vertical suspension wave: dz = 0.048m total (<= 0.06m limit!)
-        dz = 0.024 * math.sin(th - 0.35)
-        # Fluid equine spine undulation (collection when legs gather, extension at reach)
+        # Double-beat suspension wave (total dz = 0.044m <= 0.060m) with +0.024m base lift
+        dz = 0.024 - 0.022 * math.cos(2.0 * (th - TAU * 0.13))
+        # Fluid equine spine undulation paired gently with gallop collection/extension
         pose["Spine_Rear"] = (
             loc_arm("Spine_Rear", 0.0, 0.0, dz),
-            rot_arm("Spine_Rear", rx_deg=3.4 * math.sin(th), rz_deg=1.6 * math.sin(th + 0.4)),
+            rot_arm("Spine_Rear", rx_deg=-1.2 * math.sin(th + 0.85), rz_deg=1.0 * math.sin(th + 0.3)),
         )
         pose["Spine_Mid"] = (
             None,
-            rot_arm("Spine_Mid", rx_deg=-4.2 * math.sin(th - 0.2), rz_deg=-1.8 * math.sin(th + 0.4)),
+            rot_arm("Spine_Mid", rx_deg=2.0 * math.sin(th + 0.65), rz_deg=-1.2 * math.sin(th + 0.3)),
         )
         pose["Chest"] = (
             None,
-            rot_arm("Chest", rx_deg=3.0 + 3.6 * math.sin(th - 0.5), rz_deg=1.2 * math.sin(th + 0.4)),
+            rot_arm("Chest", rx_deg=0.6 - 1.5 * math.sin(th + 0.45), rz_deg=0.8 * math.sin(th + 0.3)),
         )
         # Counter-balancing neck/head gaze stabilization during gallop
-        pose["Neck_1"] = (None, rot_arm("Neck_1", rx_deg=6.5 - 6.0 * math.sin(th - 0.7), rz_deg=1.0 * math.sin(th)))
-        pose["Neck_2"] = (None, rot_arm("Neck_2", rx_deg=-2.5 + 4.5 * math.sin(th - 1.05)))
-        pose["Head"] = (None, rot_arm("Head", rx_deg=-3.5 + 3.8 * math.sin(th - 1.35)))
+        pose["Neck_1"] = (None, rot_arm("Neck_1", rx_deg=6.0 + 4.8 * math.sin(th + 0.30), rz_deg=1.0 * math.sin(th)))
+        pose["Neck_2"] = (None, rot_arm("Neck_2", rx_deg=-2.5 - 3.6 * math.sin(th - 0.05)))
+        pose["Head"] = (None, rot_arm("Head", rx_deg=-3.2 - 3.0 * math.sin(th - 0.35)))
         # Streaming crystal tail S-wave
         pose["Tail_1"] = (None, rot_arm("Tail_1", rx_deg=16.0 + 7.5 * math.sin(th - 0.5), rz_deg=5.0 * math.sin(th)))
         pose["Tail_2"] = (None, rot_arm("Tail_2", rx_deg=8.0 + 10.0 * math.sin(th - 1.25), rz_deg=8.0 * math.sin(th - 0.75)))
@@ -535,48 +539,48 @@ def build_animations(arm_obj):
     def eval_fly(t):
         th = TAU * t
         pose = {}
-        # Serene soaring sky-gallop: calm dz = 0.056m total (<= 0.07m limit!)
-        dz = 0.028 * math.sin(th)
+        # Serene soaring sky-gallop: clean constant +0.26m aerial lift + 0.052m wave (<= 0.060m!)
+        dz = 0.26 - 0.026 * math.cos(2.0 * (th - TAU * 0.11))
         pose["Spine_Rear"] = (
             loc_arm("Spine_Rear", 0.0, 0.0, dz),
-            rot_arm("Spine_Rear", rx_deg=-2.0 + 2.8 * math.sin(th - 0.2), ry_deg=1.4 * math.sin(th)),
+            rot_arm("Spine_Rear", rx_deg=-1.2 - 1.2 * math.sin(th + 0.85), ry_deg=0.9 * math.sin(th)),
         )
         pose["Spine_Mid"] = (
             None,
-            rot_arm("Spine_Mid", rx_deg=-3.2 * math.sin(th - 0.35)),
+            rot_arm("Spine_Mid", rx_deg=1.9 * math.sin(th + 0.65)),
         )
         pose["Chest"] = (
             None,
-            rot_arm("Chest", rx_deg=-1.5 + 3.0 * math.sin(th - 0.55)),
+            rot_arm("Chest", rx_deg=-0.8 - 1.3 * math.sin(th + 0.45)),
         )
         # Noble extended soaring neck & head
-        pose["Neck_1"] = (None, rot_arm("Neck_1", rx_deg=9.0 - 4.0 * math.sin(th - 0.7)))
-        pose["Neck_2"] = (None, rot_arm("Neck_2", rx_deg=-4.0 + 3.2 * math.sin(th - 1.1)))
-        pose["Head"] = (None, rot_arm("Head", rx_deg=-4.0 + 2.6 * math.sin(th - 1.4)))
+        pose["Neck_1"] = (None, rot_arm("Neck_1", rx_deg=8.5 + 3.4 * math.sin(th + 0.30)))
+        pose["Neck_2"] = (None, rot_arm("Neck_2", rx_deg=-3.8 - 2.6 * math.sin(th - 0.10)))
+        pose["Head"] = (None, rot_arm("Head", rx_deg=-3.8 - 2.2 * math.sin(th - 0.40)))
         # Sweeping aerial ribbon tail
         pose["Tail_1"] = (None, rot_arm("Tail_1", rx_deg=24.0 + 8.0 * math.sin(th - 0.4), rz_deg=7.0 * math.sin(th)))
         pose["Tail_2"] = (None, rot_arm("Tail_2", rx_deg=10.0 + 11.0 * math.sin(th - 1.1), rz_deg=10.0 * math.sin(th - 0.7)))
         pose["Tail_3"] = (None, rot_arm("Tail_3", rx_deg=6.0 + 13.0 * math.sin(th - 1.8), rz_deg=13.0 * math.sin(th - 1.4)))
 
-        # Graceful mid-air rotary bounding gallop (slightly softer amplitude + elevated tuck)
-        ph_BR = (t + 0.00) % 1.0
-        ph_BL = (t + 0.16) % 1.0
-        ph_FL = (t + 0.48) % 1.0
-        ph_FR = (t + 0.64) % 1.0
+        # Graceful mid-air 4-beat gallop (-offset!): BL(0.00) -> BR(0.22) -> FL(0.50) -> FR(0.72)
+        ph_BL = (t - 0.00) % 1.0
+        ph_BR = (t - 0.22) % 1.0
+        ph_FL = (t - 0.50) % 1.0
+        ph_FR = (t - 0.72) % 1.0
         for side, ph in (("FL", ph_FL), ("FR", ph_FR)):
-            r1, r2, r3, r4 = eval_equine_front_leg(ph, amp=0.82)
-            # Slightly tucked graceful aerial bias
-            pose[f"Leg_{side}_1"] = (None, rot_arm(f"Leg_{side}_1", rx_deg=r1 - 6.0))
-            pose[f"Leg_{side}_2"] = (None, rot_arm(f"Leg_{side}_2", rx_deg=r2 - 6.0))
-            pose[f"Leg_{side}_3"] = (None, rot_arm(f"Leg_{side}_3", rx_deg=r3 + 12.0))
-            pose[f"Leg_{side}_4"] = (None, rot_arm(f"Leg_{side}_4", rx_deg=r4 + 8.0))
+            r1, r2, r3, r4 = eval_equine_front_leg(ph, amp=0.92)
+            # Subtle tucked graceful aerial bias
+            pose[f"Leg_{side}_1"] = (None, rot_arm(f"Leg_{side}_1", rx_deg=r1 - 3.0))
+            pose[f"Leg_{side}_2"] = (None, rot_arm(f"Leg_{side}_2", rx_deg=r2 - 2.0))
+            pose[f"Leg_{side}_3"] = (None, rot_arm(f"Leg_{side}_3", rx_deg=r3 + 6.0))
+            pose[f"Leg_{side}_4"] = (None, rot_arm(f"Leg_{side}_4", rx_deg=r4 + 4.0))
         for side, ph in (("BL", ph_BL), ("BR", ph_BR)):
-            r1, r2, r3, r4 = eval_equine_hind_leg(ph, amp=0.80)
-            # Slightly swept-back heroic sky-gallop trail
-            pose[f"Leg_{side}_1"] = (None, rot_arm(f"Leg_{side}_1", rx_deg=r1 + 8.0))
-            pose[f"Leg_{side}_2"] = (None, rot_arm(f"Leg_{side}_2", rx_deg=r2 + 4.0))
-            pose[f"Leg_{side}_3"] = (None, rot_arm(f"Leg_{side}_3", rx_deg=r3 - 6.0))
-            pose[f"Leg_{side}_4"] = (None, rot_arm(f"Leg_{side}_4", rx_deg=r4 + 8.0))
+            r1, r2, r3, r4 = eval_equine_hind_leg(ph, amp=0.92)
+            # Subtle swept-back heroic sky-gallop trail
+            pose[f"Leg_{side}_1"] = (None, rot_arm(f"Leg_{side}_1", rx_deg=r1 + 3.0))
+            pose[f"Leg_{side}_2"] = (None, rot_arm(f"Leg_{side}_2", rx_deg=r2 + 2.0))
+            pose[f"Leg_{side}_3"] = (None, rot_arm(f"Leg_{side}_3", rx_deg=r3 - 2.0))
+            pose[f"Leg_{side}_4"] = (None, rot_arm(f"Leg_{side}_4", rx_deg=r4 + 4.0))
         return pose
 
     for clip_name, f0, f1, fn in [
@@ -605,11 +609,11 @@ def render_qa_sheet(obj, arm_obj, out_png):
     """Render bone overlay + multi-frame Run/Fly stride strip (using host python/PIL if Blender lacks it)."""
     frames = [
         ("Rest + Bones", "Idle", 1, True),
-        ("Run f1 (Strike)", "Run", 1, True),
-        ("Run f9 (Tuck/Reach)", "Run", 9, True),
-        ("Run f16 (Opposite)", "Run", 16, True),
-        ("Run f24 (Gather)", "Run", 24, True),
-        ("Fly f10 (Sky-Gallop)", "Fly", 10, True),
+        ("Run f1 (BL Strike)", "Run", 1, True),
+        ("Run f7 (BR Strike)", "Run", 7, True),
+        ("Run f16 (FL Strike)", "Run", 16, True),
+        ("Run f22 (FR Strike)", "Run", 22, True),
+        ("Fly f12 (Sky-Gallop)", "Fly", 12, True),
     ]
     try:
         C.render_pose_strip_qa(obj, arm_obj, MOUNT_ID, out_png, frames)

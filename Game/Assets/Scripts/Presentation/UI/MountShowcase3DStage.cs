@@ -404,16 +404,22 @@ namespace PlanetDiscover.Presentation.UI
             }
 
             float eased = Mathf.SmoothStep(0f, 1f, _flightBlend);
-            float baseY = Mathf.Lerp(GroundHoverY, FlightHoverY, eased);
             if (HoverVehicleMotionRules.IsHoverVehicle(_activeDef))
             {
+                float hoverBaseY = Mathf.Lerp(GroundHoverY, FlightHoverY, eased);
                 float glideY = HoverVehicleMotionRules.ComputeShowcaseGlideOffsetMeters(unscaledTime, _flightBlend);
-                _mountRoot.localPosition = new Vector3(0f, baseY + glideY, 0f);
+                _mountRoot.localPosition = new Vector3(0f, hoverBaseY + glideY, 0f);
                 _mountRoot.localRotation = Quaternion.Euler(0f, _yawDegrees, 0f);
                 return;
             }
 
+            bool isGroundedMount = _activeDef != null && _activeDef.GroundHoverHeightMeters <= 0.01f;
+            float baseY = Mathf.Lerp(isGroundedMount ? 0f : GroundHoverY, FlightHoverY, eased);
             float idleBreath = _previewSpeedNorm <= 0.08f ? Mathf.Sin(unscaledTime * 1.4f) * 0.02f : 0f;
+            if (isGroundedMount)
+            {
+                idleBreath = _legacyAnim != null ? 0f : Mathf.Max(0f, idleBreath);
+            }
 
             _mountRoot.localPosition = new Vector3(0f, baseY + idleBreath, 0f);
             _mountRoot.localRotation = Quaternion.Euler(0f, _yawDegrees, 0f);
