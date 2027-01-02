@@ -631,10 +631,13 @@ namespace PlanetDiscover.Presentation.SquadBattle
             if (Session != null) Session.TimeScale = SimTimeScale;
             MarkQueuedBuildMarkersDirty();
             _hud.PushAlert(introAlert);
-            _hud.PushAlert(ConquestLocalization.T("ctrl.shortcuts_banner",
-                "Atalhos: [V] WASD+Câmera | [G] Defesa | [Y] Seguir | [Z] Exército | [.] Ocioso | [B] Construir | [O] Orbital | [F1-F5] Heróis | [0-9] Grupos",
-                "Shortcuts: [V] WASD+Follow | [G] Guard | [Y] Follow | [Z] Army | [.] Idle | [B] Build | [O] Orbital | [F1-F5] Heroes | [0-9] Groups"),
-                new Color(0.65f, 1f, 0.85f));
+            if (SquadTopHudRules.ShowStartupShortcutsAlert)
+            {
+                _hud.PushAlert(ConquestLocalization.T("ctrl.shortcuts_banner",
+                    "Atalhos: [V] WASD+Câmera | [G] Defesa | [Y] Seguir | [Z] Exército | [.] Ocioso | [B] Construir | [O] Orbital | [F1-F5] Heróis | [0-9] Grupos",
+                    "Shortcuts: [V] WASD+Follow | [G] Guard | [Y] Follow | [Z] Army | [.] Idle | [B] Build | [O] Orbital | [F1-F5] Heroes | [0-9] Groups"),
+                    new Color(0.65f, 1f, 0.85f));
+            }
             if (ActiveHeroIds.Count > 0) ActiveSelection.SetSingle(ActiveHeroIds[0]);
             SetLayerRecursive(gameObject, WorldLayer, includeUi: false);
             if (Application.isPlaying)
