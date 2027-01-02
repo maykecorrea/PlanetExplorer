@@ -228,8 +228,8 @@ namespace PlanetDiscover.Core.SquadBattle
         public const float SafeGap = 12f;
 
         public const float TopEdgeMargin = 4f;
-        public const float TopBarHeight = 44f;
-        public const float TopBarMaxWidth = 1716f;
+        public const float TopBarHeight = SquadTopHudRules.TopBarHeight;
+        public const float TopBarMaxWidth = SquadTopHudRules.TopBarMaxWidth;
         public const float TopBarWideSidePadding = 12f;
         public const float TopBarNarrowSidePadding = 8f;
         public const float TopBarNarrowPaddingThreshold = 1740f;
@@ -347,7 +347,7 @@ namespace PlanetDiscover.Core.SquadBattle
             bool isCompactHeight = ch < CompactHeightBreakpoint;
             bool isNarrowWidth = cw < NarrowWidthBreakpoint;
 
-            // 1. TopBar: single sleek row (h = 44, max 1716 centered, adaptive side padding on narrow widths).
+            // 1. TopBar: single sleek compact row (h = 42, max 820 centered, adaptive side padding on narrow widths).
             float topSidePad = cw < TopBarNarrowPaddingThreshold ? TopBarNarrowSidePadding : TopBarWideSidePadding;
             float topAvailW = Math.Max(0f, cw - topSidePad * 2f);
             float topW = Math.Min(TopBarMaxWidth, topAvailW);
@@ -355,17 +355,30 @@ namespace PlanetDiscover.Core.SquadBattle
             float topScale = Clamp(topW / TopBarMaxWidth, 0.52f, 1f);
             HudRect topBar = new HudRect(topX, TopEdgeMargin, topW, TopBarHeight);
 
-            // 2. TacticalBar: ONE unified slim bar (y = 52, h = 34 -> total top chrome <= 86 on 16:9).
+            // 2. TacticalBar: hidden when SquadTopHudRules.ShowTacticalBar is false, reclaiming 38px vertically.
             float chipW = ComputeRelayChipWidth(relCount);
-            float tacNaturalW = Math.Max(
-                TacticalBarBaseWidth,
-                TacticalBarBaseControlsWidth + relCount * (chipW + RelayChipGap));
-            float tacAvailW = Math.Max(0f, cw - OuterMargin * 2f);
-            float tacW = Math.Min(tacNaturalW, tacAvailW);
-            float tacX = (cw - tacW) * 0.5f;
-            float tacY = Math.Max(TacticalBarTop, topBar.Bottom + TopToTacticalGap);
-            float tacScale = tacNaturalW > 0f ? Clamp(tacW / tacNaturalW, 0.50f, 1f) : 1f;
-            HudRect tacticalBar = new HudRect(tacX, tacY, tacW, TacticalBarHeight);
+            bool showTacticalBar = SquadTopHudRules.ShowTacticalBar;
+            HudRect tacticalBar;
+            float tacScale;
+            if (showTacticalBar)
+            {
+                float tacNaturalW = Math.Max(
+                    TacticalBarBaseWidth,
+                    TacticalBarBaseControlsWidth + relCount * (chipW + RelayChipGap));
+                float tacAvailW = Math.Max(0f, cw - OuterMargin * 2f);
+                float tacW = Math.Min(tacNaturalW, tacAvailW);
+                float tacX = (cw - tacW) * 0.5f;
+                float tacY = Math.Max(TacticalBarTop, topBar.Bottom + TopToTacticalGap);
+                tacScale = tacNaturalW > 0f ? Clamp(tacW / tacNaturalW, 0.50f, 1f) : 1f;
+                tacticalBar = new HudRect(tacX, tacY, tacW, TacticalBarHeight);
+            }
+            else
+            {
+                tacticalBar = HudRect.Empty;
+                tacScale = 0f;
+            }
+
+            float topChromeBottom = !tacticalBar.IsEmpty ? tacticalBar.Bottom : topBar.Bottom;
 
             // 3. Three floating bottom islands (no full-width dead click-blocking slab).
             float bottomEdge = ch - OuterMargin;
@@ -398,9 +411,9 @@ namespace PlanetDiscover.Core.SquadBattle
                 selW,
                 SelectionIslandHeight);
 
-            // 4. Left rail: HeroStrip below TacticalBar, GlobalQueue below HeroStrip stopping >= 12px above MinimapIsland
+            // 4. Left rail: HeroStrip below top chrome, GlobalQueue below HeroStrip stopping >= 12px above MinimapIsland
             // (and SelectionIsland when a narrow/compact viewport places it inside the left rail X span).
-            float railTop = tacticalBar.Bottom + RailTopGap;
+            float railTop = topChromeBottom + RailTopGap;
             float leftRailRightBound = LeftRailMargin + LeftRailWidth;
             float railFloorTop = selectionIsland.Left < leftRailRightBound + SafeGap
                 ? Math.Min(minimapIsland.Top, selectionIsland.Top)
@@ -460,14 +473,14 @@ namespace PlanetDiscover.Core.SquadBattle
             {
                 float enemyW = Math.Min(TerraNovaEnemyBarMaxWidth, midAvailW);
                 float enemyX = ClampCentered(midIslandCenter, enemyW, midSafeLeft, midSafeRight);
-                float enemyY = tacticalBar.Bottom + EnemyBarTopGap;
+                float enemyY = topChromeBottom + EnemyBarTopGap;
                 if (enemyW > 0f)
                     enemyBar = new HudRect(enemyX, enemyY, enemyW, TerraNovaEnemyBarHeight);
 
                 float dockW = Math.Min(TerraNovaDockBaseWidth, midAvailW);
                 dockScale = TerraNovaDockBaseWidth > 0f ? dockW / TerraNovaDockBaseWidth : 0f;
                 float dockH = Clamp(TerraNovaDockBaseHeight * dockScale, TerraNovaDockMinHeight, TerraNovaDockBaseHeight);
-                float verticalUpperLimit = (!enemyBar.IsEmpty ? enemyBar.Bottom : tacticalBar.Bottom) + CenterHintGap;
+                float verticalUpperLimit = (!enemyBar.IsEmpty ? enemyBar.Bottom : topChromeBottom) + CenterHintGap;
                 float maxLowerChromeH = Math.Max(0f, (selectionIsland.Top - DockToSelectionGap) - verticalUpperLimit);
                 if (dockH > maxLowerChromeH)
                     dockH = maxLowerChromeH;
@@ -497,7 +510,7 @@ namespace PlanetDiscover.Core.SquadBattle
             }
 
             // 7. CenterHint: cleanly positioned inside the corridor between upper and lower center chrome.
-            float upperBottom = !enemyBar.IsEmpty ? enemyBar.Bottom : tacticalBar.Bottom;
+            float upperBottom = !enemyBar.IsEmpty ? enemyBar.Bottom : topChromeBottom;
             float lowerTop;
             if (!buildStrip.IsEmpty)
                 lowerTop = buildStrip.Top;

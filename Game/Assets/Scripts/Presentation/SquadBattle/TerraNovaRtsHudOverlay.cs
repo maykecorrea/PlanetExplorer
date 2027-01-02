@@ -1102,7 +1102,8 @@ namespace PlanetDiscover.Presentation.SquadBattle
             }
 
             // 4. TutorialCard & ReplayBtn no rail direito (sem invadir EnemyBar, Dock, BuildStrip ou CommandIsland)
-            float tutTop = metrics.TacticalBar.Bottom + SquadHudLayoutMetrics.EnemyBarTopGap;
+            float topAnchorBottom = !metrics.TacticalBar.IsEmpty ? metrics.TacticalBar.Bottom : metrics.TopBar.Bottom;
+            float tutTop = topAnchorBottom + SquadHudLayoutMetrics.EnemyBarTopGap;
             _lastTutTopY = -tutTop;
 
             float enemyRight = !metrics.TerraNovaEnemyBar.IsEmpty ? metrics.TerraNovaEnemyBar.Right : rootW * 0.5f;

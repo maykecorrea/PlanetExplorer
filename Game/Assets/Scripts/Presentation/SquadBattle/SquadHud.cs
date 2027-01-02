@@ -354,7 +354,11 @@ namespace PlanetDiscover.Presentation.SquadBattle
         private GameLanguage _lastLang;
         private int _totalGroundClasses;
         private float _lastLayoutW = -1f, _lastLayoutH = -1f;
-        private float _lastTacBottom = SquadHudLayoutMetrics.TacticalBarTop + SquadHudLayoutMetrics.TacticalBarHeight;
+        private float _lastTacBottom = SquadTopHudRules.ShowTacticalBar
+            ? SquadHudLayoutMetrics.TacticalBarTop + SquadHudLayoutMetrics.TacticalBarHeight
+            : SquadHudLayoutMetrics.TopEdgeMargin + SquadTopHudRules.TopBarHeight;
+        private float _lastTopChromeBottom = SquadHudLayoutMetrics.TopEdgeMargin + SquadTopHudRules.TopBarHeight;
+        private float _lastTopAvailW = SquadTopHudRules.TopBarMaxWidth;
         private float _lastBottomBarHeight = SquadHudLayoutMetrics.OuterMargin + SquadHudLayoutMetrics.MinimapInnerSizeNormal + SquadHudLayoutMetrics.MinimapBezel * 2f;
         private Rect _selectionIslandRect;
         private float _globalQueueRight;
@@ -362,12 +366,16 @@ namespace PlanetDiscover.Presentation.SquadBattle
         private float _lastTacNaturalW = SquadHudLayoutMetrics.TacticalBarBaseWidth;
         // layout scale cached via _lastTopH
         private float _lastTopH = TopBarBaseHeight;
+        private bool _lastShowWaveBadge;
+        private bool _lastShowIdleWorkersChip;
         private float _lastHeroScale = 1f;
         private int _lastActiveHeroCount = -1;
         private int _lastVisibleRelayCount = 2;
 
         // TopBar & Unified TacticalBar
         private RectTransform _topBar, _tacticalBar;
+        private RectTransform _topDivRes, _topDivWave, _topDivCtrl;
+        private RawImage _iconCrystal, _iconMetal, _iconOrganic, _iconSupply, _iconWave;
         private RectTransform _crystalHoverRect, _metalHoverRect, _organicHoverRect, _supplyHoverRect, _upkeepPanel;
         private RectTransform _clockHoverRect, _waveHoverRect;
         private Button _idleBtn, _armyBtn, _menuBtn;
@@ -432,10 +440,15 @@ namespace PlanetDiscover.Presentation.SquadBattle
             public string RawText = "";
             public Color AccentColor = GoldText;
         }
-        private readonly List<ToastAlertWidgets> _alertToasts = new List<ToastAlertWidgets>(5);
+        private readonly List<ToastAlertWidgets> _alertToasts = new List<ToastAlertWidgets>(SquadTopHudRules.MaxVisibleAlerts);
         private RectTransform _centerHintPill;
         private CanvasGroup _centerHintGroup;
         private Text _centerHint;
+        private float _centerHintExpireAt;
+        private float _lastCenterOffsetX;
+        private float _lastCenterAvailW = 640f;
+        private float _lastCenterHintW = 620f;
+        private float _lastTopStackBaseY = SquadHudLayoutMetrics.TopEdgeMargin + SquadTopHudRules.TopBarHeight + SquadHudLayoutMetrics.CenterHintGap;
         private RectTransform _selBox;
 
         // 3 Floating Bottom Islands
@@ -669,7 +682,8 @@ namespace PlanetDiscover.Presentation.SquadBattle
             _hudHitRects.Add(_commandCard);
             _hudHitRects.Add(_cmdPageBar);
             _hudHitRects.Add(_topBar);
-            _hudHitRects.Add(_tacticalBar);
+            if (SquadTopHudRules.ShowTacticalBar && _tacticalBar != null)
+                _hudHitRects.Add(_tacticalBar);
             _hudHitRects.Add(_globalQueueBar);
             _hudHitRects.Add(_modalScrim);
             _hudHitRects.Add(_modal);
@@ -679,8 +693,10 @@ namespace PlanetDiscover.Presentation.SquadBattle
                 _hudHitRects.Add((RectTransform)_heroCards[i].btn.transform);
             _hudHitRects.Add(_tooltip);
             _hudHitRects.Add(_underAttackChip);
-            _hudHitRects.Add(_popCapWarnChip);
-            if (_musicPopup != null) _hudHitRects.Add(_musicPopup);
+            if (SquadTopHudRules.ShowPopCapWarnChip && _popCapWarnChip != null)
+                _hudHitRects.Add(_popCapWarnChip);
+            if (SquadTopHudRules.ShowMusicVolumeButton && _musicPopup != null)
+                _hudHitRects.Add(_musicPopup);
 
             GameSettingsManager.OnSettingsChanged -= HandleSettingsChanged;
             GameSettingsManager.OnSettingsChanged += HandleSettingsChanged;
@@ -694,49 +710,63 @@ namespace PlanetDiscover.Presentation.SquadBattle
 
         private void BuildTopBar()
         {
-            _topBar = GlassPanel("TopBar", Root, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f),
+            float initialW = SquadTopHudRules.ComputeTopBarContentWidth(false, false);
+            _topBar = Panel("TopBar", Root, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f),
                 new Vector2(0f, -SquadHudLayoutMetrics.TopEdgeMargin),
-                new Vector2(TopBarBaseWidth, TopBarBaseHeight), new Vector2(0.5f, 1f),
-                targetCornerPx: 14f, fallbackOutline: GoldBorder);
+                new Vector2(initialW, SquadTopHudRules.TopBarHeight), new Vector2(0.5f, 1f));
+            _topBar.GetComponent<Image>().color = new Color(0.031f, 0.031f, 0.035f, 0.94f);
+            Color hairlineBorder = new Color(0.847f, 0.706f, 0.424f, 0.45f);
+            AddBorderEdge(_topBar, "BorderTop", new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(0f, -1f), Vector2.zero, hairlineBorder);
+            AddBorderEdge(_topBar, "BorderBottom", new Vector2(0f, 0f), new Vector2(1f, 0f), Vector2.zero, new Vector2(0f, 1f), hairlineBorder);
+            AddBorderEdge(_topBar, "BorderLeft", new Vector2(0f, 0f), new Vector2(0f, 1f), Vector2.zero, new Vector2(1f, 0f), hairlineBorder);
+            AddBorderEdge(_topBar, "BorderRight", new Vector2(1f, 0f), new Vector2(1f, 1f), new Vector2(-1f, 0f), Vector2.zero, hairlineBorder);
 
-            float x = 12f;
-            // Grupo 1: Recursos (Crystal / Metal / Organic)
-            _crystalHoverRect = NewTopZone("CrystalZone", _topBar, x, 114f);
-            AddHudIcon(_topBar, "IconCrystal", PcIconsRoot + "icon_pc_crystal", new Vector2(x + 2f, -11f), 22f);
-            _minerals = Label(_topBar, "Minerals", "0", 15, TextAnchor.MiddleLeft, new Vector2(x + 28f, -2f), new Vector2(84f, 22f), CyanTelemetry);
+            float barH = SquadTopHudRules.TopBarHeight;
+            float x = SquadTopHudRules.TopBarCompactPadX;
+
+            // Grupo 1: Recursos essenciais (sem sub-taxas /m na barra; taxas completas ficam no tooltip)
+            _crystalHoverRect = NewTopZone("CrystalZone", _topBar, x, SquadTopHudRules.TopBarCrystalWidth);
+            _iconCrystal = AddHudIcon(_topBar, "IconCrystal", PcIconsRoot + "icon_pc_crystal", new Vector2(x + 2f, -11f), 20f, preserveAspect: true);
+            _minerals = Label(_topBar, "Minerals", "0", 15, TextAnchor.MiddleLeft, new Vector2(x + 26f, 0f), new Vector2(SquadTopHudRules.TopBarCrystalWidth - 26f, barH), CyanTelemetry);
             _minerals.fontStyle = FontStyle.Bold;
-            _mineralsRate = Label(_topBar, "MineralsRate", "+0/m", 11, TextAnchor.MiddleLeft, new Vector2(x + 28f, -24f), new Vector2(84f, 16f), new Color(0.45f, 0.86f, 0.96f));
+            SetBestFit(_minerals, 10, 15);
+            _mineralsRate = Label(_topBar, "MineralsRate", "+0/m", 11, TextAnchor.MiddleLeft, new Vector2(x + 26f, -24f), new Vector2(SquadTopHudRules.TopBarCrystalWidth - 26f, 16f), new Color(0.45f, 0.86f, 0.96f));
             SetBestFit(_mineralsRate, 10, 11);
-            x += 118f;
+            _mineralsRate.gameObject.SetActive(SquadTopHudRules.ShowSubRatesInTopBar);
+            x += SquadTopHudRules.TopBarCrystalWidth + SquadTopHudRules.TopBarItemGap;
 
-            _metalHoverRect = NewTopZone("MetalZone", _topBar, x, 108f);
-            AddHudIcon(_topBar, "IconMetal", PcIconsRoot + "icon_pc_metal", new Vector2(x + 2f, -11f), 22f);
-            _metals = Label(_topBar, "Metals", "0", 15, TextAnchor.MiddleLeft, new Vector2(x + 28f, -2f), new Vector2(78f, 22f), new Color(1f, 0.74f, 0.38f));
+            _metalHoverRect = NewTopZone("MetalZone", _topBar, x, SquadTopHudRules.TopBarMetalWidth);
+            _iconMetal = AddHudIcon(_topBar, "IconMetal", PcIconsRoot + "icon_pc_metal", new Vector2(x + 2f, -11f), 20f, preserveAspect: true);
+            _metals = Label(_topBar, "Metals", "0", 15, TextAnchor.MiddleLeft, new Vector2(x + 26f, 0f), new Vector2(SquadTopHudRules.TopBarMetalWidth - 26f, barH), new Color(1f, 0.74f, 0.38f));
             _metals.fontStyle = FontStyle.Bold;
-            _metalsRate = Label(_topBar, "MetalsRate", "+0/m", 11, TextAnchor.MiddleLeft, new Vector2(x + 28f, -24f), new Vector2(78f, 16f), new Color(0.95f, 0.68f, 0.34f));
+            SetBestFit(_metals, 10, 15);
+            _metalsRate = Label(_topBar, "MetalsRate", "+0/m", 11, TextAnchor.MiddleLeft, new Vector2(x + 26f, -24f), new Vector2(SquadTopHudRules.TopBarMetalWidth - 26f, 16f), new Color(0.95f, 0.68f, 0.34f));
             SetBestFit(_metalsRate, 10, 11);
-            x += 112f;
+            _metalsRate.gameObject.SetActive(SquadTopHudRules.ShowSubRatesInTopBar);
+            x += SquadTopHudRules.TopBarMetalWidth + SquadTopHudRules.TopBarItemGap;
 
-            _organicHoverRect = NewTopZone("OrganicHoverZone", _topBar, x, 112f);
-            AddHudIcon(_topBar, "IconOrganic", PcIconsRoot + "icon_pc_organic", new Vector2(x + 2f, -11f), 22f);
-            _organic = Label(_topBar, "Organic", "0", 15, TextAnchor.MiddleLeft, new Vector2(x + 28f, -2f), new Vector2(82f, 22f), new Color(0.48f, 0.96f, 0.68f));
+            _organicHoverRect = NewTopZone("OrganicHoverZone", _topBar, x, SquadTopHudRules.TopBarOrganicWidth);
+            _iconOrganic = AddHudIcon(_topBar, "IconOrganic", PcIconsRoot + "icon_pc_organic", new Vector2(x + 2f, -11f), 20f, preserveAspect: true);
+            _organic = Label(_topBar, "Organic", "0", 15, TextAnchor.MiddleLeft, new Vector2(x + 26f, 0f), new Vector2(SquadTopHudRules.TopBarOrganicWidth - 26f, barH), new Color(0.48f, 0.96f, 0.68f));
             _organic.fontStyle = FontStyle.Bold;
-            _organicRate = Label(_topBar, "OrganicRate", "+0/m", 11, TextAnchor.MiddleLeft, new Vector2(x + 28f, -24f), new Vector2(82f, 16f), new Color(0.38f, 0.88f, 0.58f));
+            SetBestFit(_organic, 10, 15);
+            _organicRate = Label(_topBar, "OrganicRate", "+0/m", 11, TextAnchor.MiddleLeft, new Vector2(x + 26f, -24f), new Vector2(SquadTopHudRules.TopBarOrganicWidth - 26f, 16f), new Color(0.38f, 0.88f, 0.58f));
             SetBestFit(_organicRate, 10, 11);
-            x += 116f;
+            _organicRate.gameObject.SetActive(SquadTopHudRules.ShowSubRatesInTopBar);
+            x += SquadTopHudRules.TopBarOrganicWidth;
 
-            AddVerticalHairline(_topBar, "DivRes", x + 3f, -9f, 26f);
-            x += 12f;
+            _topDivRes = AddVerticalHairline(_topBar, "DivRes", x + 6f, -10f, 22f);
+            x += SquadTopHudRules.TopBarDividerSlotWidth;
 
-            // Grupo 2: Suprimento & Upkeep
-            _supplyHoverRect = NewTopZone("SupplyZone", _topBar, x, 108f);
-            AddHudIcon(_topBar, "IconSupply", PcIconsRoot + "icon_pc_supply", new Vector2(x + 2f, -11f), 22f);
-            _supply = Label(_topBar, "Supply", "0/0", 16, TextAnchor.MiddleLeft, new Vector2(x + 28f, 0f), new Vector2(78f, TopBarBaseHeight), IvoryText);
+            // Grupo 2: Suprimento (info de Upkeep preservada no tooltip do Supply)
+            _supplyHoverRect = NewTopZone("SupplyZone", _topBar, x, SquadTopHudRules.TopBarSupplyWidth);
+            _iconSupply = AddHudIcon(_topBar, "IconSupply", PcIconsRoot + "icon_pc_supply", new Vector2(x + 2f, -11f), 20f, preserveAspect: true);
+            _supply = Label(_topBar, "Supply", "0/0", 15, TextAnchor.MiddleLeft, new Vector2(x + 26f, 0f), new Vector2(SquadTopHudRules.TopBarSupplyWidth - 26f, barH), IvoryText);
             _supply.fontStyle = FontStyle.Bold;
-            SetBestFit(_supply, 11, 16);
-            x += 112f;
+            SetBestFit(_supply, 10, 15);
+            x += SquadTopHudRules.TopBarSupplyWidth;
 
-            var upPanel = Panel("UpkeepBadge", _topBar, new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(x, -7f), new Vector2(168f, 30f), new Vector2(0f, 1f));
+            var upPanel = Panel("UpkeepBadge", _topBar, new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(x, -6f), new Vector2(168f, 30f), new Vector2(0f, 1f));
             _upkeepPanel = upPanel;
             _upkeepBg = upPanel.GetComponent<Image>();
             _upkeepBg.color = ObsidianDeep;
@@ -746,102 +776,208 @@ namespace PlanetDiscover.Presentation.SquadBattle
             _upkeepTxt = Label(upPanel, "UpkeepTxt", "100% " + UpkeepBandLoc(0), 11, TextAnchor.MiddleCenter, new Vector2(28f, 0f), new Vector2(136f, 30f), new Color(0.55f, 1f, 0.72f));
             _upkeepTxt.fontStyle = FontStyle.Bold;
             SetBestFit(_upkeepTxt, 10, 12);
-            x += 174f;
+            upPanel.gameObject.SetActive(SquadTopHudRules.ShowUpkeepBadge);
 
-            AddVerticalHairline(_topBar, "DivSup", x + 3f, -9f, 26f);
-            x += 12f;
-
-            // Grupo 3: Relogio & Onda
+            // Clutter oculto (preserva campos para compatibilidade zero risco)
             _clockHoverRect = NewTopZone("ClockZone", _topBar, x, 92f);
-            _clock = Label(_topBar, "Clock", "00:00:00", 15, TextAnchor.MiddleCenter, new Vector2(x, 0f), new Vector2(92f, TopBarBaseHeight), GoldText);
+            _clock = Label(_topBar, "Clock", "00:00:00", 15, TextAnchor.MiddleCenter, new Vector2(x, 0f), new Vector2(92f, barH), GoldText);
             _clock.fontStyle = FontStyle.Bold;
             SetBestFit(_clock, 11, 15);
-            x += 96f;
+            _clockHoverRect.gameObject.SetActive(SquadTopHudRules.ShowClockInTopBar);
+            _clock.gameObject.SetActive(SquadTopHudRules.ShowClockInTopBar);
 
-            _waveHoverRect = NewTopZone("WaveZone", _topBar, x, 196f);
-            AddHudIcon(_topBar, "IconWave", PcIconsRoot + "icon_pc_wave", new Vector2(x + 2f, -12f), 20f);
-            _waveBadge = Label(_topBar, "WaveBadge", "", 12, TextAnchor.MiddleLeft, new Vector2(x + 26f, 0f), new Vector2(168f, TopBarBaseHeight), new Color(0.68f, 0.98f, 0.86f));
+            // Divisor opcional entre Supply e chips contextuais (Wave / IdleWorkers)
+            _topDivWave = AddVerticalHairline(_topBar, "DivWave", x + 6f, -10f, 22f);
+            _topDivWave.gameObject.SetActive(false);
+
+            // Chip contextual: Wave (oculto quando AutoWavesEnabled == false)
+            _waveHoverRect = NewTopZone("WaveZone", _topBar, x, SquadTopHudRules.TopBarWaveWidth);
+            _iconWave = AddHudIcon(_topBar, "IconWave", PcIconsRoot + "icon_pc_wave", new Vector2(x + 2f, -12f), 18f, preserveAspect: true);
+            _waveBadge = Label(_topBar, "WaveBadge", "", 12, TextAnchor.MiddleLeft, new Vector2(x + 24f, 0f), new Vector2(SquadTopHudRules.TopBarWaveWidth - 26f, barH), new Color(0.68f, 0.98f, 0.86f));
+            _waveBadge.fontStyle = FontStyle.Bold;
             SetBestFit(_waveBadge, 10, 12);
-            x += 200f;
+            _waveHoverRect.gameObject.SetActive(false);
+            _iconWave.gameObject.SetActive(false);
+            _waveBadge.gameObject.SetActive(false);
 
-            AddVerticalHairline(_topBar, "DivWave", x + 3f, -9f, 26f);
-            x += 12f;
-
-            // Grupo 4: Selecao Rapida (Idle Workers com icon_pc_idle_worker / Exercito)
-            _idleBtn = MakeButton(_topBar, "IdleWorkers", new Vector2(x, -4f), new Vector2(150f, 36f), () => OnIdleWorkerClicked?.Invoke());
+            // Chip contextual: Operarios ociosos (oculto quando idleCount == 0)
+            _idleBtn = MakeButton(_topBar, "IdleWorkers", new Vector2(x, -6f), new Vector2(SquadTopHudRules.TopBarIdleWorkersWidth, 30f), () => OnIdleWorkerClicked?.Invoke());
             _idleBg = _idleBtn.GetComponent<Image>();
             _idleOutline = _idleBtn.GetComponent<Outline>();
-            AddHudIcon((RectTransform)_idleBtn.transform, "IconWorker", IconIdleWorkerPath, new Vector2(6f, -8f), 20f, preserveAspect: true);
-            _idleWorkers = Label((RectTransform)_idleBtn.transform, "Txt", IdleWorkersText(0), 12, TextAnchor.MiddleCenter, new Vector2(28f, 0f), new Vector2(118f, 36f), IvoryText);
-            SetBestFit(_idleWorkers, 10, 12);
-            x += 156f;
+            AddHudIcon((RectTransform)_idleBtn.transform, "IconWorker", IconIdleWorkerPath, new Vector2(6f, -6f), 18f, preserveAspect: true);
+            _idleWorkers = Label((RectTransform)_idleBtn.transform, "Txt", "0", 12, TextAnchor.MiddleCenter, new Vector2(26f, 0f), new Vector2(SquadTopHudRules.TopBarIdleWorkersWidth - 32f, 30f), IvoryText);
+            _idleWorkers.fontStyle = FontStyle.Bold;
+            SetBestFit(_idleWorkers, 10, 13);
+            _idleBtn.gameObject.SetActive(false);
 
-            _armyBtn = MakeButton(_topBar, "SelectArmy", new Vector2(x, -4f), new Vector2(174f, 36f), () => OnSelectArmyClicked?.Invoke());
+            // Botao Exercito oculto (hotkeys Z/F4 permanecem ativas em Input.cs)
+            _armyBtn = MakeButton(_topBar, "SelectArmy", new Vector2(x, -6f), new Vector2(174f, 30f), () => OnSelectArmyClicked?.Invoke());
             _armyBg = _armyBtn.GetComponent<Image>();
             _armyOutline = _armyBtn.GetComponent<Outline>();
             if (_armyOutline != null) _armyOutline.effectColor = GoldBorder;
-            AddHudIcon((RectTransform)_armyBtn.transform, "IconArmy", PcIconsRoot + "icon_pc_army", new Vector2(6f, -8f), 20f, preserveAspect: true);
-            _armyText = Label((RectTransform)_armyBtn.transform, "Txt", ArmyCountText(0), 12, TextAnchor.MiddleCenter, new Vector2(28f, 0f), new Vector2(142f, 36f), IvoryText);
+            AddHudIcon((RectTransform)_armyBtn.transform, "IconArmy", PcIconsRoot + "icon_pc_army", new Vector2(6f, -5f), 20f, preserveAspect: true);
+            _armyText = Label((RectTransform)_armyBtn.transform, "Txt", ArmyCountText(0), 12, TextAnchor.MiddleCenter, new Vector2(28f, 0f), new Vector2(142f, 30f), IvoryText);
             SetBestFit(_armyText, 10, 12);
-            x += 180f;
+            _armyBtn.gameObject.SetActive(SquadTopHudRules.ShowSelectArmyButton);
 
-            AddVerticalHairline(_topBar, "DivCtrl", x + 3f, -9f, 26f);
-            x += 12f;
+            _topDivCtrl = AddVerticalHairline(_topBar, "DivCtrl", x + 6f, -10f, 22f);
 
-            // Grupo 5: Velocidade, Pausa, Volume, Menu (com icones PR-A!)
-            _speedBtn = MakeButton(_topBar, "SpeedToggle", new Vector2(x, -4f), new Vector2(74f, 36f), CycleGameSpeed);
+            // Grupo final: Velocidade compacta + Menu
+            _speedBtn = MakeButton(_topBar, "SpeedToggle", new Vector2(x, -6f), new Vector2(SquadTopHudRules.TopBarSpeedWidth, 30f), CycleGameSpeed);
             _speedBg = _speedBtn.GetComponent<Image>();
             _speedOutline = _speedBtn.GetComponent<Outline>();
-            _speedIcon = AddHudIcon((RectTransform)_speedBtn.transform, "IconSpeed", IconSpeed1xPath, new Vector2(6f, -10f), 16f, preserveAspect: true);
-            _speedTxt = Label((RectTransform)_speedBtn.transform, "Txt", "1x", 12, TextAnchor.MiddleCenter, new Vector2(24f, 0f), new Vector2(46f, 36f), CyanTelemetry);
+            _speedIcon = AddHudIcon((RectTransform)_speedBtn.transform, "IconSpeed", IconSpeed1xPath, new Vector2(5f, -7f), 16f, preserveAspect: true);
+            _speedTxt = Label((RectTransform)_speedBtn.transform, "Txt", "1x", 12, TextAnchor.MiddleCenter, new Vector2(22f, 0f), new Vector2(SquadTopHudRules.TopBarSpeedWidth - 26f, 30f), CyanTelemetry);
             _speedTxt.fontStyle = FontStyle.Bold;
             SetBestFit(_speedTxt, 10, 12);
-            x += 80f;
 
-            _pauseBtn = MakeButton(_topBar, "PauseToggle", new Vector2(x, -4f), new Vector2(62f, 36f), TogglePauseFromHud);
+            _pauseBtn = MakeButton(_topBar, "PauseToggle", new Vector2(x, -6f), new Vector2(62f, 30f), TogglePauseFromHud);
             _pauseBg = _pauseBtn.GetComponent<Image>();
             _pauseOutline = _pauseBtn.GetComponent<Outline>();
-            _pauseIcon = AddHudIcon((RectTransform)_pauseBtn.transform, "IconPause", IconPausePath, new Vector2(22f, -9f), 18f, preserveAspect: true);
+            _pauseIcon = AddHudIcon((RectTransform)_pauseBtn.transform, "IconPause", IconPausePath, new Vector2(22f, -6f), 18f, preserveAspect: true);
             bool hasPauseIcon = _pauseIcon != null && _pauseIcon.enabled;
-            _pauseTxt = Label((RectTransform)_pauseBtn.transform, "Txt", "II", 12, TextAnchor.MiddleCenter, Vector2.zero, new Vector2(62f, 36f), GoldText);
+            _pauseTxt = Label((RectTransform)_pauseBtn.transform, "Txt", "II", 12, TextAnchor.MiddleCenter, Vector2.zero, new Vector2(62f, 30f), GoldText);
             _pauseTxt.fontStyle = FontStyle.Bold;
             _pauseTxt.enabled = !hasPauseIcon;
             SetBestFit(_pauseTxt, 10, 12);
-            x += 68f;
+            _pauseBtn.gameObject.SetActive(SquadTopHudRules.ShowPauseButton);
 
-            _musicBtn = MakeButton(_topBar, "MusicVolBtn", new Vector2(x, -4f), new Vector2(72f, 36f), ToggleMusicVolumePopup);
+            _musicBtn = MakeButton(_topBar, "MusicVolBtn", new Vector2(x, -6f), new Vector2(72f, 30f), ToggleMusicVolumePopup);
             _musicBg = _musicBtn.GetComponent<Image>();
             _musicOutline = _musicBtn.GetComponent<Outline>();
-            var musIcon = AddHudIcon((RectTransform)_musicBtn.transform, "IconMusic", AudioTabIconPath, new Vector2(6f, -10f), 16f, preserveAspect: true);
+            var musIcon = AddHudIcon((RectTransform)_musicBtn.transform, "IconMusic", AudioTabIconPath, new Vector2(6f, -7f), 16f, preserveAspect: true);
             int initMusPct = Mathf.RoundToInt(Mathf.Clamp01(GameSettingsManager.MusicVolume) * 100f);
             bool hasMusIcon = musIcon != null && musIcon.enabled;
             _musicBtnTxt = Label((RectTransform)_musicBtn.transform, "Txt", initMusPct + "%", 11, TextAnchor.MiddleCenter,
                 new Vector2(hasMusIcon ? 24f : 0f, 0f),
-                new Vector2(hasMusIcon ? 44f : 72f, 36f), IvoryText);
+                new Vector2(hasMusIcon ? 44f : 72f, 30f), IvoryText);
             _musicBtnTxt.fontStyle = FontStyle.Bold;
             SetBestFit(_musicBtnTxt, 10, 11);
-            x += 78f;
+            _musicBtn.gameObject.SetActive(SquadTopHudRules.ShowMusicVolumeButton);
 
-            float menuW = Mathf.Max(140f, TopBarBaseWidth - x - 10f);
-            _menuBtn = MakeButton(_topBar, "Menu", new Vector2(x, -4f), new Vector2(menuW, 36f), () => OnMenuClicked?.Invoke());
-            ApplyGoldButtonFrame(_menuBtn, menuW, 36f);
-            var setIcon = AddHudIcon((RectTransform)_menuBtn.transform, "IconMenu", IconSettingsPath, new Vector2(10f, -9f), 18f, preserveAspect: true);
+            float menuW = SquadTopHudRules.TopBarMenuWidth;
+            _menuBtn = MakeButton(_topBar, "Menu", new Vector2(x, -6f), new Vector2(menuW, 30f), () => OnMenuClicked?.Invoke());
+            ApplyGoldButtonFrame(_menuBtn, menuW, 30f);
+            var setIcon = AddHudIcon((RectTransform)_menuBtn.transform, "IconMenu", IconSettingsPath, new Vector2(10f, -7f), 16f, preserveAspect: true);
             bool hasSetIcon = setIcon != null && setIcon.enabled;
-            _menuTxt = Label((RectTransform)_menuBtn.transform, "Txt", MenuButtonLabel(), 12, TextAnchor.MiddleCenter,
+            _menuTxt = Label((RectTransform)_menuBtn.transform, "Txt", MenuButtonCompactLabel(), 12, TextAnchor.MiddleCenter,
                 new Vector2(hasSetIcon ? 30f : 4f, 0f),
-                new Vector2(menuW - (hasSetIcon ? 38f : 8f), 36f), GoldText);
+                new Vector2(menuW - (hasSetIcon ? 38f : 8f), 30f), GoldText);
             _menuTxt.fontStyle = FontStyle.Bold;
             SetBestFit(_menuTxt, 10, 12);
+
+            LayoutTopBarCompact();
+        }
+
+        private void LayoutTopBarCompact()
+        {
+            if (_topBar == null) return;
+            bool showWave = _lastShowWaveBadge;
+            bool showIdle = _lastShowIdleWorkersChip;
+            float x = SquadTopHudRules.TopBarCompactPadX;
+
+            PositionTopZone(_crystalHoverRect, _iconCrystal, _minerals, _mineralsRate, x, SquadTopHudRules.TopBarCrystalWidth, 26f);
+            x += SquadTopHudRules.TopBarCrystalWidth + SquadTopHudRules.TopBarItemGap;
+
+            PositionTopZone(_metalHoverRect, _iconMetal, _metals, _metalsRate, x, SquadTopHudRules.TopBarMetalWidth, 26f);
+            x += SquadTopHudRules.TopBarMetalWidth + SquadTopHudRules.TopBarItemGap;
+
+            PositionTopZone(_organicHoverRect, _iconOrganic, _organic, _organicRate, x, SquadTopHudRules.TopBarOrganicWidth, 26f);
+            x += SquadTopHudRules.TopBarOrganicWidth;
+
+            if (_topDivRes != null)
+                _topDivRes.anchoredPosition = new Vector2(x + 6f, -10f);
+            x += SquadTopHudRules.TopBarDividerSlotWidth;
+
+            PositionTopZone(_supplyHoverRect, _iconSupply, _supply, null, x, SquadTopHudRules.TopBarSupplyWidth, 26f);
+            x += SquadTopHudRules.TopBarSupplyWidth;
+
+            bool showMidDiv = showWave || showIdle;
+            if (_topDivWave != null)
+            {
+                if (_topDivWave.gameObject.activeSelf != showMidDiv)
+                    _topDivWave.gameObject.SetActive(showMidDiv);
+                if (showMidDiv)
+                    _topDivWave.anchoredPosition = new Vector2(x + 6f, -10f);
+            }
+            if (showMidDiv)
+                x += SquadTopHudRules.TopBarDividerSlotWidth;
+
+            if (_waveHoverRect != null && _waveHoverRect.gameObject.activeSelf != showWave)
+                _waveHoverRect.gameObject.SetActive(showWave);
+            if (_iconWave != null && _iconWave.gameObject.activeSelf != showWave)
+                _iconWave.gameObject.SetActive(showWave);
+            if (_waveBadge != null && _waveBadge.gameObject.activeSelf != showWave)
+                _waveBadge.gameObject.SetActive(showWave);
+            if (showWave)
+            {
+                PositionTopZone(_waveHoverRect, _iconWave, _waveBadge, null, x, SquadTopHudRules.TopBarWaveWidth, 24f);
+                x += SquadTopHudRules.TopBarWaveWidth + SquadTopHudRules.TopBarItemGap;
+            }
+
+            if (_idleBtn != null)
+            {
+                if (_idleBtn.gameObject.activeSelf != showIdle)
+                    _idleBtn.gameObject.SetActive(showIdle);
+                if (showIdle)
+                {
+                    ((RectTransform)_idleBtn.transform).anchoredPosition = new Vector2(x, -6f);
+                    x += SquadTopHudRules.TopBarIdleWorkersWidth + SquadTopHudRules.TopBarItemGap;
+                }
+            }
+
+            if (_topDivCtrl != null)
+                _topDivCtrl.anchoredPosition = new Vector2(x + 6f, -10f);
+            x += SquadTopHudRules.TopBarDividerSlotWidth;
+
+            if (_speedBtn != null)
+                ((RectTransform)_speedBtn.transform).anchoredPosition = new Vector2(x, -6f);
+            x += SquadTopHudRules.TopBarSpeedWidth + SquadTopHudRules.TopBarItemGap;
+
+            if (_menuBtn != null)
+                ((RectTransform)_menuBtn.transform).anchoredPosition = new Vector2(x, -6f);
+
+            float targetW = SquadTopHudRules.ComputeTopBarContentWidth(showWave, showIdle);
+            _topBar.sizeDelta = new Vector2(targetW, SquadTopHudRules.TopBarHeight);
+            float availW = _lastTopAvailW > 1f ? _lastTopAvailW : SquadTopHudRules.TopBarMaxWidth;
+            float topScale = Mathf.Clamp(availW / Mathf.Max(1f, targetW), 0.52f, 1f);
+            _topBar.localScale = new Vector3(topScale, topScale, 1f);
+        }
+
+        private static void PositionTopZone(RectTransform hoverRect, RawImage icon, Text valueLabel, Text rateLabel, float x, float width, float textOffsetX)
+        {
+            if (hoverRect != null)
+            {
+                hoverRect.anchoredPosition = new Vector2(x, -2f);
+                hoverRect.sizeDelta = new Vector2(width, SquadTopHudRules.TopBarHeight - 4f);
+            }
+            if (icon != null)
+                icon.rectTransform.anchoredPosition = new Vector2(x + 2f, -(SquadTopHudRules.TopBarHeight - icon.rectTransform.sizeDelta.y) * 0.5f);
+            if (valueLabel != null)
+            {
+                valueLabel.rectTransform.anchoredPosition = new Vector2(x + textOffsetX, 0f);
+                valueLabel.rectTransform.sizeDelta = new Vector2(Mathf.Max(20f, width - textOffsetX), SquadTopHudRules.TopBarHeight);
+            }
+            if (rateLabel != null)
+            {
+                rateLabel.rectTransform.anchoredPosition = new Vector2(x + textOffsetX, -24f);
+                rateLabel.rectTransform.sizeDelta = new Vector2(Mathf.Max(20f, width - textOffsetX), 16f);
+            }
         }
 
         private void BuildUnifiedTacticalBar()
         {
-            // UMA barra tatica unificada e fina (y=52, h=34 -> chrome superior total = 86px em 16:9!)
             _totalGroundClasses = ComputeDynamicGroundClassCount();
             _tacticalBar = GlassPanel("TacticalBar", Root, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f),
                 new Vector2(0f, -SquadHudLayoutMetrics.TacticalBarTop),
                 new Vector2(SquadHudLayoutMetrics.TacticalBarBaseWidth, TacticalBaseHeight), new Vector2(0.5f, 1f),
                 targetCornerPx: 11f, fallbackOutline: GoldBorder);
+
+            if (!SquadTopHudRules.ShowTacticalBar)
+            {
+                _tacticalBar.gameObject.SetActive(false);
+                return;
+            }
 
             EnsureRelayChipCount(2);
 
@@ -934,7 +1070,7 @@ namespace PlanetDiscover.Presentation.SquadBattle
             _underAttackChip = (RectTransform)uaBtn.transform;
             _underAttackChip.anchorMin = _underAttackChip.anchorMax = new Vector2(1f, 1f);
             _underAttackChip.pivot = new Vector2(1f, 1f);
-            _underAttackChip.anchoredPosition = new Vector2(-12f, -94f);
+            _underAttackChip.anchoredPosition = new Vector2(-12f, -(_lastTopChromeBottom + 8f));
             _underAttackBg = uaBtn.GetComponent<Image>();
             _underAttackBg.color = ObsidianDanger;
             _underAttackOutline = uaBtn.GetComponent<Outline>();
@@ -945,7 +1081,7 @@ namespace PlanetDiscover.Presentation.SquadBattle
             SetBestFit(_underAttackTxt, 10, 11);
             _underAttackChip.gameObject.SetActive(false);
 
-            _popCapWarnChip = Panel("PopCapWarnChip", Root, new Vector2(1f, 1f), new Vector2(1f, 1f), new Vector2(-234f, -94f), new Vector2(198f, 30f), new Vector2(1f, 1f));
+            _popCapWarnChip = Panel("PopCapWarnChip", Root, new Vector2(1f, 1f), new Vector2(1f, 1f), new Vector2(-234f, -(_lastTopChromeBottom + 8f)), new Vector2(198f, 30f), new Vector2(1f, 1f));
             _popCapWarnBg = _popCapWarnChip.GetComponent<Image>();
             _popCapWarnBg.color = ObsidianAmber;
             _popCapWarnOutline = _popCapWarnChip.gameObject.AddComponent<Outline>();
@@ -958,7 +1094,7 @@ namespace PlanetDiscover.Presentation.SquadBattle
 
             // Banner de Perigo de Bioma
             _hazardBanner = GlassPanel("BiomeHazardBanner", Root, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f),
-                new Vector2(0f, -142f), new Vector2(600f, 34f), new Vector2(0.5f, 1f),
+                new Vector2(0f, -_lastTopStackBaseY), new Vector2(600f, 34f), new Vector2(0.5f, 1f),
                 targetCornerPx: 11f, fallbackOutline: new Color(1f, 0.48f, 0.18f, 0.92f));
             _hazardBannerBorder = _hazardBanner.GetComponent<Image>();
             _hazardBannerOutline = _hazardBanner.GetComponent<Outline>();
@@ -967,11 +1103,11 @@ namespace PlanetDiscover.Presentation.SquadBattle
             SetBestFit(_hazardBannerTxt, 10, 14);
             _hazardBanner.gameObject.SetActive(false);
 
-            // Toasts Alert0..4 (pilulas obsidian-gold com barra lateral colorida + icone!)
-            for (int i = 0; i < 5; i++)
+            // Toasts limitados a SquadTopHudRules.MaxVisibleAlerts
+            for (int i = 0; i < SquadTopHudRules.MaxVisibleAlerts; i++)
             {
                 var toastRt = Panel("Alert" + i, Root, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f),
-                    new Vector2(0f, -182f - i * 32f), new Vector2(640f, 28f), new Vector2(0.5f, 1f));
+                    new Vector2(0f, -_lastTopStackBaseY - i * 32f), new Vector2(640f, 28f), new Vector2(0.5f, 1f));
                 var bg = toastRt.GetComponent<Image>();
                 bg.color = new Color(0.055f, 0.047f, 0.035f, 0.90f);
                 bg.raycastTarget = false;
@@ -1003,9 +1139,9 @@ namespace PlanetDiscover.Presentation.SquadBattle
                 });
             }
 
-            // CenterHint toast pill
+            // CenterHint toast pill (com auto-fade)
             _centerHintPill = Panel("CenterHintPill", Root, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f),
-                new Vector2(0f, -96f), new Vector2(620f, 32f), new Vector2(0.5f, 1f));
+                new Vector2(0f, -_lastTopStackBaseY), new Vector2(620f, 32f), new Vector2(0.5f, 1f));
             var chImg = _centerHintPill.GetComponent<Image>();
             chImg.color = new Color(0.055f, 0.047f, 0.035f, 0.90f);
             chImg.raycastTarget = false;
@@ -1917,7 +2053,7 @@ namespace PlanetDiscover.Presentation.SquadBattle
 
         private void ToggleMusicVolumePopup()
         {
-            if (_musicPopup == null) return;
+            if (!SquadTopHudRules.ShowMusicVolumeButton || _musicPopup == null) return;
             bool next = !_musicPopup.gameObject.activeSelf;
             _musicPopup.gameObject.SetActive(next);
             if (next)
@@ -2182,7 +2318,7 @@ namespace PlanetDiscover.Presentation.SquadBattle
 
         private void LayoutTacticalBar(int visibleRelayCount)
         {
-            if (_tacticalBar == null) return;
+            if (!SquadTopHudRules.ShowTacticalBar || _tacticalBar == null) return;
             int relCount = Mathf.Max(0, visibleRelayCount);
             _lastVisibleRelayCount = relCount;
             float chipW = relCount <= 2
@@ -2638,6 +2774,13 @@ namespace PlanetDiscover.Presentation.SquadBattle
         private static string MenuButtonLabel() =>
             LocOr7("hud.menu", "MENU [ESC]", "MENU [ESC]", "MENU [ESC]", "菜单 [ESC]", "MENU [ESC]", "MENÜ [ESC]", "القائمة [ESC]");
 
+        private static string MenuButtonCompactLabel()
+        {
+            string full = MenuButtonLabel();
+            int bracket = full.IndexOf('[');
+            return bracket > 0 ? full.Substring(0, bracket).TrimEnd() : full;
+        }
+
         private static string OrbitalWord() =>
             LocOr7("cmd.orbital", "Orbital", "Orbital", "Orbital", "轨道", "Orbital", "Orbital", "مداري").ToUpperInvariant();
 
@@ -2758,25 +2901,34 @@ namespace PlanetDiscover.Presentation.SquadBattle
                 isTerraNovaActive: tnActive,
                 isBuildStripOpen: buildStripOpen);
 
-            // 1. TopBar
+            // 1. TopBar (minimalista obsidian-gold, h=42, largura dinamica centralizada)
             _lastTopH = layout.TopBar.Height;
+            _lastTopAvailW = layout.TopBar.Width;
             if (_topBar != null)
             {
-                _topBar.localScale = new Vector3(layout.TopBarScale, layout.TopBarScale, 1f);
-                _topBar.sizeDelta = new Vector2(TopBarBaseWidth, TopBarBaseHeight);
+                float barW = SquadTopHudRules.ComputeTopBarContentWidth(_lastShowWaveBadge, _lastShowIdleWorkersChip);
+                float topScale = Mathf.Clamp(_lastTopAvailW / Mathf.Max(1f, barW), 0.52f, 1f);
+                _topBar.localScale = new Vector3(topScale, topScale, 1f);
+                _topBar.sizeDelta = new Vector2(barW, SquadTopHudRules.TopBarHeight);
                 _topBar.anchoredPosition = new Vector2(0f, layout.TopBar.ToAnchoredTopY());
             }
 
-            // 2. Unified TacticalBar (y=52, h=34 -> total top chrome <= 86px em 16:9!)
+            // 2. Unified TacticalBar (oculta quando !SquadTopHudRules.ShowTacticalBar)
             if (_tacticalBar != null)
             {
-                float tacNaturalW = Mathf.Max(SquadHudLayoutMetrics.TacticalBarBaseWidth, _lastTacNaturalW);
-                float tacScale = Mathf.Clamp(layout.TacticalBar.Width / tacNaturalW, 0.50f, 1f);
-                _tacticalBar.localScale = new Vector3(tacScale, tacScale, 1f);
-                _tacticalBar.sizeDelta = new Vector2(tacNaturalW, TacticalBaseHeight);
-                _tacticalBar.anchoredPosition = new Vector2(layout.TacticalBar.ToCenterOffsetX(rootW), layout.TacticalBar.ToAnchoredTopY());
+                bool showTac = SquadTopHudRules.ShowTacticalBar && !layout.TacticalBar.IsEmpty;
+                if (_tacticalBar.gameObject.activeSelf != showTac)
+                    _tacticalBar.gameObject.SetActive(showTac);
+                if (showTac)
+                {
+                    float tacNaturalW = Mathf.Max(SquadHudLayoutMetrics.TacticalBarBaseWidth, _lastTacNaturalW);
+                    float tacScale = Mathf.Clamp(layout.TacticalBar.Width / tacNaturalW, 0.50f, 1f);
+                    _tacticalBar.localScale = new Vector3(tacScale, tacScale, 1f);
+                    _tacticalBar.sizeDelta = new Vector2(tacNaturalW, TacticalBaseHeight);
+                    _tacticalBar.anchoredPosition = new Vector2(layout.TacticalBar.ToCenterOffsetX(rootW), layout.TacticalBar.ToAnchoredTopY());
+                }
             }
-            _lastTacBottom = layout.TacticalBar.Bottom;
+            SetLastTopChromeBottom(layout.TacticalBar.IsEmpty ? layout.TopBar.Bottom : layout.TacticalBar.Bottom);
 
             // 3. 3 Floating Bottom Islands (Minimap / Selection / Command)
             float bezel = layout.MinimapBezel;
@@ -2825,7 +2977,7 @@ namespace PlanetDiscover.Presentation.SquadBattle
             // 4. HeroStrip & GlobalQueueBar (respeitando layout rail esquerdo sem invadir MinimapIsland!)
             float hScale = layout.HeroStripScale > 0.1f ? layout.HeroStripScale : 1f;
             _lastHeroScale = hScale;
-            float heroTopY = layout.TacticalBar.Bottom + SquadHudLayoutMetrics.RailTopGap;
+            float heroTopY = _lastTopChromeBottom + SquadHudLayoutMetrics.RailTopGap;
             for (int hi = 0; hi < _heroCards.Count; hi++)
             {
                 var hb = _heroCards[hi].btn;
@@ -2854,42 +3006,20 @@ namespace PlanetDiscover.Presentation.SquadBattle
                 }
             }
 
-            // 5. Status Chips, HazardBanner, Toasts & CenterHint (fora do rail esquerdo e direito)
-            float chipY = -(_lastTacBottom + 8f);
+            // 5. Status Chips, HazardBanner, Toasts & CenterHint (empilhamento limpo sem sobreposicao)
+            float chipY = -(_lastTopChromeBottom + 8f);
             if (_underAttackChip != null) _underAttackChip.anchoredPosition = new Vector2(-12f, chipY);
             if (_popCapWarnChip != null) _popCapWarnChip.anchoredPosition = new Vector2(-234f, chipY);
 
-            float centerOffsetX = layout.CenterHint.IsEmpty ? 0f : layout.CenterHint.ToCenterOffsetX(rootW);
-            float centerAvailW = layout.CenterHint.IsEmpty ? Mathf.Min(640f, rootW - 48f) : Mathf.Max(280f, layout.CenterHint.Width);
+            _lastCenterOffsetX = layout.CenterHint.IsEmpty ? 0f : layout.CenterHint.ToCenterOffsetX(rootW);
+            _lastCenterAvailW = layout.CenterHint.IsEmpty ? Mathf.Min(640f, rootW - 48f) : Mathf.Max(280f, layout.CenterHint.Width);
+            _lastCenterHintW = layout.CenterHint.IsEmpty ? Mathf.Min(620f, _lastCenterAvailW) : layout.CenterHint.Width;
+            _lastTopStackBaseY = (tnActive && !layout.TerraNovaEnemyBar.IsEmpty)
+                ? layout.TerraNovaEnemyBar.Bottom + SquadHudLayoutMetrics.CenterHintGap
+                : _lastTopChromeBottom + SquadHudLayoutMetrics.CenterHintGap;
+            PositionTopCenterStack();
 
-            float hazTopY = (tnActive ? _lastTacBottom + 54f : _lastTacBottom + 44f);
-            if (_hazardBanner != null)
-            {
-                _hazardBanner.sizeDelta = new Vector2(Mathf.Min(600f, centerAvailW), 34f);
-                _hazardBanner.anchoredPosition = new Vector2(centerOffsetX, -hazTopY);
-            }
-
-            float alertStartY = hazTopY + 42f;
-            for (int i = 0; i < _alertToasts.Count; i++)
-            {
-                var toast = _alertToasts[i];
-                if (toast == null || toast.Rt == null) continue;
-                float tw = Mathf.Min(640f, centerAvailW);
-                toast.Rt.sizeDelta = new Vector2(tw, 28f);
-                toast.Rt.anchoredPosition = new Vector2(centerOffsetX, -(alertStartY + i * 32f));
-                if (toast.Label != null) toast.Label.rectTransform.sizeDelta = new Vector2(tw - 42f, 28f);
-            }
-
-            if (_centerHintPill != null)
-            {
-                float chw = layout.CenterHint.IsEmpty ? Mathf.Min(620f, centerAvailW) : layout.CenterHint.Width;
-                float chy = layout.CenterHint.IsEmpty ? (_lastTacBottom + 8f) : layout.CenterHint.Top;
-                _centerHintPill.sizeDelta = new Vector2(chw, 32f);
-                _centerHintPill.anchoredPosition = new Vector2(centerOffsetX, -chy);
-                if (_centerHint != null) _centerHint.rectTransform.sizeDelta = new Vector2(Mathf.Max(120f, chw - 24f), 32f);
-            }
-
-            if (_musicPopup != null && _musicPopup.gameObject.activeSelf)
+            if (SquadTopHudRules.ShowMusicVolumeButton && _musicPopup != null && _musicPopup.gameObject.activeSelf)
                 AnchorMusicPopupUnderButton();
 
             if (_modal != null)
@@ -2903,6 +3033,57 @@ namespace PlanetDiscover.Presentation.SquadBattle
             ApplyBuildPaletteLayout(rootW, rootH);
 
             _lastTooltipRootW = -1f;
+        }
+
+        private void SetLastTopChromeBottom(float topChromeBottom)
+        {
+            _lastTopChromeBottom = topChromeBottom;
+            _lastTacBottom = topChromeBottom;
+        }
+
+        private void PositionTopCenterStack()
+        {
+            bool hazardActive = _hazardBanner != null && _hazardBanner.gameObject.activeSelf;
+            bool hintActive = _centerHintPill != null && _centerHintPill.gameObject.activeSelf;
+            float y = _lastTopStackBaseY;
+
+            if (_hazardBanner != null)
+            {
+                float hw = Mathf.Min(600f, _lastCenterAvailW);
+                _hazardBanner.sizeDelta = new Vector2(hw, 34f);
+                _hazardBanner.anchoredPosition = new Vector2(_lastCenterOffsetX, -y);
+                if (_hazardBannerTxt != null)
+                    _hazardBannerTxt.rectTransform.sizeDelta = new Vector2(Mathf.Max(120f, hw - 44f), 34f);
+                if (hazardActive)
+                    y += SquadTopHudRules.HazardBannerStackStep;
+            }
+
+            if (_centerHintPill != null)
+            {
+                float chw = _lastCenterHintW > 1f ? _lastCenterHintW : Mathf.Min(620f, _lastCenterAvailW);
+                _centerHintPill.sizeDelta = new Vector2(chw, 32f);
+                _centerHintPill.anchoredPosition = new Vector2(_lastCenterOffsetX, -y);
+                if (_centerHint != null)
+                    _centerHint.rectTransform.sizeDelta = new Vector2(Mathf.Max(120f, chw - 24f), 32f);
+            }
+
+            float alertStartY = SquadTopHudRules.ComputeAlertStackTopY(_lastTopStackBaseY, hazardActive, hintActive);
+            int maxAlerts = Mathf.Min(_alertToasts.Count, SquadTopHudRules.MaxVisibleAlerts);
+            for (int i = 0; i < _alertToasts.Count; i++)
+            {
+                var toast = _alertToasts[i];
+                if (toast == null || toast.Rt == null) continue;
+                if (i >= maxAlerts)
+                {
+                    if (toast.Go != null && toast.Go.activeSelf) toast.Go.SetActive(false);
+                    continue;
+                }
+                float tw = Mathf.Min(640f, _lastCenterAvailW);
+                toast.Rt.sizeDelta = new Vector2(tw, 28f);
+                toast.Rt.anchoredPosition = new Vector2(_lastCenterOffsetX, -(alertStartY + i * 32f));
+                if (toast.Label != null)
+                    toast.Label.rectTransform.sizeDelta = new Vector2(Mathf.Max(120f, tw - 42f), 28f);
+            }
         }
 
         private void ApplyGlobalQueueRowVisibility()
@@ -2943,14 +3124,14 @@ namespace PlanetDiscover.Presentation.SquadBattle
         private void RefreshStaticLocalization()
         {
             _lastLang = ActiveLang;
-            if (_menuTxt != null) _menuTxt.text = MenuButtonLabel();
-            if (_quickBuildTxt != null) _quickBuildTxt.text = "[B] " + QuickBuildWord();
+            if (_menuTxt != null) _menuTxt.text = MenuButtonCompactLabel();
+            if (_quickBuildTxt != null && SquadTopHudRules.ShowTacticalBar) _quickBuildTxt.text = "[B] " + QuickBuildWord();
             if (_cmdPrevTxt != null) _cmdPrevTxt.text = CmdPrevLabel();
             if (_cmdNextTxt != null) _cmdNextTxt.text = CmdNextLabel();
             if (_globalQueueTitleTxt != null) _globalQueueTitleTxt.text = GlobalQueueTitleText();
             if (_globalQueueEmptyTxt != null) _globalQueueEmptyTxt.text = GlobalQueueEmptyText();
-            if (_musicPopupTitleTxt != null) _musicPopupTitleTxt.text = MusicLabelText();
-            if (_popCapWarnTxt != null) _popCapWarnTxt.text = SupplyFullText();
+            if (_musicPopupTitleTxt != null && SquadTopHudRules.ShowMusicVolumeButton) _musicPopupTitleTxt.text = MusicLabelText();
+            if (_popCapWarnTxt != null && SquadTopHudRules.ShowPopCapWarnChip) _popCapWarnTxt.text = SupplyFullText();
             if (_underAttackTxt != null) _underAttackTxt.text = UnderAttackChipText(_lastUnderAttackCount);
             RefreshTelemetryLabelsLocalization();
             _hasBadgeCache = false;
@@ -2985,10 +3166,18 @@ namespace PlanetDiscover.Presentation.SquadBattle
             _lastWaveNum = nextWaveNum;
             _lastWaveSec = secondsLeft;
             _lastWaveLane = laneLabel ?? "";
-            if (_waveBadge == null) return;
+
+            bool showWave = SquadTopHudRules.ShowManualWaveBadge || SquadTopHudRules.ShouldShowWaveBadge(active, nextWaveNum, secondsLeft);
+            if (showWave != _lastShowWaveBadge)
+            {
+                _lastShowWaveBadge = showWave;
+                LayoutTopBarCompact();
+            }
+
+            if (!showWave || _waveBadge == null) return;
             int sec = Mathf.CeilToInt(Mathf.Max(0f, secondsLeft));
             _waveBadge.text = active
-                ? $"{LocOr7("hud.wave", "Wave", "Onda", "Vaga", "波次", "Vague", "Welle", "موجة")} #{nextWaveNum} ({sec}s | {_lastWaveLane})"
+                ? $"#{nextWaveNum} \u00B7 {sec}s"
                 : LocOr7("hud.waves_manual", "Waves: Manual", "Ondas: Manual", "Vagas: Manual", "波次：手动", "Vagues : Manuel", "Wellen: Manuell", "الموجات: يدوي");
         }
 
@@ -3095,107 +3284,114 @@ namespace PlanetDiscover.Presentation.SquadBattle
             if (OnPauseToggled == null && sim.Paused != _isGamePaused)
                 SetMatchClockControls(_currentGameSpeed, sim.Paused);
 
-            string relayWord = RelayWord();
-            int relayCount = sim.Relays != null ? sim.Relays.Count : 0;
-            EnsureRelayChipCount(relayCount);
-            if (relayCount != _lastVisibleRelayCount)
-                LayoutTacticalBar(relayCount);
-
-            for (int i = 0; i < _relayBg.Count; i++)
+            if (SquadTopHudRules.ShowTacticalBar)
             {
-                if (_relayBg[i] == null || _relayTxt[i] == null) continue;
-                bool exists = i < relayCount;
-                _relayBg[i].gameObject.SetActive(exists);
-                if (!exists) continue;
-                var r = sim.Relays[i];
-                string ownerLabel;
-                Color bg, txtCol, borderCol;
-                if (r.Contested)
+                string relayWord = RelayWord();
+                int relayCount = sim.Relays != null ? sim.Relays.Count : 0;
+                EnsureRelayChipCount(relayCount);
+                if (relayCount != _lastVisibleRelayCount)
+                    LayoutTacticalBar(relayCount);
+
+                for (int i = 0; i < _relayBg.Count; i++)
                 {
-                    ownerLabel = RelayOwnerContest();
-                    bg = ObsidianAmber;
-                    txtCol = GoldBorderBright;
-                    borderCol = new Color(1f, 0.78f, 0.25f, 0.94f);
+                    if (_relayBg[i] == null || _relayTxt[i] == null) continue;
+                    bool exists = i < relayCount;
+                    _relayBg[i].gameObject.SetActive(exists);
+                    if (!exists) continue;
+                    var r = sim.Relays[i];
+                    string ownerLabel;
+                    Color bg, txtCol, borderCol;
+                    if (r.Contested)
+                    {
+                        ownerLabel = RelayOwnerContest();
+                        bg = ObsidianAmber;
+                        txtCol = GoldBorderBright;
+                        borderCol = new Color(1f, 0.78f, 0.25f, 0.94f);
+                    }
+                    else if (r.Owner == human)
+                    {
+                        ownerLabel = "ANU";
+                        bg = ObsidianActive;
+                        txtCol = EmeraldActive;
+                        borderCol = new Color(0.32f, 0.96f, 0.68f, 0.88f);
+                    }
+                    else if (r.Owner != SquadFaction.Neutral)
+                    {
+                        ownerLabel = RelayOwnerArchon();
+                        bg = ObsidianDanger;
+                        txtCol = CrimsonDanger;
+                        borderCol = CrimsonDanger;
+                    }
+                    else
+                    {
+                        int pct = Mathf.RoundToInt(Mathf.Clamp01(r.CaptureProgress01) * 100f);
+                        ownerLabel = pct > 0 ? $"{pct}%" : RelayOwnerNeutral();
+                        bg = ObsidianDeep;
+                        txtCol = GoldText;
+                        borderCol = GoldBorder;
+                    }
+                    _relayBg[i].color = bg;
+                    if (i < _relayOutline.Count && _relayOutline[i] != null)
+                        _relayOutline[i].effectColor = borderCol;
+                    _relayTxt[i].color = txtCol;
+                    _relayTxt[i].text = $"{relayWord} {RelayShortName(i)}: {ownerLabel}";
                 }
-                else if (r.Owner == human)
+
+                if (_orbitalBg != null && _orbitalTxt != null)
                 {
-                    ownerLabel = "ANU";
-                    bg = ObsidianActive;
-                    txtCol = EmeraldActive;
-                    borderCol = new Color(0.32f, 0.96f, 0.68f, 0.88f);
+                    bool ready = sim.CanCallOrbitalStrike(human);
+                    float rem = sim.GetOrbitalStrikeCooldownRemaining(human);
+                    if (orbitalStrikeArmed)
+                    {
+                        _orbitalBg.color = ObsidianAmber;
+                        if (_orbitalOutline != null) _orbitalOutline.effectColor = GoldBorderBright;
+                        _orbitalTxt.color = GoldBorderBright;
+                        _orbitalTxt.text = LocOr7("tactical.orbital_targeting", "[O] TARGETING", "[O] MIRA ATIVA", "[O] MIRA ATIVA", "[O] 瞄准中", "[O] CIBLAGE", "[O] ZIELEN", "[O] تصويب");
+                    }
+                    else if (ready)
+                    {
+                        _orbitalBg.color = ObsidianDeep;
+                        if (_orbitalOutline != null) _orbitalOutline.effectColor = CyanTelemetry;
+                        _orbitalTxt.color = CyanTelemetry;
+                        string readyWord = LocOr7("tactical.orbital_ready", "READY", "PRONTO", "PRONTO", "就绪", "PRÊT", "BEREIT", "جاهز");
+                        _orbitalTxt.text = $"[O] {readyWord}";
+                    }
+                    else
+                    {
+                        _orbitalBg.color = ObsidianDeep;
+                        if (_orbitalOutline != null) _orbitalOutline.effectColor = GoldBorderDim;
+                        _orbitalTxt.color = MutedSlate;
+                        _orbitalTxt.text = $"[O] {Mathf.CeilToInt(rem)}s";
+                    }
                 }
-                else if (r.Owner != SquadFaction.Neutral)
+
+                if (_attackMoveBg != null && _attackMoveTxt != null)
                 {
-                    ownerLabel = RelayOwnerArchon();
-                    bg = ObsidianDanger;
-                    txtCol = CrimsonDanger;
-                    borderCol = CrimsonDanger;
+                    _attackMoveBg.color = attackMoveActive ? ObsidianDanger : ObsidianDeep;
+                    if (_attackMoveOutline != null)
+                        _attackMoveOutline.effectColor = attackMoveActive ? CrimsonDanger : new Color(1f, 0.58f, 0.30f, 0.62f);
+                    _attackMoveTxt.color = attackMoveActive ? new Color(1f, 0.90f, 0.62f) : new Color(1f, 0.76f, 0.48f);
+                    _attackMoveTxt.text = AttackMoveBtnLabel(attackMoveActive);
                 }
-                else
+
+                if (selection != null)
                 {
-                    int pct = Mathf.RoundToInt(Mathf.Clamp01(r.CaptureProgress01) * 100f);
-                    ownerLabel = pct > 0 ? $"{pct}%" : RelayOwnerNeutral();
-                    bg = ObsidianDeep;
-                    txtCol = GoldText;
-                    borderCol = GoldBorder;
+                    for (int gi = 0; gi < ControlGroupCount; gi++)
+                    {
+                        if (_groupBg[gi] == null || _groupTxt[gi] == null) continue;
+                        int groupNum = gi < 9 ? gi + 1 : 0;
+                        int cnt = selection.Group(groupNum).Count;
+                        _groupBg[gi].color = cnt > 0 ? ObsidianAmber : ObsidianDeep;
+                        if (_groupOutline[gi] != null)
+                            _groupOutline[gi].effectColor = cnt > 0 ? GoldBorder : GoldBorderDim;
+                        _groupTxt[gi].color = cnt > 0 ? GoldText : MutedSlate;
+                        _groupTxt[gi].text = $"{groupNum}:{cnt}";
+                    }
                 }
-                _relayBg[i].color = bg;
-                if (i < _relayOutline.Count && _relayOutline[i] != null)
-                    _relayOutline[i].effectColor = borderCol;
-                _relayTxt[i].color = txtCol;
-                _relayTxt[i].text = $"{relayWord} {RelayShortName(i)}: {ownerLabel}";
             }
-
-            if (_orbitalBg != null && _orbitalTxt != null)
+            else if (sim.Relays != null)
             {
-                bool ready = sim.CanCallOrbitalStrike(human);
-                float rem = sim.GetOrbitalStrikeCooldownRemaining(human);
-                if (orbitalStrikeArmed)
-                {
-                    _orbitalBg.color = ObsidianAmber;
-                    if (_orbitalOutline != null) _orbitalOutline.effectColor = GoldBorderBright;
-                    _orbitalTxt.color = GoldBorderBright;
-                    _orbitalTxt.text = LocOr7("tactical.orbital_targeting", "[O] TARGETING", "[O] MIRA ATIVA", "[O] MIRA ATIVA", "[O] 瞄准中", "[O] CIBLAGE", "[O] ZIELEN", "[O] تصويب");
-                }
-                else if (ready)
-                {
-                    _orbitalBg.color = ObsidianDeep;
-                    if (_orbitalOutline != null) _orbitalOutline.effectColor = CyanTelemetry;
-                    _orbitalTxt.color = CyanTelemetry;
-                    string readyWord = LocOr7("tactical.orbital_ready", "READY", "PRONTO", "PRONTO", "就绪", "PRÊT", "BEREIT", "جاهز");
-                    _orbitalTxt.text = $"[O] {readyWord}";
-                }
-                else
-                {
-                    _orbitalBg.color = ObsidianDeep;
-                    if (_orbitalOutline != null) _orbitalOutline.effectColor = GoldBorderDim;
-                    _orbitalTxt.color = MutedSlate;
-                    _orbitalTxt.text = $"[O] {Mathf.CeilToInt(rem)}s";
-                }
-            }
-
-            if (_attackMoveBg != null && _attackMoveTxt != null)
-            {
-                _attackMoveBg.color = attackMoveActive ? ObsidianDanger : ObsidianDeep;
-                if (_attackMoveOutline != null)
-                    _attackMoveOutline.effectColor = attackMoveActive ? CrimsonDanger : new Color(1f, 0.58f, 0.30f, 0.62f);
-                _attackMoveTxt.color = attackMoveActive ? new Color(1f, 0.90f, 0.62f) : new Color(1f, 0.76f, 0.48f);
-                _attackMoveTxt.text = AttackMoveBtnLabel(attackMoveActive);
-            }
-
-            if (selection != null)
-            {
-                for (int gi = 0; gi < ControlGroupCount; gi++)
-                {
-                    if (_groupBg[gi] == null || _groupTxt[gi] == null) continue;
-                    int groupNum = gi < 9 ? gi + 1 : 0;
-                    int cnt = selection.Group(groupNum).Count;
-                    _groupBg[gi].color = cnt > 0 ? ObsidianAmber : ObsidianDeep;
-                    if (_groupOutline[gi] != null)
-                        _groupOutline[gi].effectColor = cnt > 0 ? GoldBorder : GoldBorderDim;
-                    _groupTxt[gi].color = cnt > 0 ? GoldText : MutedSlate;
-                    _groupTxt[gi].text = $"{groupNum}:{cnt}";
-                }
+                _lastVisibleRelayCount = sim.Relays.Count;
             }
 
             if (_underAttackChip != null && _underAttackTxt != null)
@@ -3217,7 +3413,12 @@ namespace PlanetDiscover.Presentation.SquadBattle
             if (_hazardBanner != null && _hazardBannerTxt != null)
             {
                 bool showHazard = sim.BiomeHazardTelegraphActive && sim.ActiveHazardKind != SquadBiomeHazardKind.None;
-                _hazardBanner.gameObject.SetActive(showHazard);
+                bool wasHazard = _hazardBanner.gameObject.activeSelf;
+                if (wasHazard != showHazard)
+                {
+                    _hazardBanner.gameObject.SetActive(showHazard);
+                    PositionTopCenterStack();
+                }
                 if (showHazard)
                 {
                     float pulse = 0.5f + 0.5f * Mathf.Sin(Time.unscaledTime * 10f);
@@ -3349,10 +3550,11 @@ namespace PlanetDiscover.Presentation.SquadBattle
                 _supply.text = $"{supplyUsed}/{supplyCap}";
                 _supply.color = popFull ? CrimsonDanger : IvoryText;
             }
-            if (_popCapWarnChip != null && _popCapWarnChip.gameObject.activeSelf != popFull)
-                _popCapWarnChip.gameObject.SetActive(popFull);
+            bool showPopWarn = SquadTopHudRules.ShowPopCapWarnChip && popFull;
+            if (_popCapWarnChip != null && _popCapWarnChip.gameObject.activeSelf != showPopWarn)
+                _popCapWarnChip.gameObject.SetActive(showPopWarn);
 
-            if (_upkeepTxt != null && _upkeepBg != null)
+            if (SquadTopHudRules.ShowUpkeepBadge && _upkeepTxt != null && _upkeepBg != null)
             {
                 int pct = Mathf.RoundToInt(Mathf.Clamp01(upkeepMultiplier) * 100f);
                 bool upkeepEnabled = _lastTacticalSim != null
@@ -3394,24 +3596,45 @@ namespace PlanetDiscover.Presentation.SquadBattle
                 }
             }
 
-            int totalSec = Mathf.Max(0, Mathf.FloorToInt(seconds));
-            if (_clock != null) _clock.text = $"{totalSec / 3600:00}:{(totalSec % 3600) / 60:00}:{totalSec % 60:00}";
-            if (_idleWorkers != null)
+            if (SquadTopHudRules.ShowClockInTopBar && _clock != null)
             {
-                _idleWorkers.text = IdleWorkersText(idleWorkers);
-                _idleWorkers.color = idleWorkers > 0 ? GoldBorderBright : MutedSlate;
+                int totalSec = Mathf.Max(0, Mathf.FloorToInt(seconds));
+                _clock.text = $"{totalSec / 3600:00}:{(totalSec % 3600) / 60:00}:{totalSec % 60:00}";
             }
-            if (_idleBg != null) _idleBg.color = idleWorkers > 0 ? ObsidianAmber : ObsidianDeep;
-            if (_idleOutline != null) _idleOutline.effectColor = idleWorkers > 0 ? GoldBorderBright : GoldBorderDim;
-            if (_armyText != null) _armyText.text = ArmyCountText(armyCount);
-            if (_armyBg != null) _armyBg.color = ObsidianDeep;
-            if (_armyOutline != null) _armyOutline.effectColor = armyCount > 0 ? GoldBorder : GoldBorderDim;
+
+            bool showIdle = SquadTopHudRules.ShowZeroIdleWorkers || SquadTopHudRules.ShouldShowIdleWorkersChip(idleWorkers);
+            if (showIdle != _lastShowIdleWorkersChip)
+            {
+                _lastShowIdleWorkersChip = showIdle;
+                LayoutTopBarCompact();
+            }
+            if (showIdle)
+            {
+                if (_idleWorkers != null)
+                {
+                    _idleWorkers.text = idleWorkers.ToString();
+                    _idleWorkers.color = idleWorkers > 0 ? GoldBorderBright : MutedSlate;
+                }
+                if (_idleBg != null) _idleBg.color = idleWorkers > 0 ? ObsidianAmber : ObsidianDeep;
+                if (_idleOutline != null) _idleOutline.effectColor = idleWorkers > 0 ? GoldBorderBright : GoldBorderDim;
+            }
+
+            if (SquadTopHudRules.ShowSelectArmyButton)
+            {
+                if (_armyText != null) _armyText.text = ArmyCountText(armyCount);
+                if (_armyBg != null) _armyBg.color = ObsidianDeep;
+                if (_armyOutline != null) _armyOutline.effectColor = armyCount > 0 ? GoldBorder : GoldBorderDim;
+            }
         }
 
         public void PushAlert(string text, Color? color = null)
         {
-            if (string.IsNullOrEmpty(text) || _alertToasts.Count == 0) return;
-            for (int i = _alertToasts.Count - 1; i > 0; i--)
+            int maxAlerts = Mathf.Min(_alertToasts.Count, SquadTopHudRules.MaxVisibleAlerts);
+            if (string.IsNullOrEmpty(text) || maxAlerts <= 0) return;
+            for (int i = _alertToasts.Count - 1; i >= maxAlerts; i--)
+                if (_alertToasts[i] != null && _alertToasts[i].Go != null && _alertToasts[i].Go.activeSelf)
+                    _alertToasts[i].Go.SetActive(false);
+            for (int i = maxAlerts - 1; i > 0; i--)
             {
                 var prev = _alertToasts[i - 1];
                 var cur = _alertToasts[i];
@@ -3449,15 +3672,24 @@ namespace PlanetDiscover.Presentation.SquadBattle
                 first.Icon.color = accent;
             }
             first.Go.SetActive(true);
+            PositionTopCenterStack();
             if (IsEndScreenOpen && first.Rt != null)
                 first.Rt.SetAsLastSibling();
         }
 
         public void SetCenterHint(string text)
         {
+            bool hasText = !string.IsNullOrEmpty(text);
             if (_centerHint != null) _centerHint.text = text ?? "";
             if (_centerHintPill != null)
-                _centerHintPill.gameObject.SetActive(!string.IsNullOrEmpty(text));
+            {
+                bool wasActive = _centerHintPill.gameObject.activeSelf;
+                _centerHintPill.gameObject.SetActive(hasText);
+                if (_centerHintGroup != null) _centerHintGroup.alpha = hasText ? 1f : 0f;
+                _centerHintExpireAt = hasText ? Time.unscaledTime + SquadTopHudRules.CenterHintAutoFadeSeconds : 0f;
+                if (wasActive != hasText)
+                    PositionTopCenterStack();
+            }
         }
 
         public void SetSelectionBox(bool on, Vector2 a, Vector2 b)
@@ -4696,15 +4928,18 @@ namespace PlanetDiscover.Presentation.SquadBattle
 
         private void RefreshEconomyTelemetry()
         {
-            if (_lastTacticalSim == null || (_mineralsRate == null && _metalsRate == null && _organicRate == null)) return;
+            if (_lastTacticalSim == null) return;
             var econ = SquadTechTreeAndCounterRules.ComputeEconomy(_lastTacticalSim, _lastTacticalHuman);
             if (econ == null) return;
             _lastEconSnap = econ;
-            if (_mineralsRate != null) _mineralsRate.text = $"+{econ.MineralsPerMin}/m";
-            if (_metalsRate != null) _metalsRate.text = $"+{econ.MetalsPerMin}/m";
-            if (_organicRate != null)
-                _organicRate.text = econ.ActiveOrganicMiners > 0 ? $"+{econ.OrganicPerMin}/m ({econ.ActiveOrganicMiners})" : $"+{econ.OrganicPerMin}/m";
-            if (_hasResourcesState && _upkeepTxt != null)
+            if (SquadTopHudRules.ShowSubRatesInTopBar)
+            {
+                if (_mineralsRate != null) _mineralsRate.text = $"+{econ.MineralsPerMin}/m";
+                if (_metalsRate != null) _metalsRate.text = $"+{econ.MetalsPerMin}/m";
+                if (_organicRate != null)
+                    _organicRate.text = econ.ActiveOrganicMiners > 0 ? $"+{econ.OrganicPerMin}/m ({econ.ActiveOrganicMiners})" : $"+{econ.OrganicPerMin}/m";
+            }
+            if (SquadTopHudRules.ShowUpkeepBadge && _hasResourcesState && _upkeepTxt != null)
             {
                 int pct = Mathf.RoundToInt(Mathf.Clamp01(econ.UpkeepMultiplier) * 100f);
                 bool keepCallerLabel = !string.IsNullOrWhiteSpace(_lastUpkeepBandLabel) && econ.SupplyUsed == _lastSupplyUsed;
@@ -4778,9 +5013,26 @@ namespace PlanetDiscover.Presentation.SquadBattle
                 RefreshEconomyTelemetry();
             }
 
+            // Auto-fade do CenterHintPill
+            if (_centerHintPill != null && _centerHintPill.gameObject.activeSelf)
+            {
+                float remaining = _centerHintExpireAt - now;
+                if (remaining <= 0f)
+                {
+                    _centerHintPill.gameObject.SetActive(false);
+                    if (_centerHint != null) _centerHint.text = "";
+                    if (_centerHintGroup != null) _centerHintGroup.alpha = 0f;
+                    PositionTopCenterStack();
+                }
+                else if (_centerHintGroup != null)
+                {
+                    _centerHintGroup.alpha = remaining < 0.45f ? Mathf.Clamp01(remaining / 0.45f) : 1f;
+                }
+            }
+
             // Pulso em chips de aviso e herois com level-up
             float pulse = 0.5f + 0.5f * Mathf.Sin(now * 6.8f);
-            if (_popCapWarnChip != null && _popCapWarnChip.gameObject.activeSelf && _popCapWarnOutline != null)
+            if (SquadTopHudRules.ShowPopCapWarnChip && _popCapWarnChip != null && _popCapWarnChip.gameObject.activeSelf && _popCapWarnOutline != null)
             {
                 _popCapWarnOutline.effectColor = Color.Lerp(new Color(0.95f, 0.44f, 0.16f, 0.72f), GoldBorderBright, pulse);
                 if (_popCapWarnBg != null) _popCapWarnBg.color = Color.Lerp(ObsidianFill, ObsidianAmber, pulse * 0.65f);
@@ -4798,11 +5050,17 @@ namespace PlanetDiscover.Presentation.SquadBattle
                 hc.outline.effectColor = Color.Lerp(GoldBorder, GoldBorderBright, pulse);
             }
 
-            // Fade dos toast pills Alert0..4
+            // Fade dos toast pills ativos (limitados a SquadTopHudRules.MaxVisibleAlerts)
+            int maxAlerts = Mathf.Min(_alertToasts.Count, SquadTopHudRules.MaxVisibleAlerts);
             for (int i = 0; i < _alertToasts.Count; i++)
             {
                 var toast = _alertToasts[i];
                 if (toast == null || !toast.Go.activeSelf) continue;
+                if (i >= maxAlerts)
+                {
+                    toast.Go.SetActive(false);
+                    continue;
+                }
                 float age = now - toast.SpawnTime;
                 float a = Mathf.Clamp01(1f - (age - 4f) / 1.5f);
                 if (a <= 0.005f) toast.Go.SetActive(false);
@@ -4987,6 +5245,16 @@ namespace PlanetDiscover.Presentation.SquadBattle
                 {
                     string lbl = LocOr7("res.supply", "Supply", "Suprimento", "Suprimento", "补给", "Ravit.", "Versorg.", "الإمداد");
                     tip = $"<b>{lbl}</b>\n{_lastSupplyUsed} / {_lastSupplyCap}";
+                    if (_lastEconSnap != null)
+                    {
+                        int pct = Mathf.RoundToInt(Mathf.Clamp01(_lastEconSnap.UpkeepMultiplier) * 100f);
+                        string bandName = UpkeepBandLoc(_lastEconSnap.UpkeepBandIndex);
+                        string rangeLbl = _lastEconSnap.UpkeepEnabled && !string.IsNullOrEmpty(_lastEconSnap.UpkeepBandLabel)
+                            ? $" ({_lastEconSnap.UpkeepBandLabel})"
+                            : "";
+                        string upkeepLbl = LocOr7("hud.upkeep_label", "Upkeep", "Manutenção", "Manutenção", "维护", "Entretien", "Unterhalt", "الصيانة");
+                        tip += $"\n{upkeepLbl}: {pct}% {bandName}{rangeLbl}";
+                    }
                     tipIcon = LoadTextureCached(PcIconsRoot + "icon_pc_supply");
                     anchorRt = _supplyHoverRect;
                 }
@@ -5017,7 +5285,10 @@ namespace PlanetDiscover.Presentation.SquadBattle
                 }
                 else if (IsRectHovered(_waveHoverRect, mp))
                 {
-                    tip = $"<b>{(_waveBadge != null ? _waveBadge.text : "")}</b>";
+                    int sec = Mathf.CeilToInt(Mathf.Max(0f, _lastWaveSec));
+                    string waveWord = LocOr7("hud.wave", "Wave", "Onda", "Vaga", "波次", "Vague", "Welle", "موجة");
+                    string laneSuffix = string.IsNullOrEmpty(_lastWaveLane) ? "" : $" \u00B7 {_lastWaveLane}";
+                    tip = $"<b>{waveWord} #{_lastWaveNum}</b>\n{sec}s{laneSuffix}";
                     tipIcon = LoadTextureCached(PcIconsRoot + "icon_pc_wave");
                     anchorRt = _waveHoverRect;
                 }
@@ -5066,7 +5337,7 @@ namespace PlanetDiscover.Presentation.SquadBattle
             }
 
             // 7. TacticalBar quick conquest pills (mostra nome completo localizado!)
-            if (tip == null)
+            if (tip == null && SquadTopHudRules.ShowTacticalBar)
             {
                 string[] cqIcons =
                 {
