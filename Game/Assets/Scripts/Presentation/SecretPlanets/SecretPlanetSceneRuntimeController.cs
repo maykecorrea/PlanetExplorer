@@ -118,7 +118,7 @@ namespace PlanetDiscover.Presentation.SecretPlanets
         }
     }
 
-    public sealed class SecretPlanetSceneRuntimeController : MonoBehaviour
+    public sealed class SecretPlanetSceneRuntimeController : MonoBehaviour, IKharDunMapWalkTargetSource
     {
         private const string ModalOwnerKey = "secret_planet_modal";
         private const string SecretIconsRoot = "Textures/UI/SecretPlanets/Icons/";
@@ -220,6 +220,12 @@ namespace PlanetDiscover.Presentation.SecretPlanets
         private GameplayUiRuntime _gameplayUi;
         private KharDunHudMinimap _minimap;
         private SecretPlanetMinimapSceneSource _minimapSource;
+        private readonly List<NavPoint> _mapWalkPath = new List<NavPoint>();
+        private int _mapWalkIndex;
+        private bool _hasMapWalkTarget;
+        private float _mapWalkDestX;
+        private float _mapWalkDestZ;
+        private float _mapWalkStuckTimer;
 
         private sealed class ActiveCastVfx
         {
@@ -622,6 +628,7 @@ namespace PlanetDiscover.Presentation.SecretPlanets
 
         private void ResetEncounterState()
         {
+            ClearMapWalkTarget();
             _sceneClock = 0f;
             _strikeCd = 0f;
             _burstCd = 0f;
@@ -1522,6 +1529,7 @@ namespace PlanetDiscover.Presentation.SecretPlanets
 
         private void DestroyHeroActor()
         {
+            ClearMapWalkTarget();
             if (_heroActor != null)
             {
                 DestroySafe(_heroActor.gameObject);
@@ -2324,6 +2332,7 @@ namespace PlanetDiscover.Presentation.SecretPlanets
         {
             if (CurrentSpec == null) return;
 
+            ClearMapWalkTarget();
             // Derrota real: reseta o Guardião, recua o herói à entrada e concede breve janela de recuperação/invulnerabilidade.
             GuardianHp = GuardianMaxHp;
             HeroResonance = HeroMaxResonance;
@@ -2405,6 +2414,146 @@ namespace PlanetDiscover.Presentation.SecretPlanets
             }
         }
 
+        public bool TryNavigateToWorldPoint(float worldX, float worldZ)
+        {
+            if (_heroActor == null || CurrentSpec == null) return false;
+            if (_modalOpen || _conquestLaunched || SquadBattleLauncher.IsActive || UIInputBlocker.IsModalOpen) return false;
+            if (_gameplayUi != null && (_gameplayUi.IsGameplayMenuOpen() || _gameplayUi.IsSettingsOpen())) return false;
+
+            WalkGridNavGraph nav = _minimapSource != null ? _minimapSource.Nav : null;
+            if (nav == null) return false;
+            if (!MapDoubleClickWalkRules.TryResolveGridDestination(
+                nav,
+                worldX,
+                worldZ,
+                MapDoubleClickWalkRules.DefaultSnapRadiusCells,
+                out float resolvedX,
+                out float resolvedZ))
+            {
+                return false;
+            }
+
+            _mapWalkPath.Clear();
+            bool hasPath = nav.FindPathWorld(
+                _heroActor.position.x,
+                _heroActor.position.z,
+                resolvedX,
+                resolvedZ,
+                _mapWalkPath,
+                MapDoubleClickWalkRules.DefaultSnapRadiusCells);
+
+            if (!hasPath || _mapWalkPath.Count == 0)
+            {
+                _mapWalkPath.Clear();
+                nav.WorldToCell(resolvedX, resolvedZ, out int gx, out int gy);
+                float ry = SecretPlanetSceneCatalog.SampleFloorY(CurrentSpec, resolvedX, resolvedZ);
+                _mapWalkPath.Add(new NavPoint(resolvedX, ry, resolvedZ, gx, gy));
+            }
+
+            _mapWalkIndex = 0;
+            while (_mapWalkIndex < _mapWalkPath.Count - 1)
+            {
+                NavPoint wp = _mapWalkPath[_mapWalkIndex];
+                if (!MapDoubleClickWalkRules.HasArrivedXZ(
+                    _heroActor.position.x,
+                    _heroActor.position.z,
+                    wp.X,
+                    wp.Z,
+                    MapDoubleClickWalkRules.DefaultArrivalDistanceMeters))
+                {
+                    break;
+                }
+                _mapWalkIndex++;
+            }
+
+            _mapWalkDestX = resolvedX;
+            _mapWalkDestZ = resolvedZ;
+            _mapWalkStuckTimer = 0f;
+            _hasMapWalkTarget = true;
+
+            if (MapDoubleClickWalkRules.HasArrivedXZ(
+                _heroActor.position.x,
+                _heroActor.position.z,
+                _mapWalkDestX,
+                _mapWalkDestZ,
+                MapDoubleClickWalkRules.DefaultArrivalDistanceMeters))
+            {
+                ClearMapWalkTarget();
+            }
+            return true;
+        }
+
+        public bool TryGetActiveWalkDestination(out float worldX, out float worldZ)
+        {
+            if (_hasMapWalkTarget)
+            {
+                worldX = _mapWalkDestX;
+                worldZ = _mapWalkDestZ;
+                return true;
+            }
+            worldX = 0f;
+            worldZ = 0f;
+            return false;
+        }
+
+        private void ClearMapWalkTarget()
+        {
+            _hasMapWalkTarget = false;
+            _mapWalkPath.Clear();
+            _mapWalkIndex = 0;
+            _mapWalkDestX = 0f;
+            _mapWalkDestZ = 0f;
+            _mapWalkStuckTimer = 0f;
+        }
+
+        private Vector3 ComputeMapWalkWishDirection(Vector3 cur)
+        {
+            if (!_hasMapWalkTarget) return Vector3.zero;
+            if (MapDoubleClickWalkRules.HasArrivedXZ(
+                cur.x,
+                cur.z,
+                _mapWalkDestX,
+                _mapWalkDestZ,
+                MapDoubleClickWalkRules.DefaultArrivalDistanceMeters))
+            {
+                ClearMapWalkTarget();
+                return Vector3.zero;
+            }
+
+            while (_mapWalkIndex < _mapWalkPath.Count - 1)
+            {
+                NavPoint wp = _mapWalkPath[_mapWalkIndex];
+                if (!MapDoubleClickWalkRules.HasArrivedXZ(
+                    cur.x,
+                    cur.z,
+                    wp.X,
+                    wp.Z,
+                    MapDoubleClickWalkRules.DefaultArrivalDistanceMeters))
+                {
+                    break;
+                }
+                _mapWalkIndex++;
+            }
+
+            float targetX = _mapWalkIndex < _mapWalkPath.Count - 1
+                ? _mapWalkPath[_mapWalkIndex].X
+                : _mapWalkDestX;
+            float targetZ = _mapWalkIndex < _mapWalkPath.Count - 1
+                ? _mapWalkPath[_mapWalkIndex].Z
+                : _mapWalkDestZ;
+
+            float dx = targetX - cur.x;
+            float dz = targetZ - cur.z;
+            float sqr = dx * dx + dz * dz;
+            if (sqr < 1e-6f)
+            {
+                ClearMapWalkTarget();
+                return Vector3.zero;
+            }
+            float inv = 1f / Mathf.Sqrt(sqr);
+            return new Vector3(dx * inv, 0f, dz * inv);
+        }
+
         private void TickLocomotion(float dt)
         {
             bool keysBlocked = UIInputBlocker.AreGameplayKeysBlocked;
@@ -2415,14 +2564,39 @@ namespace PlanetDiscover.Presentation.SecretPlanets
             float speed = isMounted
                 ? TerraNovaLocomotionRules.ComputeEffectiveSpeedMetersPerSec(false, false, sprint, 1f, 1f, _session.ActiveMountSpeedMetersPerSec)
                 : HeroMoveSpeed * (sprint ? TerraNovaLocomotionRules.UnifiedHeroSprintMultiplier : 1.0f);
-            Vector3 wish = move.sqrMagnitude > 0.01f
-                ? (Quaternion.Euler(0f, OrbitYawDegrees, 0f) * new Vector3(move.x, 0f, move.y)).normalized
-                : Vector3.zero;
 
             Vector3 cur = _heroActor.position;
+            Vector3 wish;
+            bool followingMapWalk = false;
+            if (move.sqrMagnitude > 0.01f)
+            {
+                if (_hasMapWalkTarget)
+                    ClearMapWalkTarget();
+                wish = (Quaternion.Euler(0f, OrbitYawDegrees, 0f) * new Vector3(move.x, 0f, move.y)).normalized;
+            }
+            else if (_hasMapWalkTarget)
+            {
+                wish = ComputeMapWalkWishDirection(cur);
+                followingMapWalk = wish.sqrMagnitude > 0.001f;
+            }
+            else
+            {
+                wish = Vector3.zero;
+            }
+
             if (wish.sqrMagnitude > 0.001f)
             {
+                float prevX = cur.x;
+                float prevZ = cur.z;
                 float stepLen = speed * dt;
+                if (followingMapWalk && _mapWalkIndex >= _mapWalkPath.Count - 1)
+                {
+                    float gdx = _mapWalkDestX - cur.x;
+                    float gdz = _mapWalkDestZ - cur.z;
+                    float distToGoal = Mathf.Sqrt(gdx * gdx + gdz * gdz);
+                    if (distToGoal < stepLen)
+                        stepLen = distToGoal;
+                }
                 float dx = wish.x * stepLen;
                 float dz = wish.z * stepLen;
                 if (isFlying)
@@ -2455,6 +2629,33 @@ namespace PlanetDiscover.Presentation.SecretPlanets
                     }
                 }
                 _heroActor.rotation = Quaternion.Slerp(_heroActor.rotation, Quaternion.LookRotation(wish, Vector3.up), 1f - Mathf.Exp(-12f * dt));
+
+                if (followingMapWalk)
+                {
+                    float movedX = cur.x - prevX;
+                    float movedZ = cur.z - prevZ;
+                    float movedDist = Mathf.Sqrt(movedX * movedX + movedZ * movedZ);
+                    if (movedDist < Mathf.Max(0.0001f, stepLen * 0.2f))
+                    {
+                        _mapWalkStuckTimer += dt;
+                        if (_mapWalkStuckTimer >= 0.65f)
+                            ClearMapWalkTarget();
+                    }
+                    else
+                    {
+                        _mapWalkStuckTimer = 0f;
+                    }
+
+                    if (_hasMapWalkTarget && MapDoubleClickWalkRules.HasArrivedXZ(
+                        cur.x,
+                        cur.z,
+                        _mapWalkDestX,
+                        _mapWalkDestZ,
+                        MapDoubleClickWalkRules.DefaultArrivalDistanceMeters))
+                    {
+                        ClearMapWalkTarget();
+                    }
+                }
             }
             cur.y = _floorY + (_heroRig != null ? _heroRig.FootOffsetY : 0f);
             _heroActor.position = cur;
@@ -2560,6 +2761,7 @@ namespace PlanetDiscover.Presentation.SecretPlanets
                 return false;
             }
             _strikeCd = 0.85f;
+            ClearMapWalkTarget();
             SpawnStrikeSlashVfx();
             ApplyDamageToGuardian(ComputeHeroDamage(1.0f), false, false);
             return true;
@@ -2579,6 +2781,7 @@ namespace PlanetDiscover.Presentation.SecretPlanets
                 return false;
             }
             _burstCd = 3.8f;
+            ClearMapWalkTarget();
             bool interrupted = _guardianTelegraphTimer > 0f;
             if (interrupted)
             {
@@ -2608,6 +2811,7 @@ namespace PlanetDiscover.Presentation.SecretPlanets
             if (CurrentSpec == null || GuardianDefeated || IsUiBlockingMovement || _guardCd > 0f) return false;
             _guardCd = AegisCooldownSec;
             _guardBuffTimer = AegisBuffDurationSec;
+            ClearMapWalkTarget();
 
             // Cura somente em combate ativo (Guardião telegrafando, danificado ou engajado recentemente).
             bool inActiveCombat = _guardianTelegraphTimer > 0f
@@ -2947,6 +3151,7 @@ namespace PlanetDiscover.Presentation.SecretPlanets
             if (_conquestLaunched || SquadBattleLauncher.IsActive)
                 return;
 
+            ClearMapWalkTarget();
             GameCursorTheme.SetUiPointerRequired(ModalOwnerKey, true);
             CloseModal(releaseCursorIfIdle: false);
             PlanetNode planet = _session?.Galaxy?.GetPlanetOrSecret(CurrentSpec.PlanetId);
@@ -3050,6 +3255,7 @@ namespace PlanetDiscover.Presentation.SecretPlanets
 
         public void ReturnToSpaceOrStarMap()
         {
+            ClearMapWalkTarget();
             CloseModal(releaseCursorIfIdle: false);
             _conquestLaunched = false;
             if (_conquestBriefingModal != null)
@@ -3291,6 +3497,7 @@ namespace PlanetDiscover.Presentation.SecretPlanets
             // Minimapa (Altar, Guardiao, Portal Orbital, Portao RTS!)
             _minimapSource = new SecretPlanetMinimapSceneSource(this);
             _minimap = KharDunHudMinimap.Build(_hudCanvas.transform, _hudFont, _minimapSource);
+            _minimap?.SetMapWalkTargetSource(this);
             _minimap?.SetTeleportToShipHandler(ReturnToSpaceOrStarMap, () => true);
 
             // Toast flutuante posicionado logo abaixo do GuardianPanel (sem sobreposicao em 720p..21:9)
@@ -3570,6 +3777,7 @@ namespace PlanetDiscover.Presentation.SecretPlanets
 
         private void OpenDedicatedModal(string title, string body, List<(string Label, string IconPath, Action OnClick)> buttons)
         {
+            ClearMapWalkTarget();
             CloseModal(releaseCursorIfIdle: false);
             if (_hudCanvas == null)
             {
@@ -4330,6 +4538,7 @@ namespace PlanetDiscover.Presentation.SecretPlanets
 
         private void OnDisable()
         {
+            ClearMapWalkTarget();
             _modalOpen = false;
             _conquestLaunched = false;
             UIInputBlocker.SetModalOpen(ModalOwnerKey, false);
@@ -4338,6 +4547,7 @@ namespace PlanetDiscover.Presentation.SecretPlanets
 
         private void OnDestroy()
         {
+            ClearMapWalkTarget();
             _modalOpen = false;
             _conquestLaunched = false;
             UIInputBlocker.SetModalOpen(ModalOwnerKey, false);

@@ -40,7 +40,7 @@ namespace PlanetDiscover.Presentation.ArchonBase
         public float VisualSearchRadiusMeters => Mathf.Max(0.8f, SearchRadiusMeters);
     }
 
-    internal sealed class ArchonBaseMinimapSceneSource : IKharDunMinimapSource
+    internal sealed class ArchonBaseMinimapSceneSource : IKharDunMinimapSource, IKharDunMapWalkTargetSource
     {
         private const int GridSize = 125;
         private const float TileMeters = 8.0f;
@@ -86,6 +86,18 @@ namespace PlanetDiscover.Presentation.ArchonBase
         {
             if (_ctrl == null || into == null) return;
             _ctrl.CollectMinimapMarkers(into);
+        }
+
+        public bool TryNavigateToWorldPoint(float worldX, float worldZ)
+            => _ctrl != null && _ctrl.TryNavigateToWorldPoint(worldX, worldZ);
+
+        public bool TryGetActiveWalkDestination(out float worldX, out float worldZ)
+        {
+            if (_ctrl != null)
+                return _ctrl.TryGetActiveWalkDestination(out worldX, out worldZ);
+            worldX = 0f;
+            worldZ = 0f;
+            return false;
         }
     }
 
@@ -230,6 +242,14 @@ namespace PlanetDiscover.Presentation.ArchonBase
         private GameplayUiRuntime _gameplayUi;
         private KharDunHudMinimap _minimap;
         private ArchonBaseMinimapSceneSource _minimapSource;
+        private const float MapWalkWaypointAdvanceMeters = 1.0f;
+        private const float MapWalkStuckTimeoutSeconds = 0.85f;
+        private readonly List<NavPoint> _mapWalkPath = new List<NavPoint>(32);
+        private int _mapWalkIndex;
+        private bool _hasMapWalkTarget;
+        private float _mapWalkDestX;
+        private float _mapWalkDestZ;
+        private float _mapWalkStuckTimer;
         private Canvas _hudCanvas;
         private Font _hudFont;
         private Text _zoneBannerText;
@@ -1612,6 +1632,7 @@ namespace PlanetDiscover.Presentation.ArchonBase
             }
             if (_heroActor != null)
                 HeroMountRigController.AttachOrGet(_heroActor.gameObject, _session, ArchonBaseWorldData.SceneName);
+            ClearMapWalkTarget();
         }
 
         private void OnEnable()
@@ -1630,6 +1651,7 @@ namespace PlanetDiscover.Presentation.ArchonBase
 
         private void OnDisable()
         {
+            ClearMapWalkTarget();
             _modalOpen = false;
             _warCouncilOpen = false;
             _briefingOpen = false;
@@ -1647,6 +1669,7 @@ namespace PlanetDiscover.Presentation.ArchonBase
 
         private void OnDestroy()
         {
+            ClearMapWalkTarget();
             _modalOpen = false;
             _warCouncilOpen = false;
             _briefingOpen = false;
@@ -1826,6 +1849,115 @@ namespace PlanetDiscover.Presentation.ArchonBase
             return true;
         }
 
+        public bool TryNavigateToWorldPoint(float worldX, float worldZ)
+        {
+            if (_heroActor == null
+                || SquadBattleLauncher.IsActive
+                || _modalOpen
+                || _warCouncilOpen
+                || _briefingOpen
+                || (_gameplayUi != null && (_gameplayUi.IsGameplayMenuOpen() || _gameplayUi.IsSettingsOpen()))
+                || UIInputBlocker.IsModalOpen)
+            {
+                return false;
+            }
+
+            var nav = _minimapSource != null ? _minimapSource.Nav : null;
+            if (nav == null) return false;
+
+            if (!MapDoubleClickWalkRules.TryResolveGridDestination(
+                    nav,
+                    worldX,
+                    worldZ,
+                    MapDoubleClickWalkRules.DefaultSnapRadiusCells,
+                    out float rx,
+                    out float rz))
+            {
+                return false;
+            }
+
+            Vector3 heroPos = _heroActor.position;
+            if (MapDoubleClickWalkRules.HasArrivedXZ(
+                    heroPos.x,
+                    heroPos.z,
+                    rx,
+                    rz,
+                    MapDoubleClickWalkRules.DefaultArrivalDistanceMeters))
+            {
+                ClearMapWalkTarget();
+                return true;
+            }
+
+            _mapWalkPath.Clear();
+            bool pathOk = nav.FindPathWorld(
+                heroPos.x,
+                heroPos.z,
+                rx,
+                rz,
+                _mapWalkPath,
+                MapDoubleClickWalkRules.DefaultSnapRadiusCells);
+
+            if (!pathOk || _mapWalkPath.Count == 0)
+            {
+                _mapWalkPath.Clear();
+                float destY = ArchonBaseWorldData.SampleWalkableFloorY(rx, rz, out _);
+                nav.WorldToCell(rx, rz, out int gx, out int gy);
+                _mapWalkPath.Add(new NavPoint(rx, destY, rz, gx, gy));
+            }
+            else
+            {
+                NavPoint last = _mapWalkPath[_mapWalkPath.Count - 1];
+                if (!MapDoubleClickWalkRules.HasArrivedXZ(last.X, last.Z, rx, rz, 0.25f))
+                {
+                    float destY = ArchonBaseWorldData.SampleWalkableFloorY(rx, rz, out _);
+                    nav.WorldToCell(rx, rz, out int gx, out int gy);
+                    _mapWalkPath.Add(new NavPoint(rx, destY, rz, gx, gy));
+                }
+            }
+
+            _mapWalkIndex = 0;
+            if (_mapWalkPath.Count > 1)
+            {
+                NavPoint p0 = _mapWalkPath[0];
+                NavPoint p1 = _mapWalkPath[1];
+                float dotToNext = (p1.X - heroPos.x) * (p0.X - heroPos.x) + (p1.Z - heroPos.z) * (p0.Z - heroPos.z);
+                if (dotToNext <= 0f
+                    || MapDoubleClickWalkRules.HasArrivedXZ(heroPos.x, heroPos.z, p0.X, p0.Z, MapWalkWaypointAdvanceMeters))
+                {
+                    _mapWalkIndex = 1;
+                }
+            }
+
+            _mapWalkDestX = rx;
+            _mapWalkDestZ = rz;
+            _mapWalkStuckTimer = 0f;
+            _hasMapWalkTarget = true;
+            return true;
+        }
+
+        public bool TryGetActiveWalkDestination(out float worldX, out float worldZ)
+        {
+            if (_hasMapWalkTarget && _heroActor != null && !SquadBattleLauncher.IsActive)
+            {
+                worldX = _mapWalkDestX;
+                worldZ = _mapWalkDestZ;
+                return true;
+            }
+            worldX = 0f;
+            worldZ = 0f;
+            return false;
+        }
+
+        private void ClearMapWalkTarget()
+        {
+            _hasMapWalkTarget = false;
+            _mapWalkPath.Clear();
+            _mapWalkIndex = 0;
+            _mapWalkDestX = 0f;
+            _mapWalkDestZ = 0f;
+            _mapWalkStuckTimer = 0f;
+        }
+
         private void TickLocomotion(float dt)
         {
             bool keysBlocked = UIInputBlocker.AreGameplayKeysBlocked;
@@ -1857,9 +1989,64 @@ namespace PlanetDiscover.Presentation.ArchonBase
                 }
             }
 
+            bool autoWalking = false;
+            float maxAutoStep = float.MaxValue;
             if (wish.sqrMagnitude > 0.001f)
             {
-                float stepLen = speed * dt;
+                ClearMapWalkTarget();
+            }
+            else if (_hasMapWalkTarget)
+            {
+                if (MapDoubleClickWalkRules.HasArrivedXZ(
+                        cur.x,
+                        cur.z,
+                        _mapWalkDestX,
+                        _mapWalkDestZ,
+                        MapDoubleClickWalkRules.DefaultArrivalDistanceMeters))
+                {
+                    ClearMapWalkTarget();
+                }
+                else
+                {
+                    while (_mapWalkIndex < _mapWalkPath.Count - 1
+                        && MapDoubleClickWalkRules.HasArrivedXZ(
+                            cur.x,
+                            cur.z,
+                            _mapWalkPath[_mapWalkIndex].X,
+                            _mapWalkPath[_mapWalkIndex].Z,
+                            MapWalkWaypointAdvanceMeters))
+                    {
+                        _mapWalkIndex++;
+                    }
+
+                    float targetX = _mapWalkIndex < _mapWalkPath.Count ? _mapWalkPath[_mapWalkIndex].X : _mapWalkDestX;
+                    float targetZ = _mapWalkIndex < _mapWalkPath.Count ? _mapWalkPath[_mapWalkIndex].Z : _mapWalkDestZ;
+                    float toX = targetX - cur.x;
+                    float toZ = targetZ - cur.z;
+                    float distSq = toX * toX + toZ * toZ;
+                    if (distSq <= 0.0001f)
+                    {
+                        if (_mapWalkIndex < _mapWalkPath.Count - 1)
+                            _mapWalkIndex++;
+                        else
+                            ClearMapWalkTarget();
+                    }
+                    else
+                    {
+                        float dist = Mathf.Sqrt(distSq);
+                        wish = new Vector3(toX / dist, 0f, toZ / dist);
+                        autoWalking = true;
+                        if (_mapWalkIndex >= _mapWalkPath.Count - 1)
+                            maxAutoStep = dist;
+                    }
+                }
+            }
+
+            if (wish.sqrMagnitude > 0.001f)
+            {
+                float prevX = cur.x;
+                float prevZ = cur.z;
+                float stepLen = Mathf.Min(speed * dt, maxAutoStep);
                 float dx = wish.x * stepLen;
                 float dz = wish.z * stepLen;
                 if (isFlying)
@@ -1893,6 +2080,34 @@ namespace PlanetDiscover.Presentation.ArchonBase
                     }
                 }
                 _heroActor.rotation = Quaternion.Slerp(_heroActor.rotation, Quaternion.LookRotation(wish, Vector3.up), 1f - Mathf.Exp(-12f * dt));
+                if (autoWalking)
+                {
+                    if (MapDoubleClickWalkRules.HasArrivedXZ(
+                            cur.x,
+                            cur.z,
+                            _mapWalkDestX,
+                            _mapWalkDestZ,
+                            MapDoubleClickWalkRules.DefaultArrivalDistanceMeters))
+                    {
+                        ClearMapWalkTarget();
+                    }
+                    else
+                    {
+                        float movedDx = cur.x - prevX;
+                        float movedDz = cur.z - prevZ;
+                        float minProgress = Mathf.Min(stepLen, speed * dt) * 0.15f;
+                        if (movedDx * movedDx + movedDz * movedDz < minProgress * minProgress)
+                        {
+                            _mapWalkStuckTimer += dt;
+                            if (_mapWalkStuckTimer >= MapWalkStuckTimeoutSeconds)
+                                ClearMapWalkTarget();
+                        }
+                        else
+                        {
+                            _mapWalkStuckTimer = 0f;
+                        }
+                    }
+                }
             }
 
             cur.y = _floorY + (_heroRig != null ? _heroRig.FootOffsetY : 0f);
@@ -1948,6 +2163,7 @@ namespace PlanetDiscover.Presentation.ArchonBase
 
         private void HandleStation(ArchonBaseInteractableStation st)
         {
+            ClearMapWalkTarget();
             switch (st.Kind)
             {
                 case ArchonBaseInteractKind.WarTable:
@@ -2024,6 +2240,7 @@ namespace PlanetDiscover.Presentation.ArchonBase
             if (gen == null) return;
 
             _selectedGeneral = gen;
+            ClearMapWalkTarget();
             // Activate briefing state before closing sibling modals so cursor ownership never flickers.
             _briefingOpen = true;
             SyncModalInputAndCursor();
@@ -2086,6 +2303,7 @@ namespace PlanetDiscover.Presentation.ArchonBase
             if (gen == null && _generals != null && _generals.Count > 0) gen = _generals[0];
             if (gen == null) return;
 
+            ClearMapWalkTarget();
             _briefingOpen = false;
             _activeBriefingModal = null;
             CloseWarCouncilModal();
@@ -2233,6 +2451,7 @@ namespace PlanetDiscover.Presentation.ArchonBase
 
         public void ReturnToMotherShip()
         {
+            ClearMapWalkTarget();
             if (_activeBriefingModal != null && _activeBriefingModal.IsOpen)
                 _activeBriefingModal.Close();
             _briefingOpen = false;
@@ -3170,6 +3389,7 @@ namespace PlanetDiscover.Presentation.ArchonBase
                 BuildWarCouncilModal();
             }
             // Activate War Council flag before closing sibling modals so cursor ownership never flickers.
+            ClearMapWalkTarget();
             _warCouncilOpen = true;
             SyncModalInputAndCursor();
             if (_modalOpen) CloseModal();
@@ -3392,6 +3612,7 @@ namespace PlanetDiscover.Presentation.ArchonBase
 
             _minimapSource = new ArchonBaseMinimapSceneSource(this);
             _minimap = KharDunHudMinimap.Build(_hudCanvas.transform, _hudFont, _minimapSource);
+            _minimap?.SetMapWalkTargetSource(_minimapSource);
             _minimap?.SetTeleportToShipHandler(ReturnToMotherShip, () => true);
 
             _worldPrompt.Ensure(_hudCanvas.transform, _hudFont, () =>

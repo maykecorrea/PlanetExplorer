@@ -20,6 +20,7 @@ namespace PlanetDiscover.Presentation
         private Text[] _legendLabels;
         private Image[] _legendIcons;
         private float _legendBuiltForLang = -1f;
+        private float _hintBuiltForLang = -1f;
         private Sprite _goldWellRimSprite;
 
         private void BuildAaaFrameAndHeader()
@@ -312,6 +313,11 @@ namespace PlanetDiscover.Presentation
                 _hint.font = PartyUiKit.BodyFont != null ? PartyUiKit.BodyFont : _font;
                 _hint.fontStyle = FontStyle.Normal;
                 _hint.color = new Color(0.624f, 0.706f, 0.800f, 0.90f);
+                _hint.horizontalOverflow = HorizontalWrapMode.Wrap;
+                _hint.verticalOverflow = VerticalWrapMode.Overflow;
+                _hint.resizeTextForBestFit = true;
+                _hint.resizeTextMinSize = 8;
+                _hint.resizeTextMaxSize = 11;
                 var sh = _hint.GetComponent<Shadow>();
                 if (sh != null)
                 {
@@ -828,8 +834,11 @@ namespace PlanetDiscover.Presentation
             if (_hint != null)
             {
                 var hrt = (RectTransform)_hint.transform;
+                hrt.anchorMin = new Vector2(0.58f, 0f);
+                hrt.anchorMax = new Vector2(1f, 0f);
                 hrt.offsetMin = new Vector2(0f, expanded ? 15f : 6f);
                 hrt.offsetMax = new Vector2(expanded ? -28f : -18f, expanded ? 37f : ExpandedFooterHeight - 6f);
+                if (expanded) RefreshExpandedHintText();
             }
 
             if (expanded && _legendRowHost != null)
@@ -850,6 +859,16 @@ namespace PlanetDiscover.Presentation
             OrderRootChromeLayers();
         }
 
+        private void RefreshExpandedHintText()
+        {
+            if (_hint == null) return;
+            var lang = GameSettingsManager.CurrentLanguage;
+            float langKey = (float)(int)lang;
+            if (Mathf.Approximately(_hintBuiltForLang, langKey)) return;
+            _hintBuiltForLang = langKey;
+            _hint.text = ResolveExpandedHintText();
+        }
+
         private void UpdateAaaChromeTick(float tNow, float pxPerCell, float tileSize, float yaw, bool expanded)
         {
             if (_glow != null)
@@ -857,6 +876,9 @@ namespace PlanetDiscover.Presentation
                 float breath = 0.5f + 0.5f * Mathf.Sin(tNow * 1.45f);
                 _glow.color = new Color(0.965f, 0.816f, 0.447f, Mathf.Lerp(0.08f, 0.15f, breath));
             }
+
+            if (expanded)
+                RefreshExpandedHintText();
 
             if (expanded && _northTag != null && _northTag.gameObject.activeSelf)
                 _northTag.gameObject.SetActive(false);

@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using PlanetDiscover.Core;
 using PlanetDiscover.Core.Navigation;
 using PlanetDiscover.Presentation.Party;
 using PlanetDiscover.Presentation.UI;
@@ -21,7 +22,11 @@ namespace PlanetDiscover.Presentation
         private static readonly Color SubLabelOutlineColor = new Color(0.030f, 0.026f, 0.020f, 0.88f);
         private static readonly Color RouteGoldA = new Color(0.965f, 0.816f, 0.447f, 0.64f); // #F6D072
         private static readonly Color RouteGoldB = new Color(1.000f, 0.949f, 0.761f, 0.98f); // #FFF2C2
+        private static readonly Color WalkRouteCyanA = new Color(0.412f, 0.725f, 0.780f, 0.72f); // #69B9C7
+        private static readonly Color WalkRouteCyanB = new Color(0.361f, 0.894f, 0.961f, 0.98f); // #5CE4F5
+        private static readonly Color WalkPinCyan = new Color(0.361f, 0.894f, 0.961f, 1.00f); // #5CE4F5
         private static readonly Color TooltipTextColor = new Color(0.965f, 0.886f, 0.627f, 0.96f);
+        private static readonly Color UnreachableTooltipColor = new Color(1.000f, 0.541f, 0.478f, 0.98f); // #FF8A7A
 
         private RectTransform _storyPoiRoot;
         private readonly List<Image> _storyPoiPool = new List<Image>(8);
@@ -29,6 +34,7 @@ namespace PlanetDiscover.Presentation
         private int _lastTooltipZ = int.MinValue;
         private string _lastTooltipPoi = string.Empty;
         private bool _tooltipRaised;
+        private bool _wasTooltipUnreachable;
         private readonly List<string> _subLabelRawCache = new List<string>(12);
         private readonly List<string> _subLabelUpperCache = new List<string>(12);
 
@@ -494,6 +500,270 @@ namespace PlanetDiscover.Presentation
             DisableUnusedImages(_missionPathDots, used);
         }
 
+        private void UpdateWalkPathAndDestinationOverlay(
+            Vector2 heroLocalPos,
+            Func<float, float, Vector2> toLocal,
+            Vector2 destLocalPos,
+            float halfW,
+            float halfH,
+            bool expanded)
+        {
+            if (!_hasWalkDestination
+                || !IsFinite(_walkDestWorldX) || !IsFinite(_walkDestWorldZ)
+                || !IsFinite(heroLocalPos.x) || !IsFinite(heroLocalPos.y)
+                || !IsFinite(destLocalPos.x) || !IsFinite(destLocalPos.y)
+                || !IsFinite(halfW) || !IsFinite(halfH))
+            {
+                if (_walkDestReticle != null && _walkDestReticle.gameObject.activeSelf)
+                    _walkDestReticle.gameObject.SetActive(false);
+                if (_walkDestPin != null && _walkDestPin.gameObject.activeSelf)
+                    _walkDestPin.gameObject.SetActive(false);
+                ActiveWalkPathDotCount = 0;
+                DisableUnusedImages(_walkPathDots, 0);
+                return;
+            }
+
+            float now = Application.isPlaying ? Time.unscaledTime : 0.35f;
+            float pulse = 0.5f + 0.5f * Mathf.Sin(now * 4.8f);
+
+            float leftEdge = -Mathf.Max(10f, halfW - 10f);
+            float rightEdge = Mathf.Max(10f, halfW - 10f);
+            float bottomEdge = -Mathf.Max(10f, halfH - 12f);
+            float topEdge = Mathf.Max(10f, halfH - (_hasActiveMission ? (expanded ? 44f : 28f) : 12f));
+
+            bool outOfView = destLocalPos.x < leftEdge || destLocalPos.x > rightEdge
+                          || destLocalPos.y < bottomEdge || destLocalPos.y > topEdge;
+            Vector2 pinPos = destLocalPos;
+            if (outOfView)
+            {
+                float tx = destLocalPos.x > 1e-4f ? rightEdge / destLocalPos.x
+                         : (destLocalPos.x < -1e-4f ? leftEdge / destLocalPos.x : float.MaxValue);
+                float ty = destLocalPos.y > 1e-4f ? topEdge / destLocalPos.y
+                         : (destLocalPos.y < -1e-4f ? bottomEdge / destLocalPos.y : float.MaxValue);
+                float k = Mathf.Min(tx, ty);
+                pinPos = destLocalPos * k;
+                if (!expanded)
+                {
+                    pinPos = ApplyCornerPinClearance(pinPos, halfW, halfH, leftEdge, rightEdge, bottomEdge, topEdge);
+                }
+            }
+
+            if (_walkDestReticle != null)
+            {
+                var retSp = KharDunMapVisualAssets.WalkDestinationReticleIcon ?? HudRightRailStyle.GlowRing;
+                if (_walkDestReticle.sprite != retSp) _walkDestReticle.sprite = retSp;
+                _walkDestReticle.preserveAspect = true;
+                _walkDestReticle.raycastTarget = false;
+                if (!_walkDestReticle.gameObject.activeSelf) _walkDestReticle.gameObject.SetActive(true);
+                var rrt = (RectTransform)_walkDestReticle.transform;
+                rrt.anchoredPosition = pinPos;
+                float retBase = expanded ? 30f : 24f;
+                float retSz = retBase + pulse * (expanded ? 6f : 4f);
+                rrt.sizeDelta = new Vector2(retSz, retSz);
+                rrt.localEulerAngles = new Vector3(0f, 0f, now * 38f);
+                Color rc = WalkPinCyan;
+                rc.a = (outOfView ? 0.56f : 0.86f) * (0.78f + 0.22f * pulse);
+                _walkDestReticle.color = rc;
+            }
+
+            if (_walkDestPin != null)
+            {
+                var pinSprite = KharDunMapVisualAssets.WalkDestinationPinIcon;
+                var fallbackPin = KharDunMapVisualAssets.WaypointIcon ?? HudRightRailStyle.GlowDiamond;
+                var chosenSp = pinSprite != null ? pinSprite : fallbackPin;
+                if (_walkDestPin.sprite != chosenSp) _walkDestPin.sprite = chosenSp;
+                _walkDestPin.preserveAspect = true;
+                _walkDestPin.raycastTarget = false;
+                if (!_walkDestPin.gameObject.activeSelf) _walkDestPin.gameObject.SetActive(true);
+                var prt = (RectTransform)_walkDestPin.transform;
+                prt.anchoredPosition = pinPos;
+                prt.localEulerAngles = Vector3.zero;
+                float pinBase = expanded ? 22f : 18f;
+                float pinSz = pinBase + pulse * 2f;
+                prt.sizeDelta = new Vector2(pinSz, pinSz);
+                Color pc = pinSprite != null
+                    ? Color.Lerp(new Color(0.84f, 0.98f, 1f, 1f), Color.white, pulse * 0.5f)
+                    : WalkPinCyan;
+                if (outOfView) pc.a *= 0.82f;
+                _walkDestPin.color = pc;
+            }
+
+            int used = 0;
+            if (_walkPathPoints.Count >= 2 && _walkPathDots.Count > 0)
+            {
+                float minGoalDist = expanded ? 24f : 20f;
+                if (Vector2.Distance(destLocalPos, heroLocalPos) >= minGoalDist)
+                {
+                    int maxDots = _walkPathDots.Count;
+                    float limW = Mathf.Max(8f, halfW - 9f);
+                    float limH = Mathf.Max(8f, halfH - 11f);
+                    float spacingPx = expanded ? 16f : 12f;
+                    float heroClearancePx = expanded ? 16f : 12f;
+                    float goalClearancePx = expanded ? 18f : 14f;
+                    float flowSpeedPx = expanded ? 26f : 20f;
+
+                    var chevronSp = KharDunMapVisualAssets.RouteChevron;
+                    bool hasChevron = chevronSp != null;
+                    var sprite = hasChevron ? chevronSp : HudRightRailStyle.GlowDot;
+                    float baseSize = hasChevron
+                        ? (expanded ? 11.5f : 9.0f)
+                        : (expanded ? 5.6f : 4.6f);
+                    float pulseAmp = hasChevron
+                        ? (expanded ? 2.2f : 1.5f)
+                        : 1.2f;
+
+                    float carry = (now * flowSpeedPx) % spacingPx;
+                    Vector2 prev = toLocal(_walkPathPoints[0].X, _walkPathPoints[0].Z);
+
+                    for (int i = 1; i < _walkPathPoints.Count && used < maxDots; i++)
+                    {
+                        Vector2 curr = toLocal(_walkPathPoints[i].X, _walkPathPoints[i].Z);
+                        Vector2 seg = curr - prev;
+                        float segLen = seg.magnitude;
+                        if (segLen < 0.25f)
+                        {
+                            prev = curr;
+                            continue;
+                        }
+
+                        Vector2 dir = seg / segLen;
+                        float angleDeg = MapDoubleClickWalkRules.ComputeRouteChevronAngleDeg(prev.x, prev.y, curr.x, curr.y);
+                        float d = carry;
+
+                        while (d <= segLen && used < maxDots)
+                        {
+                            Vector2 p = prev + dir * d;
+                            float heroDist = Vector2.Distance(p, heroLocalPos);
+                            float goalDist = Vector2.Distance(p, destLocalPos);
+                            if (Mathf.Abs(p.x) <= limW && Mathf.Abs(p.y) <= limH
+                                && heroDist >= heroClearancePx
+                                && goalDist >= goalClearancePx)
+                            {
+                                var dot = _walkPathDots[used];
+                                if (dot.sprite != sprite) dot.sprite = sprite;
+                                dot.preserveAspect = true;
+                                dot.raycastTarget = false;
+                                if (!dot.gameObject.activeSelf) dot.gameObject.SetActive(true);
+
+                                var rt = (RectTransform)dot.transform;
+                                rt.anchoredPosition = p;
+                                rt.localEulerAngles = hasChevron ? new Vector3(0f, 0f, -angleDeg) : Vector3.zero;
+
+                                float wave = 0.5f + 0.5f * Mathf.Sin(now * 5.8f - used * 0.62f);
+                                float sz = baseSize + wave * pulseAmp;
+                                rt.sizeDelta = new Vector2(sz, sz);
+
+                                float fadeHero = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(heroClearancePx, heroClearancePx + 24f, heroDist));
+                                float fadeGoal = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(goalClearancePx, goalClearancePx + 26f, goalDist));
+                                Color c = Color.Lerp(WalkRouteCyanA, WalkRouteCyanB, wave);
+                                c.a *= fadeHero * fadeGoal;
+                                dot.color = c;
+                                used++;
+                            }
+                            d += spacingPx;
+                        }
+
+                        carry = d - segLen;
+                        prev = curr;
+                    }
+                }
+            }
+
+            ActiveWalkPathDotCount = used;
+            DisableUnusedImages(_walkPathDots, used);
+        }
+
+        private Vector2 ApplyCornerPinClearance(
+            Vector2 pinPos,
+            float halfW,
+            float halfH,
+            float leftEdge,
+            float rightEdge,
+            float bottomEdge,
+            float topEdge)
+        {
+            const float pinPad = 13f;
+
+            bool hasZoomRect = false;
+            float zoomMinX = 0f;
+            float zoomMaxY = 0f;
+            if (_zoomHost != null && _zoomHost.gameObject.activeSelf)
+            {
+                float zoomW = Mathf.Max(44f, _zoomHost.sizeDelta.x * Mathf.Abs(_zoomHost.localScale.x));
+                float zoomH = Mathf.Max(18f, _zoomHost.sizeDelta.y * Mathf.Abs(_zoomHost.localScale.y));
+                float zMinX = halfW + _zoomHost.anchoredPosition.x - zoomW - pinPad;
+                float zMaxY = -halfH + _zoomHost.anchoredPosition.y + zoomH + pinPad;
+                if (IsFinite(zMinX) && IsFinite(zMaxY))
+                {
+                    hasZoomRect = true;
+                    zoomMinX = zMinX;
+                    zoomMaxY = zMaxY;
+                    if (pinPos.x > zoomMinX && pinPos.y < zoomMaxY)
+                    {
+                        float shiftUp = zoomMaxY - pinPos.y;
+                        float shiftLeft = pinPos.x - zoomMinX;
+                        if (zoomMaxY <= topEdge && (zoomMinX < leftEdge || shiftUp <= shiftLeft))
+                            pinPos.y = zoomMaxY;
+                        else if (zoomMinX >= leftEdge)
+                            pinPos.x = zoomMinX;
+                    }
+                }
+            }
+
+            if (_northTag != null && _northTag.gameObject.activeSelf)
+            {
+                Vector2 np = _northTag.anchoredPosition;
+                if (IsFinite(np.x) && IsFinite(np.y))
+                {
+                    float clearX = Mathf.Max(8f, _northTag.sizeDelta.x * 0.5f) + pinPad;
+                    float clearY = Mathf.Max(7f, _northTag.sizeDelta.y * 0.5f) + pinPad;
+                    if (Mathf.Abs(pinPos.x - np.x) < clearX && Mathf.Abs(pinPos.y - np.y) < clearY)
+                    {
+                        float bestDist = float.MaxValue;
+                        Vector2 bestPos = pinPos;
+                        TryConsiderClearanceCandidate(np.x - clearX, pinPos.y, pinPos, leftEdge, rightEdge, bottomEdge, topEdge, hasZoomRect, zoomMinX, zoomMaxY, ref bestDist, ref bestPos);
+                        TryConsiderClearanceCandidate(np.x + clearX, pinPos.y, pinPos, leftEdge, rightEdge, bottomEdge, topEdge, hasZoomRect, zoomMinX, zoomMaxY, ref bestDist, ref bestPos);
+                        TryConsiderClearanceCandidate(pinPos.x, np.y - clearY, pinPos, leftEdge, rightEdge, bottomEdge, topEdge, hasZoomRect, zoomMinX, zoomMaxY, ref bestDist, ref bestPos);
+                        TryConsiderClearanceCandidate(pinPos.x, np.y + clearY, pinPos, leftEdge, rightEdge, bottomEdge, topEdge, hasZoomRect, zoomMinX, zoomMaxY, ref bestDist, ref bestPos);
+                        pinPos = bestPos;
+                    }
+                }
+            }
+
+            return pinPos;
+        }
+
+        private static void TryConsiderClearanceCandidate(
+            float cx,
+            float cy,
+            Vector2 current,
+            float leftEdge,
+            float rightEdge,
+            float bottomEdge,
+            float topEdge,
+            bool hasZoomRect,
+            float zoomMinX,
+            float zoomMaxY,
+            ref float bestDist,
+            ref Vector2 bestPos)
+        {
+            if (cx < leftEdge || cx > rightEdge || cy < bottomEdge || cy > topEdge)
+                return;
+            if (hasZoomRect && cx > zoomMinX && cy < zoomMaxY)
+                return;
+            float dist = Mathf.Abs(cx - current.x) + Mathf.Abs(cy - current.y);
+            if (dist < bestDist)
+            {
+                bestDist = dist;
+                bestPos = new Vector2(cx, cy);
+            }
+        }
+
+        private static bool IsFinite(float value)
+        {
+            return !float.IsNaN(value) && !float.IsInfinity(value);
+        }
+
         private void UpdateAaaHoverTooltip(
             WalkGridNavGraph nav,
             Vector2 localPos,
@@ -502,9 +772,18 @@ namespace PlanetDiscover.Presentation
         {
             if (_coordTooltipBg == null || _coordTooltipText == null) return;
 
-            bool show = expanded && inside && !_dragging && nav != null;
+            bool flashUnreachable = expanded && _unreachableFlashTimer > 0f && nav != null;
+            bool show = flashUnreachable || (expanded && inside && !_dragging && nav != null);
             if (!show)
             {
+                if (_wasTooltipUnreachable)
+                {
+                    _wasTooltipUnreachable = false;
+                    _coordTooltipText.color = TooltipTextColor;
+                    _lastTooltipX = int.MinValue;
+                    _lastTooltipZ = int.MinValue;
+                    _lastTooltipPoi = string.Empty;
+                }
                 if (_coordTooltipBg.gameObject.activeSelf) _coordTooltipBg.gameObject.SetActive(false);
                 return;
             }
@@ -514,11 +793,45 @@ namespace PlanetDiscover.Presentation
                 _coordTooltipBg.transform.SetAsLastSibling();
             }
 
+            if (flashUnreachable)
+            {
+                if (!_wasTooltipUnreachable)
+                {
+                    _wasTooltipUnreachable = true;
+                    _coordTooltipText.text = LocalizationCatalog.T(
+                        "Local inacessível",
+                        "Unreachable spot",
+                        GameSettingsManager.CurrentLanguage);
+                    _coordTooltipText.color = UnreachableTooltipColor;
+                    float prefW = _coordTooltipText.preferredWidth;
+                    float boxW = Mathf.Clamp(prefW + 28f, 138f, 280f);
+                    var trt = (RectTransform)_coordTooltipBg.transform;
+                    trt.sizeDelta = new Vector2(boxW, 22f);
+                }
+                if (!_coordTooltipBg.gameObject.activeSelf)
+                    _coordTooltipBg.gameObject.SetActive(true);
+                return;
+            }
+
+            if (_wasTooltipUnreachable)
+            {
+                _wasTooltipUnreachable = false;
+                _coordTooltipText.color = TooltipTextColor;
+                _lastTooltipX = int.MinValue;
+                _lastTooltipZ = int.MinValue;
+                _lastTooltipPoi = string.Empty;
+            }
+
             float ppc = Mathf.Max(0.01f, _expFit * _userZoom);
             float centerCellX = nav.Width * 0.5f + _pan.x;
             float centerCellY = nav.Height * 0.5f + _pan.y;
             float worldX = nav.OriginX + (centerCellX + localPos.x / ppc) * nav.TileSize;
             float worldZ = nav.OriginZ + (centerCellY + localPos.y / ppc) * nav.TileSize;
+            if (!IsFinite(worldX) || !IsFinite(worldZ))
+            {
+                if (_coordTooltipBg.gameObject.activeSelf) _coordTooltipBg.gameObject.SetActive(false);
+                return;
+            }
 
             string nearestPoi = string.Empty;
             float bestDistSq = 18f * 18f;
@@ -604,6 +917,14 @@ namespace PlanetDiscover.Presentation
             for (int i = 0; i < _missionPathDots.Count; i++)
             {
                 var dot = _missionPathDots[i];
+                if (dot == null) continue;
+                if (dot.sprite != chevron) dot.sprite = chevron;
+                dot.preserveAspect = true;
+                dot.raycastTarget = false;
+            }
+            for (int i = 0; i < _walkPathDots.Count; i++)
+            {
+                var dot = _walkPathDots[i];
                 if (dot == null) continue;
                 if (dot.sprite != chevron) dot.sprite = chevron;
                 dot.preserveAspect = true;

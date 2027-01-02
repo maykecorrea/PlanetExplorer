@@ -8,6 +8,7 @@ using PlanetDiscover.Core.EclipsePerpetuo;
 using PlanetDiscover.Core.Items;
 using PlanetDiscover.Core.Monsters;
 using PlanetDiscover.Core.Mounts;
+using PlanetDiscover.Core.Navigation;
 using PlanetDiscover.Core.Story;
 using PlanetDiscover.Core.World;
 using PlanetDiscover.Presentation.Audio;
@@ -62,6 +63,17 @@ namespace PlanetDiscover.Presentation.EclipsePerpetuo
 
         private bool _hasMoveTarget;
         private Vector3 _moveTargetPos;
+        private readonly List<NavPoint> _mapWalkPath = new List<NavPoint>();
+        private int _mapWalkIndex;
+        private Vector3 _mapWalkFinalDest;
+        private Vector3 _mapWalkExpectedMoveTarget;
+        private bool _mapWalkActive;
+        private Vector3 _mapWalkStuckAnchor;
+        private float _mapWalkStuckTimer;
+        private const float MapWalkIntermediateAdvanceRadius = 1.25f;
+        private const float MapWalkFinalArrivalRadius = 0.9f;
+        private const float MapWalkStuckTimeoutSeconds = 1.25f;
+        private const float MapWalkStuckMinProgressSq = 0.04f;
 
         private Transform _seleneFollowActor;
         private Transform _noxianFollowActor;
@@ -200,6 +212,7 @@ namespace PlanetDiscover.Presentation.EclipsePerpetuo
 
         private void OnDisable()
         {
+            ClearMapWalkPath();
             _narrativeModalOpen = false;
             UIInputBlocker.SetModalOpen("eclipse_perpetuo_modal", false);
             HideLegacyTargetAndOverheadUi();
@@ -208,6 +221,7 @@ namespace PlanetDiscover.Presentation.EclipsePerpetuo
 
         private void OnDestroy()
         {
+            ClearMapWalkPath();
             _smartOccluderFader.RestoreAll();
             DisposePlanetaryMonsters();
             _combatService?.Dispose();
@@ -237,10 +251,12 @@ namespace PlanetDiscover.Presentation.EclipsePerpetuo
                 TickTwinsCompanionFollow(dt);
                 TickCombatAndEnemies(dt);
                 TickPlanetaryMonsters(dt, uiBlocked: hideTargetUi);
+                ValidateMapWalkOwnership();
                 TickInteractionProximityAndPrompt(dt);
             }
             else
             {
+                if (_isRewindingDeath) ClearMapWalkPath();
                 TickPlanetaryMonsters(dt, uiBlocked: true);
                 HideLegacyTargetAndOverheadUi();
                 _worldPrompt.Hide(dt);
@@ -557,18 +573,27 @@ namespace PlanetDiscover.Presentation.EclipsePerpetuo
             if (mouse != null && mouse.leftButton.wasPressedThisFrame && !UIInputBlocker.IsWorldPointerBlocked)
                 HandleWorldLeftClick(mouse.position.ReadValue());
 
+            ValidateMapWalkOwnership();
+
             Vector3 wishDir = Vector3.zero;
             if (move.sqrMagnitude > 0.01f)
             {
-                _hasMoveTarget = false;
+                ClearMapWalkPath();
                 wishDir = (Quaternion.Euler(0f, OrbitYawDegrees, 0f) * new Vector3(move.x, 0f, move.y)).normalized;
             }
             else if (_hasMoveTarget)
             {
-                Vector3 toTarget = _moveTargetPos - _heroActor.position;
-                toTarget.y = 0f;
-                if (toTarget.magnitude > 0.9f) wishDir = toTarget.normalized;
-                else _hasMoveTarget = false;
+                if (_mapWalkActive)
+                {
+                    wishDir = ComputeActiveMapWalkWishDir();
+                }
+                else
+                {
+                    Vector3 toTarget = _moveTargetPos - _heroActor.position;
+                    toTarget.y = 0f;
+                    if (toTarget.magnitude > 0.9f) wishDir = toTarget.normalized;
+                    else _hasMoveTarget = false;
+                }
             }
 
             float castMult = _combatService != null ? _combatService.CurrentCastMoveSpeedMultiplier : 1f;
@@ -650,6 +675,28 @@ namespace PlanetDiscover.Presentation.EclipsePerpetuo
             else cur.y = _floorY + (_heroRig != null ? _heroRig.FootOffsetY : 0f);
 
             _heroActor.position = cur;
+
+            if (_mapWalkActive && wishDir.sqrMagnitude > 0.001f && speed > 0.05f)
+            {
+                float sdx = cur.x - _mapWalkStuckAnchor.x;
+                float sdz = cur.z - _mapWalkStuckAnchor.z;
+                if (sdx * sdx + sdz * sdz >= MapWalkStuckMinProgressSq)
+                {
+                    _mapWalkStuckAnchor = cur;
+                    _mapWalkStuckTimer = 0f;
+                }
+                else
+                {
+                    _mapWalkStuckTimer += dt;
+                    if (_mapWalkStuckTimer >= MapWalkStuckTimeoutSeconds)
+                        ClearMapWalkPath();
+                }
+            }
+            else if (_mapWalkActive)
+            {
+                _mapWalkStuckAnchor = cur;
+                _mapWalkStuckTimer = 0f;
+            }
 
             var animCtrl = _heroActor.GetComponentInChildren<HeroAnimationController>(true);
             if (!isMounted && animCtrl != null)
@@ -1244,6 +1291,7 @@ namespace PlanetDiscover.Presentation.EclipsePerpetuo
                     "Exit locked! Defeat the dilemma horde before returning to the MotherShip!"), 3.8f);
                 return;
             }
+            ClearMapWalkPath();
             PersistProgress();
             if (_session != null)
             {
@@ -1314,13 +1362,158 @@ namespace PlanetDiscover.Presentation.EclipsePerpetuo
                 if (!string.Equals(cp.id, checkpointId, StringComparison.OrdinalIgnoreCase)) continue;
                 float fy = EclipsePerpetuoWorldData.SampleWalkableFloorY(cp.x, cp.z, out _);
                 _floorY = fy;
-                _hasMoveTarget = false;
+                ClearMapWalkPath();
                 _heroActor.position = new Vector3(cp.x, fy + (_heroRig != null ? _heroRig.FootOffsetY : 0f), cp.z);
                 _habitatDirector?.ForceEvaluateNow(snapFog: true);
                 ShowToast(IsEnglish ? $"Fast-Travel: {cp.labelEn}" : $"Viagem Rapida: {cp.labelPt}", 3.0f);
                 return true;
             }
             return false;
+        }
+
+        internal bool TryNavigateToWorldPoint(float worldX, float worldZ)
+        {
+            var nav = _minimapSource?.Nav;
+            if (_heroActor == null || _isRewindingDeath || nav == null) return false;
+            if (_heroUnit != null && _heroUnit.CurrentHp <= 0) return false;
+            if (!MapDoubleClickWalkRules.TryResolveGridDestination(
+                    nav,
+                    worldX,
+                    worldZ,
+                    MapDoubleClickWalkRules.DefaultSnapRadiusCells,
+                    out float rx,
+                    out float rz))
+                return false;
+
+            Vector3 heroPos = _heroActor.position;
+            if (MapDoubleClickWalkRules.HasArrivedXZ(
+                    heroPos.x, heroPos.z, rx, rz, MapWalkFinalArrivalRadius))
+            {
+                ClearMapWalkPath();
+                _combatService?.CancelJackpotChase();
+                return true;
+            }
+
+            float finalY = EclipsePerpetuoWorldData.SampleWalkableFloorY(rx, rz, out bool floorOk);
+            if (!floorOk) finalY = _floorY;
+
+            _mapWalkPath.Clear();
+            bool foundPath = nav.FindPathWorld(
+                heroPos.x,
+                heroPos.z,
+                rx,
+                rz,
+                _mapWalkPath,
+                MapDoubleClickWalkRules.DefaultSnapRadiusCells);
+
+            if (!foundPath || _mapWalkPath.Count == 0)
+            {
+                _mapWalkPath.Clear();
+                _mapWalkPath.Add(new NavPoint(rx, finalY, rz, 0, 0));
+                _mapWalkIndex = 0;
+            }
+            else
+            {
+                _mapWalkIndex = _mapWalkPath.Count > 1 ? 1 : 0;
+            }
+
+            _mapWalkFinalDest = new Vector3(rx, finalY, rz);
+            _mapWalkActive = true;
+            _mapWalkStuckAnchor = heroPos;
+            _mapWalkStuckTimer = 0f;
+            Vector3 firstTarget = GetCurrentMapWalkWaypointPos();
+            _moveTargetPos = firstTarget;
+            _mapWalkExpectedMoveTarget = firstTarget;
+            _hasMoveTarget = true;
+            EnsureCombatService().CancelJackpotChase();
+            return true;
+        }
+
+        internal bool TryGetActiveWalkDestination(out float worldX, out float worldZ)
+        {
+            ValidateMapWalkOwnership();
+            if (_mapWalkActive && _hasMoveTarget)
+            {
+                worldX = _mapWalkFinalDest.x;
+                worldZ = _mapWalkFinalDest.z;
+                return true;
+            }
+            worldX = 0f;
+            worldZ = 0f;
+            return false;
+        }
+
+        private void ValidateMapWalkOwnership()
+        {
+            if (!_mapWalkActive) return;
+            if (_isRewindingDeath)
+            {
+                ClearMapWalkPath();
+                return;
+            }
+            if (!_hasMoveTarget || (_moveTargetPos - _mapWalkExpectedMoveTarget).sqrMagnitude > 0.0001f)
+                ClearMapWalkOnly();
+        }
+
+        private void ClearMapWalkPath()
+        {
+            ClearMapWalkOnly();
+            _hasMoveTarget = false;
+        }
+
+        private void ClearMapWalkOnly()
+        {
+            _mapWalkPath.Clear();
+            _mapWalkIndex = 0;
+            _mapWalkActive = false;
+            _mapWalkStuckTimer = 0f;
+        }
+
+        private Vector3 GetCurrentMapWalkWaypointPos()
+        {
+            if (_mapWalkPath.Count == 0 || _mapWalkIndex >= _mapWalkPath.Count - 1)
+                return _mapWalkFinalDest;
+            var wp = _mapWalkPath[_mapWalkIndex];
+            return new Vector3(wp.X, wp.Y, wp.Z);
+        }
+
+        private Vector3 ComputeActiveMapWalkWishDir()
+        {
+            if (_heroActor == null)
+            {
+                ClearMapWalkPath();
+                return Vector3.zero;
+            }
+
+            Vector3 heroPos = _heroActor.position;
+            if (MapDoubleClickWalkRules.HasArrivedXZ(
+                    heroPos.x, heroPos.z, _mapWalkFinalDest.x, _mapWalkFinalDest.z, MapWalkFinalArrivalRadius))
+            {
+                ClearMapWalkPath();
+                return Vector3.zero;
+            }
+
+            while (_mapWalkIndex < _mapWalkPath.Count - 1)
+            {
+                var wp = _mapWalkPath[_mapWalkIndex];
+                if (MapDoubleClickWalkRules.HasArrivedXZ(
+                        heroPos.x, heroPos.z, wp.X, wp.Z, MapWalkIntermediateAdvanceRadius))
+                    _mapWalkIndex++;
+                else
+                    break;
+            }
+
+            Vector3 target = GetCurrentMapWalkWaypointPos();
+            _moveTargetPos = target;
+            _mapWalkExpectedMoveTarget = target;
+
+            Vector3 toTarget = target - heroPos;
+            toTarget.y = 0f;
+            if (toTarget.sqrMagnitude > 0.0001f)
+                return toTarget.normalized;
+
+            ClearMapWalkPath();
+            return Vector3.zero;
         }
 
         private string _lastBannerHabitatId = "";

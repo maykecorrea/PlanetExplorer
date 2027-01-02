@@ -4186,7 +4186,8 @@ namespace PlanetDiscover.Presentation
         {
             if (_nav == null) return false;
             var path = new List<NavPoint>();
-            if (!_nav.FindPathWorld(CameraFocusPoint.x, CameraFocusPoint.z, worldGoal.x, worldGoal.z, path)) return false;
+            if (!_nav.FindPathWorld(CameraFocusPoint.x, CameraFocusPoint.z, worldGoal.x, worldGoal.z, path) || path.Count == 0)
+                return false;
             _clickPath.Clear();
             _clickPath.AddRange(path);
             _clickPathIdx = _clickPath.Count > 1 ? 1 : 0;
@@ -4195,6 +4196,7 @@ namespace PlanetDiscover.Presentation
             var last = _clickPath[_clickPath.Count - 1];
             _clickGoal = goalCellOk ? new Vector3(worldGoal.x, 0f, worldGoal.z) : new Vector3(last.X, 0f, last.Z);
             _clickStopDist = Mathf.Max(0.15f, stopDistance);
+            _clickStuckTimer = 0f;
             if (_tutorial != null && _tutorial.IsVisible)
                 _tutorial.Notify(GameplayTutorialAction.Move);
             return true;
@@ -4204,12 +4206,108 @@ namespace PlanetDiscover.Presentation
         {
             _clickPath.Clear();
             _clickPathIdx = 0;
+            _clickGoal = Vector3.zero;
+            _clickStuckTimer = 0f;
+        }
+
+        private bool CanStartMapDoubleClickWalk()
+        {
+            if (_heroActor == null) return false;
+            if (_heroAnim != null && _heroAnim.IsDead) return false;
+            var leader = Session?.PlayerSquad != null && Session.PlayerSquad.Count > 0 ? Session.PlayerSquad[0] : null;
+            if (leader != null && (leader.IsDowned || leader.CurrentHp <= 0)) return false;
+            if (HeroInputLockSeconds > 0f) return false;
+            if (_worldCombat != null && _worldCombat.IsHeroRooted) return false;
+            if (MapTransitionLoadingController.IsAnyTransitioning) return false;
+            if (CutsceneVideoOverlay != null && CutsceneVideoOverlay.IsPlaying) return false;
+            if (SlowMoDilemmaOverlay != null && SlowMoDilemmaOverlay.IsActive) return false;
+            if (_knightIntro != null && _knightIntro.IsBlockingInput) return false;
+            if (_balloonDialogue != null && _balloonDialogue.IsActive) return false;
+            if (_pillarPuzzle != null && _pillarPuzzle.IsBlockingInput) return false;
+            if (_leapOfFaith != null && _leapOfFaith.IsLeaping) return false;
+            // Nao bloqueia por MenuOpenState.BigMapOpen nem gameplayUi.IsBlockingWorld():
+            // o minimapa chama este metodo logo antes de fechar o mapa [M].
+            return true;
+        }
+
+        private void SetDirectClickMoveDestination(float worldX, float worldY, float worldZ, float stopDistance)
+        {
+            _clickPath.Clear();
+            _clickPath.Add(new NavPoint(worldX, worldY, worldZ, -1, -1));
+            _clickPathIdx = 0;
+            _clickGoal = new Vector3(worldX, 0f, worldZ);
+            _clickStopDist = Mathf.Max(0.15f, stopDistance);
+            _clickStuckTimer = 0f;
+            if (_tutorial != null && _tutorial.IsVisible)
+                _tutorial.Notify(GameplayTutorialAction.Move);
+        }
+
+        internal bool TryNavigateToMapWorldPoint(float worldX, float worldZ)
+        {
+            var requested = new Vector3(worldX, 0f, worldZ);
+            if (!IsFiniteWorldXZ(requested)) return false;
+            if (!CanStartMapDoubleClickWalk()) return false;
+
+            float stopDist = MapDoubleClickWalkRules.DefaultArrivalDistanceMeters;
+            bool isFrontierScene = SceneKind == KharDunSceneKind.CenarioA_CrateraDaNave && _openFrontierExtension != null;
+            bool clickInsideCore = SceneKind == KharDunSceneKind.CenarioA_CrateraDaNave
+                && _gridA != null
+                && IsInsideCenarioAGrid(requested, out _, out _);
+
+            if (_nav != null && MapDoubleClickWalkRules.TryResolveGridDestination(
+                    _nav, worldX, worldZ, MapDoubleClickWalkRules.DefaultSnapRadiusCells,
+                    out float resolvedX, out float resolvedZ))
+            {
+                if (SetClickMoveDestination(new Vector3(resolvedX, _currentHeroGroundY, resolvedZ), stopDist))
+                    return true;
+
+                // Heroi na fronteira aberta voltando para um ponto valido do grid central (_gridA)
+                if (isFrontierScene && !IsInsideCenarioAGrid(CameraFocusPoint, out _, out _))
+                {
+                    float resolvedY = IsWorldPointWalkable(new Vector3(resolvedX, 0f, resolvedZ), out float ry)
+                        ? ry
+                        : _currentHeroGroundY;
+                    SetDirectClickMoveDestination(resolvedX, resolvedY, resolvedZ, stopDist);
+                    return true;
+                }
+                return false;
+            }
+
+            if (clickInsideCore || !isFrontierScene) return false;
+            // Rejeita tambem a faixa externa de InnerCore ([-4,234]x[-4,145]) onde SampleFrontierTerrainY afunda para -1.8m;
+            // nao corta frontierY <= -1.0m globalmente porque o Oasis de Sal e as bordas do horizonte descem abaixo de -1.0m.
+            if (KharDunOpenFrontierWorldData.IsInsideCoreCenarioA(worldX, worldZ, 0f)) return false;
+            if (!KharDunOpenFrontierWorldData.IsInsideFrontierBounds(worldX, worldZ)) return false;
+            if (!IsWorldPointWalkable(requested, out float frontierY)) return false;
+            if (float.IsNaN(frontierY) || float.IsInfinity(frontierY)) return false;
+
+            SetDirectClickMoveDestination(worldX, frontierY, worldZ, stopDist);
+            return true;
+        }
+
+        internal bool TryGetActiveMapWalkDestination(out float worldX, out float worldZ)
+        {
+            if (HasActiveClickMove && IsClickMoving
+                && !float.IsNaN(_clickGoal.x) && !float.IsInfinity(_clickGoal.x)
+                && !float.IsNaN(_clickGoal.z) && !float.IsInfinity(_clickGoal.z))
+            {
+                worldX = _clickGoal.x;
+                worldZ = _clickGoal.z;
+                return true;
+            }
+            worldX = 0f;
+            worldZ = 0f;
+            return false;
         }
 
         private Vector2 ComputeClickMoveInput()
         {
             Vector3 flat = new Vector3(CameraFocusPoint.x, 0f, CameraFocusPoint.z);
-            if (Vector3.Distance(flat, _clickGoal) <= _clickStopDist) { ClearClickMove(); return Vector2.zero; }
+            if (MapDoubleClickWalkRules.HasArrivedXZ(CameraFocusPoint.x, CameraFocusPoint.z, _clickGoal.x, _clickGoal.z, _clickStopDist))
+            {
+                ClearClickMove();
+                return Vector2.zero;
+            }
             Vector3 wp;
             while (true)
             {

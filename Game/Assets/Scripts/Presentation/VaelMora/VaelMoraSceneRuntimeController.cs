@@ -6,6 +6,7 @@ using PlanetDiscover.Core;
 using PlanetDiscover.Core.Combat;
 using PlanetDiscover.Core.Items;
 using PlanetDiscover.Core.Mounts;
+using PlanetDiscover.Core.Navigation;
 using PlanetDiscover.Core.VaelMora;
 using PlanetDiscover.Presentation.Environment;
 using PlanetDiscover.Presentation.Input;
@@ -992,6 +993,157 @@ namespace PlanetDiscover.Presentation.VaelMora
         private const float MinSurfaceCamDistance = CameraOrbitRules.MinFreeZoomDistance;
         private const float MaxSurfaceCamDistance = CameraOrbitRules.MaxFreeZoomDistance;
         private Vector3? _clickMoveGoal;
+        private readonly List<NavPoint> _mapWalkPath = new List<NavPoint>();
+        private int _mapWalkIndex;
+        private Vector3? _mapWalkDest;
+        private const float MapWalkWaypointReachMeters = 0.9f;
+
+        private static bool SameXZ(Vector3 a, Vector3 b)
+        {
+            float dx = a.x - b.x;
+            float dz = a.z - b.z;
+            return dx * dx + dz * dz <= 0.0004f;
+        }
+
+        private void ClearMapWalkPath()
+        {
+            _mapWalkPath.Clear();
+            _mapWalkIndex = 0;
+            _mapWalkDest = null;
+        }
+
+        private void ClearClickMove()
+        {
+            _clickMoveGoal = null;
+            ClearMapWalkPath();
+        }
+
+        private bool HasActiveMapWalk()
+        {
+            if (!Initialized || _hero == null || _heroHp <= 0f) return false;
+            if (Mode != VmMode.Surface) return false;
+            if (!_clickMoveGoal.HasValue || !_mapWalkDest.HasValue) return false;
+            return SameXZ(_clickMoveGoal.Value, _mapWalkDest.Value);
+        }
+
+        public bool TryNavigateToWorldPoint(float worldX, float worldZ)
+            => TryNavigateToWorldPoint(worldX, worldZ, _vmMinimapSource?.Nav);
+
+        internal bool TryNavigateToWorldPoint(float worldX, float worldZ, WalkGridNavGraph nav)
+        {
+            // Do NOT reject solely because MenuOpenState.BigMapOpen is true (minimap calls right before closing [M]).
+            if (!Initialized || _hero == null || _heroHp <= 0f) return false;
+            if (Mode != VmMode.Surface) return false;
+            if (BossVideoBlocking || CutsceneVideoOverlayController.AnyPlaying || _aureliaEncounterInProgress) return false;
+            if (IsVaelMoraMenuOpen) return false;
+            if (nav == null) return false;
+
+            if (!MapDoubleClickWalkRules.TryResolveGridDestination(
+                    nav,
+                    worldX,
+                    worldZ,
+                    MapDoubleClickWalkRules.DefaultSnapRadiusCells,
+                    out float rx,
+                    out float rz))
+            {
+                return false;
+            }
+
+            Vector3 heroPos = _hero.position - Vector3.up * _heroFoot;
+            if (MapDoubleClickWalkRules.HasArrivedXZ(
+                    heroPos.x,
+                    heroPos.z,
+                    rx,
+                    rz,
+                    MapDoubleClickWalkRules.DefaultArrivalDistanceMeters))
+            {
+                ClearClickMove();
+                return true;
+            }
+
+            _mapWalkPath.Clear();
+            _mapWalkIndex = 0;
+            bool pathOk = nav.FindPathWorld(
+                heroPos.x,
+                heroPos.z,
+                rx,
+                rz,
+                _mapWalkPath,
+                MapDoubleClickWalkRules.DefaultSnapRadiusCells);
+            if (pathOk && _mapWalkPath.Count > 1)
+                _mapWalkIndex = 1;
+            else if (!pathOk || _mapWalkPath.Count == 0)
+                _mapWalkPath.Clear();
+
+            var dest = new Vector3(rx, heroPos.y, rz);
+            _mapWalkDest = dest;
+            _clickMoveGoal = dest;
+            return true;
+        }
+
+        public bool TryGetActiveWalkDestination(out float worldX, out float worldZ)
+        {
+            if (HasActiveMapWalk())
+            {
+                Vector3 dest = _mapWalkDest.Value;
+                worldX = dest.x;
+                worldZ = dest.z;
+                return true;
+            }
+            worldX = 0f;
+            worldZ = 0f;
+            return false;
+        }
+
+        private Vector3 ComputeClickMoveWish(Vector3 pos)
+        {
+            if (_mapWalkDest.HasValue && !SameXZ(_clickMoveGoal.Value, _mapWalkDest.Value))
+                ClearMapWalkPath();
+
+            if (_mapWalkDest.HasValue)
+            {
+                Vector3 dest = _mapWalkDest.Value;
+                if (MapDoubleClickWalkRules.HasArrivedXZ(
+                        pos.x, pos.z, dest.x, dest.z, MapDoubleClickWalkRules.DefaultArrivalDistanceMeters))
+                {
+                    ClearClickMove();
+                    return Vector3.zero;
+                }
+
+                while (_mapWalkIndex < _mapWalkPath.Count)
+                {
+                    NavPoint wp = _mapWalkPath[_mapWalkIndex];
+                    bool isLast = _mapWalkIndex >= _mapWalkPath.Count - 1;
+                    float reach = isLast
+                        ? MapDoubleClickWalkRules.DefaultArrivalDistanceMeters
+                        : MapWalkWaypointReachMeters;
+                    float dx = wp.X - pos.x;
+                    float dz = wp.Z - pos.z;
+                    if (dx * dx + dz * dz <= reach * reach)
+                    {
+                        _mapWalkIndex++;
+                        continue;
+                    }
+                    return new Vector3(dx, 0f, dz).normalized;
+                }
+
+                var toDest = Flat(dest - pos);
+                if (toDest.sqrMagnitude <= 1e-6f)
+                {
+                    ClearClickMove();
+                    return Vector3.zero;
+                }
+                return toDest.normalized;
+            }
+
+            var toGoal = Flat(_clickMoveGoal.Value - pos);
+            if (toGoal.magnitude <= 0.55f)
+            {
+                ClearClickMove();
+                return Vector3.zero;
+            }
+            return toGoal.normalized;
+        }
 
         /// <summary>Calcula o offset local da câmera de superfície a partir do pitch (graus) e distância (m).</summary>
         public static Vector3 ComputeSurfaceFollowOffset(float pitchDegrees, float distanceMeters)
@@ -1336,7 +1488,7 @@ namespace PlanetDiscover.Presentation.VaelMora
         public void DebugTeleport(Vector3 feet)
         {
             _hero.position = feet + Vector3.up * _heroFoot; PlaceOnGround(_hero, _heroFoot);
-            _heroVel = Vector3.zero; _vy = 0f; _clickMoveGoal = null;
+            _heroVel = Vector3.zero; _vy = 0f; ClearClickMove();
             _petController?.NotifyHeroTeleported();
             UpdatePetCompanion(0f, visible: Mode != VmMode.Abyss && Mode != VmMode.DiveTransition);
             _cavernAtmoBlend = -1f;
@@ -1453,7 +1605,7 @@ namespace PlanetDiscover.Presentation.VaelMora
 
             Vector2 mv = DebugMove ?? (keysBlocked ? Vector2.zero : DesktopInputRouter.GetMoveVector());
             bool movingWithKeys = mv.sqrMagnitude > 0.01f;
-            if (movingWithKeys) _clickMoveGoal = null; // WASD cancela clique-para-andar
+            if (movingWithKeys) ClearClickMove(); // WASD cancela clique-para-andar
 
             TickVaelAutoAttackToggle(dt, pos, movingWithKeys, keysBlocked); // t812u
             Vector3 autoWish = (Mode == VmMode.Surface || Mode == VmMode.Arena)
@@ -1470,16 +1622,16 @@ namespace PlanetDiscover.Presentation.VaelMora
             }
             else if (autoWish.sqrMagnitude > 0.01f)
             {
+                ClearClickMove();
                 wish = autoWish;
             }
             else if (_clickMoveGoal.HasValue)
             {
-                var toGoal = Flat(_clickMoveGoal.Value - pos);
-                if (toGoal.magnitude <= 0.55f) { _clickMoveGoal = null; wish = Vector3.zero; }
-                else wish = toGoal.normalized;
+                wish = ComputeClickMoveWish(pos);
             }
             else
             {
+                ClearMapWalkPath();
                 wish = Vector3.zero;
             }
 
@@ -1545,7 +1697,7 @@ namespace PlanetDiscover.Presentation.VaelMora
                             }
                         }
                     }
-                    _heroVel = Vector3.zero; _clickMoveGoal = null;
+                    _heroVel = Vector3.zero; ClearClickMove();
                 }
                 if (wish.sqrMagnitude > 0.01f) _hero.rotation = Quaternion.Slerp(_hero.rotation, Quaternion.LookRotation(wish), 1f - Mathf.Exp(-14f * dt));
             }
@@ -1682,7 +1834,7 @@ namespace PlanetDiscover.Presentation.VaelMora
             Progress.GateArrivalDialogueSeen = true;
             SaveVaelMoraProgressToSession();
             _heroVel = Vector3.zero;
-            _clickMoveGoal = null;
+            ClearClickMove();
             PlayScene(VaelMoraDialogueCatalog.CenaChegadaPortao, false, () =>
             {
                 RefreshWorldFromProgress();
@@ -1709,7 +1861,7 @@ namespace PlanetDiscover.Presentation.VaelMora
             Progress.SeenDialogueIds.Add(SerpentIntroVideoSeenId);
             SaveVaelMoraProgressToSession();
             _heroVel = Vector3.zero;
-            _clickMoveGoal = null;
+            ClearClickMove();
             HideAllVaelMoraBossHuds();
 
             // Orienta o herói e a câmera rumo ao Altar/Trono da Serpente para o crossfade cinematográfico de saída do vídeo
@@ -2281,7 +2433,7 @@ namespace PlanetDiscover.Presentation.VaelMora
 
             _heroVel = Vector3.zero;
             _vy = 0f;
-            _clickMoveGoal = null;
+            ClearClickMove();
             _hero.position = destFeet + Vector3.up * _heroFoot;
 
             if (_valerius != null && _valerius.gameObject.activeInHierarchy)
@@ -2591,6 +2743,7 @@ namespace PlanetDiscover.Presentation.VaelMora
 
         public void ReturnToMotherShipFromVaelMora()
         {
+            ClearClickMove();
             Time.timeScale = 1f;
             HideAllVaelMoraBossHuds();
             _hud?.HideDialogue();
@@ -2820,7 +2973,7 @@ namespace PlanetDiscover.Presentation.VaelMora
                     _lockedBossIndex = bi;
                 }
                 _autoHuntChainActive = true;
-                _clickMoveGoal = null;
+                ClearClickMove();
                 _vmAutoAttackIdleSeconds = AutoAttackToggleRules.ResumeIdleSeconds;
             }
             else if (bestMob != null && bestMobDist <= leash)
@@ -2831,7 +2984,7 @@ namespace PlanetDiscover.Presentation.VaelMora
                     ClearLockedBossTarget();
                 }
                 _autoHuntChainActive = true;
-                _clickMoveGoal = null;
+                ClearClickMove();
                 _vmAutoAttackIdleSeconds = AutoAttackToggleRules.ResumeIdleSeconds;
             }
             else if (hasCurrent)
@@ -2886,7 +3039,7 @@ namespace PlanetDiscover.Presentation.VaelMora
             }
             _vy = 0f;
             _heroVel = Vector3.zero;
-            _clickMoveGoal = null;
+            ClearClickMove();
             _heroAnim?.SetExplorationLocomotion(0f, false, _hero.position.y - _heroFoot, 0.1f, 0f);
             _petController?.NotifyHeroTeleported();
             UpdatePetCompanion(0f, visible: true);
@@ -2903,7 +3056,7 @@ namespace PlanetDiscover.Presentation.VaelMora
             _deadT = TimeLoopRewindOverlay.DurationSeconds;
             _heroVel = Vector3.zero;
             _vy = 0f;
-            _clickMoveGoal = null;
+            ClearClickMove();
             _lockedTarget = null;
             ResetVmSkillRuntimeOnDeath();
             ResetTreeFightOnDeathRewind();
@@ -2940,7 +3093,7 @@ namespace PlanetDiscover.Presentation.VaelMora
             _heroHp = HeroMaxHp;
             _vy = 0f;
             _heroVel = Vector3.zero;
-            _clickMoveGoal = null;
+            ClearClickMove();
             _lockedTarget = null;
             _invulnT = 2.5f;
             ResetTreeFightOnDeathRewind();

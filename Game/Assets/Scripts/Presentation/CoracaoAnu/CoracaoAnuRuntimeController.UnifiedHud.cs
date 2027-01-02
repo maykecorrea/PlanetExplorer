@@ -14,7 +14,8 @@ namespace PlanetDiscover.Presentation.CoracaoAnu
     internal sealed class CoracaoAnuMinimapSceneSource :
         IKharDunMinimapSource,
         IKharDunHabitatMapSource,
-        IKharDunFastTravelSource
+        IKharDunFastTravelSource,
+        IKharDunMapWalkTargetSource
     {
         private const int GridSize = 160;
         private const float OriginMeters = -CoracaoAnuWorldData.HalfExtentMeters; // -1000m .. +1000m (2000m x 2000m)
@@ -80,6 +81,20 @@ namespace PlanetDiscover.Presentation.CoracaoAnu
         {
             return _ctrl != null && _ctrl.TryFastTravelToCheckpoint(checkpointId);
         }
+
+        public bool TryNavigateToWorldPoint(float worldX, float worldZ)
+        {
+            return _ctrl != null && _ctrl.TryNavigateToWorldPoint(worldX, worldZ);
+        }
+
+        public bool TryGetActiveWalkDestination(out float worldX, out float worldZ)
+        {
+            if (_ctrl != null)
+                return _ctrl.TryGetActiveWalkDestination(out worldX, out worldZ);
+            worldX = 0f;
+            worldZ = 0f;
+            return false;
+        }
     }
 
     public sealed partial class CoracaoAnuRuntimeController
@@ -114,6 +129,7 @@ namespace PlanetDiscover.Presentation.CoracaoAnu
 
             _minimapSource = new CoracaoAnuMinimapSceneSource(this);
             _minimap = KharDunHudMinimap.Build(_hudCanvas.transform, font, _minimapSource);
+            _minimap?.SetMapWalkTargetSource(_minimapSource);
             _minimap?.SetHabitatMapSource(_world?.HabitatDirector != null ? (IKharDunHabitatMapSource)_world.HabitatDirector : _minimapSource);
             _minimap?.SetFastTravelSource(_minimapSource);
             _minimap?.SetTeleportToShipHandler(ReturnToMotherShipFromCoracaoAnu, () => true);
@@ -314,6 +330,7 @@ namespace PlanetDiscover.Presentation.CoracaoAnu
                 _floorY = fy;
                 _heroActor.position = new Vector3(tp.x, fy + (_heroRig != null ? _heroRig.FootOffsetY : 0f), tp.z);
                 _hasMoveTarget = false;
+                ClearMapWalkPath();
                 _world.HabitatDirector?.ForceEvaluateNow(snapFog: false);
                 ShowToast(IsEnglish ? $"Fast travel: {st.DisplayNameEn}" : $"Viagem rapida: {st.DisplayNamePt}", 2.8f);
                 return true;

@@ -7,6 +7,7 @@ using PlanetDiscover.Core.Cosmos;
 using PlanetDiscover.Core.Items;
 using PlanetDiscover.Core.MarDeNevoa;
 using PlanetDiscover.Core.Mounts;
+using PlanetDiscover.Core.Navigation;
 using PlanetDiscover.Core.Story;
 using PlanetDiscover.Presentation.Audio;
 using PlanetDiscover.Presentation.Input;
@@ -59,6 +60,19 @@ namespace PlanetDiscover.Presentation.MarDeNevoa
 
         private bool _hasMoveTarget;
         private Vector3 _moveTargetPos;
+
+        private const float MapWalkIntermediateWaypointRadiusMeters = 1.6f;
+        private const float MapWalkStuckTimeoutSeconds = 1.25f;
+        private const float MapWalkStuckProgressMinMeters = 0.2f;
+        private readonly List<NavPoint> _mapWalkNavScratch = new List<NavPoint>(64);
+        private readonly List<Vector3> _mapWalkPath = new List<Vector3>(64);
+        private int _mapWalkIndex;
+        private bool _hasMapWalkPath;
+        private float _mapWalkDestX;
+        private float _mapWalkDestZ;
+        private Vector3 _expectedMapWalkTarget;
+        private Vector3 _mapWalkProgressAnchor;
+        private float _mapWalkStuckTimer;
 
         private Transform _darianFollowActor;
         private float _darianCooldown;
@@ -206,6 +220,7 @@ namespace PlanetDiscover.Presentation.MarDeNevoa
 
         private void OnDisable()
         {
+            ClearMoveAndMapWalkPath();
             _narrativeModalOpen = false;
             UIInputBlocker.SetModalOpen("mar_nevoa_modal", false);
             HideLegacyTargetAndOverheadUi();
@@ -214,6 +229,7 @@ namespace PlanetDiscover.Presentation.MarDeNevoa
 
         private void OnDestroy()
         {
+            ClearMoveAndMapWalkPath();
             _smartOccluderFader.RestoreAll();
             DisposePlanetaryMonsters();
             _combatService?.Dispose();
@@ -258,6 +274,8 @@ namespace PlanetDiscover.Presentation.MarDeNevoa
             }
             else
             {
+                if (_isRewindingDeath)
+                    ClearMoveAndMapWalkPath();
                 TickPlanetaryMonsters(dt, uiBlocked: true);
                 HideLegacyTargetAndOverheadUi();
                 _worldPrompt.Hide(dt);
@@ -528,26 +546,273 @@ namespace PlanetDiscover.Presentation.MarDeNevoa
             return true;
         }
 
+        internal bool TryNavigateToMapWorldPoint(float worldX, float worldZ)
+        {
+            // Do not reject on MenuOpenState.BigMapOpen: the map is open when double-clicked.
+            if (_world == null || _heroActor == null || _isRewindingDeath || (_heroUnit != null && _heroUnit.CurrentHp <= 0))
+                return false;
+            if (_narrativeModalOpen || (_saveSlotsModal != null && _saveSlotsModal.IsOpen) || UIInputBlocker.IsModalOpen)
+                return false;
+
+            WalkGridNavGraph nav = _minimapSource != null ? _minimapSource.Nav : null;
+            if (nav == null)
+                return false;
+
+            if (!MapDoubleClickWalkRules.TryResolveGridDestination(
+                    nav,
+                    worldX,
+                    worldZ,
+                    MapDoubleClickWalkRules.DefaultSnapRadiusCells,
+                    out float resolvedX,
+                    out float resolvedZ))
+            {
+                return false;
+            }
+
+            Vector3 cur = _heroActor.position;
+            if (MapDoubleClickWalkRules.HasArrivedXZ(
+                    cur.x,
+                    cur.z,
+                    resolvedX,
+                    resolvedZ,
+                    MapDoubleClickWalkRules.DefaultArrivalDistanceMeters))
+            {
+                if (_combatService != null)
+                {
+                    _combatService.CancelJackpotChase();
+                    _combatService.ClearPlanetAutoMoveIfOwned(ref _moveTargetPos, ref _hasMoveTarget);
+                }
+                ClearMoveAndMapWalkPath();
+                return true;
+            }
+
+            float goalY = MarDeNevoaWorldData.SampleWalkableFloorY(resolvedX, resolvedZ, out bool goalFloorOk);
+            if (!goalFloorOk)
+                goalY = _floorY;
+
+            _mapWalkPath.Clear();
+            _mapWalkNavScratch.Clear();
+            if (nav.FindPathWorld(
+                    cur.x,
+                    cur.z,
+                    resolvedX,
+                    resolvedZ,
+                    _mapWalkNavScratch,
+                    MapDoubleClickWalkRules.DefaultSnapRadiusCells)
+                && _mapWalkNavScratch.Count > 0)
+            {
+                int startIdx = _mapWalkNavScratch.Count > 1 ? 1 : 0;
+                for (int i = startIdx; i < _mapWalkNavScratch.Count; i++)
+                {
+                    NavPoint pt = _mapWalkNavScratch[i];
+                    float wpY = MarDeNevoaWorldData.SampleWalkableFloorY(pt.X, pt.Z, out bool wpOk);
+                    _mapWalkPath.Add(new Vector3(pt.X, wpOk ? wpY : pt.Y, pt.Z));
+                }
+            }
+
+            if (_mapWalkPath.Count == 0)
+            {
+                _mapWalkPath.Add(new Vector3(resolvedX, goalY, resolvedZ));
+            }
+            else
+            {
+                int lastIdx = _mapWalkPath.Count - 1;
+                Vector3 last = _mapWalkPath[lastIdx];
+                float dx = last.x - resolvedX;
+                float dz = last.z - resolvedZ;
+                if (dx * dx + dz * dz > 0.01f)
+                    _mapWalkPath.Add(new Vector3(resolvedX, goalY, resolvedZ));
+                else
+                    _mapWalkPath[lastIdx] = new Vector3(resolvedX, goalY, resolvedZ);
+            }
+
+            if (_combatService != null)
+            {
+                _combatService.CancelJackpotChase();
+                _combatService.ClearPlanetAutoMoveIfOwned(ref _moveTargetPos, ref _hasMoveTarget);
+            }
+
+            _mapWalkIndex = 0;
+            _mapWalkDestX = resolvedX;
+            _mapWalkDestZ = resolvedZ;
+            _hasMapWalkPath = true;
+            _mapWalkProgressAnchor = cur;
+            _mapWalkStuckTimer = 0f;
+            _moveTargetPos = _mapWalkPath[0];
+            _expectedMapWalkTarget = _moveTargetPos;
+            _hasMoveTarget = true;
+            return true;
+        }
+
+        internal bool TryGetActiveMapWalkDestination(out float worldX, out float worldZ)
+        {
+            if (_isRewindingDeath)
+            {
+                ClearMoveAndMapWalkPath();
+                worldX = 0f;
+                worldZ = 0f;
+                return false;
+            }
+            if (!_hasMapWalkPath || !_hasMoveTarget || _heroActor == null)
+            {
+                if (_hasMapWalkPath)
+                    ClearMapWalkPath();
+                worldX = 0f;
+                worldZ = 0f;
+                return false;
+            }
+            if ((_moveTargetPos - _expectedMapWalkTarget).sqrMagnitude > 0.0001f)
+            {
+                ClearMapWalkPath();
+                worldX = 0f;
+                worldZ = 0f;
+                return false;
+            }
+            if (MapDoubleClickWalkRules.HasArrivedXZ(
+                    _heroActor.position.x,
+                    _heroActor.position.z,
+                    _mapWalkDestX,
+                    _mapWalkDestZ,
+                    MapDoubleClickWalkRules.DefaultArrivalDistanceMeters))
+            {
+                ClearMoveAndMapWalkPath();
+                worldX = 0f;
+                worldZ = 0f;
+                return false;
+            }
+            worldX = _mapWalkDestX;
+            worldZ = _mapWalkDestZ;
+            return true;
+        }
+
+        private void ClearMapWalkPath()
+        {
+            _mapWalkPath.Clear();
+            _mapWalkNavScratch.Clear();
+            _mapWalkIndex = 0;
+            _hasMapWalkPath = false;
+            _mapWalkDestX = 0f;
+            _mapWalkDestZ = 0f;
+            _expectedMapWalkTarget = Vector3.zero;
+            _mapWalkProgressAnchor = Vector3.zero;
+            _mapWalkStuckTimer = 0f;
+        }
+
+        private void ClearMoveAndMapWalkPath()
+        {
+            ClearMapWalkPath();
+            _hasMoveTarget = false;
+        }
+
+        private bool AdvanceAndSampleMapWalkWish(Vector3 curPos, float dt, out Vector3 wish, out float remainingToFinalDist)
+        {
+            wish = Vector3.zero;
+            remainingToFinalDist = float.MaxValue;
+            if (!_hasMapWalkPath || _mapWalkPath.Count == 0)
+                return false;
+
+            while (_mapWalkIndex < _mapWalkPath.Count - 1)
+            {
+                Vector3 wp = _mapWalkPath[_mapWalkIndex];
+                if (!MapDoubleClickWalkRules.HasArrivedXZ(curPos.x, curPos.z, wp.x, wp.z, MapWalkIntermediateWaypointRadiusMeters))
+                    break;
+                _mapWalkIndex++;
+            }
+
+            bool isFinal = _mapWalkIndex >= _mapWalkPath.Count - 1;
+            Vector3 target = isFinal ? _mapWalkPath[_mapWalkPath.Count - 1] : _mapWalkPath[_mapWalkIndex];
+            _moveTargetPos = target;
+            _expectedMapWalkTarget = target;
+            _hasMoveTarget = true;
+
+            if (isFinal && MapDoubleClickWalkRules.HasArrivedXZ(
+                    curPos.x,
+                    curPos.z,
+                    _mapWalkDestX,
+                    _mapWalkDestZ,
+                    MapDoubleClickWalkRules.DefaultArrivalDistanceMeters))
+            {
+                return false;
+            }
+
+            Vector3 progress = curPos - _mapWalkProgressAnchor;
+            progress.y = 0f;
+            if (progress.sqrMagnitude >= MapWalkStuckProgressMinMeters * MapWalkStuckProgressMinMeters)
+            {
+                _mapWalkProgressAnchor = curPos;
+                _mapWalkStuckTimer = 0f;
+            }
+            else
+            {
+                _mapWalkStuckTimer += dt;
+                if (_mapWalkStuckTimer >= MapWalkStuckTimeoutSeconds)
+                    return false;
+            }
+
+            Vector3 to = target - curPos;
+            to.y = 0f;
+            float dist = to.magnitude;
+            if (dist <= 0.0001f)
+                return false;
+            if (isFinal)
+                remainingToFinalDist = dist;
+            wish = to / dist;
+            return true;
+        }
+
         private void TickHeroLocomotion(float dt)
         {
+            if (_hasMapWalkPath && (!_hasMoveTarget || (_moveTargetPos - _expectedMapWalkTarget).sqrMagnitude > 0.0001f))
+                ClearMapWalkPath();
+
             bool keysBlocked = UIInputBlocker.AreGameplayKeysBlocked;
             Vector2 move = keysBlocked ? Vector2.zero : DesktopInputRouter.GetMoveVector();
             bool sprint = !keysBlocked && DesktopInputRouter.IsSprintHeld();
             var mouse = Mouse.current;
             if (mouse != null && mouse.leftButton.wasPressedThisFrame && !UIInputBlocker.IsWorldPointerBlocked)
+            {
+                bool checkClickOverride = _hasMapWalkPath;
+                var prevEnemy = checkClickOverride ? _selectedEnemy : null;
+                var prevPlanetary = checkClickOverride ? _selectedPlanetaryEnemy : null;
+                string prevDb = checkClickOverride ? _selectedDriveBossId : "";
+                string prevDm = checkClickOverride ? _selectedDriveMonsterId : "";
+                bool prevAutoAttack = checkClickOverride && AutoAttackToggleState.Enabled;
+
                 HandleWorldLeftClick(mouse.position.ReadValue());
 
+                if (checkClickOverride)
+                {
+                    bool targetChanged = _selectedEnemy != prevEnemy
+                        || _selectedPlanetaryEnemy != prevPlanetary
+                        || !string.Equals(_selectedDriveBossId, prevDb, StringComparison.Ordinal)
+                        || !string.Equals(_selectedDriveMonsterId, prevDm, StringComparison.Ordinal);
+                    if ((!prevAutoAttack && AutoAttackToggleState.Enabled) || (AutoAttackToggleState.Enabled && targetChanged))
+                        ClearMoveAndMapWalkPath();
+                    else if (!_hasMoveTarget || (_moveTargetPos - _expectedMapWalkTarget).sqrMagnitude > 0.0001f)
+                        ClearMapWalkPath();
+                }
+            }
+
             Vector3 wish = Vector3.zero;
+            float remainingToFinalDist = float.MaxValue;
             if (move.sqrMagnitude > 0.01f)
             {
-                _hasMoveTarget = false;
+                ClearMoveAndMapWalkPath();
                 wish = (Quaternion.Euler(0f, OrbitYawDegrees, 0f) * new Vector3(move.x, 0f, move.y)).normalized;
             }
             else if (_hasMoveTarget)
             {
-                Vector3 to = _moveTargetPos - _heroActor.position; to.y = 0f;
-                if (to.magnitude > 0.9f) wish = to.normalized;
-                else _hasMoveTarget = false;
+                if (_hasMapWalkPath)
+                {
+                    if (!AdvanceAndSampleMapWalkWish(_heroActor.position, dt, out wish, out remainingToFinalDist))
+                        ClearMoveAndMapWalkPath();
+                }
+                else
+                {
+                    Vector3 to = _moveTargetPos - _heroActor.position; to.y = 0f;
+                    if (to.magnitude > 0.9f) wish = to.normalized;
+                    else _hasMoveTarget = false;
+                }
             }
 
             float habSpeed = _world?.HabitatDirector != null ? _world.HabitatDirector.CurrentMoveSpeedMultiplier : 1f;
@@ -575,6 +840,8 @@ namespace PlanetDiscover.Presentation.MarDeNevoa
             if (wish.sqrMagnitude > 0.001f)
             {
                 float stepLen = speed * dt;
+                if (_hasMapWalkPath && remainingToFinalDist < stepLen)
+                    stepLen = remainingToFinalDist;
                 float dx = wish.x * stepLen;
                 float dz = wish.z * stepLen;
                 if (isFlying)
@@ -624,6 +891,15 @@ namespace PlanetDiscover.Presentation.MarDeNevoa
             else cur.y = _floorY + (_heroRig != null ? _heroRig.FootOffsetY : 0f);
 
             _heroActor.position = cur;
+            if (_hasMapWalkPath && MapDoubleClickWalkRules.HasArrivedXZ(
+                    cur.x,
+                    cur.z,
+                    _mapWalkDestX,
+                    _mapWalkDestZ,
+                    MapDoubleClickWalkRules.DefaultArrivalDistanceMeters))
+            {
+                ClearMoveAndMapWalkPath();
+            }
             if (!isMounted)
             {
                 var animCtrl = _heroActor.GetComponentInChildren<HeroAnimationController>(true);
@@ -1073,6 +1349,7 @@ namespace PlanetDiscover.Presentation.MarDeNevoa
                     $"Exit locked! Defeat the dilemma horde ({left} remaining) first!"), 3.8f);
                 return;
             }
+            ClearMoveAndMapWalkPath();
             PersistProgress();
             if (_session != null)
             {

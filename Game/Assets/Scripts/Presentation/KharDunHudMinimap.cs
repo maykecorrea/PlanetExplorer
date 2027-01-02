@@ -81,6 +81,16 @@ namespace PlanetDiscover.Presentation
     }
 
     /// <summary>
+    /// Fonte opcional para navegação por duplo clique no mapa expandido [M]
+    /// e exibição da rota ciano + pino de destino tanto no minimapa quanto no mapa grande.
+    /// </summary>
+    public interface IKharDunMapWalkTargetSource
+    {
+        bool TryNavigateToWorldPoint(float worldX, float worldZ);
+        bool TryGetActiveWalkDestination(out float worldX, out float worldZ);
+    }
+
+    /// <summary>
     /// Minimapa holográfico das cenas de Khar-Dûn (Cratera, Caverna dos 4 Pilares, Cidade do Koor).
     /// Antes ele só existia no HUD do GameBootstrap (cena PlanetDiscover), que é destruído no LoadScene,
     /// então nas cenas jogáveis não havia minimapa nenhum. Este é montado pelo próprio KharDunSceneRuntimeController.
@@ -120,6 +130,7 @@ namespace PlanetDiscover.Presentation
         public const float ExpandedWidth = 760f;
         private const int MarkerPool = 160;
         private const int MissionPathDotPool = 36;
+        private const int WalkPathDotPool = 36;
         private const string FogPrefPrefix = "PD_MinimapFogV2_";
 
         private static readonly Dictionary<string, float[]> FogMemory = new Dictionary<string, float[]>();
@@ -229,6 +240,16 @@ namespace PlanetDiscover.Presentation
         private readonly List<Image> _pool = new List<Image>(MarkerPool);
         private readonly List<Image> _missionPathDots = new List<Image>(MissionPathDotPool);
         private readonly List<NavPoint> _missionPathPoints = new List<NavPoint>(128);
+        private readonly List<Image> _walkPathDots = new List<Image>(WalkPathDotPool);
+        private readonly List<NavPoint> _walkPathPoints = new List<NavPoint>(128);
+        private Image _walkDestReticle;
+        private Image _walkDestPin;
+        private bool _hasWalkDestination;
+        private float _walkDestWorldX;
+        private float _walkDestWorldZ;
+        private float _walkPathTimer;
+        private float _unreachableFlashTimer;
+        private IKharDunMapWalkTargetSource _walkTargetSourceOverride;
         private readonly List<Marker> _scratch = new List<Marker>(64);
         // ===== Habitats & Viagem Rápida (modo Expanded [M]) =====
         private sealed class FastTravelChipRef
@@ -271,6 +292,29 @@ namespace PlanetDiscover.Presentation
 
         public int ActiveHabitatLabelCount { get; private set; }
         public int ActiveFastTravelChipCount { get; private set; }
+        public int ActiveWalkPathDotCount { get; private set; }
+        public bool HasActiveMapWalkDestination => _hasWalkDestination;
+
+        private IKharDunMapWalkTargetSource ActiveWalkTargetSource =>
+            _walkTargetSourceOverride ?? (_src as IKharDunMapWalkTargetSource);
+
+        public void SetMapWalkTargetSource(IKharDunMapWalkTargetSource source)
+        {
+            _walkTargetSourceOverride = source;
+            if (source == null || !source.TryGetActiveWalkDestination(out float ax, out float az))
+            {
+                _hasWalkDestination = false;
+                _walkPathPoints.Clear();
+            }
+            else
+            {
+                _hasWalkDestination = true;
+                _walkDestWorldX = ax;
+                _walkDestWorldZ = az;
+            }
+            _walkPathTimer = 0f;
+            if (_root != null && _root.gameObject.activeSelf) Tick(0f, forceMarkers: true);
+        }
 
         public void SetHabitatMapSource(IKharDunHabitatMapSource source)
         {
@@ -654,6 +698,7 @@ namespace PlanetDiscover.Presentation
             ds.OnDragDelta = OnMapDragDelta;
             ds.OnWheel = OnMapWheel;
             ds.OnDoubleClick = RecenterOnHero;
+            ds.OnDoubleClickAt = OnMapDoubleClickAt;
             dsGo.SetActive(false);
 
             var playerArrowSp = KharDunMapVisualAssets.PlayerArrowIcon ?? HudRightRailStyle.PlayerArrow;
@@ -728,6 +773,37 @@ namespace PlanetDiscover.Presentation
                 pd.gameObject.SetActive(false);
                 _missionPathDots.Add(pd);
             }
+
+            // Trilha ciano A* + retículo e pino de destino do duplo clique no mapa (distinto do dourado da missão)
+            Color walkCyan = new Color(0.361f, 0.894f, 0.961f, 0.90f);
+            for (int i = 0; i < WalkPathDotPool; i++)
+            {
+                var wpd = HudRightRailStyle.AddImage(_markers, "WalkPathDot" + i, routeSp, walkCyan, sliced: false);
+                wpd.preserveAspect = true;
+                wpd.raycastTarget = false;
+                HudRightRailStyle.Place(wpd, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(8f, 8f));
+                wpd.gameObject.SetActive(false);
+                _walkPathDots.Add(wpd);
+            }
+
+            var walkReticleSp = KharDunMapVisualAssets.WalkDestinationReticleIcon ?? HudRightRailStyle.GlowRing;
+            _walkDestReticle = HudRightRailStyle.AddImage(_markers, "WalkDestReticle", walkReticleSp, walkCyan, sliced: false);
+            _walkDestReticle.preserveAspect = true;
+            _walkDestReticle.raycastTarget = false;
+            HudRightRailStyle.Place(_walkDestReticle, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(28f, 28f));
+            _walkDestReticle.gameObject.SetActive(false);
+
+            var walkPinSp = KharDunMapVisualAssets.WalkDestinationPinIcon ?? KharDunMapVisualAssets.WaypointIcon ?? HudRightRailStyle.GlowDiamond;
+            _walkDestPin = HudRightRailStyle.AddImage(
+                _markers,
+                "WalkDestPin",
+                walkPinSp,
+                KharDunMapVisualAssets.WalkDestinationPinIcon != null ? Color.white : walkCyan,
+                sliced: false);
+            _walkDestPin.preserveAspect = true;
+            _walkDestPin.raycastTarget = false;
+            HudRightRailStyle.Place(_walkDestPin, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(20f, 20f));
+            _walkDestPin.gameObject.SetActive(false);
 
             // ===== Norte de Missão em destaque (anel radar + farol/seta dourada solar + faixa de destino) =====
             _missionPulseRing = HudRightRailStyle.AddImage(_markers, "MissionPulseRing", HudRightRailStyle.GlowRing, new Color(1f, 0.82f, 0.34f, 0.85f), sliced: false);
@@ -832,7 +908,7 @@ namespace PlanetDiscover.Presentation
             ((RectTransform)legColLbl.transform).offsetMax = Vector2.zero;
             _collectorLegendHost.gameObject.SetActive(false);
 
-            _hint = HudRightRailStyle.AddText(_root, "Hint", _font, "Arraste para mover  ·  Roda: zoom  ·  Duplo clique: centralizar  ·  M: fechar  ·  N: ocultar",
+            _hint = HudRightRailStyle.AddText(_root, "Hint", _font, ResolveExpandedHintText(),
                 11, new Color(0.62f, 0.80f, 0.92f, 0.80f), TextAnchor.MiddleRight, FontStyle.Normal);
             _hint.horizontalOverflow = HorizontalWrapMode.Overflow;
             var hrt = (RectTransform)_hint.transform;
@@ -925,6 +1001,75 @@ namespace PlanetDiscover.Presentation
             }
             _zoomTarget = newZ;
             ClampPan();
+        }
+
+        private static string ResolveExpandedHintText()
+        {
+            return LocalizationCatalog.T(
+                "Arraste para mover  ·  Roda: zoom  ·  Duplo clique: ir até o local  ·  M: fechar  ·  N: ocultar",
+                "Drag to pan  ·  Wheel: zoom  ·  Double click: walk here  ·  M: close  ·  N: hide",
+                GameSettingsManager.CurrentLanguage);
+        }
+
+        private void OnMapDoubleClickAt(Vector2 screenPos)
+        {
+            if (_mode != KharDunMinimapMode.Expanded) return;
+            var walker = ActiveWalkTargetSource;
+            if (walker == null)
+            {
+                RecenterOnHero();
+                return;
+            }
+            var nav = _src?.Nav;
+            if (nav == null || !TryLocalInMask(screenPos, out var local))
+            {
+                RecenterOnHero();
+                return;
+            }
+
+            float ppc = Mathf.Max(0.01f, _expFit * _userZoom);
+            if (!MapDoubleClickWalkRules.TryProjectExpandedLocalToWorld(
+                nav.OriginX, nav.OriginZ, nav.TileSize,
+                nav.Width, nav.Height,
+                _pan.x, _pan.y, ppc,
+                local.x, local.y,
+                out float wx, out float wz))
+            {
+                TriggerUnreachableFeedback();
+                return;
+            }
+
+            if (walker.TryNavigateToWorldPoint(wx, wz))
+            {
+                if (walker.TryGetActiveWalkDestination(out float rx, out float rz))
+                {
+                    wx = rx;
+                    wz = rz;
+                }
+                _hasWalkDestination = true;
+                _walkDestWorldX = wx;
+                _walkDestWorldZ = wz;
+                _walkPathTimer = 0f;
+                _unreachableFlashTimer = 0f;
+                if (Application.isPlaying)
+                {
+                    PlanetDiscover.Presentation.Audio.GameAudioManager.PlaySfxGlobal(
+                        PlanetDiscover.Presentation.Audio.GameSfxKind.UiClick, 0.55f);
+                }
+                SetMode(KharDunMinimapMode.Corner);
+                Tick(0f, forceMarkers: true);
+            }
+            else
+            {
+                TriggerUnreachableFeedback();
+            }
+        }
+
+        private void TriggerUnreachableFeedback()
+        {
+            _unreachableFlashTimer = MapDoubleClickWalkRules.UnreachableFlashSeconds;
+            if (_maskRt != null && _src?.Nav != null)
+                UpdateAaaHoverTooltip(_src.Nav, _pointerLocalPos, _pointerInsideMap, _mode == KharDunMinimapMode.Expanded);
         }
 
         // ================== Relevo 3D leve + marcos ==================
@@ -2148,6 +2293,56 @@ namespace PlanetDiscover.Presentation
             }
             Vector2 missionLocal = ToLocal(_missionWorldX, _missionWorldZ);
             UpdateAaaRouteRibbon(nav, ToLocal, missionLocal, halfW, halfH);
+
+            // ===== Rota ciano e pino de destino do duplo clique no mapa (Corner e Expanded) =====
+            if (_unreachableFlashTimer > 0f)
+                _unreachableFlashTimer = Mathf.Max(0f, _unreachableFlashTimer - (dt > 0f ? dt : 0f));
+
+            var walker = ActiveWalkTargetSource;
+            bool walkActive = false;
+            float walkAx = 0f, walkAz = 0f;
+            if (walker != null && walker.TryGetActiveWalkDestination(out walkAx, out walkAz))
+            {
+                if (hero == null || !MapDoubleClickWalkRules.HasArrivedXZ(
+                    hp.x, hp.z, walkAx, walkAz, MapDoubleClickWalkRules.DefaultArrivalDistanceMeters))
+                {
+                    walkActive = true;
+                }
+            }
+            if (!walkActive)
+            {
+                _hasWalkDestination = false;
+                _walkPathPoints.Clear();
+            }
+            else
+            {
+                bool destChanged = !_hasWalkDestination
+                    || Mathf.Abs(_walkDestWorldX - walkAx) > 0.05f
+                    || Mathf.Abs(_walkDestWorldZ - walkAz) > 0.05f;
+                _hasWalkDestination = true;
+                _walkDestWorldX = walkAx;
+                _walkDestWorldZ = walkAz;
+                if (destChanged) _walkPathTimer = 0f;
+            }
+
+            _walkPathTimer -= dt;
+            if (_hasWalkDestination && (forceMarkers || _walkPathTimer <= 0f))
+            {
+                _walkPathTimer = 0.25f;
+                _walkPathPoints.Clear();
+                bool foundWalk = nav != null
+                    && nav.FindPathWorld(hp.x, hp.z, _walkDestWorldX, _walkDestWorldZ, _walkPathPoints, snapRadius: MapDoubleClickWalkRules.DefaultSnapRadiusCells)
+                    && _walkPathPoints.Count >= 2;
+                if (!foundWalk)
+                {
+                    _walkPathPoints.Clear();
+                    _walkPathPoints.Add(new NavPoint(hp.x, hp.y, hp.z, 0, 0));
+                    _walkPathPoints.Add(new NavPoint(_walkDestWorldX, hp.y, _walkDestWorldZ, 0, 0));
+                }
+            }
+            Vector2 heroLocal = ToLocal(hp.x, hp.z);
+            Vector2 walkDestLocal = ToLocal(_walkDestWorldX, _walkDestWorldZ);
+            UpdateWalkPathAndDestinationOverlay(heroLocal, ToLocal, walkDestLocal, halfW, halfH, expandedMode);
 
             // ===== Norte de Missão em destaque (atualiza todo frame para rotação suave com a câmera!) =====
             UpdateMissionNorthVisual(missionLocal, hp, halfW, halfH);

@@ -16,7 +16,8 @@ namespace PlanetDiscover.Presentation.FendaDestrocos
         IKharDunMinimapSource,
         IKharDunExtraBeamTargetsSource,
         IKharDunHabitatMapSource,
-        IKharDunFastTravelSource
+        IKharDunFastTravelSource,
+        IKharDunMapWalkTargetSource
     {
         private const int GridSize = 160;
         private const float OriginMeters = -FendaDestrocosWorldData.HalfExtentMeters; // -1000m .. +1000m (2000m x 2000m)
@@ -102,6 +103,20 @@ namespace PlanetDiscover.Presentation.FendaDestrocos
         {
             return _ctrl != null && _ctrl.TryFastTravelToCheckpoint(checkpointId);
         }
+
+        public bool TryNavigateToWorldPoint(float worldX, float worldZ)
+        {
+            return _ctrl != null && _ctrl.TryNavigateToWorldPoint(worldX, worldZ);
+        }
+
+        public bool TryGetActiveWalkDestination(out float worldX, out float worldZ)
+        {
+            if (_ctrl != null)
+                return _ctrl.TryGetActiveWalkDestination(out worldX, out worldZ);
+            worldX = 0f;
+            worldZ = 0f;
+            return false;
+        }
     }
 
     public sealed partial class FendaDestrocosRuntimeController
@@ -138,6 +153,7 @@ namespace PlanetDiscover.Presentation.FendaDestrocos
             _minimap = KharDunHudMinimap.Build(_hudCanvas.transform, font, _minimapSource);
             _minimap?.SetHabitatMapSource(_minimapSource);
             _minimap?.SetFastTravelSource(_minimapSource);
+            _minimap?.SetMapWalkTargetSource(_minimapSource);
             _minimap?.SetTeleportToShipHandler(ReturnToMotherShipFromFendaDestrocos, () => true);
 
             _questTracker = HudQuestTrackerCard.MountBelowMinimapRightRail(

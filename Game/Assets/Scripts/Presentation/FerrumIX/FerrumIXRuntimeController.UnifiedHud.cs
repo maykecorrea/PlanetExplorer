@@ -19,7 +19,8 @@ namespace PlanetDiscover.Presentation.FerrumIX
         IKharDunMinimapSource,
         IKharDunExtraBeamTargetsSource,
         IKharDunHabitatMapSource,
-        IKharDunFastTravelSource
+        IKharDunFastTravelSource,
+        IKharDunMapWalkTargetSource
     {
         private const int GridSize = 160;
         private const float OriginMeters = -FerrumIXWorldData.HalfExtentMeters; // -1000m .. +1000m (2000m × 2000m)
@@ -90,6 +91,20 @@ namespace PlanetDiscover.Presentation.FerrumIX
         {
             return _ctrl != null && _ctrl.TryFastTravelToCheckpoint(checkpointId);
         }
+
+        public bool TryNavigateToWorldPoint(float worldX, float worldZ)
+        {
+            return _ctrl != null && _ctrl.TryNavigateToWorldPointFromMap(worldX, worldZ);
+        }
+
+        public bool TryGetActiveWalkDestination(out float worldX, out float worldZ)
+        {
+            if (_ctrl != null)
+                return _ctrl.TryGetActiveWalkDestination(out worldX, out worldZ);
+            worldX = 0f;
+            worldZ = 0f;
+            return false;
+        }
     }
 
     public sealed partial class FerrumIXRuntimeController
@@ -126,6 +141,7 @@ namespace PlanetDiscover.Presentation.FerrumIX
             _minimap = KharDunHudMinimap.Build(_hudCanvas.transform, font, _minimapSource);
             _minimap?.SetHabitatMapSource(_minimapSource);
             _minimap?.SetFastTravelSource(_minimapSource);
+            _minimap?.SetMapWalkTargetSource(_minimapSource);
             _minimap?.SetTeleportToShipHandler(
                 ReturnToMotherShipFromFerrumIX,
                 () => _session?.Journey != null && _session.Journey.IsBeamToMotherShipUnlocked);

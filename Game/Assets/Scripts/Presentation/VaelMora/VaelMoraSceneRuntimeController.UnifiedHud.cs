@@ -17,7 +17,7 @@ namespace PlanetDiscover.Presentation.VaelMora
     /// Fonte de minimapa para o planeta Vael-Mora (2000×2000 m, [-500..+1500]) no mesmo componente oficial
     /// <see cref="KharDunHudMinimap"/> usado em Khar-Dûn — garantindo 100% de paridade UI/UX em solo.
     /// </summary>
-    internal sealed class VaelMoraMinimapSceneSource : IKharDunMinimapSource, IKharDunExtraBeamTargetsSource, IKharDunHabitatMapSource, IKharDunFastTravelSource
+    internal sealed class VaelMoraMinimapSceneSource : IKharDunMinimapSource, IKharDunExtraBeamTargetsSource, IKharDunHabitatMapSource, IKharDunFastTravelSource, IKharDunMapWalkTargetSource
     {
         private readonly VaelMoraSceneRuntimeController _ctrl;
         private readonly WalkGridNavGraph _nav;
@@ -146,6 +146,20 @@ namespace PlanetDiscover.Presentation.VaelMora
         public bool TryFastTravelTo(string checkpointId)
         {
             return _ctrl != null && _ctrl.TryFastTravelToVaelMoraPoint(checkpointId);
+        }
+
+        public bool TryNavigateToWorldPoint(float worldX, float worldZ)
+        {
+            return _ctrl != null && _ctrl.TryNavigateToWorldPoint(worldX, worldZ, _nav);
+        }
+
+        public bool TryGetActiveWalkDestination(out float worldX, out float worldZ)
+        {
+            if (_ctrl != null)
+                return _ctrl.TryGetActiveWalkDestination(out worldX, out worldZ);
+            worldX = 0f;
+            worldZ = 0f;
+            return false;
         }
 
         public void CollectMarkers(List<KharDunHudMinimap.Marker> into)
@@ -393,6 +407,7 @@ namespace PlanetDiscover.Presentation.VaelMora
             _vmMinimap = KharDunHudMinimap.Build(cGo.transform, font, _vmMinimapSource);
             _vmMinimap?.SetHabitatMapSource(_vmMinimapSource);
             _vmMinimap?.SetFastTravelSource(_vmMinimapSource);
+            _vmMinimap?.SetMapWalkTargetSource(_vmMinimapSource);
             _vmMinimap?.SetTeleportToShipHandler(
                 ReturnToMotherShipFromVaelMora,
                 () => Session?.Journey != null && Session.Journey.IsBeamToMotherShipUnlocked);

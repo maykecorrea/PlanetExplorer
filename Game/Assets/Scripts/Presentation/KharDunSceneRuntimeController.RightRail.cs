@@ -12,6 +12,7 @@ namespace PlanetDiscover.Presentation
     {
         private KharDunHudMinimap _railMinimap;
         private KharDunMinimapSceneSource _railMinimapSource;
+        private MapWalkTargetAdapter _railMapWalkAdapter;
         private HudQuestTrackerCard _railQuestTracker;
         private HudSideItemsDock _railItemsDock;
         private VitalCrystalHintOverlay _lowHpHints;
@@ -37,6 +38,7 @@ namespace PlanetDiscover.Presentation
                 else _railMinimap = KharDunHudMinimap.Build(hudCanvas, font, _railMinimapSource);
             }
             _railMinimap?.SetTeleportToShipHandler(TeleportToMotherShipFromField, CanBeamToMotherShipFromField);
+            _railMinimap?.SetMapWalkTargetSource(_railMapWalkAdapter ??= new MapWalkTargetAdapter(this));
             { InitStep("hud.rail.minimap"); if (sliced) { yield return null; _initSw.Restart(); } }
 
             _railQuestTracker = HudQuestTrackerCard.MountBelowMinimapRightRail(
@@ -81,6 +83,28 @@ namespace PlanetDiscover.Presentation
         private void CycleRightRailMinimap()
         {
             _railMinimap?.CycleMode();
+        }
+
+        private sealed class MapWalkTargetAdapter : IKharDunMapWalkTargetSource
+        {
+            private readonly KharDunSceneRuntimeController _owner;
+
+            public MapWalkTargetAdapter(KharDunSceneRuntimeController owner)
+            {
+                _owner = owner;
+            }
+
+            public bool TryNavigateToWorldPoint(float worldX, float worldZ)
+                => _owner != null && _owner.TryNavigateToMapWorldPoint(worldX, worldZ);
+
+            public bool TryGetActiveWalkDestination(out float worldX, out float worldZ)
+            {
+                if (_owner != null)
+                    return _owner.TryGetActiveMapWalkDestination(out worldX, out worldZ);
+                worldX = 0f;
+                worldZ = 0f;
+                return false;
+            }
         }
     }
 }

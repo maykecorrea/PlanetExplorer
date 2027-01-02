@@ -569,6 +569,7 @@ namespace PlanetDiscover.Presentation.AureaNexo
         private void OnDisable()
         {
             _isTearingDown = true;
+            ClearMapWalkTarget();
             if (_aureaShopPanel != null && _aureaShopPanel.IsOpen)
                 _aureaShopPanel.Close();
             CloseServiceModal();
@@ -578,6 +579,7 @@ namespace PlanetDiscover.Presentation.AureaNexo
         private void OnDestroy()
         {
             _isTearingDown = true;
+            ClearMapWalkTarget();
             CleanupInteriorsOnDestroy();
             _smartOccluderFader.RestoreAll();
             CleanupNpcDialogue();
@@ -626,6 +628,9 @@ namespace PlanetDiscover.Presentation.AureaNexo
 
             if (!IsInsideInterior && _heroActor != _lastBoundNpcHeroTarget)
                 BindHeroTargetToExteriorNpcDrivers();
+
+            if (_hasMapWalkTarget && (IsInsideInterior || _observatoryTempOverviewActive || IsInteriorFadeActive))
+                ClearMapWalkTarget();
 
             bool uiBlocked = IsAnyModalOpen() || IsInteriorFadeActive;
             if (!uiBlocked)
@@ -1484,6 +1489,7 @@ namespace PlanetDiscover.Presentation.AureaNexo
             IsCosmicOverviewActive = !IsCosmicOverviewActive;
             if (IsCosmicOverviewActive && _heroActor != null)
             {
+                ClearMapWalkTarget();
                 float safeFy = SampleActiveWalkableFloorY(_heroActor.position.x, _heroActor.position.z, out bool walkOk);
                 if (walkOk)
                     _floorY = safeFy;
@@ -1607,15 +1613,78 @@ namespace PlanetDiscover.Presentation.AureaNexo
                     targetFy = curFy;
                 }
             }
-            float speed = HeroMoveSpeed * (sprint ? SprintMultiplier : 1f);
+            if (IsInsideInterior || _observatoryTempOverviewActive)
+            {
+                if (_hasMapWalkTarget)
+                    ClearMapWalkTarget();
+            }
+
             bool moving = move.sqrMagnitude > 0.001f;
+            bool mapWalking = false;
+            Vector3 dir = Vector3.zero;
+            float maxStepDist = float.PositiveInfinity;
+            if (moving)
+            {
+                if (_hasMapWalkTarget)
+                    ClearMapWalkTarget();
+                move.Normalize();
+                Quaternion yawRot = Quaternion.Euler(0f, OrbitYawDegrees, 0f);
+                dir = (yawRot * new Vector3(move.x, 0f, move.y)).normalized;
+            }
+            else if (_hasMapWalkTarget)
+            {
+                float intermediateRadius = Mathf.Max(
+                    PlanetDiscover.Core.Navigation.MapDoubleClickWalkRules.DefaultArrivalDistanceMeters,
+                    1.0f);
+                while (_mapWalkIndex < _mapWalkPath.Count - 1)
+                {
+                    var wpCheck = _mapWalkPath[_mapWalkIndex];
+                    if (PlanetDiscover.Core.Navigation.MapDoubleClickWalkRules.HasArrivedXZ(
+                            cur.x, cur.z, wpCheck.X, wpCheck.Z, intermediateRadius))
+                    {
+                        _mapWalkIndex++;
+                        _mapWalkStuckTimer = 0f;
+                        continue;
+                    }
+                    break;
+                }
+
+                if (_mapWalkIndex >= _mapWalkPath.Count
+                    || PlanetDiscover.Core.Navigation.MapDoubleClickWalkRules.HasArrivedXZ(
+                        cur.x, cur.z, _mapWalkDestX, _mapWalkDestZ,
+                        PlanetDiscover.Core.Navigation.MapDoubleClickWalkRules.DefaultArrivalDistanceMeters))
+                {
+                    ClearMapWalkTarget();
+                }
+                else
+                {
+                    var wp = _mapWalkPath[_mapWalkIndex];
+                    float toWpX = wp.X - cur.x;
+                    float toWpZ = wp.Z - cur.z;
+                    float distToWp = Mathf.Sqrt(toWpX * toWpX + toWpZ * toWpZ);
+                    if (distToWp > 1e-4f)
+                    {
+                        dir = new Vector3(toWpX / distToWp, 0f, toWpZ / distToWp);
+                        if (_mapWalkIndex == _mapWalkPath.Count - 1)
+                            maxStepDist = distToWp;
+                        moving = true;
+                        mapWalking = true;
+                    }
+                    else
+                    {
+                        _mapWalkIndex++;
+                        if (_mapWalkIndex >= _mapWalkPath.Count)
+                            ClearMapWalkTarget();
+                    }
+                }
+            }
+
+            bool effectiveSprint = mapWalking ? false : sprint;
+            float speed = HeroMoveSpeed * (effectiveSprint ? SprintMultiplier : 1f);
             Vector3 worldDelta = Vector3.zero;
             if (moving)
             {
-                move.Normalize();
-                Quaternion yawRot = Quaternion.Euler(0f, OrbitYawDegrees, 0f);
-                Vector3 dir = (yawRot * new Vector3(move.x, 0f, move.y)).normalized;
-                float stepLen = speed * dt;
+                float stepLen = Mathf.Min(speed * dt, maxStepDist);
                 float nx = cur.x + dir.x * stepLen;
                 float nz = cur.z + dir.z * stepLen;
                 float fy = targetFy;
@@ -1710,6 +1779,42 @@ namespace PlanetDiscover.Presentation.AureaNexo
                 Quaternion targetRot = Quaternion.LookRotation(dir, Vector3.up);
                 _heroActor.rotation = Quaternion.Slerp(_heroActor.rotation, targetRot, 1f - Mathf.Exp(-14f * dt));
 
+                if (mapWalking)
+                {
+                    float movedXZ = Mathf.Sqrt((cx - cur.x) * (cx - cur.x) + (cz - cur.z) * (cz - cur.z));
+                    if (stepLen > 1e-4f && movedXZ < stepLen * 0.12f)
+                    {
+                        _mapWalkStuckTimer += dt;
+                        if (_mapWalkStuckTimer >= 1.25f)
+                            ClearMapWalkTarget();
+                    }
+                    else
+                    {
+                        _mapWalkStuckTimer = 0f;
+                    }
+
+                    if (_hasMapWalkTarget)
+                    {
+                        float wpArrRadius = _mapWalkIndex < _mapWalkPath.Count - 1
+                            ? Mathf.Max(PlanetDiscover.Core.Navigation.MapDoubleClickWalkRules.DefaultArrivalDistanceMeters, 1.0f)
+                            : PlanetDiscover.Core.Navigation.MapDoubleClickWalkRules.DefaultArrivalDistanceMeters;
+                        var activeWp = _mapWalkPath[_mapWalkIndex];
+                        if (PlanetDiscover.Core.Navigation.MapDoubleClickWalkRules.HasArrivedXZ(
+                                cx, cz, activeWp.X, activeWp.Z, wpArrRadius))
+                        {
+                            _mapWalkIndex++;
+                            _mapWalkStuckTimer = 0f;
+                        }
+                        if (_mapWalkIndex >= _mapWalkPath.Count
+                            || PlanetDiscover.Core.Navigation.MapDoubleClickWalkRules.HasArrivedXZ(
+                                cx, cz, _mapWalkDestX, _mapWalkDestZ,
+                                PlanetDiscover.Core.Navigation.MapDoubleClickWalkRules.DefaultArrivalDistanceMeters))
+                        {
+                            ClearMapWalkTarget();
+                        }
+                    }
+                }
+
                 // Câmera Fluida Automática: acompanha suavemente a direção lateral do herói quando o jogador não está arrastando
                 if (GameSettingsManager.CameraMode == CameraFollowMode.FluidAutoFollow && !_orbitDragging && Mathf.Abs(move.x) > 0.15f)
                 {
@@ -1727,7 +1832,7 @@ namespace PlanetDiscover.Presentation.AureaNexo
                 ? new Vector3(worldDelta.x / dt, 0f, worldDelta.z / dt)
                 : Vector3.zero;
             HeroRuntimeSpawnAndLocomotion.DriveExplorationAnimation(
-                _heroRig?.AnimatorController, horizVel, _floorY, dt, sprint, HeroMoveSpeed);
+                _heroRig?.AnimatorController, horizVel, _floorY, dt, effectiveSprint, HeroMoveSpeed);
             if (_heroRig != null && _jumpOffsetY <= 0.001f && Mathf.Abs(_jumpVelocityY) <= 0.001f)
             {
                 _heroRig.FootOffsetY = HeroRuntimeSpawnAndLocomotion.RefineFootOffsetForCurrentPose(
@@ -1930,6 +2035,7 @@ namespace PlanetDiscover.Presentation.AureaNexo
         private void InteractWithStation(RuntimeStation st)
         {
             if (st == null || st.Spec == null) return;
+            ClearMapWalkTarget();
             if (IsInsideInterior && !_observatoryTempOverviewActive)
             {
                 if (TryInteractWithInteriorStation(st))
@@ -2007,6 +2113,7 @@ namespace PlanetDiscover.Presentation.AureaNexo
         public void TeleportToDistrict(AureaNexoDistrict district)
         {
             if (_heroActor == null) return;
+            ClearMapWalkTarget();
             ForceExitInteriorForTeleport();
             AureaNexoWorldData.GetDistrictFastTravelPoint(district, out float x, out float y, out float z, out float yaw);
             float sampledY = AureaNexoWorldData.SampleWalkableFloorY(x, z, out bool walkOk);
@@ -2036,6 +2143,7 @@ namespace PlanetDiscover.Presentation.AureaNexo
 
         public void LaunchToCosmicSpaceFlight()
         {
+            ClearMapWalkTarget();
             CloseServiceModal();
             ForceExitInteriorForTeleport();
             if (_session != null)
@@ -2053,6 +2161,7 @@ namespace PlanetDiscover.Presentation.AureaNexo
 
         public void ReturnToMotherShip()
         {
+            ClearMapWalkTarget();
             CloseServiceModal();
             ForceExitInteriorForTeleport();
             if (_session != null)

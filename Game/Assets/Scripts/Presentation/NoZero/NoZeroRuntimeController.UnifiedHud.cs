@@ -13,13 +13,15 @@ namespace PlanetDiscover.Presentation.NoZero
 {
     /// <summary>
     /// Fonte oficial de minimapa holográfico AAA para <b>Nó-Zero (2000m × 2000m · 3 Anéis Giroscópicos)</b>:
-    /// implementa <see cref="IKharDunHabitatMapSource"/> e <see cref="IKharDunFastTravelSource"/> (5 checkpoints!).
+    /// implementa <see cref="IKharDunHabitatMapSource"/>, <see cref="IKharDunFastTravelSource"/> (5 checkpoints!)
+    /// e <see cref="IKharDunMapWalkTargetSource"/> (duplo clique no mapa expandido com rota A*).
     /// </summary>
     internal sealed class NoZeroMinimapSceneSource :
         IKharDunMinimapSource,
         IKharDunExtraBeamTargetsSource,
         IKharDunHabitatMapSource,
-        IKharDunFastTravelSource
+        IKharDunFastTravelSource,
+        IKharDunMapWalkTargetSource
     {
         private const int GridSize = 160;
         private const float OriginMeters = -NoZeroWorldData.HalfExtentMeters; // -1000m .. +1000m (2000m × 2000m)
@@ -90,6 +92,20 @@ namespace PlanetDiscover.Presentation.NoZero
         {
             return _ctrl != null && _ctrl.TryFastTravelToCheckpoint(checkpointId);
         }
+
+        public bool TryNavigateToWorldPoint(float worldX, float worldZ)
+        {
+            return _ctrl != null && _ctrl.TryNavigateToWorldPoint(worldX, worldZ);
+        }
+
+        public bool TryGetActiveWalkDestination(out float worldX, out float worldZ)
+        {
+            if (_ctrl != null)
+                return _ctrl.TryGetActiveWalkDestination(out worldX, out worldZ);
+            worldX = 0f;
+            worldZ = 0f;
+            return false;
+        }
     }
 
     public sealed partial class NoZeroRuntimeController
@@ -126,6 +142,7 @@ namespace PlanetDiscover.Presentation.NoZero
             _minimap = KharDunHudMinimap.Build(_hudCanvas.transform, font, _minimapSource);
             _minimap?.SetHabitatMapSource(_minimapSource);
             _minimap?.SetFastTravelSource(_minimapSource);
+            _minimap?.SetMapWalkTargetSource(_minimapSource);
             _minimap?.SetTeleportToShipHandler(
                 ReturnToMotherShipFromNoZero,
                 () => _session?.Journey != null && _session.Journey.IsBeamToMotherShipUnlocked);

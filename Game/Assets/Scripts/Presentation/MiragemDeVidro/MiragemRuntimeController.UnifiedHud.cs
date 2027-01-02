@@ -20,7 +20,8 @@ namespace PlanetDiscover.Presentation.MiragemDeVidro
         IKharDunMinimapSource,
         IKharDunExtraBeamTargetsSource,
         IKharDunHabitatMapSource,
-        IKharDunFastTravelSource
+        IKharDunFastTravelSource,
+        IKharDunMapWalkTargetSource
     {
         public const int GridSize = 160;
         public const float OriginMeters = -MiragemWorldData.HalfExtentMeters; // -1000m .. +1000m (2000m x 2000m)
@@ -111,6 +112,20 @@ namespace PlanetDiscover.Presentation.MiragemDeVidro
         {
             return _ctrl != null && _ctrl.TryFastTravelToCheckpoint(checkpointId);
         }
+
+        public bool TryNavigateToWorldPoint(float worldX, float worldZ)
+        {
+            return _ctrl != null && _ctrl.TryNavigateToWorldPoint(worldX, worldZ);
+        }
+
+        public bool TryGetActiveWalkDestination(out float worldX, out float worldZ)
+        {
+            if (_ctrl != null)
+                return _ctrl.TryGetActiveWalkDestination(out worldX, out worldZ);
+            worldX = 0f;
+            worldZ = 0f;
+            return false;
+        }
     }
 
     public sealed partial class MiragemRuntimeController
@@ -148,6 +163,7 @@ namespace PlanetDiscover.Presentation.MiragemDeVidro
             // 3. Minimapa Holografico 2000m x 2000m + Habitats + Fast-Travel [M] + Teletransporte a Nave-Mae
             _minimapSource = new MiragemMinimapSceneSource(this);
             _minimap = KharDunHudMinimap.Build(_hudCanvas.transform, font, _minimapSource);
+            _minimap?.SetMapWalkTargetSource(_minimapSource);
             _minimap?.SetHabitatMapSource(_minimapSource);
             _minimap?.SetFastTravelSource(_minimapSource);
             _minimap?.SetTeleportToShipHandler(
@@ -397,7 +413,7 @@ namespace PlanetDiscover.Presentation.MiragemDeVidro
                     float ly = MiragemWorldData.SampleWalkableFloorY(lx, lz, out bool lOk);
                     _lucienFollowActor.position = new Vector3(lx, lOk ? ly : fy, lz);
                 }
-                _hasMoveTarget = false;
+                ClearMoveAndMapWalkTarget();
                 _world.HabitatDirector?.ForceEvaluateNow(snapFog: false);
                 _minimap?.CloseExpandedIfOpen();
                 ShowToast(Tr($"[VIAGEM RÁPIDA] {st.DisplayNamePt}", $"[FAST TRAVEL] {st.DisplayNameEn}"), 3.0f);

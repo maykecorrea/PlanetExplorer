@@ -247,6 +247,113 @@ namespace PlanetDiscover.Presentation.Dream
             _nightmare?.CollectAlivePositions(into);
         }
 
+        private sealed class DreamMapWalkTargetAdapter : IKharDunMapWalkTargetSource
+        {
+            private readonly DreamWorldSceneRuntimeController _ctrl;
+
+            public DreamMapWalkTargetAdapter(DreamWorldSceneRuntimeController ctrl)
+            {
+                _ctrl = ctrl;
+            }
+
+            public bool TryNavigateToWorldPoint(float worldX, float worldZ)
+            {
+                return _ctrl != null && _ctrl.TryNavigateToWorldPoint(worldX, worldZ);
+            }
+
+            public bool TryGetActiveWalkDestination(out float worldX, out float worldZ)
+            {
+                if (_ctrl != null)
+                    return _ctrl.TryGetActiveWalkDestination(out worldX, out worldZ);
+                worldX = 0f;
+                worldZ = 0f;
+                return false;
+            }
+        }
+
+        /// <summary>
+        /// Navega o heroi via A* (_nav.FindPathWorld) ate um ponto clicado no mapa [M].
+        /// Nao rejeita quando MenuOpenState.BigMapOpen estiver ativo (o minimapa chama antes de fechar [M]).
+        /// </summary>
+        public bool TryNavigateToWorldPoint(float worldX, float worldZ)
+        {
+            if (!Ready || _waking || IsBeamingToMotherShip || _deathT >= 0f || _hero == null || _heroHp <= 0f)
+                return false;
+            if (_talkT >= 0f || _pendingTeleport != null || _pendingFallSafePos.HasValue)
+                return false;
+
+            var ui = GetComponent<GameplayUiRuntime>();
+            if (ui != null && (ui.IsGameplayMenuOpen() || ui.IsSettingsOpen()))
+                return false;
+            if ((_dreamSaveSlots != null && _dreamSaveSlots.IsVisibleOrClosing)
+                || (_dreamAiPanel != null && _dreamAiPanel.IsOpen)
+                || HudShortcutsMenu.IsAnyBlockingInput
+                || MapTransitionLoadingController.IsAnyTransitioning)
+                return false;
+
+            var nav = Nav;
+            if (!MapDoubleClickWalkRules.TryResolveGridDestination(
+                    nav, worldX, worldZ, MapDoubleClickWalkRules.DefaultSnapRadiusCells, out float rx, out float rz))
+                return false;
+
+            Vector3 heroFeet = _hero.position - Vector3.up * _heroFoot;
+            _mapWalkPath.Clear();
+            bool found = nav.FindPathWorld(
+                heroFeet.x, heroFeet.z, rx, rz, _mapWalkPath, MapDoubleClickWalkRules.DefaultSnapRadiusCells);
+            if (!found || _mapWalkPath.Count == 0)
+            {
+                _mapWalkPath.Clear();
+                _mapWalkPath.Add(new NavPoint(rx, heroFeet.y, rz, 0, 0));
+            }
+            else
+            {
+                int last = _mapWalkPath.Count - 1;
+                NavPoint tail = _mapWalkPath[last];
+                tail.X = rx;
+                tail.Z = rz;
+                _mapWalkPath[last] = tail;
+            }
+
+            _mapWalkIndex = 0;
+            const float waypointAdvanceMeters = 0.85f;
+            while (_mapWalkIndex < _mapWalkPath.Count - 1
+                   && MapDoubleClickWalkRules.HasArrivedXZ(
+                       heroFeet.x, heroFeet.z,
+                       _mapWalkPath[_mapWalkIndex].X, _mapWalkPath[_mapWalkIndex].Z,
+                       waypointAdvanceMeters))
+            {
+                _mapWalkIndex++;
+            }
+
+            _mapWalkDestX = rx;
+            _mapWalkDestZ = rz;
+            _hasMapWalkTarget = true;
+            _mapWalkStuckTimer = 0f;
+            _mapWalkLastX = heroFeet.x;
+            _mapWalkLastZ = heroFeet.z;
+            _mapWalkProgressInitialized = true;
+
+            _dreamAutoHuntChain = false;
+            _dreamTargetEcho = null;
+            _dreamTargetJackpot = null;
+            _dreamExplicitClickedEcho = false;
+            ResetDreamStuckTracker();
+            return true;
+        }
+
+        public bool TryGetActiveWalkDestination(out float worldX, out float worldZ)
+        {
+            if (!_hasMapWalkTarget || _waking || IsBeamingToMotherShip || _deathT >= 0f || _hero == null || _heroHp <= 0f)
+            {
+                worldX = 0f;
+                worldZ = 0f;
+                return false;
+            }
+            worldX = _mapWalkDestX;
+            worldZ = _mapWalkDestZ;
+            return true;
+        }
+
         private string BuildDreamObjectiveSummary()
         {
             return Tier == DreamTier.Pesadelo
@@ -301,6 +408,7 @@ namespace PlanetDiscover.Presentation.Dream
 
             _dreamMinimapSource = new DreamMinimapSceneSource(this);
             _dreamMinimap = KharDunHudMinimap.Build(cGo.transform, font, _dreamMinimapSource);
+            _dreamMinimap?.SetMapWalkTargetSource(new DreamMapWalkTargetAdapter(this));
             _dreamMinimap?.SetTeleportToShipHandler(
                 TeleportToMotherShipFromDream,
                 canTeleport: () => !_waking && !IsBeamingToMotherShip && _deathT < 0f && !MapTransitionLoadingController.IsAnyTransitioning
@@ -872,6 +980,7 @@ namespace PlanetDiscover.Presentation.Dream
 
         private void ClearDreamInputGates()
         {
+            ClearMapWalkTarget();
             ClearDreamVoidSpecters();
             UnregisterDreamHotbarCaster();
             UIInputBlocker.SetSoftMenuOpen("DreamWorld_GameplayMenu", false);
