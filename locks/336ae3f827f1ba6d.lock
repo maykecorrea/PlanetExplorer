@@ -1,0 +1,6 @@
+path=Game/Assets/Scripts/Presentation/UI/MountShowcase3DStage.cs
+agent=altair
+task=fix-showcase-camera-and-siren-tail
+branch=agent/altair/fix-showcase-camera-and-siren-tail
+since=2027-01-02T00:50:22Z
+expires=1798879822
