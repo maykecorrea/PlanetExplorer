@@ -8,8 +8,8 @@ namespace PlanetDiscover.Presentation.UI
 {
     /// <summary>
     /// Gatilho do guia de pontos: vive sozinho (criado após o carregamento da 1ª cena, sem tocar em cenas/prefabs), escuta
-    /// <see cref="ExperienceSystem.OnUnitLeveledUp"/> e abre o <see cref="LevelUpPointsTutorial"/> na 1ª vez que um herói do jogador
-    /// chega ao nível 2. Saves que já passaram do nível 2 sem ver o guia disparam quando houver pontos de atributo sem gastar.
+    /// <see cref="ExperienceSystem.OnUnitLeveledUp"/> e abre o <see cref="LevelUpPointsTutorial"/> obrigatório na 1ª vez que um herói do jogador
+    /// chega ao nível 2. Saves que já passaram do nível 2 sem concluir o guia também o disparam mesmo sem pontos soltos.
     /// Nunca abre durante combate (hero em postura de luta), com outro painel aberto ou com outro tutorial na tela: fica pendente
     /// e abre assim que ficar tranquilo por <see cref="LevelUpPointsTutorialRules.CalmSecondsRequired"/>.
     /// </summary>
@@ -31,6 +31,7 @@ namespace PlanetDiscover.Presentation.UI
         private GameplayTutorialOverlay _gameplayTutorial;
 
         private bool _pending;
+        private bool _pendingIsReplay;
         private int _pendingLevel = 2;
         private float _lastBusyTime;
         private float _pendingSince;
@@ -50,12 +51,13 @@ namespace PlanetDiscover.Presentation.UI
             _instance = go.AddComponent<LevelUpPointsTutorialDriver>();
         }
 
-        /// <summary>Reabre o guia pelo menu de Configurações ("Rever guia de pontos"), mesmo que já tenha sido visto.</summary>
+        /// <summary>Reabre o guia pelo menu de Configurações ("Rever guia de pontos"), mesmo que já tenha sido visto (não obrigatório).</summary>
         public static void RequestReplay()
         {
             if (_instance == null) Boot();
             if (_instance == null) return;
             _instance._pending = true;
+            _instance._pendingIsReplay = true;
             _instance._pendingLevel = Mathf.Max(LevelUpPointsTutorialRules.MinLevel, _instance.ResolveLeaderLevel());
             _instance._pendingSince = Time.unscaledTime;
         }
@@ -86,6 +88,7 @@ namespace PlanetDiscover.Presentation.UI
         {
             if (_pending) return;
             _pending = true;
+            _pendingIsReplay = false;
             _pendingLevel = Mathf.Max(LevelUpPointsTutorialRules.MinLevel, level);
             _pendingSince = Time.unscaledTime;
         }
@@ -105,7 +108,7 @@ namespace PlanetDiscover.Presentation.UI
             if (now < _nextPoll) return;
             _nextPoll = now + PollSeconds;
 
-            // Save antigo: já passou do nível 2 e nunca viu o guia → pendente quando houver pontos de atributo sem gastar.
+            // Save antigo: já passou do nível 2 e nunca viu o guia → pendente mesmo se Auto Level Up já gastou os pontos.
             if (!_pending && now >= _nextSavePoll)
             {
                 _nextSavePoll = now + SavePollSeconds;
@@ -154,8 +157,10 @@ namespace PlanetDiscover.Presentation.UI
             if (!LevelUpPointsTutorialRules.CanOpenNow(ctx)) return;
 
             if (_tutorial == null) _tutorial = new LevelUpPointsTutorial(_theme, _modal, OnTutorialClosed);
+            bool isReplay = _pendingIsReplay;
             _pending = false;
-            _tutorial.Open(_pendingLevel);
+            _pendingIsReplay = false;
+            _tutorial.Open(_pendingLevel, isMandatory: !isReplay);
         }
 
         private static bool IsAnyKoorShopOpen()

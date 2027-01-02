@@ -9,7 +9,8 @@ namespace PlanetDiscover.Presentation.UI
     {
         None = 0,
         Attributes = 1,
-        SkillTree = 2
+        SkillTree = 2,
+        AutoEvolution = 3
     }
 
     /// <summary>O que o spotlight recorta: nada (cartão centralizado), o botão da aba, ou o 1º elemento real encontrado pelo nome.</summary>
@@ -40,7 +41,7 @@ namespace PlanetDiscover.Presentation.UI
     /// </summary>
     public static class LevelUpPointsTutorialContent
     {
-        public const int StepCount = 13;
+        public const int StepCount = 17;
 
         public const string ElPointsCrest = "levelup_points_crest";
         public const string ElAttrList = "levelup_attributes_list";
@@ -54,12 +55,19 @@ namespace PlanetDiscover.Presentation.UI
         public const string ElInspector = "skill_tree_inspector";
         public const string ElTreeScroll = "skill_tree_scroll";
         public const string ElTabsBar = "character_sidebar_tabs";
+        public const string ElAutoOpenBtn = "btn_open_auto_levelup_modal";
+        public const string ElAutoModal = "auto_levelup_destiny_modal";
+        public const string ElAutoCardsRow = "auto_levelup_destiny_cards_row";
+        public const string ElAutoFooter = "auto_levelup_footer";
+        public const string ElAutoDisableBtn = "btn_auto_levelup_disable";
+        public const string ElAutoCloseBtn = "btn_auto_levelup_close";
 
         /// <summary>Todo nome de elemento usado pelo guia (o teste confere que cada um ainda existe no código da ficha).</summary>
         public static readonly string[] AllElementNames =
         {
             ElPointsCrest, ElAttrList, ElAttrPlusFirst, ElAttrRowFirst, ElCommitSave, ElCommitBar,
-            ElJpBadge, ElSpentBadge, ElUpgradeBtn, ElInspector, ElTreeScroll, ElTabsBar
+            ElJpBadge, ElSpentBadge, ElUpgradeBtn, ElInspector, ElTreeScroll, ElTabsBar,
+            ElAutoOpenBtn, ElAutoModal, ElAutoCardsRow, ElAutoFooter, ElAutoDisableBtn, ElAutoCloseBtn
         };
 
         private static string T(string pt, string en) => LocalizationCatalog.T(pt, en);
@@ -82,7 +90,6 @@ namespace PlanetDiscover.Presentation.UI
             string kSkills = Key(GameInputAction.SkillTree, "K");
             string kS1 = Key(GameInputAction.Skill1, "1");
             string kS8 = Key(GameInputAction.Skill8, "8");
-            string kEsc = Key(GameInputAction.Cancel, "ESC");
             Color gold = CosmicTheme.Gold;
             Color cyan = CosmicTheme.Cyan;
 
@@ -94,7 +101,7 @@ namespace PlanetDiscover.Presentation.UI
                     s.Body = T(
                         "Parabéns, herói! Você evoluiu e ficou mais forte. A cada nível você ganha pontos para moldar o personagem do seu jeito. Vou te mostrar rapidinho como usá-los.",
                         "Congratulations, hero! You leveled up and grew stronger. Every level gives you points to shape your character your way. Let me quickly show you how to use them.");
-                    s.Tip = T("Pule quando quiser com " + kEsc + " e reveja depois em Configurações.", "Skip any time with " + kEsc + " and replay it later in Settings.");
+                    s.Tip = T("Guia obrigatório no primeiro nível · Reveja depois em Configurações.", "Required guide on your first level-up · Replay later in Settings.");
                     break;
                 case 1:
                     s.Accent = cyan;
@@ -202,12 +209,53 @@ namespace PlanetDiscover.Presentation.UI
                         "A learned ability goes by itself into the next free slot of the skill bar (keys " + kS1 + " to " + kS8 + "). To pick another slot, right-click the learned ability and choose the hotkey.");
                     s.Tip = T("Botão direito: escolher o atalho.", "Right-click: choose the hotkey.");
                     break;
+                case 12:
+                    s.Tab = LevelUpTutorialTab.AutoEvolution;
+                    s.TargetKind = LevelUpTutorialTargetKind.Elements;
+                    s.ElementNames = new[] { ElAutoOpenBtn };
+                    s.Title = T("AUTO EVOLUÇÃO (MANUAL)", "AUTO EVOLUTION (MANUAL)");
+                    s.Body = T(
+                        "A Auto Evolução vem DESLIGADA (MANUAL) por padrão para que você controle cada atributo e habilidade do herói. Quando quiser automatizar os próximos níveis, clique neste botão para abrir o menu Pilares de Anu.",
+                        "Auto Evolution starts OFF (MANUAL) by default so you control every hero stat and skill. Whenever you want to automate future level-ups, click this button to open the Pillars of Anu menu.");
+                    s.Tip = T("Padrão: MANUAL  ·  Você decide cada ponto.", "Default: MANUAL  ·  You control every point.");
+                    break;
+                case 13:
+                    s.Accent = cyan;
+                    s.Tab = LevelUpTutorialTab.AutoEvolution;
+                    s.TargetKind = LevelUpTutorialTargetKind.Elements;
+                    s.ElementNames = new[] { ElAutoCardsRow, ElAutoModal };
+                    s.Title = T("OS 3 PILARES DE ANU", "THE 3 PILLARS OF ANU");
+                    s.Body = T(
+                        "Se ativar a Auto Evolução, um pilar guia automaticamente atributos e skills ao subir de nível:\n\n1º Agressivo: foca em ataque, crítico e dano explosivo.\n2º Equilibrado: distribui entre ataque, vida, velocidade, resistência e árvore completa.\n3º Defensivo: prioriza vida, defesa, resistência elemental, passivas e suporte.",
+                        "If you turn Auto Evolution on, a pillar automatically guides attributes and skills on level-up:\n\n1st Aggressive: focuses on offense, critical hits and burst damage.\n2nd Balanced: spreads across offense, vitality, speed, resistance and the full tree.\n3rd Defensive: prioritizes vitality, defense, elemental resistance, passives and support.");
+                    s.Tip = T("1º Agressivo  ·  2º Equilibrado  ·  3º Defensivo", "1st Aggressive  ·  2nd Balanced  ·  3rd Defensive");
+                    break;
+                case 14:
+                    s.Tab = LevelUpTutorialTab.AutoEvolution;
+                    s.TargetKind = LevelUpTutorialTargetKind.Elements;
+                    s.ElementNames = new[] { ElAutoDisableBtn, ElAutoFooter };
+                    s.Title = T("DESLIGAR E VOLTAR AO MANUAL", "TURN OFF AND RETURN TO MANUAL");
+                    s.Body = T(
+                        "Ativou um pilar e mudou de ideia? Volte a este menu e clique em DESLIGAR AUTO EVOLUÇÃO (MANUAL) para retomar o controle total a qualquer momento. Enquanto estiver em Manual, este botão fica desabilitado.",
+                        "Activated a pillar and changed your mind? Come back to this menu and click DISABLE AUTO EVOLUTION (MANUAL) to take back full control at any time. While already in Manual mode, this button stays disabled.");
+                    s.Tip = T("Troque ou desligue quando quiser.", "Switch or disable whenever you like.");
+                    break;
+                case 15:
+                    s.Tab = LevelUpTutorialTab.AutoEvolution;
+                    s.TargetKind = LevelUpTutorialTargetKind.Elements;
+                    s.ElementNames = new[] { ElAutoCloseBtn };
+                    s.Title = T("ESCOLHA OU FECHE EM MANUAL", "CHOOSE OR CLOSE IN MANUAL");
+                    s.Body = T(
+                        "Escolha um pilar acima se quiser automatizar os próximos níveis, ou mantenha o modo MANUAL e clique em PRÓXIMO. Depois deste guia, FECHAR (ESC) sai sem alterar nada.",
+                        "Pick a pillar above if you want to automate future level-ups, or stay in MANUAL mode and click NEXT. After this guide, CLOSE (ESC) exits without changing anything.");
+                    s.Tip = T("Próximo mantém o modo atual.", "Next keeps your current mode.");
+                    break;
                 default:
                     s.Title = T("PRONTO, HERÓI!", "ALL SET, HERO!");
                     s.Body = T(
-                        "Gaste seus pontos quando quiser: " + kSheet + " abre os atributos e " + kSkills + " as habilidades. Para rever este guia: Configurações, botão Rever guia de pontos. Boa jornada!",
-                        "Spend your points whenever you like: " + kSheet + " opens attributes and " + kSkills + " opens skills. To replay this guide: Settings, Replay points guide button. Good journey!");
-                    s.Tip = T("Pontos não gastos ficam guardados para você.", "Unspent points are kept for you.");
+                        "Resumo: distribua Status na aba NÍVEL (" + kSheet + "), evolua habilidades na aba MAGIAS (" + kSkills + ") e use a Auto Evolução quando quiser (ela começa em MANUAL). Para rever este guia: Configurações, botão Rever guia de pontos. Boa jornada!",
+                        "Recap: spend Stats in the LEVEL tab (" + kSheet + "), upgrade abilities in the SKILLS tab (" + kSkills + "), and use Auto Evolution whenever you like (it starts in MANUAL). To replay this guide: Settings, Replay points guide button. Good journey!");
+                    s.Tip = T("Status (NÍVEL)  ·  Magias (MAGIAS)  ·  Auto Evolução (MANUAL)", "Stats (LEVEL)  ·  Skills (SKILLS)  ·  Auto Evolution (MANUAL)");
                     break;
             }
             return s;

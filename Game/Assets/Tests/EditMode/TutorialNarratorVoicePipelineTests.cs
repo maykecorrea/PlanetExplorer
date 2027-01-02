@@ -16,7 +16,7 @@ namespace PlanetDiscover.Tests.EditMode
     /// </summary>
     public sealed class TutorialNarratorVoicePipelineTests
     {
-        private const int ExpectedCatalogAudioIdCount = 58;
+        private const int ExpectedCatalogAudioIdCount = 62;
         private const int MaxExpectedExtractedErrorLength = 180;
 
         private static string ResolveRepoRoot()
@@ -735,7 +735,7 @@ namespace PlanetDiscover.Tests.EditMode
         }
 
         [Test]
-        public void AnuAiGuideTutorialCatalog_HasExpectedGuideIdAnd58UniqueNonEmptyAudioIds()
+        public void AnuAiGuideTutorialCatalog_HasExpectedGuideIdAnd62UniqueNonEmptyAudioIds()
         {
             Assert.AreEqual("syraa_anu_ai", AnuAiGuideTutorialCatalog.GuideId);
 

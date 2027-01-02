@@ -757,7 +757,11 @@ namespace PlanetDiscover.Presentation.UI
         public void OpenAutoLevelUpDestinyModal()
         {
             if (_overlay == null || _unit == null) return;
-            CloseAutoLevelUpDestinyModal();
+            if (_autoLevelUpModalBackdrop != null)
+            {
+                _autoLevelUpModalBackdrop.RemoveFromHierarchy();
+                _autoLevelUpModalBackdrop = null;
+            }
 
             var lang = UiLang;
             var backdrop = new VisualElement { name = "auto_levelup_destiny_modal" };
@@ -767,7 +771,7 @@ namespace PlanetDiscover.Presentation.UI
             backdrop.style.display = DisplayStyle.Flex;
             backdrop.RegisterCallback<ClickEvent>(evt =>
             {
-                if (evt.target == backdrop)
+                if (evt.target == backdrop && !LevelUpPointsTutorial.IsMandatoryAutoEvolutionModalStep)
                     CloseAutoLevelUpDestinyModal();
             });
 
@@ -896,7 +900,10 @@ namespace PlanetDiscover.Presentation.UI
             var manualBtn = new Button(() =>
             {
                 ApplyAutoLevelUpDestiny(enabled: false, _unit.AutoLevelUpDestiny, applyImmediately: false);
-                CloseAutoLevelUpDestinyModal();
+                if (LevelUpPointsTutorial.IsMandatoryAutoEvolutionModalStep)
+                    OpenAutoLevelUpDestinyModal();
+                else
+                    CloseAutoLevelUpDestinyModal();
             })
             {
                 name = "btn_auto_levelup_disable",
@@ -908,7 +915,11 @@ namespace PlanetDiscover.Presentation.UI
             manualBtn.AddToClassList(SolidTextBackdrop.SkipClass);
             manualBtn.SetEnabled(_unit.AutoLevelUpEnabled);
 
-            var closeBtn = new Button(() => CloseAutoLevelUpDestinyModal())
+            var closeBtn = new Button(() =>
+            {
+                if (LevelUpPointsTutorial.IsMandatoryAutoEvolutionModalStep) return;
+                CloseAutoLevelUpDestinyModal();
+            })
             {
                 name = "btn_auto_levelup_close",
                 text = LocalizationCatalog.T("FECHAR (ESC)", "CLOSE (ESC)", lang)
@@ -1032,7 +1043,10 @@ namespace PlanetDiscover.Presentation.UI
             {
                 if (_autoLevelUpModalBackdrop == null) return;
                 ApplyAutoLevelUpDestiny(enabled: true, mode, applyImmediately: true);
-                CloseAutoLevelUpDestinyModal();
+                if (LevelUpPointsTutorial.IsMandatoryAutoEvolutionModalStep)
+                    OpenAutoLevelUpDestinyModal();
+                else
+                    CloseAutoLevelUpDestinyModal();
             }
 
             // Clicar em qualquer área do card já ativa o pilar imediatamente (mesma ação do botão interno)
@@ -1167,6 +1181,7 @@ namespace PlanetDiscover.Presentation.UI
         public void CloseAutoLevelUpDestinyModal()
         {
             if (_autoLevelUpModalBackdrop == null) return;
+            if (LevelUpPointsTutorial.IsMandatoryAutoEvolutionModalStep) return;
             _autoLevelUpModalBackdrop.RemoveFromHierarchy();
             _autoLevelUpModalBackdrop = null;
         }

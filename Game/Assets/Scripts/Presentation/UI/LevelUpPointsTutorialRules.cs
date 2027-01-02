@@ -26,9 +26,9 @@ namespace PlanetDiscover.Presentation.UI
         public static bool ShouldQueueOnLevelUp(bool seen, bool isPlayerTeam, int newLevel, int levelsGained)
             => !seen && isPlayerTeam && levelsGained > 0 && newLevel >= MinLevel;
 
-        /// <summary>Save antigo que já passou do nível 2 e nunca viu o guia: dispara quando existirem pontos de atributo sem gastar.</summary>
+        /// <summary>Save antigo que já passou do nível 2 e nunca viu o guia: dispara mesmo sem pontos soltos (ex.: Auto Level Up ativo antes).</summary>
         public static bool ShouldQueueFromSave(bool seen, int level, int unspentAttributePoints)
-            => !seen && level >= MinLevel && unspentAttributePoints > 0;
+            => !seen && level >= MinLevel;
 
         /// <summary>Só abre quando é seguro: sem combate, sem outro painel/tutorial, depois de um respiro.</summary>
         public static bool CanOpenNow(LevelUpTutorialOpenContext c)

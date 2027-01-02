@@ -404,7 +404,7 @@ namespace PlanetDiscover.Core.Combat
         public int CommittedSpeedStat = BaseAttributeBaseline;
         public bool HasAttributeCommitBaseline;
         public int UnspentAttributePoints = 0;
-        public bool AutoLevelUpEnabled = true;
+        public bool AutoLevelUpEnabled = false;
         public AutoLevelUpDestinyMode AutoLevelUpDestiny = AutoLevelUpDestinyMode.Balanced;
         public ElementalResistanceProfile Resistances = new ElementalResistanceProfile();
 

@@ -39,12 +39,15 @@ namespace PlanetDiscover.Tests
         }
 
         [Test]
-        public void OldSave_QueuesOnlyWhenThereAreUnspentAttributePoints()
+        public void OldSave_QueuesAtLevel2OrAbove_EvenWithZeroUnspentPoints()
         {
             Assert.IsTrue(LevelUpPointsTutorialRules.ShouldQueueFromSave(false, 5, 3));
-            Assert.IsFalse(LevelUpPointsTutorialRules.ShouldQueueFromSave(false, 5, 0), "sem pontos não há o que ensinar");
+            Assert.IsTrue(LevelUpPointsTutorialRules.ShouldQueueFromSave(false, 5, 0), "saves antigos que subiram com auto evolução ainda veem o guia obrigatório uma vez");
+            Assert.IsTrue(LevelUpPointsTutorialRules.ShouldQueueFromSave(false, 2, 0), "nível 2 sem pontos sobrando ainda dispara");
             Assert.IsFalse(LevelUpPointsTutorialRules.ShouldQueueFromSave(false, 1, 3), "nível 1 não dispara");
+            Assert.IsFalse(LevelUpPointsTutorialRules.ShouldQueueFromSave(false, 1, 0), "nível 1 não dispara");
             Assert.IsFalse(LevelUpPointsTutorialRules.ShouldQueueFromSave(true, 5, 3), "já visto");
+            Assert.IsFalse(LevelUpPointsTutorialRules.ShouldQueueFromSave(true, 5, 0), "já visto");
         }
 
         [Test]
@@ -95,7 +98,7 @@ namespace PlanetDiscover.Tests
         [Test]
         public void Content_HasEveryStepWithTextAndNoRichTextBreakers()
         {
-            Assert.AreEqual(13, LevelUpPointsTutorialContent.StepCount);
+            Assert.AreEqual(17, LevelUpPointsTutorialContent.StepCount);
             for (int i = 0; i < LevelUpPointsTutorialContent.StepCount; i++)
             {
                 var s = LevelUpPointsTutorialContent.Get(i, 2);
@@ -132,6 +135,63 @@ namespace PlanetDiscover.Tests
             CollectionAssert.Contains(LevelUpPointsTutorialContent.Get(9, 2).ElementNames, LevelUpPointsTutorialContent.ElJpBadge);
             CollectionAssert.Contains(LevelUpPointsTutorialContent.Get(10, 2).ElementNames, LevelUpPointsTutorialContent.ElUpgradeBtn);
             StringAssert.Contains("JP", LevelUpPointsTutorialContent.Get(1, 2).Body);
+        }
+
+        [Test]
+        public void Content_CoversAutoEvolutionStepsAndWrapUp()
+        {
+            for (int i = 12; i <= 15; i++)
+            {
+                var step = LevelUpPointsTutorialContent.Get(i, 2);
+                Assert.AreEqual(LevelUpTutorialTab.AutoEvolution, step.Tab, "passo " + i + " deve usar aba AutoEvolution");
+                Assert.AreEqual(LevelUpTutorialTargetKind.Elements, step.TargetKind, "passo " + i + " deve destacar elemento real");
+            }
+
+            CollectionAssert.Contains(LevelUpPointsTutorialContent.Get(12, 2).ElementNames, "btn_open_auto_levelup_modal");
+            CollectionAssert.Contains(LevelUpPointsTutorialContent.Get(13, 2).ElementNames, "auto_levelup_destiny_cards_row");
+            CollectionAssert.Contains(LevelUpPointsTutorialContent.Get(14, 2).ElementNames, "btn_auto_levelup_disable");
+            CollectionAssert.Contains(LevelUpPointsTutorialContent.Get(15, 2).ElementNames, "btn_auto_levelup_close");
+
+            CollectionAssert.Contains(LevelUpPointsTutorialContent.AllElementNames, "btn_open_auto_levelup_modal");
+            CollectionAssert.Contains(LevelUpPointsTutorialContent.AllElementNames, "auto_levelup_destiny_cards_row");
+            CollectionAssert.Contains(LevelUpPointsTutorialContent.AllElementNames, "btn_auto_levelup_disable");
+            CollectionAssert.Contains(LevelUpPointsTutorialContent.AllElementNames, "btn_auto_levelup_close");
+
+            var wrapUp = LevelUpPointsTutorialContent.Get(16, 2);
+            Assert.AreEqual(LevelUpTutorialTab.None, wrapUp.Tab, "passo 16 deve ser fechamento sem aba");
+            Assert.AreEqual(LevelUpTutorialTargetKind.None, wrapUp.TargetKind, "passo 16 deve ser cartão centralizado");
+        }
+
+        [Test]
+        public void MandatoryMode_HidesSkipGuardsModalAndMarksSeenOnlyOnCompletion_SourceGuard()
+        {
+            string uiDir = Path.Combine(Application.dataPath, "Scripts", "Presentation", "UI");
+            string tutorialSrc = File.ReadAllText(Path.Combine(uiDir, "LevelUpPointsTutorial.cs"));
+            string modalAutoSrc = File.ReadAllText(Path.Combine(uiDir, "SplitCharacterModalPanel.PartyRosterAndAutoLevel.cs"));
+
+            StringAssert.Contains("public static bool IsMandatoryActive", tutorialSrc);
+            StringAssert.Contains("public static bool IsMandatoryAutoEvolutionModalStep", tutorialSrc);
+            StringAssert.Contains("public static bool ConsumesCancelNow => CancelGuard || IsMandatoryActive", tutorialSrc);
+
+            string showStepBody = ExtractMethodBody(tutorialSrc, "private void ShowStep(");
+            StringAssert.Contains("_skipBtn.style.display = _isMandatoryFirstRun ? DisplayStyle.None : DisplayStyle.Flex", showStepBody);
+
+            string onSkipBody = ExtractMethodBody(tutorialSrc, "private void OnSkipClicked(");
+            StringAssert.Contains("_isMandatoryFirstRun", onSkipBody);
+
+            string openBody = ExtractMethodBody(tutorialSrc, "public void Open(");
+            StringAssert.DoesNotContain("MarkSeen", openBody, "Open() não deve marcar o tutorial obrigatório como visto antes da conclusão.");
+            StringAssert.Contains("IsMandatoryActive", openBody);
+
+            string finishBody = ExtractMethodBody(tutorialSrc, "private void FinishAndClose(");
+            StringAssert.Contains("LevelUpPointsTutorialRules.MarkSeen()", finishBody);
+
+            string nextBody = ExtractMethodBody(tutorialSrc, "public void Next(");
+            StringAssert.Contains("FinishAndClose()", nextBody);
+
+            StringAssert.Contains("LevelUpPointsTutorial.IsMandatoryAutoEvolutionModalStep", modalAutoSrc);
+            string closeAutoModalBody = ExtractMethodBody(modalAutoSrc, "public void CloseAutoLevelUpDestinyModal(");
+            StringAssert.Contains("LevelUpPointsTutorial.IsMandatoryAutoEvolutionModalStep", closeAutoModalBody);
         }
 
         [Test]
@@ -181,6 +241,64 @@ namespace PlanetDiscover.Tests
             foreach (string f in Directory.GetFiles(dir, "SplitCharacterModalPanel*.cs"))
                 sb.Append(File.ReadAllText(f));
             return sb.ToString();
+        }
+
+        private static string ExtractMethodBody(string source, string signatureMarker)
+        {
+            int sigIndex = source.IndexOf(signatureMarker, System.StringComparison.Ordinal);
+            Assert.GreaterOrEqual(sigIndex, 0, "Assinatura não encontrada: " + signatureMarker);
+            int braceStart = source.IndexOf('{', sigIndex);
+            Assert.GreaterOrEqual(braceStart, 0, "Chave de abertura não encontrada para: " + signatureMarker);
+
+            int depth = 0;
+            bool inLineComment = false;
+            bool inBlockComment = false;
+            bool inString = false;
+            bool inChar = false;
+
+            for (int i = braceStart; i < source.Length; i++)
+            {
+                char c = source[i];
+                char next = i + 1 < source.Length ? source[i + 1] : '\0';
+
+                if (inLineComment)
+                {
+                    if (c == '\n') inLineComment = false;
+                    continue;
+                }
+                if (inBlockComment)
+                {
+                    if (c == '*' && next == '/') { inBlockComment = false; i++; }
+                    continue;
+                }
+                if (inString)
+                {
+                    if (c == '\\') i++;
+                    else if (c == '"') inString = false;
+                    continue;
+                }
+                if (inChar)
+                {
+                    if (c == '\\') i++;
+                    else if (c == '\'') inChar = false;
+                    continue;
+                }
+                if (c == '/' && next == '/') { inLineComment = true; i++; continue; }
+                if (c == '/' && next == '*') { inBlockComment = true; i++; continue; }
+                if (c == '"') { inString = true; continue; }
+                if (c == '\'') { inChar = true; continue; }
+
+                if (c == '{') depth++;
+                else if (c == '}')
+                {
+                    depth--;
+                    if (depth == 0)
+                        return source.Substring(braceStart, i - braceStart + 1);
+                }
+            }
+
+            Assert.Fail("Chave de fechamento não encontrada para: " + signatureMarker);
+            return string.Empty;
         }
     }
 }

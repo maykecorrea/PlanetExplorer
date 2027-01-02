@@ -188,13 +188,13 @@ namespace PlanetDiscover.Tests.EditMode
         }
 
         [Test]
-        public void All6Tutorials_58Steps_All7Languages_Have406UniqueCompleteVoiceLines()
+        public void All6Tutorials_62Steps_All7Languages_Have434UniqueCompleteVoiceLines()
         {
             var expectedCounts = new Dictionary<AnuAiCompanionTutorialId, int>
             {
                 { AnuAiCompanionTutorialId.Gameplay, 12 },
                 { AnuAiCompanionTutorialId.GlobalChat, 13 },
-                { AnuAiCompanionTutorialId.LevelUpPoints, 13 },
+                { AnuAiCompanionTutorialId.LevelUpPoints, 17 },
                 { AnuAiCompanionTutorialId.PartnerAi, 7 },
                 { AnuAiCompanionTutorialId.TerraNovaRts, 5 }
             };
@@ -227,7 +227,7 @@ namespace PlanetDiscover.Tests.EditMode
                 }
             }
 
-            // All 5 companion tutorials (12 + 13 + 13 + 7 + 5 = 50 steps)
+            // All 5 companion tutorials (12 + 13 + 17 + 7 + 5 = 54 steps)
             int companionStepsSum = 0;
             foreach (var kv in expectedCounts)
             {
@@ -258,10 +258,10 @@ namespace PlanetDiscover.Tests.EditMode
                 }
             }
 
-            Assert.AreEqual(50, companionStepsSum);
-            Assert.AreEqual(58, totalSteps);
-            Assert.AreEqual(58, globalAudioIds.Count);
-            Assert.AreEqual(406, totalSpokenLines);
+            Assert.AreEqual(54, companionStepsSum);
+            Assert.AreEqual(62, totalSteps);
+            Assert.AreEqual(62, globalAudioIds.Count);
+            Assert.AreEqual(434, totalSpokenLines);
         }
 
         [Test]

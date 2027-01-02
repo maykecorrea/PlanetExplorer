@@ -745,7 +745,7 @@ namespace PlanetDiscover.Core.Story
             {
                 case AnuAiCompanionTutorialId.Gameplay: return 12;
                 case AnuAiCompanionTutorialId.GlobalChat: return 13;
-                case AnuAiCompanionTutorialId.LevelUpPoints: return 13;
+                case AnuAiCompanionTutorialId.LevelUpPoints: return 17;
                 case AnuAiCompanionTutorialId.PartnerAi: return 7;
                 case AnuAiCompanionTutorialId.TerraNovaRts: return 5;
                 default: return 0;
@@ -1071,7 +1071,7 @@ namespace PlanetDiscover.Core.Story
 
         private static AnuAiGuideCompanionLine GetLevelUpPointsCompanionLine(int stepIndex, GameLanguage lang)
         {
-            AnuAiGuideExpression expr = stepIndex == 0 || stepIndex >= 12
+            AnuAiGuideExpression expr = stepIndex == 0 || stepIndex >= 16
                 ? AnuAiGuideExpression.Proud
                 : AnuAiGuideExpression.Tactical;
             string line;
@@ -1080,13 +1080,13 @@ namespace PlanetDiscover.Core.Story
             {
                 case 0:
                     line = Pick(lang,
-                        "Parabéns pela evolução! A energia ascendente de ANU acabou de fortalecer seu núcleo. A cada nível você recebe pontos para moldar seu herói exatamente do seu jeito. Vou mostrar rapidinho onde aplicá-los — você pode pular com Esc e rever depois em Configurações.",
-                        "Parabéns pela evolução! A energia ascendente de ANU acabou de fortalecer o teu núcleo. A cada nível recebes pontos para moldar o teu herói exatamente à tua maneira. Vou mostrar num instante onde os aplicar — podes ignorar com Esc e rever depois em Definições.",
-                        "Congratulations on leveling up! Ascending ANU energy just surged through your core. Every new level grants points to shape your hero exactly your way. Let me walk you through spending them — skip anytime with Esc and replay later in Settings.",
-                        "Félicitations pour cette montée de niveau ! L'énergie ascendante d'ANU vient de renforcer votre noyau. Chaque niveau vous offre des points pour façonner votre héros à votre image. Vous pouvez passer avec Échap et revoir ce guide dans les Paramètres.",
-                        "Glückwunsch zum Stufenaufstieg! Aufsteigende ANU-Energie durchströmt deinen Kern. Jede Stufe schenkt dir Punkte, um deinen Helden ganz nach deinem Stil zu formen. Mit Esc kannst du überspringen und es später in den Einstellungen erneut ansehen.",
-                        "恭喜您成功升级！阿努的跃升能量刚刚强化了您的核心。每升一级您都会获得点数，自由塑造专属英雄。接下来我为您快速讲解如何使用它们——随时可按 Esc 跳过，日后在设置中重温。",
-                        "تهانينا على ارتفاع مستواك! لقد عززت طاقة أنو الصاعدة نواتك للتو. يمنحك كل مستوى نقاطاً لتشكيل بطلك بالطريقة التي تحبها. سأريك سريعاً كيفية توزيعها، ويمكنك التخطي بـ Esc والمراجعة لاحقاً في الإعدادات.");
+                        "Parabéns pela evolução! A energia ascendente de ANU acabou de fortalecer seu núcleo. A cada nível você recebe pontos para moldar seu herói exatamente do seu jeito. Este é um guia rápido e obrigatório na sua primeira subida de nível, e depois você pode revê-lo quando quiser em Configurações.",
+                        "Parabéns pela evolução! A energia ascendente de ANU acabou de fortalecer o teu núcleo. A cada nível recebes pontos para moldar o teu herói exatamente à tua maneira. Este é um guia rápido e obrigatório na tua primeira subida de nível, e depois podes revê-lo quando quiseres em Definições.",
+                        "Congratulations on leveling up! Ascending ANU energy just surged through your core. Every new level grants points to shape your hero exactly your way. This is a quick mandatory walkthrough on your first level-up, and you can replay it anytime in Settings.",
+                        "Félicitations pour cette montée de niveau ! L'énergie ascendante d'ANU vient de renforcer votre noyau. Chaque niveau vous offre des points pour façonner votre héros à votre image. Ce guide rapide est obligatoire lors de votre première montée de niveau, et vous pourrez le revoir à tout moment dans les Paramètres.",
+                        "Glückwunsch zum Stufenaufstieg! Aufsteigende ANU-Energie durchströmt deinen Kern. Jede Stufe schenkt dir Punkte, um deinen Helden ganz nach deinem Stil zu formen. Dieser kurze Rundgang ist beim ersten Stufenaufstieg Pflicht und kann später jederzeit in den Einstellungen erneut angesehen werden.",
+                        "恭喜您成功升级！阿努的跃升能量刚刚强化了您的核心。每升一级您都会获得点数，自由塑造专属英雄。这是您首次升级时的快速必看引导，日后随时可在设置中重温。",
+                        "تهانينا على ارتفاع مستواك! لقد عززت طاقة أنو الصاعدة نواتك للتو. يمنحك كل مستوى نقاطاً لتشكيل بطلك بالطريقة التي تحبها. هذه جولة سريعة وإلزامية عند أول ارتفاع للمستوى، ويمكنك إعادتها في أي وقت من الإعدادات.");
                     break;
                 case 1:
                     line = Pick(lang,
@@ -1198,15 +1198,55 @@ namespace PlanetDiscover.Core.Story
                         "每当学会新技能，它都会自动填入底部 1 到 8 号快捷栏的下一个空位。如果想换到指定按键，只需右键点击已学会的技能，就能自由选择目标槽位。",
                         "تدخل كل مهارة متعلمة حديثاً تلقائياً في أول خانة فارغة بشريط المهارات من 1 إلى 8. وإن أردت مكاناً آخر، انقر بالزر الأيمن على المهارة المتعلمة واختر الاختصار المناسب.");
                     break;
+                case 12:
+                    line = Pick(lang,
+                        "Agora conheça a Auto Evolução! Ela vem desativada por padrão, no modo Manual, para que você controle cada ponto se preferir. Quando quiser automação, clique no botão Auto Evolução no topo direito da Ficha para abrir os Pilares de Anu.",
+                        "Agora conhece a Auto Evolução! Ela vem desativada por padrão, em modo Manual, para que controles cada ponto se preferires. Quando quiseres automação, clica no botão Auto Evolução no topo direito da Ficha para abrir os Pilares de Anu.",
+                        "Now meet Auto Evolution! It starts disabled by default in Manual mode, so you stay in full charge of every point if you wish. Whenever you want automatic growth, click the Auto Evolution button at the top right of the Sheet to open the Pillars of Anu.",
+                        "Découvrez maintenant l'Auto Évolution ! Elle commence désactivée par défaut, en mode Manuel, afin que vous contrôliez chaque point librement. Lorsque vous souhaitez automatiser la progression, cliquez sur le bouton Auto Évolution en haut à droite de la Fiche pour ouvrir les Piliers d'Anu.",
+                        "Lerne nun die Auto-Entwicklung kennen! Sie ist standardmäßig deaktiviert und steht auf Manuell, damit du jeden Punkt selbst bestimmen kannst. Möchtest du automatischen Fortschritt, klicke oben rechts im Heldenbogen auf Auto-Entwicklung, um die Säulen von Anu zu öffnen.",
+                        "现在来认识自动升级！它默认处于关闭状态，也就是手动模式，让您自由掌控每一点成长。若想开启自动分配，只需点击角色面板右上角的自动升级按钮，即可打开阿努之柱。",
+                        "تعرّف الآن على التطور التلقائي! يبدأ معطلاً افتراضياً في الوضع اليدوي لتتحكم في كل نقطة بحرية إن رغبت. ومتى أردت التطوير الآلي، انقر زر التطور التلقائي أعلى يمين الصحيفة لفتح أعمدة أنو.");
+                    break;
+                case 13:
+                    line = Pick(lang,
+                        "Dentro dos Pilares de Anu existem três destinos automáticos: 1º Agressivo, focado em dano, crítico e ataques supremos; 2º Equilibrado, versátil entre ataque, vida, velocidade, resistência e toda a árvore de magias; e 3º Defensivo, priorizando vitalidade, escudos, curas e proteção do grupo.",
+                        "Nos Pilares de Anu existem três destinos automáticos: 1º Agressivo, focado em dano, crítico e ataques supremos; 2º Equilibrado, versátil entre ataque, vida, velocidade, resistência e toda a árvore de magias; e 3º Defensivo, dando prioridade a vitalidade, escudos, curas e proteção do grupo.",
+                        "Inside the Pillars of Anu sit three automatic destinies: 1st Aggressive, focused on offense, critical hits, and high-impact active attacks; 2nd Balanced, blending attack, stamina, speed, resistance, and the full skill constellation; and 3rd Defensive, prioritizing vitality, elemental resistance, shields, heals, and party protection.",
+                        "Les Piliers d'Anu offrent trois destinées automatiques : 1er Agressif, axé sur l'offensive, les critiques et les attaques actives puissantes ; 2e Équilibré, polyvalent entre attaque, vitalité, dextérité, sagesse, résistance et toute la constellation ; et 3e Défensif, privilégiant vitalité, boucliers, soins et protection.",
+                        "In den Säulen von Anu warten drei automatische Pfade: 1. Aggressiv für Schaden, Krit und starke Aktivangriffe; 2. Ausgewogen als vielseitige Mischung aus Angriff, Vitalität, Geschick, Weisheit, Widerstand und dem gesamten Fertigkeitsbaum; sowie 3. Defensiv für Lebenspunkte, Schilde, Heilung und Gruppenschutz.",
+                        "阿努之柱提供三条自动成长路线：第一进攻，专注高伤害、暴击与强力主动技及终极技；第二均衡，兼顾攻击、体力、速度、抗性与整棵技能星图；第三防御，优先提升生命防御、元素抗性、护盾、治疗与团队保护。",
+                        "تضم أعمدة أنو ثلاثة مسارات تلقائية: الأول هجومي يركز على الضرر والضربات الحرجة والمهارات الهجومية القوية، والثاني متوازن يجمع بين الهجوم والحيوية والسرعة والمقاومة وشجرة المهارات كاملة، والثالث دفاعي يمنح الأولوية للصحة والدروع والشفاء وحماية الفريق.");
+                    break;
+                case 14:
+                    line = Pick(lang,
+                        "Mudou de ideia ou quer ajustar sua build à mão? Você pode desligar a Auto Evolução a qualquer momento usando o botão Desligar Auto Evolução e voltar para o controle Manual na hora, sem perder os pontos que já foram investidos.",
+                        "Mudaste de ideias ou queres ajustar a build manualmente? Podes desligar a Auto Evolução a qualquer momento com o botão Desligar Auto Evolução e regressar de imediato ao controlo Manual, sem perder os pontos já investidos.",
+                        "Changed your mind or want to fine-tune your build by hand? You can turn Auto Evolution off anytime with the Disable Auto Evolution button and return straight to Manual control, keeping every point already invested intact.",
+                        "Envie de changer d'avis ou d'ajuster votre héros à la main ? Vous pouvez couper l'Auto Évolution à tout moment grâce au bouton Désactiver Auto Évolution et revenir aussitôt en contrôle Manuel, sans perdre les points déjà placés.",
+                        "Hast du es dir anders überlegt oder willst deinen Helden selbst abstimmen? Du kannst die Auto-Entwicklung jederzeit über den Knopf Auto-Entwicklung deaktivieren ausschalten und sofort zur manuellen Kontrolle zurückkehren, ohne investierte Punkte zu verlieren.",
+                        "改变主意或想亲自微调加点方案了吗？您随时可以点击关闭自动升级按钮，立刻切回手动控制模式，已投入的点数不会有任何损失。",
+                        "هل غيّرت رأيك أو ترغب في ضبط بطلك يدوياً؟ يمكنك إيقاف التطور التلقائي في أي وقت عبر زر تعطيل التطور التلقائي والعودة فوراً للتحكم اليدوي دون فقدان أي نقاط تم إنفاقها.");
+                    break;
+                case 15:
+                    line = Pick(lang,
+                        "Para ativar um pilar, basta escolhê-lo neste painel. Se preferir continuar no controle Manual agora, apenas mantenha essa opção e avance para a próxima etapa; depois de concluir o guia, Fechar ou Esc sai livremente sem alterar nada e você distribui seus atributos e magias por conta própria.",
+                        "Para ativares um pilar, basta escolhê-lo neste painel. Se preferires continuar em controlo Manual por agora, apenas mantém essa opção e avança para a próxima etapa; depois de concluíres o guia, Fechar ou Esc sai livremente sem alterar nada e distribuis os teus atributos e magias por conta própria.",
+                        "To activate a pillar, simply pick one on this panel. If you would rather stay in Manual mode for now, simply leave it selected and advance to the next step; after finishing the guide, Close or Esc exits freely without changing anything, and you can distribute your attributes and skills yourself.",
+                        "Pour activer un pilier, sélectionnez-le simplement dans ce panneau. Si vous préférez rester en mode Manuel pour l'instant, laissez-le tel quel et passez à l'étape suivante ; une fois le guide terminé, Fermer ou Échap permet de quitter librement sans rien modifier, puis de répartir vous-même vos attributs et magies.",
+                        "Um eine Säule zu aktivieren, wähle sie einfach in diesem Fenster aus. Wenn du vorerst im Modus Manuell bleiben möchtest, belasse es dabei und gehe zum nächsten Schritt weiter; nach Abschluss des Leitfadens kannst du das Fenster mit Schließen oder Esc frei verlassen, ohne etwas zu ändern, und Attribute sowie Magie selbst verteilen.",
+                        "想要启用某条路线，直接在此面板中选择对应之柱即可。如果现在仍想保持手动模式，保持当前设置并继续前往下一步即可；引导结束后，点击关闭或按 Esc 即可自由退出且不做任何更改，再由您亲自规划属性与技能。",
+                        "لتفعيل أحد الأعمدة يكفي اختياره من هذه اللوحة. أما إن فضّلت البقاء في الوضع اليدوي الآن، فاتركه كما هو وانتقل إلى الخطوة التالية؛ وبعد إنهاء الدليل يمكنك استخدام إغلاق أو Esc للخروج بحرية دون تغيير أي شيء وتوزيع خصائصك ومهاراتك بنفسك.");
+                    break;
                 default:
                     line = Pick(lang,
-                        "Pronto, herói! Pontos não gastos ficam sempre guardados em segurança para você. Use C para abrir os atributos e K para as habilidades sempre que quiser evoluir. Para rever este guia depois, acesse Configurações e toque em Rever guia de pontos. Boa jornada!",
-                        "Pronto, herói! Pontos por gastar ficam sempre guardados em segurança para ti. Usa C para abrir os atributos e K para as habilidades sempre que quiseres evoluir. Para rever este guia depois, abre Definições e toca em Rever guia de pontos. Boa jornada!",
-                        "All set, hero! Any unspent points stay safely saved for whenever you are ready. Press C for attributes and K for skills anytime you grow stronger. To replay this guide later, open Settings and choose Replay points guide. Safe travels!",
-                        "Tout est prêt, héros ! Vos points non dépensés restent soigneusement gardés. Ouvrez les attributs avec C et les compétences avec K quand vous voulez. Pour revoir ce guide, allez dans Paramètres puis Revoir le guide des points. Bon voyage !",
-                        "Alles startklar, Held! Nicht ausgegebene Punkte bleiben sicher für dich verwahrt. C öffnet Attribute und K Fertigkeiten, wann immer du bereit bist. In den Einstellungen kannst du den Punkte-Leitfaden jederzeit erneut ansehen. Gute Reise!",
-                        "全部掌握啦，英雄！未使用的点数都会安全保留。今后随时按 C 查看属性、按 K 打开技能树。若想重新观看，可在设置中点击重温加点引导。祝您旅途顺利！",
-                        "كل شيء جاهز أيها البطل! تبقى النقاط غير المنفقة محفوظة لك بأمان. اضغط C للخصائص وK للمهارات متى أردت التطور. ولإعادة هذا الدليل افتح الإعدادات واختر إعادة دليل النقاط. رحلة موفقة!");
+                        "Pronto, herói! Agora você domina Status, Magias e Auto Evolução. Pontos não gastos ficam sempre guardados em segurança: use C para os atributos, K para as habilidades ou abra a Auto Evolução quando quiser escolher um dos Pilares de Anu. Para rever este guia depois, acesse Configurações e toque em Rever guia de pontos. Boa jornada!",
+                        "Pronto, herói! Agora dominas Status, Magias e Auto Evolução. Pontos por gastar ficam sempre guardados em segurança: usa C para os atributos, K para as habilidades ou abre a Auto Evolução quando quiseres escolher um dos Pilares de Anu. Para rever este guia depois, abre Definições e toca em Rever guia de pontos. Boa jornada!",
+                        "All set, hero! You now command Status, Skills, and Auto Evolution. Any unspent points stay safely saved: press C for attributes, K for skills, or open Auto Evolution anytime to choose one of the Pillars of Anu. To replay this guide later, open Settings and choose Replay points guide. Safe travels!",
+                        "Tout est prêt, héros ! Vous maîtrisez désormais Statut, Magies et Auto Évolution. Vos points non dépensés restent soigneusement gardés : ouvrez les attributs avec C, les compétences avec K ou l'Auto Évolution pour choisir un Pilier d'Anu. Pour revoir ce guide, allez dans Paramètres puis Revoir le guide des points. Bon voyage !",
+                        "Alles startklar, Held! Du beherrschst nun Status, Magie und Auto-Entwicklung. Nicht ausgegebene Punkte bleiben sicher verwahrt: C öffnet Attribute, K Fertigkeiten und die Auto-Entwicklung führt zu den Säulen von Anu. In den Einstellungen kannst du den Punkte-Leitfaden jederzeit erneut ansehen. Gute Reise!",
+                        "全部掌握啦，英雄！您如今已精通状态、技能与自动升级。未使用的点数都会安全保留：随时按 C 查看属性、按 K 打开技能树，或开启自动升级选择阿努之柱。若想重新观看，可在设置中点击重温加点引导。祝您旅途顺利！",
+                        "كل شيء جاهز أيها البطل! أصبحت الآن تتقن الحالة والمهارات والتطور التلقائي. تبقى النقاط غير المنفقة محفوظة بأمان: اضغط C للخصائص وK للمهارات أو افتح التطور التلقائي لاختيار أحد أعمدة أنو. ولإعادة هذا الدليل افتح الإعدادات واختر إعادة دليل النقاط. رحلة موفقة!");
                     break;
             }
 
