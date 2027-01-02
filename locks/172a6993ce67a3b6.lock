@@ -1,0 +1,6 @@
+path=Game/Assets/Scripts/Presentation/CameraCollisionRules.cs
+agent=pulsar
+task=corrigir-objetos-sumindo-ao-aproximar-na
+branch=agent/pulsar/corrigir-objetos-sumindo-ao-aproximar-na
+since=2027-01-02T15:52:53Z
+expires=1798933973
