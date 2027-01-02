@@ -33,7 +33,7 @@ ModelImporter:
     clipAnimations:
     - serializedVersion: 16
       name: Spawn
-      takeName: cq02_acaro_ferreiro_Armature|Spawn
+      takeName: Spawn
       internalID: -4508343254056086071
       firstFrame: 0
       lastFrame: 45
@@ -62,7 +62,7 @@ ModelImporter:
       additiveReferencePoseFrame: 0
     - serializedVersion: 16
       name: Idle
-      takeName: cq02_acaro_ferreiro_Armature|Idle
+      takeName: Idle
       internalID: -2712669933936929063
       firstFrame: 0
       lastFrame: 90
@@ -91,7 +91,7 @@ ModelImporter:
       additiveReferencePoseFrame: 0
     - serializedVersion: 16
       name: Walk
-      takeName: cq02_acaro_ferreiro_Armature|Walk
+      takeName: Walk
       internalID: 8840670539982238686
       firstFrame: 0
       lastFrame: 36
@@ -120,7 +120,7 @@ ModelImporter:
       additiveReferencePoseFrame: 0
     - serializedVersion: 16
       name: Attack
-      takeName: cq02_acaro_ferreiro_Armature|Attack
+      takeName: Attack
       internalID: -5832182015498659718
       firstFrame: 0
       lastFrame: 30
@@ -149,7 +149,7 @@ ModelImporter:
       additiveReferencePoseFrame: 0
     - serializedVersion: 16
       name: Skill
-      takeName: cq02_acaro_ferreiro_Armature|Skill
+      takeName: Skill
       internalID: -4515005710046398048
       firstFrame: 0
       lastFrame: 42
@@ -178,7 +178,7 @@ ModelImporter:
       additiveReferencePoseFrame: 0
     - serializedVersion: 16
       name: Skill2
-      takeName: cq02_acaro_ferreiro_Armature|Skill2
+      takeName: Skill2
       internalID: -7808360529653647025
       firstFrame: 0
       lastFrame: 48
@@ -207,7 +207,7 @@ ModelImporter:
       additiveReferencePoseFrame: 0
     - serializedVersion: 16
       name: Hit
-      takeName: cq02_acaro_ferreiro_Armature|Hit
+      takeName: Hit
       internalID: -3090170127519303722
       firstFrame: 0
       lastFrame: 18
@@ -236,7 +236,7 @@ ModelImporter:
       additiveReferencePoseFrame: 0
     - serializedVersion: 16
       name: Death
-      takeName: cq02_acaro_ferreiro_Armature|Death
+      takeName: Death
       internalID: 5042426436827677087
       firstFrame: 0
       lastFrame: 45

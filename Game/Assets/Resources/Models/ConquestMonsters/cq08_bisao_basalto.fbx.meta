@@ -33,7 +33,7 @@ ModelImporter:
     clipAnimations:
     - serializedVersion: 16
       name: Spawn
-      takeName: cq08_bisao_basalto_Armature|Spawn
+      takeName: Spawn
       internalID: 4815400800470710717
       firstFrame: 0
       lastFrame: 45
@@ -62,7 +62,7 @@ ModelImporter:
       additiveReferencePoseFrame: 0
     - serializedVersion: 16
       name: Idle
-      takeName: cq08_bisao_basalto_Armature|Idle
+      takeName: Idle
       internalID: -4959880520825967204
       firstFrame: 0
       lastFrame: 90
@@ -91,7 +91,7 @@ ModelImporter:
       additiveReferencePoseFrame: 0
     - serializedVersion: 16
       name: Walk
-      takeName: cq08_bisao_basalto_Armature|Walk
+      takeName: Walk
       internalID: 7844378715598001108
       firstFrame: 0
       lastFrame: 36
@@ -120,7 +120,7 @@ ModelImporter:
       additiveReferencePoseFrame: 0
     - serializedVersion: 16
       name: Attack
-      takeName: cq08_bisao_basalto_Armature|Attack
+      takeName: Attack
       internalID: -2021121019645782386
       firstFrame: 0
       lastFrame: 30
@@ -149,7 +149,7 @@ ModelImporter:
       additiveReferencePoseFrame: 0
     - serializedVersion: 16
       name: Skill
-      takeName: cq08_bisao_basalto_Armature|Skill
+      takeName: Skill
       internalID: 6671503339429144957
       firstFrame: 0
       lastFrame: 42
@@ -178,7 +178,7 @@ ModelImporter:
       additiveReferencePoseFrame: 0
     - serializedVersion: 16
       name: Skill2
-      takeName: cq08_bisao_basalto_Armature|Skill2
+      takeName: Skill2
       internalID: 4801909321194193080
       firstFrame: 0
       lastFrame: 48
@@ -207,7 +207,7 @@ ModelImporter:
       additiveReferencePoseFrame: 0
     - serializedVersion: 16
       name: Hit
-      takeName: cq08_bisao_basalto_Armature|Hit
+      takeName: Hit
       internalID: -8913760488894108431
       firstFrame: 0
       lastFrame: 18
@@ -236,7 +236,7 @@ ModelImporter:
       additiveReferencePoseFrame: 0
     - serializedVersion: 16
       name: Death
-      takeName: cq08_bisao_basalto_Armature|Death
+      takeName: Death
       internalID: 846375241055516221
       firstFrame: 0
       lastFrame: 45

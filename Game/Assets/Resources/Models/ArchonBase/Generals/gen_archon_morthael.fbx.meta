@@ -33,7 +33,7 @@ ModelImporter:
     clipAnimations:
     - serializedVersion: 16
       name: Spawn
-      takeName: gen_archon_morthael_Armature|Spawn
+      takeName: Spawn
       internalID: -8320657950401535800
       firstFrame: 0
       lastFrame: 45
@@ -62,7 +62,7 @@ ModelImporter:
       additiveReferencePoseFrame: 0
     - serializedVersion: 16
       name: Idle
-      takeName: gen_archon_morthael_Armature|Idle
+      takeName: Idle
       internalID: -1223402173239588525
       firstFrame: 0
       lastFrame: 90
@@ -91,7 +91,7 @@ ModelImporter:
       additiveReferencePoseFrame: 0
     - serializedVersion: 16
       name: Walk
-      takeName: gen_archon_morthael_Armature|Walk
+      takeName: Walk
       internalID: 4639209606133433440
       firstFrame: 0
       lastFrame: 36
@@ -120,7 +120,7 @@ ModelImporter:
       additiveReferencePoseFrame: 0
     - serializedVersion: 16
       name: Attack
-      takeName: gen_archon_morthael_Armature|Attack
+      takeName: Attack
       internalID: 9205051587371852816
       firstFrame: 0
       lastFrame: 30
@@ -149,7 +149,7 @@ ModelImporter:
       additiveReferencePoseFrame: 0
     - serializedVersion: 16
       name: Skill
-      takeName: gen_archon_morthael_Armature|Skill
+      takeName: Skill
       internalID: -1930310299191577382
       firstFrame: 0
       lastFrame: 42
@@ -178,7 +178,7 @@ ModelImporter:
       additiveReferencePoseFrame: 0
     - serializedVersion: 16
       name: Skill2
-      takeName: gen_archon_morthael_Armature|Skill2
+      takeName: Skill2
       internalID: 2112414313773991253
       firstFrame: 0
       lastFrame: 48
@@ -207,7 +207,7 @@ ModelImporter:
       additiveReferencePoseFrame: 0
     - serializedVersion: 16
       name: Hit
-      takeName: gen_archon_morthael_Armature|Hit
+      takeName: Hit
       internalID: -3371960649432711233
       firstFrame: 0
       lastFrame: 18
@@ -236,7 +236,7 @@ ModelImporter:
       additiveReferencePoseFrame: 0
     - serializedVersion: 16
       name: Death
-      takeName: gen_archon_morthael_Armature|Death
+      takeName: Death
       internalID: 5318708093839079704
       firstFrame: 0
       lastFrame: 45

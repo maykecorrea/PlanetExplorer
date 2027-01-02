@@ -33,7 +33,7 @@ ModelImporter:
     clipAnimations:
     - serializedVersion: 16
       name: Spawn
-      takeName: void_arcanista_Armature|Spawn
+      takeName: Spawn
       internalID: 6808098443212872263
       firstFrame: 0
       lastFrame: 45
@@ -62,7 +62,7 @@ ModelImporter:
       additiveReferencePoseFrame: 0
     - serializedVersion: 16
       name: Idle
-      takeName: void_arcanista_Armature|Idle
+      takeName: Idle
       internalID: 2867397552805091475
       firstFrame: 0
       lastFrame: 90
@@ -91,7 +91,7 @@ ModelImporter:
       additiveReferencePoseFrame: 0
     - serializedVersion: 16
       name: Walk
-      takeName: void_arcanista_Armature|Walk
+      takeName: Walk
       internalID: 8284655377095261535
       firstFrame: 0
       lastFrame: 36
@@ -120,7 +120,7 @@ ModelImporter:
       additiveReferencePoseFrame: 0
     - serializedVersion: 16
       name: Attack
-      takeName: void_arcanista_Armature|Attack
+      takeName: Attack
       internalID: 3932338813753551405
       firstFrame: 0
       lastFrame: 30
@@ -149,7 +149,7 @@ ModelImporter:
       additiveReferencePoseFrame: 0
     - serializedVersion: 16
       name: Skill
-      takeName: void_arcanista_Armature|Skill
+      takeName: Skill
       internalID: 2996134108359729907
       firstFrame: 0
       lastFrame: 42
@@ -178,7 +178,7 @@ ModelImporter:
       additiveReferencePoseFrame: 0
     - serializedVersion: 16
       name: Skill2
-      takeName: void_arcanista_Armature|Skill2
+      takeName: Skill2
       internalID: 9070511235660819030
       firstFrame: 0
       lastFrame: 48
@@ -207,7 +207,7 @@ ModelImporter:
       additiveReferencePoseFrame: 0
     - serializedVersion: 16
       name: Hit
-      takeName: void_arcanista_Armature|Hit
+      takeName: Hit
       internalID: -949020450522811508
       firstFrame: 0
       lastFrame: 18
@@ -236,7 +236,7 @@ ModelImporter:
       additiveReferencePoseFrame: 0
     - serializedVersion: 16
       name: Death
-      takeName: void_arcanista_Armature|Death
+      takeName: Death
       internalID: 1460284223414070179
       firstFrame: 0
       lastFrame: 45

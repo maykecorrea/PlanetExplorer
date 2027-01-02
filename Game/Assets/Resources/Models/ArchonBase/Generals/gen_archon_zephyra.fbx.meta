@@ -33,7 +33,7 @@ ModelImporter:
     clipAnimations:
     - serializedVersion: 16
       name: Spawn
-      takeName: gen_archon_zephyra_Armature|Spawn
+      takeName: Spawn
       internalID: 2205782999112531009
       firstFrame: 0
       lastFrame: 45
@@ -62,7 +62,7 @@ ModelImporter:
       additiveReferencePoseFrame: 0
     - serializedVersion: 16
       name: Idle
-      takeName: gen_archon_zephyra_Armature|Idle
+      takeName: Idle
       internalID: 3004215602435969025
       firstFrame: 0
       lastFrame: 90
@@ -91,7 +91,7 @@ ModelImporter:
       additiveReferencePoseFrame: 0
     - serializedVersion: 16
       name: Walk
-      takeName: gen_archon_zephyra_Armature|Walk
+      takeName: Walk
       internalID: 8325697933587753489
       firstFrame: 0
       lastFrame: 36
@@ -120,7 +120,7 @@ ModelImporter:
       additiveReferencePoseFrame: 0
     - serializedVersion: 16
       name: Attack
-      takeName: gen_archon_zephyra_Armature|Attack
+      takeName: Attack
       internalID: -5001947005698411254
       firstFrame: 0
       lastFrame: 30
@@ -149,7 +149,7 @@ ModelImporter:
       additiveReferencePoseFrame: 0
     - serializedVersion: 16
       name: Skill
-      takeName: gen_archon_zephyra_Armature|Skill
+      takeName: Skill
       internalID: -4214967965501089884
       firstFrame: 0
       lastFrame: 42
@@ -178,7 +178,7 @@ ModelImporter:
       additiveReferencePoseFrame: 0
     - serializedVersion: 16
       name: Skill2
-      takeName: gen_archon_zephyra_Armature|Skill2
+      takeName: Skill2
       internalID: 1310664247738356441
       firstFrame: 0
       lastFrame: 48
@@ -207,7 +207,7 @@ ModelImporter:
       additiveReferencePoseFrame: 0
     - serializedVersion: 16
       name: Hit
-      takeName: gen_archon_zephyra_Armature|Hit
+      takeName: Hit
       internalID: 6395739459609316971
       firstFrame: 0
       lastFrame: 18
@@ -236,7 +236,7 @@ ModelImporter:
       additiveReferencePoseFrame: 0
     - serializedVersion: 16
       name: Death
-      takeName: gen_archon_zephyra_Armature|Death
+      takeName: Death
       internalID: -1933852986375773139
       firstFrame: 0
       lastFrame: 45

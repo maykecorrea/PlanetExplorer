@@ -33,7 +33,7 @@ ModelImporter:
     clipAnimations:
     - serializedVersion: 16
       name: Spawn
-      takeName: exp_coletor_Armature|Spawn
+      takeName: Spawn
       internalID: -468941615216304498
       firstFrame: 0
       lastFrame: 45
@@ -62,7 +62,7 @@ ModelImporter:
       additiveReferencePoseFrame: 0
     - serializedVersion: 16
       name: Idle
-      takeName: exp_coletor_Armature|Idle
+      takeName: Idle
       internalID: 7108294924123470918
       firstFrame: 0
       lastFrame: 90
@@ -91,7 +91,7 @@ ModelImporter:
       additiveReferencePoseFrame: 0
     - serializedVersion: 16
       name: Walk
-      takeName: exp_coletor_Armature|Walk
+      takeName: Walk
       internalID: -4722534912714910917
       firstFrame: 0
       lastFrame: 36
@@ -120,7 +120,7 @@ ModelImporter:
       additiveReferencePoseFrame: 0
     - serializedVersion: 16
       name: Attack
-      takeName: exp_coletor_Armature|Attack
+      takeName: Attack
       internalID: 4074716232949872761
       firstFrame: 0
       lastFrame: 30
@@ -149,7 +149,7 @@ ModelImporter:
       additiveReferencePoseFrame: 0
     - serializedVersion: 16
       name: Skill
-      takeName: exp_coletor_Armature|Skill
+      takeName: Skill
       internalID: -5225583579343764318
       firstFrame: 0
       lastFrame: 42
@@ -178,7 +178,7 @@ ModelImporter:
       additiveReferencePoseFrame: 0
     - serializedVersion: 16
       name: Skill2
-      takeName: exp_coletor_Armature|Skill2
+      takeName: Skill2
       internalID: -2771963354952651062
       firstFrame: 0
       lastFrame: 48
@@ -207,7 +207,7 @@ ModelImporter:
       additiveReferencePoseFrame: 0
     - serializedVersion: 16
       name: Hit
-      takeName: exp_coletor_Armature|Hit
+      takeName: Hit
       internalID: -4080525477659248800
       firstFrame: 0
       lastFrame: 18
@@ -236,7 +236,7 @@ ModelImporter:
       additiveReferencePoseFrame: 0
     - serializedVersion: 16
       name: Death
-      takeName: exp_coletor_Armature|Death
+      takeName: Death
       internalID: -5162404764782444957
       firstFrame: 0
       lastFrame: 45

@@ -33,7 +33,7 @@ ModelImporter:
     clipAnimations:
     - serializedVersion: 16
       name: Spawn
-      takeName: cq06_camaleao_lamina_Armature|Spawn
+      takeName: Spawn
       internalID: 8758163116959670720
       firstFrame: 0
       lastFrame: 45
@@ -62,7 +62,7 @@ ModelImporter:
       additiveReferencePoseFrame: 0
     - serializedVersion: 16
       name: Idle
-      takeName: cq06_camaleao_lamina_Armature|Idle
+      takeName: Idle
       internalID: -1638114038254508548
       firstFrame: 0
       lastFrame: 90
@@ -91,7 +91,7 @@ ModelImporter:
       additiveReferencePoseFrame: 0
     - serializedVersion: 16
       name: Walk
-      takeName: cq06_camaleao_lamina_Armature|Walk
+      takeName: Walk
       internalID: -891746772076424210
       firstFrame: 0
       lastFrame: 36
@@ -120,7 +120,7 @@ ModelImporter:
       additiveReferencePoseFrame: 0
     - serializedVersion: 16
       name: Attack
-      takeName: cq06_camaleao_lamina_Armature|Attack
+      takeName: Attack
       internalID: 3304083156852546171
       firstFrame: 0
       lastFrame: 30
@@ -149,7 +149,7 @@ ModelImporter:
       additiveReferencePoseFrame: 0
     - serializedVersion: 16
       name: Skill
-      takeName: cq06_camaleao_lamina_Armature|Skill
+      takeName: Skill
       internalID: 5632222153287812021
       firstFrame: 0
       lastFrame: 42
@@ -178,7 +178,7 @@ ModelImporter:
       additiveReferencePoseFrame: 0
     - serializedVersion: 16
       name: Skill2
-      takeName: cq06_camaleao_lamina_Armature|Skill2
+      takeName: Skill2
       internalID: 2115921720118450077
       firstFrame: 0
       lastFrame: 48
@@ -207,7 +207,7 @@ ModelImporter:
       additiveReferencePoseFrame: 0
     - serializedVersion: 16
       name: Hit
-      takeName: cq06_camaleao_lamina_Armature|Hit
+      takeName: Hit
       internalID: 3875770728979853340
       firstFrame: 0
       lastFrame: 18
@@ -236,7 +236,7 @@ ModelImporter:
       additiveReferencePoseFrame: 0
     - serializedVersion: 16
       name: Death
-      takeName: cq06_camaleao_lamina_Armature|Death
+      takeName: Death
       internalID: -5384208238305293728
       firstFrame: 0
       lastFrame: 45

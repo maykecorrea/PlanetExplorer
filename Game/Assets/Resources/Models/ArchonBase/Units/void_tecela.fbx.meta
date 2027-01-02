@@ -33,7 +33,7 @@ ModelImporter:
     clipAnimations:
     - serializedVersion: 16
       name: Spawn
-      takeName: void_tecela_Armature|Spawn
+      takeName: Spawn
       internalID: -4883422508321466915
       firstFrame: 0
       lastFrame: 45
@@ -62,7 +62,7 @@ ModelImporter:
       additiveReferencePoseFrame: 0
     - serializedVersion: 16
       name: Idle
-      takeName: void_tecela_Armature|Idle
+      takeName: Idle
       internalID: 300852965286945284
       firstFrame: 0
       lastFrame: 90
@@ -91,7 +91,7 @@ ModelImporter:
       additiveReferencePoseFrame: 0
     - serializedVersion: 16
       name: Walk
-      takeName: void_tecela_Armature|Walk
+      takeName: Walk
       internalID: -4997965361512242795
       firstFrame: 0
       lastFrame: 36
@@ -120,7 +120,7 @@ ModelImporter:
       additiveReferencePoseFrame: 0
     - serializedVersion: 16
       name: Attack
-      takeName: void_tecela_Armature|Attack
+      takeName: Attack
       internalID: -50515233661162139
       firstFrame: 0
       lastFrame: 30
@@ -149,7 +149,7 @@ ModelImporter:
       additiveReferencePoseFrame: 0
     - serializedVersion: 16
       name: Skill
-      takeName: void_tecela_Armature|Skill
+      takeName: Skill
       internalID: 186041449504215597
       firstFrame: 0
       lastFrame: 42
@@ -178,7 +178,7 @@ ModelImporter:
       additiveReferencePoseFrame: 0
     - serializedVersion: 16
       name: Skill2
-      takeName: void_tecela_Armature|Skill2
+      takeName: Skill2
       internalID: 9206002891256708202
       firstFrame: 0
       lastFrame: 48
@@ -207,7 +207,7 @@ ModelImporter:
       additiveReferencePoseFrame: 0
     - serializedVersion: 16
       name: Hit
-      takeName: void_tecela_Armature|Hit
+      takeName: Hit
       internalID: -879662437126025228
       firstFrame: 0
       lastFrame: 18
@@ -236,7 +236,7 @@ ModelImporter:
       additiveReferencePoseFrame: 0
     - serializedVersion: 16
       name: Death
-      takeName: void_tecela_Armature|Death
+      takeName: Death
       internalID: -8391607795241284191
       firstFrame: 0
       lastFrame: 45

@@ -115,6 +115,8 @@ namespace PlanetDiscover.Tests
             new Regex(@"^(\s*)clipAnimations:\s*$", RegexOptions.None);
         private static readonly Regex ClipNameRegex =
             new Regex(@"^\s*(?:-\s*)?name:\s*['""]?([^'""\r\n]+?)['""]?\s*$", RegexOptions.None);
+        private static readonly Regex ClipTakeNameRegex =
+            new Regex(@"^\s*takeName:\s*['""]?([^'""\r\n]+?)['""]?\s*$", RegexOptions.None);
         private static readonly Regex ClipLoopTimeRegex =
             new Regex(@"^\s*loopTime:\s*(\d+)\s*$", RegexOptions.None);
         private static readonly Regex ClipWrapModeRegex =
@@ -123,6 +125,7 @@ namespace PlanetDiscover.Tests
         private sealed class ParsedClip
         {
             public string Name;
+            public string TakeName;
             public int LoopTime = -1;
             public int WrapMode = -1;
         }
@@ -244,6 +247,13 @@ namespace PlanetDiscover.Tests
                     continue;
                 }
 
+                Match takeNameMatch = ClipTakeNameRegex.Match(line);
+                if (takeNameMatch.Success && string.IsNullOrEmpty(current.TakeName))
+                {
+                    current.TakeName = takeNameMatch.Groups[1].Value.Trim();
+                    continue;
+                }
+
                 Match loopMatch = ClipLoopTimeRegex.Match(line);
                 if (loopMatch.Success)
                 {
@@ -259,6 +269,188 @@ namespace PlanetDiscover.Tests
             }
 
             return clips;
+        }
+
+        private static readonly byte[] BinaryFbxMagic = Encoding.ASCII.GetBytes("Kaydara FBX Binary  \0");
+
+        private static uint ReadUInt32LE(byte[] data, int offset)
+        {
+            return (uint)data[offset]
+                | ((uint)data[offset + 1] << 8)
+                | ((uint)data[offset + 2] << 16)
+                | ((uint)data[offset + 3] << 24);
+        }
+
+        private static ulong ReadUInt64LE(byte[] data, int offset)
+        {
+            return (ulong)ReadUInt32LE(data, offset)
+                | ((ulong)ReadUInt32LE(data, offset + 4) << 32);
+        }
+
+        private static void ReadFbxNodeHeader(
+            byte[] data,
+            int offset,
+            bool is64Bit,
+            out ulong endOffset,
+            out ulong numProperties,
+            out ulong propertyListLen,
+            out byte nameLen)
+        {
+            if (is64Bit)
+            {
+                endOffset = ReadUInt64LE(data, offset);
+                numProperties = ReadUInt64LE(data, offset + 8);
+                propertyListLen = ReadUInt64LE(data, offset + 16);
+                nameLen = data[offset + 24];
+            }
+            else
+            {
+                endOffset = ReadUInt32LE(data, offset);
+                numProperties = ReadUInt32LE(data, offset + 4);
+                propertyListLen = ReadUInt32LE(data, offset + 8);
+                nameLen = data[offset + 12];
+            }
+        }
+
+        private static HashSet<string> ParseBinaryFbxAnimationStacks(byte[] data, out string error)
+        {
+            error = null;
+            if (data == null || data.Length < 27)
+            {
+                error = "file too short to be a valid binary FBX (< 27 bytes)";
+                return null;
+            }
+
+            for (int i = 0; i < BinaryFbxMagic.Length; i++)
+            {
+                if (data[i] != BinaryFbxMagic[i])
+                {
+                    error = "invalid binary FBX magic header (expected 'Kaydara FBX Binary  \\0')";
+                    return null;
+                }
+            }
+
+            uint version = ReadUInt32LE(data, 23);
+            bool is64Bit = version >= 7500u;
+            int headerSize = is64Bit ? 25 : 13;
+            ulong fileLen = (ulong)data.Length;
+
+            var stacks = new HashSet<string>(StringComparer.Ordinal);
+            bool foundObjectsNode = false;
+            ulong pos = 27UL;
+
+            while (pos + (ulong)headerSize <= fileLen)
+            {
+                ReadFbxNodeHeader(
+                    data,
+                    (int)pos,
+                    is64Bit,
+                    out ulong endOffset,
+                    out ulong _,
+                    out ulong propertyListLen,
+                    out byte nameLen);
+
+                if (endOffset == 0UL)
+                    break;
+
+                ulong nameStart = pos + (ulong)headerSize;
+                ulong propsStart = nameStart + nameLen;
+                if (endOffset <= pos || endOffset > fileLen || propsStart > endOffset || propsStart + propertyListLen > endOffset)
+                {
+                    error = "corrupt top-level FBX node bounds at offset " + pos;
+                    return null;
+                }
+
+                string nodeName = Encoding.UTF8.GetString(data, (int)nameStart, nameLen);
+                if (string.Equals(nodeName, "Objects", StringComparison.Ordinal))
+                {
+                    foundObjectsNode = true;
+                    ulong childPos = propsStart + propertyListLen;
+                    while (childPos + (ulong)headerSize <= endOffset)
+                    {
+                        ReadFbxNodeHeader(
+                            data,
+                            (int)childPos,
+                            is64Bit,
+                            out ulong childEnd,
+                            out ulong childProps,
+                            out ulong childPropListLen,
+                            out byte childNameLen);
+
+                        if (childEnd == 0UL)
+                            break;
+
+                        ulong childNameStart = childPos + (ulong)headerSize;
+                        ulong childPropsStart = childNameStart + childNameLen;
+                        if (childEnd <= childPos || childEnd > endOffset || childPropsStart > childEnd || childPropsStart + childPropListLen > childEnd)
+                        {
+                            error = "corrupt Objects child node bounds at offset " + childPos;
+                            return null;
+                        }
+
+                        string childName = Encoding.UTF8.GetString(data, (int)childNameStart, childNameLen);
+                        if (string.Equals(childName, "AnimationStack", StringComparison.Ordinal) && childProps >= 2UL)
+                        {
+                            ulong propEnd = childPropsStart + childPropListLen;
+                            ulong pPos = childPropsStart;
+                            if (pPos >= propEnd)
+                            {
+                                error = "truncated AnimationStack property 0 at offset " + childPos;
+                                return null;
+                            }
+
+                            byte t0 = data[(int)pPos++];
+                            if (t0 == (byte)'L')
+                                pPos += 8UL;
+                            else if (t0 == (byte)'I')
+                                pPos += 4UL;
+                            else
+                            {
+                                error = "unexpected AnimationStack property 0 type '" + (char)t0 + "' at offset " + childPos;
+                                return null;
+                            }
+
+                            if (pPos + 5UL > propEnd)
+                            {
+                                error = "truncated AnimationStack property 1 header at offset " + childPos;
+                                return null;
+                            }
+
+                            byte t1 = data[(int)pPos++];
+                            if (t1 != (byte)'S')
+                            {
+                                error = "unexpected AnimationStack property 1 type '" + (char)t1 + "' at offset " + childPos;
+                                return null;
+                            }
+
+                            uint strLen = ReadUInt32LE(data, (int)pPos);
+                            pPos += 4UL;
+                            if (pPos + strLen > propEnd)
+                            {
+                                error = "truncated AnimationStack name string at offset " + childPos;
+                                return null;
+                            }
+
+                            string rawName = Encoding.UTF8.GetString(data, (int)pPos, (int)strLen);
+                            int sepIdx = rawName.IndexOf("\0\x01", StringComparison.Ordinal);
+                            string cleanName = sepIdx >= 0 ? rawName.Substring(0, sepIdx) : rawName;
+                            stacks.Add(cleanName);
+                        }
+
+                        childPos = childEnd;
+                    }
+                }
+
+                pos = endOffset;
+            }
+
+            if (!foundObjectsNode)
+            {
+                error = "binary FBX missing top-level Objects node";
+                return null;
+            }
+
+            return stacks;
         }
 
         private static string ExtractBraceBlock(string source, int openBraceIndex)
@@ -574,6 +766,90 @@ namespace PlanetDiscover.Tests
             Assert.IsEmpty(failures,
                 "Conquest 47 FBX .meta validation failures (" + failures.Count + "):\n"
                 + string.Join("\n", failures));
+        }
+
+        [Test]
+        public void All47ConquestFbxMetas_TakeNames_MatchBinaryFbxAnimationStacks()
+        {
+            Assert.AreEqual(47, All47ModelPaths.Length, "Expected exactly 47 canonical Conquest FBX paths.");
+
+            string resourcesRoot = Path.Combine(ResolveGameAssetsRoot(), "Resources");
+            var failures = new List<string>();
+            int totalVerifiedTakes = 0;
+
+            for (int i = 0; i < All47ModelPaths.Length; i++)
+            {
+                string rel = All47ModelPaths[i];
+                string fbxPath = ResolveResourcesPath(resourcesRoot, rel, ".fbx");
+                string metaPath = ResolveResourcesPath(resourcesRoot, rel, ".fbx.meta");
+
+                if (!File.Exists(fbxPath))
+                {
+                    failures.Add(rel + ": FBX file missing on disk -> " + fbxPath);
+                    continue;
+                }
+                if (!File.Exists(metaPath))
+                {
+                    failures.Add(rel + ": missing .fbx.meta -> " + metaPath);
+                    continue;
+                }
+
+                byte[] fbxData = File.ReadAllBytes(fbxPath);
+                HashSet<string> fbxStacks = ParseBinaryFbxAnimationStacks(fbxData, out string parseError);
+                if (fbxStacks == null)
+                {
+                    failures.Add(rel + ": failed to parse binary FBX AnimationStacks (" + parseError + ")");
+                    continue;
+                }
+
+                if (fbxStacks.Count < ExpectedClipNames.Length)
+                {
+                    failures.Add(rel + ": expected >= " + ExpectedClipNames.Length
+                        + " binary AnimationStack nodes, found " + fbxStacks.Count
+                        + " [" + string.Join(", ", fbxStacks) + "]");
+                }
+
+                List<ParsedClip> clips = ParseClipAnimations(File.ReadAllText(metaPath));
+                if (clips == null || clips.Count != ExpectedClipNames.Length)
+                {
+                    failures.Add(rel + ": expected " + ExpectedClipNames.Length
+                        + " clipAnimations entries, found " + (clips == null ? 0 : clips.Count));
+                    continue;
+                }
+
+                var seenTakes = new HashSet<string>(StringComparer.Ordinal);
+                for (int c = 0; c < clips.Count; c++)
+                {
+                    ParsedClip clip = clips[c];
+                    string clipLabel = string.IsNullOrEmpty(clip.Name) ? ("[" + c + "]") : clip.Name;
+                    if (string.IsNullOrEmpty(clip.TakeName))
+                    {
+                        failures.Add(rel + ": clip '" + clipLabel + "' missing or empty takeName");
+                        continue;
+                    }
+
+                    if (!seenTakes.Add(clip.TakeName))
+                    {
+                        failures.Add(rel + ": duplicate takeName '" + clip.TakeName + "' on clip '" + clipLabel + "'");
+                    }
+
+                    if (!fbxStacks.Contains(clip.TakeName))
+                    {
+                        failures.Add(rel + ": clip '" + clipLabel + "' takeName '" + clip.TakeName
+                            + "' does not match any binary FBX AnimationStack ["
+                            + string.Join(", ", fbxStacks) + "]");
+                        continue;
+                    }
+
+                    totalVerifiedTakes++;
+                }
+            }
+
+            Assert.IsEmpty(failures,
+                "Conquest 47 FBX takeName vs binary AnimationStack failures (" + failures.Count + "):\n"
+                + string.Join("\n", failures));
+            Assert.AreEqual(All47ModelPaths.Length * ExpectedClipNames.Length, totalVerifiedTakes,
+                "Expected all 376 (47 x 8) clip takeNames to match real binary FBX AnimationStacks.");
         }
 
         [Test]

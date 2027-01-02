@@ -197,7 +197,7 @@ namespace PlanetDiscover.Core.SquadBattle
             if (TargetLayers != SquadAltitudeLayer.None) return TargetLayers;
             var layers = SquadAltitudeLayer.None;
             if (CanTargetGround) layers |= SquadAltitudeLayer.Ground;
-            if (CanTargetAir && (IsFlying || IsRanged || Role == SquadUnitRole.Hero))
+            if (CanTargetAir && (IsFlying || (Role == SquadUnitRole.Hero ? AttackRange >= 4.0f : IsRanged)))
                 layers |= SquadAltitudeLayer.Air;
             if (ResolveAltitudeLayer() == SquadAltitudeLayer.Cosmic && CanTargetAir)
                 layers |= SquadAltitudeLayer.Cosmic;

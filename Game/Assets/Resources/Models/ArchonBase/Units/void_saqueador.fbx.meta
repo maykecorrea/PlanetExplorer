@@ -33,7 +33,7 @@ ModelImporter:
     clipAnimations:
     - serializedVersion: 16
       name: Spawn
-      takeName: void_saqueador_Armature|Spawn
+      takeName: Spawn
       internalID: 5525264795412405781
       firstFrame: 0
       lastFrame: 45
@@ -62,7 +62,7 @@ ModelImporter:
       additiveReferencePoseFrame: 0
     - serializedVersion: 16
       name: Idle
-      takeName: void_saqueador_Armature|Idle
+      takeName: Idle
       internalID: -8310152769262638820
       firstFrame: 0
       lastFrame: 90
@@ -91,7 +91,7 @@ ModelImporter:
       additiveReferencePoseFrame: 0
     - serializedVersion: 16
       name: Walk
-      takeName: void_saqueador_Armature|Walk
+      takeName: Walk
       internalID: -6711498805296865451
       firstFrame: 0
       lastFrame: 36
@@ -120,7 +120,7 @@ ModelImporter:
       additiveReferencePoseFrame: 0
     - serializedVersion: 16
       name: Attack
-      takeName: void_saqueador_Armature|Attack
+      takeName: Attack
       internalID: 7762258771641770138
       firstFrame: 0
       lastFrame: 30
@@ -149,7 +149,7 @@ ModelImporter:
       additiveReferencePoseFrame: 0
     - serializedVersion: 16
       name: Skill
-      takeName: void_saqueador_Armature|Skill
+      takeName: Skill
       internalID: 3565600127383497400
       firstFrame: 0
       lastFrame: 42
@@ -178,7 +178,7 @@ ModelImporter:
       additiveReferencePoseFrame: 0
     - serializedVersion: 16
       name: Skill2
-      takeName: void_saqueador_Armature|Skill2
+      takeName: Skill2
       internalID: -151883399338803285
       firstFrame: 0
       lastFrame: 48
@@ -207,7 +207,7 @@ ModelImporter:
       additiveReferencePoseFrame: 0
     - serializedVersion: 16
       name: Hit
-      takeName: void_saqueador_Armature|Hit
+      takeName: Hit
       internalID: -4310158468397856646
       firstFrame: 0
       lastFrame: 18
@@ -236,7 +236,7 @@ ModelImporter:
       additiveReferencePoseFrame: 0
     - serializedVersion: 16
       name: Death
-      takeName: void_saqueador_Armature|Death
+      takeName: Death
       internalID: 246194107197857869
       firstFrame: 0
       lastFrame: 45

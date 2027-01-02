@@ -33,7 +33,7 @@ ModelImporter:
     clipAnimations:
     - serializedVersion: 16
       name: Spawn
-      takeName: archon_cosmic_wraith_fighter_Armature|Spawn
+      takeName: Spawn
       internalID: 9208427966238117661
       firstFrame: 0
       lastFrame: 45
@@ -62,7 +62,7 @@ ModelImporter:
       additiveReferencePoseFrame: 0
     - serializedVersion: 16
       name: Idle
-      takeName: archon_cosmic_wraith_fighter_Armature|Idle
+      takeName: Idle
       internalID: 4033895533463684092
       firstFrame: 0
       lastFrame: 90
@@ -91,7 +91,7 @@ ModelImporter:
       additiveReferencePoseFrame: 0
     - serializedVersion: 16
       name: Walk
-      takeName: archon_cosmic_wraith_fighter_Armature|Walk
+      takeName: Walk
       internalID: 1214423130015359068
       firstFrame: 0
       lastFrame: 36
@@ -120,7 +120,7 @@ ModelImporter:
       additiveReferencePoseFrame: 0
     - serializedVersion: 16
       name: Attack
-      takeName: archon_cosmic_wraith_fighter_Armature|Attack
+      takeName: Attack
       internalID: -7000057213303464049
       firstFrame: 0
       lastFrame: 30
@@ -149,7 +149,7 @@ ModelImporter:
       additiveReferencePoseFrame: 0
     - serializedVersion: 16
       name: Skill
-      takeName: archon_cosmic_wraith_fighter_Armature|Skill
+      takeName: Skill
       internalID: -6949598480493763139
       firstFrame: 0
       lastFrame: 42
@@ -178,7 +178,7 @@ ModelImporter:
       additiveReferencePoseFrame: 0
     - serializedVersion: 16
       name: Skill2
-      takeName: archon_cosmic_wraith_fighter_Armature|Skill2
+      takeName: Skill2
       internalID: 5186712569556964885
       firstFrame: 0
       lastFrame: 48
@@ -207,7 +207,7 @@ ModelImporter:
       additiveReferencePoseFrame: 0
     - serializedVersion: 16
       name: Hit
-      takeName: archon_cosmic_wraith_fighter_Armature|Hit
+      takeName: Hit
       internalID: 553093629451898876
       firstFrame: 0
       lastFrame: 18
@@ -236,7 +236,7 @@ ModelImporter:
       additiveReferencePoseFrame: 0
     - serializedVersion: 16
       name: Death
-      takeName: archon_cosmic_wraith_fighter_Armature|Death
+      takeName: Death
       internalID: -2026951286775714385
       firstFrame: 0
       lastFrame: 45

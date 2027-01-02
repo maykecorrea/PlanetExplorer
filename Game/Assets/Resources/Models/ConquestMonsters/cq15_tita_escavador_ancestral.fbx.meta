@@ -33,7 +33,7 @@ ModelImporter:
     clipAnimations:
     - serializedVersion: 16
       name: Spawn
-      takeName: cq15_tita_escavador_ancestral_Armature|Spawn
+      takeName: Spawn
       internalID: 276736208417158184
       firstFrame: 0
       lastFrame: 45
@@ -62,7 +62,7 @@ ModelImporter:
       additiveReferencePoseFrame: 0
     - serializedVersion: 16
       name: Idle
-      takeName: cq15_tita_escavador_ancestral_Armature|Idle
+      takeName: Idle
       internalID: 26817688071356500
       firstFrame: 0
       lastFrame: 90
@@ -91,7 +91,7 @@ ModelImporter:
       additiveReferencePoseFrame: 0
     - serializedVersion: 16
       name: Walk
-      takeName: cq15_tita_escavador_ancestral_Armature|Walk
+      takeName: Walk
       internalID: 851071171945943585
       firstFrame: 0
       lastFrame: 36
@@ -120,7 +120,7 @@ ModelImporter:
       additiveReferencePoseFrame: 0
     - serializedVersion: 16
       name: Attack
-      takeName: cq15_tita_escavador_ancestral_Armature|Attack
+      takeName: Attack
       internalID: -133715062086633379
       firstFrame: 0
       lastFrame: 30
@@ -149,7 +149,7 @@ ModelImporter:
       additiveReferencePoseFrame: 0
     - serializedVersion: 16
       name: Skill
-      takeName: cq15_tita_escavador_ancestral_Armature|Skill
+      takeName: Skill
       internalID: -6418888020189304853
       firstFrame: 0
       lastFrame: 42
@@ -178,7 +178,7 @@ ModelImporter:
       additiveReferencePoseFrame: 0
     - serializedVersion: 16
       name: Skill2
-      takeName: cq15_tita_escavador_ancestral_Armature|Skill2
+      takeName: Skill2
       internalID: -5057085178099372667
       firstFrame: 0
       lastFrame: 48
@@ -207,7 +207,7 @@ ModelImporter:
       additiveReferencePoseFrame: 0
     - serializedVersion: 16
       name: Hit
-      takeName: cq15_tita_escavador_ancestral_Armature|Hit
+      takeName: Hit
       internalID: -7018135596475715525
       firstFrame: 0
       lastFrame: 18
@@ -236,7 +236,7 @@ ModelImporter:
       additiveReferencePoseFrame: 0
     - serializedVersion: 16
       name: Death
-      takeName: cq15_tita_escavador_ancestral_Armature|Death
+      takeName: Death
       internalID: -8527422285084181586
       firstFrame: 0
       lastFrame: 45

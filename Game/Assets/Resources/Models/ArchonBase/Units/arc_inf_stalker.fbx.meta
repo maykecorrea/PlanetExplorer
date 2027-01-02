@@ -33,7 +33,7 @@ ModelImporter:
     clipAnimations:
     - serializedVersion: 16
       name: Spawn
-      takeName: arc_inf_stalker_Armature|Spawn
+      takeName: Spawn
       internalID: -3508157117117587758
       firstFrame: 0
       lastFrame: 45
@@ -62,7 +62,7 @@ ModelImporter:
       additiveReferencePoseFrame: 0
     - serializedVersion: 16
       name: Idle
-      takeName: arc_inf_stalker_Armature|Idle
+      takeName: Idle
       internalID: 6049769387575025347
       firstFrame: 0
       lastFrame: 90
@@ -91,7 +91,7 @@ ModelImporter:
       additiveReferencePoseFrame: 0
     - serializedVersion: 16
       name: Walk
-      takeName: arc_inf_stalker_Armature|Walk
+      takeName: Walk
       internalID: 3820484977800183315
       firstFrame: 0
       lastFrame: 36
@@ -120,7 +120,7 @@ ModelImporter:
       additiveReferencePoseFrame: 0
     - serializedVersion: 16
       name: Attack
-      takeName: arc_inf_stalker_Armature|Attack
+      takeName: Attack
       internalID: 2989453907802739150
       firstFrame: 0
       lastFrame: 30
@@ -149,7 +149,7 @@ ModelImporter:
       additiveReferencePoseFrame: 0
     - serializedVersion: 16
       name: Skill
-      takeName: arc_inf_stalker_Armature|Skill
+      takeName: Skill
       internalID: 5173179574558239578
       firstFrame: 0
       lastFrame: 42
@@ -178,7 +178,7 @@ ModelImporter:
       additiveReferencePoseFrame: 0
     - serializedVersion: 16
       name: Skill2
-      takeName: arc_inf_stalker_Armature|Skill2
+      takeName: Skill2
       internalID: 2897037329008960542
       firstFrame: 0
       lastFrame: 48
@@ -207,7 +207,7 @@ ModelImporter:
       additiveReferencePoseFrame: 0
     - serializedVersion: 16
       name: Hit
-      takeName: arc_inf_stalker_Armature|Hit
+      takeName: Hit
       internalID: -6892536340068006944
       firstFrame: 0
       lastFrame: 18
@@ -236,7 +236,7 @@ ModelImporter:
       additiveReferencePoseFrame: 0
     - serializedVersion: 16
       name: Death
-      takeName: arc_inf_stalker_Armature|Death
+      takeName: Death
       internalID: 8699906644031574942
       firstFrame: 0
       lastFrame: 45

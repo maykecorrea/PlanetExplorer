@@ -33,7 +33,7 @@ ModelImporter:
     clipAnimations:
     - serializedVersion: 16
       name: Spawn
-      takeName: void_espectro_Armature|Spawn
+      takeName: Spawn
       internalID: 7964103649797391856
       firstFrame: 0
       lastFrame: 45
@@ -62,7 +62,7 @@ ModelImporter:
       additiveReferencePoseFrame: 0
     - serializedVersion: 16
       name: Idle
-      takeName: void_espectro_Armature|Idle
+      takeName: Idle
       internalID: 8674925798484538863
       firstFrame: 0
       lastFrame: 90
@@ -91,7 +91,7 @@ ModelImporter:
       additiveReferencePoseFrame: 0
     - serializedVersion: 16
       name: Walk
-      takeName: void_espectro_Armature|Walk
+      takeName: Walk
       internalID: 7257264486770971868
       firstFrame: 0
       lastFrame: 36
@@ -120,7 +120,7 @@ ModelImporter:
       additiveReferencePoseFrame: 0
     - serializedVersion: 16
       name: Attack
-      takeName: void_espectro_Armature|Attack
+      takeName: Attack
       internalID: 5508820933162397770
       firstFrame: 0
       lastFrame: 30
@@ -149,7 +149,7 @@ ModelImporter:
       additiveReferencePoseFrame: 0
     - serializedVersion: 16
       name: Skill
-      takeName: void_espectro_Armature|Skill
+      takeName: Skill
       internalID: 1346919799561195260
       firstFrame: 0
       lastFrame: 42
@@ -178,7 +178,7 @@ ModelImporter:
       additiveReferencePoseFrame: 0
     - serializedVersion: 16
       name: Skill2
-      takeName: void_espectro_Armature|Skill2
+      takeName: Skill2
       internalID: -8564914206752507148
       firstFrame: 0
       lastFrame: 48
@@ -207,7 +207,7 @@ ModelImporter:
       additiveReferencePoseFrame: 0
     - serializedVersion: 16
       name: Hit
-      takeName: void_espectro_Armature|Hit
+      takeName: Hit
       internalID: -1252366008163342536
       firstFrame: 0
       lastFrame: 18
@@ -236,7 +236,7 @@ ModelImporter:
       additiveReferencePoseFrame: 0
     - serializedVersion: 16
       name: Death
-      takeName: void_espectro_Armature|Death
+      takeName: Death
       internalID: -3762130875399575626
       firstFrame: 0
       lastFrame: 45

@@ -468,8 +468,9 @@ namespace PlanetDiscover.Core.SquadBattle
                         if (e.SlowTimer > 0.5f || e.Unit == null) continue;
                         float d = sim.DistanceEdge(caster, e);
                         float sc = Math.Max(0f, castRange - d) * 3f;
-                        if (!e.Unit.IsRanged) sc += 18f;
-                        if (d < 6.0f && !e.Unit.IsRanged) sc += (6.0f - d) * 4f;
+                        bool targetIsMelee = !e.Unit.IsRanged || e.Unit.AttackRange <= 3.5f;
+                        if (targetIsMelee) sc += 18f;
+                        if (d < 6.0f && targetIsMelee) sc += (6.0f - d) * 4f;
                         if (e.IsHero) sc += 20f;
                         sc += Math.Max(0f, ScoreTargetForRole(sim, caster, e) * 0.1f);
                         if (sc > bestScore)
@@ -853,7 +854,7 @@ namespace PlanetDiscover.Core.SquadBattle
             retreatDir = Vec2.Zero;
             if (u == null || nearestThreat == null || !u.Alive || !nearestThreat.Alive || u.Unit == null)
                 return false;
-            if (!u.Unit.IsRanged || u.IsWorker || u.IsBuilding || u.SiegeModeActive || u.EnsnareTimer > 0f || u.StunTimer > 0f)
+            if (!u.Unit.IsRanged || u.Unit.AttackRange <= 3.5f || u.IsWorker || u.IsBuilding || u.SiegeModeActive || u.EnsnareTimer > 0f || u.StunTimer > 0f)
                 return false;
             if (u.AttackTimer <= 0.15f)
                 return false;
@@ -864,7 +865,7 @@ namespace PlanetDiscover.Core.SquadBattle
                 || (u.Tags & SquadUnitTags.LightTag) != 0;
             if (!kiteable) return false;
 
-            if (nearestThreat.Unit == null || nearestThreat.Unit.IsRanged) return false;
+            if (nearestThreat.Unit == null || nearestThreat.Unit.AttackRange > 3.5f) return false;
             if (!CanHitDomain(nearestThreat, u)) return false;
             float distEdge = sim != null
                 ? sim.DistanceEdge(u, nearestThreat)

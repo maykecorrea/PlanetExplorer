@@ -89,6 +89,7 @@ namespace PlanetDiscover.Presentation.SquadBattle
             public GameObject Go;
             public Transform Tr;
             public TextMesh Text;
+            public TextMesh ShadowText;
             public Vector3 WorldPos;
             public Color BaseColor;
             public float Age;
@@ -97,8 +98,28 @@ namespace PlanetDiscover.Presentation.SquadBattle
             public float BaseCharSize;
             public bool Active;
         }
+        private struct PendingImpactPopup
+        {
+            public int ProjectileId;
+            public int TargetId;
+            public Vector3 FallbackPos;
+            public string Text;
+            public Color Color;
+            public float CharSize;
+            public float Timer;
+            public bool Heavy;
+            public bool PlayHitSfx;
+        }
         private Transform _floatingRoot;
         private readonly FloatingPopup[] _floatingPopups = new FloatingPopup[MaxFloatingPopups];
+        private readonly List<PendingImpactPopup> _pendingImpactPopups = new List<PendingImpactPopup>(32);
+        private int _nextProjectileId;
+        private int _lastRangedSourceId;
+        private int _lastRangedTargetId;
+        private int _lastRangedProjId;
+        private int _lastRangedProjFrame = -1;
+        private float _lastRangedFlight;
+        private Vector3 _lastRangedTargetPos;
         private int _floatingCursor;
         private bool _floatingInitialized;
         private static readonly string[] PosIntStrings = BuildIntStrings(true, 256);
@@ -272,6 +293,9 @@ namespace PlanetDiscover.Presentation.SquadBattle
             public float Size;
             public FxPoolKind PoolKind;
             public bool HeavyImpact;
+            public bool SpawnImpactOnExpire;
+            public string ImpactTexKey;
+            public int ProjectileId;
             public bool UseUnscaledTime;
         }
 
@@ -1179,6 +1203,13 @@ namespace PlanetDiscover.Presentation.SquadBattle
             _selQueueScratch.Clear();
             _frameEventsOverride.Clear();
             _knownShieldHp.Clear();
+            _pendingImpactPopups.Clear();
+            _lastRangedSourceId = 0;
+            _lastRangedTargetId = 0;
+            _lastRangedProjId = 0;
+            _lastRangedProjFrame = -1;
+            _lastRangedFlight = 0f;
+            _lastRangedTargetPos = Vector3.zero;
             if (_floatingRoot != null)
             {
                 SquadVisualKit.SafeDestroy(_floatingRoot.gameObject);
@@ -1292,6 +1323,7 @@ namespace PlanetDiscover.Presentation.SquadBattle
                 SquadEntityView.ClearStaticCaches();
                 SquadVisualKit.ClearStaticCaches();
                 SquadBattleModelVisuals.ClearStaticCaches();
+                SquadCombatVfxLibrary.ClearCaches();
             }
         }
 
@@ -3036,9 +3068,11 @@ namespace PlanetDiscover.Presentation.SquadBattle
             SyncViews(dt, paused);
             if (!paused)
             {
+                float simDt = dt * SimTimeScale;
                 SyncRelayVisuals(dt);
                 SyncBiomeHazardVisual(dt);
-                TickFx(dt, dt, pausedOnlyUnscaled: false);
+                TickFx(simDt, dt, pausedOnlyUnscaled: false);
+                TickPendingImpactPopups(simDt);
                 TickFloatingPopups(dt);
             }
             else
@@ -3262,20 +3296,27 @@ namespace PlanetDiscover.Presentation.SquadBattle
                     {
                         if (dv.Kind == SquadEntityKind.Building)
                         {
-                            SpawnBurst(deathPos, new Color(1f, 0.55f, 0.2f), 6f, 0.9f);
+                            SquadCombatVfxLibrary.CreateLayeredBurst(_fxRoot, deathPos, new Color(1f, 0.58f, 0.18f), 6.2f, 0.85f, "vfx_07_impact_star");
+                            SquadCombatVfxLibrary.CreateLayeredBurst(_fxRoot, deathPos + new Vector3(0.9f, 1.2f, -0.7f), new Color(1f, 0.78f, 0.28f), 3.8f, 0.55f, "vfx_build_spark_streak");
+                            SpawnSmokePuff(deathPos + Vector3.up * 0.8f, new Color(0.24f, 0.22f, 0.20f, 0.86f), 5.6f, 1.35f);
+                            SpawnRing(deathPos, new Color(1f, 0.44f, 0.16f), 8.2f, 0.90f);
                             _audio?.PlayBuildingExplosionAt(deathPos);
                             bool isCitadel = e != null && e.IsPrimaryCitadel;
                             _cam?.TriggerShake(isCitadel ? 0.95f : 0.35f, isCitadel ? 0.70f : 0.25f);
                         }
                         else if (dv.FlightAltitude > 2f)
                         {
-                            SpawnBurst(deathPos, new Color(1f, 0.62f, 0.26f), 4.2f, 0.65f);
+                            SquadCombatVfxLibrary.CreateLayeredBurst(_fxRoot, deathPos, new Color(1f, 0.62f, 0.22f), 4.4f, 0.62f, "vfx_07_impact_star");
+                            SpawnSmokePuff(deathPos, new Color(0.26f, 0.26f, 0.28f, 0.78f), 3.4f, 0.95f);
+                            SpawnRing(deathPos, new Color(1f, 0.52f, 0.18f), 4.8f, 0.48f);
                             _audio?.PlayAirExplosionAt(deathPos);
                         }
                         else
                         {
                             bool largeOrMech = e != null && e.Unit != null && ((e.Unit.Tags & (SquadUnitTags.Mechanical | SquadUnitTags.Massive)) != 0 || e.Unit.Level >= 4);
-                            SpawnBurst(deathPos, new Color(0.95f, 0.42f, 0.30f), largeOrMech ? 2.4f : 1.5f, 0.36f);
+                            SquadCombatVfxLibrary.CreateLayeredBurst(_fxRoot, deathPos, new Color(0.96f, 0.46f, 0.24f), largeOrMech ? 2.8f : 1.7f, largeOrMech ? 0.45f : 0.34f, largeOrMech ? "vfx_07_impact_star" : "vfx_build_spark_streak");
+                            if (largeOrMech)
+                                SpawnSmokePuff(deathPos + Vector3.up * 0.3f, new Color(0.22f, 0.21f, 0.20f, 0.72f), 2.4f, 0.82f);
                             if (IsArchonGeneral(e)) _audio?.PlayGeneralDeathAt(deathPos);
                             else _audio?.PlayUnitDeathAt(deathPos, largeOrMech);
                         }
@@ -3340,9 +3381,31 @@ namespace PlanetDiscover.Presentation.SquadBattle
                         if (seenHit && ev.Amount > 0)
                         {
                             bool heavy = ev.Amount >= 28 || (attacker != null && (attacker.IsHero || attacker.IsBuilding));
-                            _audio?.PlayHitAt(hv.CenterPosition, heavy);
                             Color dmgCol = victim.Faction == Human ? new Color(1f, 0.38f, 0.34f) : (heavy ? new Color(1f, 0.82f, 0.30f) : new Color(0.96f, 0.96f, 0.92f));
-                            SpawnFloatingPopup(hv.TopPosition + Vector3.up * 0.35f, FormatSignedInt(ev.Amount, false), dmgCol, 0.72f, heavy ? 0.135f : 0.105f);
+                            float dmgCharSize = heavy ? 0.135f : 0.105f;
+                            Vector3 popupPos = hv.TopPosition + Vector3.up * 0.35f;
+                            bool deferToProjectile = _lastRangedProjId != 0
+                                && _lastRangedProjFrame == Time.frameCount
+                                && ev.SourceId == _lastRangedSourceId
+                                && (ev.TargetId == _lastRangedTargetId || Vector3.Distance(hitPos, _lastRangedTargetPos) <= 8f);
+                            if (deferToProjectile)
+                            {
+                                EnqueuePendingImpactPopup(
+                                    _lastRangedProjId,
+                                    victim.Id,
+                                    popupPos,
+                                    FormatSignedInt(ev.Amount, false),
+                                    dmgCol,
+                                    dmgCharSize,
+                                    _lastRangedFlight,
+                                    heavy,
+                                    playHitSfx: true);
+                            }
+                            else
+                            {
+                                _audio?.PlayHitAt(hv.CenterPosition, heavy);
+                                SpawnFloatingPopup(popupPos, FormatSignedInt(ev.Amount, false), dmgCol, 0.72f, dmgCharSize);
+                            }
                         }
                     }
                     else if (seenHit && ev.Amount > 0)
@@ -3369,22 +3432,32 @@ namespace PlanetDiscover.Presentation.SquadBattle
                 {
                     var src = Sim.Get(ev.SourceId);
                     if (src == null) break;
-                    if (_views.TryGetValue(src.Id, out var sv) && src.IsUnitLike) sv.TriggerAttack(src);
+                    _lastRangedSourceId = 0;
+                    _lastRangedTargetId = 0;
+                    _lastRangedProjId = 0;
+                    var atkTarget = ev.TargetId != 0 ? (Sim.GetAlive(ev.TargetId) ?? Sim.Get(ev.TargetId)) : null;
+                    bool hasSv = _views.TryGetValue(src.Id, out var sv) && sv != null;
+                    var to = ResolveEntityCenter(ev.TargetId, ev.Point, 1.0f);
+                    if (hasSv) sv.TriggerAttack(src, to, SimTimeScale);
                     bool seen = Sim.IsVisibleTo(Human, src) || IsWorldPointVisibleInFog(ev.Point);
                     if (!seen) break;
-                    var from = sv != null ? sv.CenterPosition : ResolveEntityCenter(src.Id, src.Pos, src.IsBuilding ? src.Building.ModelHeight * 0.85f : 1.2f);
-                    if (src.IsBuilding && sv != null) from = sv.transform.position + Vector3.up * (src.Building.ModelHeight * 0.88f);
-                    var to = ResolveEntityCenter(ev.TargetId, ev.Point, 1.0f);
+                    var from = hasSv ? sv.CenterPosition : ResolveEntityCenter(src.Id, src.Pos, src.IsBuilding ? src.Building.ModelHeight * 0.85f : 1.2f);
+                    if (src.IsBuilding && hasSv)
+                        from = sv.VisualBasePosition + Vector3.up * (sv.VisualHeight * 0.86f);
+                    else if (src.IsBuilding)
+                        from = ToWorld(src.Pos) + Vector3.up * (src.Building.ModelHeight * 0.86f);
                     var col = SquadVisualKit.FactionColor(src.Faction);
                     bool heavy = (src.Unit != null && src.Unit.SplashRadius > 0f) || (src.IsBuilding && SquadStructureUpgradeRules.TowerSplashRadius(src.StructureLevel) > 0f);
-                    if (ev.Amount == 1) SpawnProjectile(from, to, col, heavy);
-                    else SpawnBurst(to, col, 0.9f, 0.18f);
-                    var atkTarget = ev.TargetId != 0 ? (Sim.GetAlive(ev.TargetId) ?? Sim.Get(ev.TargetId)) : null;
+                    SquadWeaponVisualKind visualKind = SquadCombatVfxLibrary.ClassifyWeaponVisual(src, atkTarget);
+                    SpawnAttackVisual(src, from, to, col, heavy, ev.Amount == 1, visualKind, ev.TargetId);
                     _audio?.PlayWeaponFireAt(SquadRtsAudioRouter.ResolveWeaponSfxKind(src, atkTarget), from);
                     break;
                 }
                 case SquadEventType.Cast:
                 {
+                    _lastRangedSourceId = 0;
+                    _lastRangedTargetId = 0;
+                    _lastRangedProjId = 0;
                     var src = Sim.Get(ev.SourceId);
                     if (src == null)
                     {
@@ -3652,6 +3725,15 @@ namespace PlanetDiscover.Presentation.SquadBattle
         private void ReturnFxToPool(FxItem f)
         {
             if (f.Go == null) return;
+            if (f.PoolKind == FxPoolKind.Projectile)
+            {
+                var tr = f.Go.GetComponent<TrailRenderer>();
+                if (tr != null)
+                {
+                    tr.emitting = false;
+                    tr.Clear();
+                }
+            }
             f.Go.SetActive(false);
             switch (f.PoolKind)
             {
@@ -3701,14 +3783,35 @@ namespace PlanetDiscover.Presentation.SquadBattle
                 {
                     mr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
                     mr.receiveShadows = false;
+                    mr.sortingOrder = 50;
                 }
-                go.layer = WorldLayer;
+
+                var shadowGo = new GameObject("Shadow");
+                shadowGo.transform.SetParent(go.transform, false);
+                shadowGo.transform.localPosition = new Vector3(0.035f, -0.035f, 0.02f);
+                var stm = shadowGo.AddComponent<TextMesh>();
+                stm.anchor = TextAnchor.MiddleCenter;
+                stm.alignment = TextAlignment.Center;
+                stm.fontSize = 36;
+                stm.characterSize = 0.12f;
+                stm.color = new Color(0.02f, 0.02f, 0.04f, 0.90f);
+                if (builtin != null) stm.font = builtin;
+                var smr = shadowGo.GetComponent<MeshRenderer>();
+                if (smr != null)
+                {
+                    smr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+                    smr.receiveShadows = false;
+                    smr.sortingOrder = 49;
+                }
+
+                SetLayerRecursive(go, WorldLayer);
                 go.SetActive(false);
                 _floatingPopups[i] = new FloatingPopup
                 {
                     Go = go,
                     Tr = go.transform,
                     Text = tm,
+                    ShadowText = stm,
                     BaseCharSize = 0.12f,
                     Active = false
                 };
@@ -3728,7 +3831,12 @@ namespace PlanetDiscover.Presentation.SquadBattle
             ref FloatingPopup p = ref _floatingPopups[idx];
             if (p.Go == null || p.Text == null) return;
 
-            p.WorldPos = worldPos;
+            Vector3 staggeredPos = worldPos + new Vector3(
+                UnityEngine.Random.Range(-0.45f, 0.45f),
+                UnityEngine.Random.Range(-0.06f, 0.14f),
+                UnityEngine.Random.Range(-0.22f, 0.22f));
+
+            p.WorldPos = staggeredPos;
             p.BaseColor = color;
             p.Age = 0f;
             p.Life = Mathf.Max(0.25f, life);
@@ -3738,7 +3846,14 @@ namespace PlanetDiscover.Presentation.SquadBattle
             p.Text.text = text;
             p.Text.characterSize = charSize;
             p.Text.color = color;
-            p.Tr.position = worldPos;
+            if (p.ShadowText != null)
+            {
+                p.ShadowText.text = text;
+                p.ShadowText.characterSize = charSize;
+                p.ShadowText.color = new Color(0.02f, 0.02f, 0.04f, 0.90f);
+            }
+            p.Tr.position = staggeredPos;
+            p.Tr.localScale = Vector3.one * 1.35f;
             if (_cam != null && _cam.Cam != null)
                 p.Tr.rotation = _cam.Cam.transform.rotation;
             p.Go.SetActive(true);
@@ -3764,9 +3879,85 @@ namespace PlanetDiscover.Presentation.SquadBattle
                 p.WorldPos.y += p.RiseSpeed * (1f - t * 0.45f) * dt;
                 p.Tr.position = p.WorldPos;
                 p.Tr.rotation = camRot;
+                float scale;
+                if (t < 0.18f)
+                {
+                    float k = t / 0.18f;
+                    scale = Mathf.Lerp(1.35f, 1.0f, 1f - (1f - k) * (1f - k));
+                }
+                else
+                {
+                    scale = Mathf.Lerp(1.0f, 0.92f, (t - 0.18f) / 0.82f);
+                }
+                p.Tr.localScale = Vector3.one * scale;
+                float alpha = 1f - t * t;
                 Color c = p.BaseColor;
-                c.a = 1f - t * t;
+                c.a = alpha;
                 p.Text.color = c;
+                if (p.ShadowText != null)
+                    p.ShadowText.color = new Color(0.02f, 0.02f, 0.04f, 0.90f * alpha);
+            }
+        }
+
+        private void EnqueuePendingImpactPopup(int projectileId, int targetId, Vector3 fallbackPos, string text, Color color, float charSize, float delay, bool heavy, bool playHitSfx)
+        {
+            float clampedDelay = Mathf.Clamp(delay, 0.05f, 0.45f);
+            _pendingImpactPopups.Add(new PendingImpactPopup
+            {
+                ProjectileId = projectileId,
+                TargetId = targetId,
+                FallbackPos = fallbackPos,
+                Text = text,
+                Color = color,
+                CharSize = charSize,
+                Timer = clampedDelay,
+                Heavy = heavy,
+                PlayHitSfx = playHitSfx
+            });
+        }
+
+        private void EmitPendingImpactPopup(in PendingImpactPopup item)
+        {
+            Vector3 popupPos = item.FallbackPos;
+            Vector3 sfxPos = item.FallbackPos;
+            if (item.TargetId != 0 && _views.TryGetValue(item.TargetId, out var tv) && tv != null)
+            {
+                popupPos = tv.TopPosition + Vector3.up * 0.35f;
+                sfxPos = tv.CenterPosition;
+            }
+            if (item.PlayHitSfx)
+                _audio?.PlayHitAt(sfxPos, item.Heavy);
+            SpawnFloatingPopup(popupPos, item.Text, item.Color, 0.72f, item.CharSize);
+        }
+
+        private void FlushPendingImpactPopupsForProjectile(int projectileId)
+        {
+            if (projectileId == 0 || _pendingImpactPopups.Count == 0) return;
+            for (int i = _pendingImpactPopups.Count - 1; i >= 0; i--)
+            {
+                if (_pendingImpactPopups[i].ProjectileId != projectileId) continue;
+                var item = _pendingImpactPopups[i];
+                _pendingImpactPopups.RemoveAt(i);
+                EmitPendingImpactPopup(in item);
+            }
+        }
+
+        private void TickPendingImpactPopups(float dt)
+        {
+            if (_pendingImpactPopups.Count == 0) return;
+            for (int i = _pendingImpactPopups.Count - 1; i >= 0; i--)
+            {
+                var item = _pendingImpactPopups[i];
+                item.Timer -= dt;
+                if (item.Timer <= 0f)
+                {
+                    _pendingImpactPopups.RemoveAt(i);
+                    EmitPendingImpactPopup(in item);
+                }
+                else
+                {
+                    _pendingImpactPopups[i] = item;
+                }
             }
         }
 
@@ -3782,13 +3973,26 @@ namespace PlanetDiscover.Presentation.SquadBattle
                 if (f.Go == null || f.T >= f.Life)
                 {
                     var expireCb = f.OnExpire;
-                    bool spawnHeavyImpact = f.PoolKind == FxPoolKind.Projectile && f.HeavyImpact;
+                    bool isProjectile = f.PoolKind == FxPoolKind.Projectile;
+                    bool spawnImpactBurst = isProjectile && f.SpawnImpactOnExpire;
+                    bool heavyImpact = f.HeavyImpact;
                     Vector3 impactPos = f.B;
                     Color impactColor = new Color(f.Color.r, f.Color.g, f.Color.b, 1f);
+                    string impactTex = f.ImpactTexKey;
+                    int projId = f.ProjectileId;
                     f.OnExpire = null;
                     if (f.Go != null) ReturnFxToPool(f);
                     _fx.RemoveAt(i);
-                    if (spawnHeavyImpact) SpawnBurst(impactPos, impactColor, 2.5f, 0.45f);
+                    if (spawnImpactBurst)
+                    {
+                        float burstScale = heavyImpact ? 2.65f : 1.35f;
+                        float burstDur = heavyImpact ? 0.48f : 0.28f;
+                        SquadCombatVfxLibrary.CreateLayeredBurst(_fxRoot, impactPos, impactColor, burstScale, burstDur, impactTex);
+                        if (heavyImpact)
+                            SpawnSmokePuff(impactPos + Vector3.up * 0.35f, new Color(0.28f, 0.25f, 0.23f, 0.72f), 2.5f, 0.78f);
+                    }
+                    if (isProjectile && projId != 0)
+                        FlushPendingImpactPopupsForProjectile(projId);
                     expireCb?.Invoke();
                     continue;
                 }
@@ -3799,9 +4003,10 @@ namespace PlanetDiscover.Presentation.SquadBattle
                 }
                 else if (f.PoolKind == FxPoolKind.Projectile)
                 {
-                    var p = Vector3.Lerp(f.A, f.B, t) + Vector3.up * Mathf.Sin(t * Mathf.PI) * (f.HeavyImpact ? 2.5f : 0.3f);
-                    Vector3 delta = f.B - f.A;
-                    if (delta.sqrMagnitude >= 0.0001f) f.Go.transform.LookAt(p + delta);
+                    float arcHeight = f.HeavyImpact ? 2.5f : 0.3f;
+                    var p = Vector3.Lerp(f.A, f.B, t) + Vector3.up * (Mathf.Sin(t * Mathf.PI) * arcHeight);
+                    Vector3 tangent = (f.B - f.A) + Vector3.up * (Mathf.Cos(t * Mathf.PI) * Mathf.PI * arcHeight);
+                    if (tangent.sqrMagnitude >= 0.0001f) f.Go.transform.LookAt(p + tangent);
                     f.Go.transform.position = p;
                 }
                 else if (f.PoolKind == FxPoolKind.Burst)
@@ -3835,14 +4040,28 @@ namespace PlanetDiscover.Presentation.SquadBattle
         {
             if (go == null) return;
             if (_fxMpb == null) _fxMpb = new MaterialPropertyBlock();
+            _fxMpb.Clear();
             _fxMpb.SetColor("_BaseColor", c);
             _fxMpb.SetColor("_Color", c);
             _fxMpb.SetColor("_EmissionColor", c * 4f);
-            var mr = go.GetComponentInChildren<MeshRenderer>();
-            if (mr != null) mr.SetPropertyBlock(_fxMpb);
+            var renderers = go.GetComponentsInChildren<MeshRenderer>(true);
+            for (int i = 0; i < renderers.Length; i++)
+            {
+                if (renderers[i] != null) renderers[i].SetPropertyBlock(_fxMpb);
+            }
         }
 
-        private void SpawnProjectile(Vector3 from, Vector3 to, Color c, bool heavy)
+        private int SpawnProjectile(
+            Vector3 from,
+            Vector3 to,
+            Color c,
+            bool heavy,
+            float speedOverride,
+            string impactTexKey,
+            bool spawnMuzzleFlash,
+            bool spawnImpactOnExpire,
+            Action onImpact,
+            out float flightTime)
         {
             if (!_boltPrefabLoaded)
             {
@@ -3855,7 +4074,7 @@ namespace PlanetDiscover.Presentation.SquadBattle
             }
             GameObject go = null;
             while (_boltPool.Count > 0 && go == null) go = _boltPool.Pop();
-            float s = heavy ? 1.55f : 0.75f;
+            float s = heavy ? 1.55f : 0.78f;
             if (go == null)
             {
                 var boltPrefab = _cachedBoltPrefab;
@@ -3883,21 +4102,205 @@ namespace PlanetDiscover.Presentation.SquadBattle
             }
             go.transform.position = from;
             go.transform.localScale = Vector3.one * s;
+            Vector3 initDir = to - from;
+            if (initDir.sqrMagnitude >= 0.0001f) go.transform.LookAt(from + initDir);
             ApplyBoltColor(go, c);
             go.SetActive(true);
-            float life = Mathf.Clamp(Vector3.Distance(from, to) / (heavy ? 18f : 40f), 0.08f, 0.6f);
+            SquadCombatVfxLibrary.AttachProjectileTrail(go, c, heavy ? 0.34f : 0.16f, heavy ? 0.30f : 0.16f);
+            if (spawnMuzzleFlash)
+            {
+                SquadCombatVfxLibrary.CreateLayeredBurst(
+                    _fxRoot,
+                    from,
+                    Color.Lerp(c, Color.white, 0.55f),
+                    heavy ? 1.35f : 0.85f,
+                    0.16f,
+                    "vfx_07_impact_star");
+            }
+            float speed = speedOverride > 0.1f ? speedOverride : (heavy ? 18f : 40f);
+            flightTime = Mathf.Clamp(Vector3.Distance(from, to) / speed, 0.08f, 0.6f);
+            int projId = ++_nextProjectileId;
+            if (projId == 0) projId = ++_nextProjectileId;
             var f = new FxItem
             {
                 Go = go,
                 Renderer = go.GetComponentInChildren<MeshRenderer>(),
-                Life = life,
+                Life = flightTime,
                 A = from,
                 B = to,
                 Color = new Color(c.r, c.g, c.b, 1f),
                 PoolKind = FxPoolKind.Projectile,
-                HeavyImpact = heavy
+                HeavyImpact = heavy,
+                SpawnImpactOnExpire = spawnImpactOnExpire,
+                ImpactTexKey = impactTexKey,
+                ProjectileId = projId,
+                OnExpire = onImpact
             };
             _fx.Add(f);
+            return projId;
+        }
+
+        private void SpawnProjectile(Vector3 from, Vector3 to, Color c, bool heavy)
+        {
+            SpawnProjectile(from, to, c, heavy, 0f, "vfx_07_impact_star", true, true, null, out _);
+        }
+
+        private void SpawnSmokePuff(Vector3 at, Color c, float size, float life)
+        {
+            var mat = SquadCombatVfxLibrary.GetAlphaTextureMaterial("Textures/VFX/Construction/vfx_build_smoke_4x4", c);
+            if (mat == null) return;
+            var go = SquadVisualKit.CreateQuadObject("DeathSmoke4x4", _fxRoot, at, Quaternion.identity, Vector3.one * (size * 0.55f), mat, false, false);
+            var mr = go.GetComponent<MeshRenderer>();
+            var f = AddFx(go, life, (fx, t) =>
+            {
+                if (_cam != null) fx.Go.transform.rotation = _cam.transform.rotation;
+                float s = fx.Size * Mathf.Lerp(0.55f, 1.55f, Mathf.Sqrt(t));
+                fx.Go.transform.localScale = new Vector3(s, s, s);
+                int frame = Mathf.Clamp(Mathf.FloorToInt(t * 16f), 0, 15);
+                int col = frame & 3;
+                int row = frame >> 2;
+                if (mr != null)
+                {
+                    if (_fxMpb == null) _fxMpb = new MaterialPropertyBlock();
+                    mr.GetPropertyBlock(_fxMpb);
+                    var st = new Vector4(0.25f, 0.25f, col * 0.25f, (3 - row) * 0.25f);
+                    _fxMpb.SetVector("_BaseMap_ST", st);
+                    _fxMpb.SetVector("_MainTex_ST", st);
+                    var cc = new Color(fx.Color.r, fx.Color.g, fx.Color.b, fx.Color.a * (1f - t * t));
+                    _fxMpb.SetColor("_BaseColor", cc);
+                    _fxMpb.SetColor("_Color", cc);
+                    mr.SetPropertyBlock(_fxMpb);
+                }
+            });
+            f.Color = c;
+            f.Size = size;
+        }
+
+        private void SpawnAttackVisual(
+            SquadEntity src,
+            Vector3 from,
+            Vector3 to,
+            Color col,
+            bool heavy,
+            bool isRanged,
+            SquadWeaponVisualKind visualKind,
+            int targetId)
+        {
+            switch (visualKind)
+            {
+                case SquadWeaponVisualKind.MeleeSlash:
+                {
+                    SquadCombatVfxLibrary.CreateMeleeSlashArc(_fxRoot, from, to, col, heavy ? 1.85f : 1.25f);
+                    SquadCombatVfxLibrary.CreateLayeredBurst(
+                        _fxRoot,
+                        to,
+                        Color.Lerp(col, Color.white, 0.35f),
+                        heavy ? 1.85f : 1.25f,
+                        0.26f,
+                        "vfx_07_impact_star");
+                    return;
+                }
+                case SquadWeaponVisualKind.TurretPiercingBeam:
+                {
+                    SquadCombatVfxLibrary.CreateLayeredBurst(_fxRoot, from, Color.Lerp(col, Color.white, 0.55f), heavy ? 1.55f : 1.1f, 0.16f, "vfx_07_impact_star");
+                    SquadCombatVfxLibrary.CreateBeamVisual(_fxRoot, from, to, col, heavy ? 0.52f : 0.34f, "vfx_01b_pierce_streak");
+                    if (isRanged)
+                        RegisterRangedProjectile(src.Id, targetId, from, to, col, heavy, 56f, "vfx_07_impact_star", spawnMuzzleFlash: false);
+                    else
+                        SquadCombatVfxLibrary.CreateLayeredBurst(_fxRoot, to, col, heavy ? 2.1f : 1.4f, 0.28f, "vfx_07_impact_star");
+                    return;
+                }
+                case SquadWeaponVisualKind.LaserBeam:
+                {
+                    Color beamCol = Color.Lerp(col, new Color(0.32f, 0.96f, 1f), 0.32f);
+                    SquadCombatVfxLibrary.CreateLayeredBurst(_fxRoot, from, Color.Lerp(beamCol, Color.white, 0.5f), heavy ? 1.4f : 0.95f, 0.15f, "vfx_07_impact_star");
+                    SquadCombatVfxLibrary.CreateBeamVisual(_fxRoot, from, to, beamCol, heavy ? 0.46f : 0.30f, "vfx_04_lightning_arc");
+                    if (isRanged)
+                        RegisterRangedProjectile(src.Id, targetId, from, to, beamCol, heavy, 52f, "vfx_04_lightning_arc", spawnMuzzleFlash: false);
+                    else
+                        SquadCombatVfxLibrary.CreateLayeredBurst(_fxRoot, to, beamCol, heavy ? 1.9f : 1.25f, 0.24f, "vfx_04_lightning_arc");
+                    return;
+                }
+                case SquadWeaponVisualKind.DragonBreathCone:
+                {
+                    Color fireCol = new Color(1f, 0.52f, 0.16f);
+                    SquadCombatVfxLibrary.CreateLayeredBurst(_fxRoot, from, new Color(1f, 0.78f, 0.28f), 1.45f, 0.22f, "vfx_07_impact_star");
+                    SquadCombatVfxLibrary.CreateBeamVisual(_fxRoot, from, to, fireCol, 1.35f, "vfx_missile_comet_flame");
+                    SquadCombatVfxLibrary.CreateLayeredBurst(_fxRoot, to, fireCol, 2.4f, 0.42f, "vfx_07_impact_star");
+                    if (isRanged)
+                        RegisterRangedProjectile(src.Id, targetId, from, to, fireCol, true, 28f, "vfx_07_impact_star", spawnMuzzleFlash: false);
+                    return;
+                }
+                case SquadWeaponVisualKind.WorkerMiningBeam:
+                {
+                    Color mineCol = new Color(0.45f, 0.92f, 1f);
+                    SquadCombatVfxLibrary.CreateBeamVisual(_fxRoot, from, to, mineCol, 0.18f, "vfx_04_lightning_arc");
+                    SquadCombatVfxLibrary.CreateLayeredBurst(_fxRoot, to, mineCol, 0.78f, 0.20f, "vfx_build_spark_streak");
+                    return;
+                }
+                case SquadWeaponVisualKind.HealWave:
+                {
+                    Color healCol = new Color(0.36f, 1f, 0.58f);
+                    SquadCombatVfxLibrary.CreateBeamVisual(_fxRoot, from, to, healCol, 0.28f, "vfx_01b_pierce_streak");
+                    SquadCombatVfxLibrary.CreateLayeredBurst(_fxRoot, to, healCol, 1.45f, 0.30f, "vfx_07_impact_star");
+                    return;
+                }
+                case SquadWeaponVisualKind.AirTwinPlasma:
+                {
+                    Vector3 fwd = (to - from);
+                    if (fwd.sqrMagnitude < 0.001f) fwd = Vector3.forward;
+                    Vector3 right = Vector3.Cross(Vector3.up, fwd.normalized);
+                    if (right.sqrMagnitude < 0.001f) right = Vector3.right;
+                    right.Normalize();
+                    Vector3 offset = right * 0.42f;
+                    RegisterRangedProjectile(src.Id, targetId, from - offset, to - offset * 0.35f, col, heavy, 46f, "vfx_07_impact_star", spawnMuzzleFlash: true);
+                    SpawnProjectile(from + offset, to + offset * 0.35f, Color.Lerp(col, Color.white, 0.18f), heavy, 46f, "vfx_07_impact_star", true, true, null, out _);
+                    return;
+                }
+                case SquadWeaponVisualKind.ArtilleryShell:
+                {
+                    RegisterRangedProjectile(src.Id, targetId, from, to, Color.Lerp(col, new Color(1f, 0.62f, 0.20f), 0.55f), true, 18f, "vfx_07_impact_star", spawnMuzzleFlash: true);
+                    return;
+                }
+                case SquadWeaponVisualKind.RifleTracer:
+                {
+                    Color tracerCol = Color.Lerp(col, new Color(1f, 0.90f, 0.58f), 0.42f);
+                    if (isRanged)
+                        RegisterRangedProjectile(src.Id, targetId, from, to, tracerCol, heavy, 52f, "vfx_build_spark_streak", spawnMuzzleFlash: true);
+                    else
+                        SquadCombatVfxLibrary.CreateLayeredBurst(_fxRoot, to, tracerCol, 1.15f, 0.20f, "vfx_build_spark_streak");
+                    return;
+                }
+                case SquadWeaponVisualKind.PlasmaOrb:
+                default:
+                {
+                    if (isRanged)
+                        RegisterRangedProjectile(src.Id, targetId, from, to, col, heavy, heavy ? 20f : 38f, "vfx_07_impact_star", spawnMuzzleFlash: true);
+                    else
+                        SquadCombatVfxLibrary.CreateLayeredBurst(_fxRoot, to, col, 1.25f, 0.22f, "vfx_07_impact_star");
+                    return;
+                }
+            }
+        }
+
+        private void RegisterRangedProjectile(
+            int sourceId,
+            int targetId,
+            Vector3 from,
+            Vector3 to,
+            Color col,
+            bool heavy,
+            float speed,
+            string impactTexKey,
+            bool spawnMuzzleFlash)
+        {
+            int projId = SpawnProjectile(from, to, col, heavy, speed, impactTexKey, spawnMuzzleFlash, true, null, out float flightTime);
+            _lastRangedSourceId = sourceId;
+            _lastRangedTargetId = targetId;
+            _lastRangedProjId = projId;
+            _lastRangedProjFrame = Time.frameCount;
+            _lastRangedFlight = Mathf.Min(flightTime, 0.45f);
+            _lastRangedTargetPos = to;
         }
 
         private void SpawnBurst(Vector3 at, Color c, float size, float life)
@@ -4042,18 +4445,23 @@ namespace PlanetDiscover.Presentation.SquadBattle
             SpawnRing(at, c, diam, life);
             var go = new GameObject("EnsnareWebFx");
             go.transform.position = at + Vector3.up * 0.08f;
-            var mat = SquadVisualKit.Transparent(new Color(c.r, c.g, c.b, 0.82f), null, true, 20);
-            var renderers = new MeshRenderer[3];
+            var renderers = new MeshRenderer[4];
             for (int i = 0; i < 3; i++)
             {
-                var q = SquadVisualKit.CreateQuadObject("Strand" + i, go.transform, Vector3.zero, Quaternion.Euler(90f, i * 60f, 0f), new Vector3(diam, 0.18f, 1f), mat, false, false);
-                renderers[i] = q.GetComponent<MeshRenderer>();
+                var q = SquadVisualKit.CreateQuadObject("Strand" + i, go.transform, Vector3.zero, Quaternion.Euler(90f, i * 60f, 0f), new Vector3(diam, 0.42f, 1f), null, false, false);
+                var qmr = q.GetComponent<MeshRenderer>();
+                SquadCombatVfxLibrary.ApplyEnsnareWebMaterial(qmr, new Color(c.r, c.g, c.b, 0.88f));
+                renderers[i] = qmr;
             }
+            var hub = SquadVisualKit.CreateQuadObject("WebHub", go.transform, Vector3.up * 0.02f, Quaternion.Euler(90f, 0f, 0f), new Vector3(diam * 0.68f, diam * 0.68f, 1f), null, false, false);
+            var hubMr = hub.GetComponent<MeshRenderer>();
+            SquadCombatVfxLibrary.ApplyEnsnareWebMaterial(hubMr, new Color(c.r, c.g, c.b, 0.72f));
+            renderers[3] = hubMr;
             var f = AddFx(go, life, (fx, t) =>
             {
                 fx.Go.transform.localScale = Vector3.one * Mathf.Lerp(0.65f, 1.05f, Mathf.Sqrt(t));
                 for (int i = 0; i < renderers.Length; i++)
-                    ApplyFxAlpha(renderers[i], fx.Color, 0.82f * (1f - t));
+                    ApplyFxAlpha(renderers[i], fx.Color, (i == 3 ? 0.72f : 0.88f) * (1f - t));
             });
             f.Color = c;
         }
@@ -4074,15 +4482,13 @@ namespace PlanetDiscover.Presentation.SquadBattle
             var mf = go.AddComponent<MeshFilter>();
             mf.sharedMesh = SquadVisualKit.SharedUnitSphereMesh;
             var mr = go.AddComponent<MeshRenderer>();
-            mr.sharedMaterial = SquadVisualKit.Transparent(new Color(c.r, c.g, c.b, 0.40f), null, true, 22);
-            mr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
-            mr.receiveShadows = false;
+            SquadCombatVfxLibrary.ApplyHexShieldMaterial(mr, new Color(c.r, c.g, c.b, 0.68f));
             float baseScale = Mathf.Max(2.2f, radius * 2f);
             var f = AddFx(go, life, (fx, t) =>
             {
                 float s = baseScale * Mathf.Lerp(0.55f, 1.15f, Mathf.Sqrt(t));
                 fx.Go.transform.localScale = Vector3.one * s;
-                ApplyFxAlpha(fx.Renderer, fx.Color, 0.42f * (1f - t));
+                ApplyFxAlpha(fx.Renderer, fx.Color, 0.68f * (1f - t));
             });
             f.Color = c;
         }
@@ -4274,6 +4680,24 @@ namespace PlanetDiscover.Presentation.SquadBattle
         private static Texture2D ResolveEntityPortrait(SquadEntity en)
         {
             if (en == null) return null;
+            if (en.IsResource)
+            {
+                string resPath;
+                switch (en.ResourceType)
+                {
+                    case PlanetResourceType.Metals:
+                        resPath = "Textures/UI/PlanetaryConquest/Icons/icon_pc_metal";
+                        break;
+                    case PlanetResourceType.OrganicMatter:
+                        resPath = "Textures/UI/PlanetaryConquest/Icons/icon_pc_organic";
+                        break;
+                    default:
+                        resPath = "Textures/UI/PlanetaryConquest/Icons/icon_pc_crystal";
+                        break;
+                }
+                var rp = LoadPortraitCached(resPath);
+                if (rp != null) return rp;
+            }
             if (en.Unit != null && !string.IsNullOrEmpty(en.Unit.PortraitPath))
             {
                 var p = LoadPortraitCached(en.Unit.PortraitPath);

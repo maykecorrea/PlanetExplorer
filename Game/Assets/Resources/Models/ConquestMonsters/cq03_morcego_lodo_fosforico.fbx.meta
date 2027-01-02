@@ -33,7 +33,7 @@ ModelImporter:
     clipAnimations:
     - serializedVersion: 16
       name: Spawn
-      takeName: cq03_morcego_lodo_fosforico_Armature|Spawn
+      takeName: Spawn
       internalID: 1547035804362722873
       firstFrame: 0
       lastFrame: 45
@@ -62,7 +62,7 @@ ModelImporter:
       additiveReferencePoseFrame: 0
     - serializedVersion: 16
       name: Idle
-      takeName: cq03_morcego_lodo_fosforico_Armature|Idle
+      takeName: Idle
       internalID: -8395083781246708245
       firstFrame: 0
       lastFrame: 90
@@ -91,7 +91,7 @@ ModelImporter:
       additiveReferencePoseFrame: 0
     - serializedVersion: 16
       name: Walk
-      takeName: cq03_morcego_lodo_fosforico_Armature|Walk
+      takeName: Walk
       internalID: -8960814059855867910
       firstFrame: 0
       lastFrame: 36
@@ -120,7 +120,7 @@ ModelImporter:
       additiveReferencePoseFrame: 0
     - serializedVersion: 16
       name: Attack
-      takeName: cq03_morcego_lodo_fosforico_Armature|Attack
+      takeName: Attack
       internalID: -9097732992105436059
       firstFrame: 0
       lastFrame: 30
@@ -149,7 +149,7 @@ ModelImporter:
       additiveReferencePoseFrame: 0
     - serializedVersion: 16
       name: Skill
-      takeName: cq03_morcego_lodo_fosforico_Armature|Skill
+      takeName: Skill
       internalID: -5199808505648220713
       firstFrame: 0
       lastFrame: 42
@@ -178,7 +178,7 @@ ModelImporter:
       additiveReferencePoseFrame: 0
     - serializedVersion: 16
       name: Skill2
-      takeName: cq03_morcego_lodo_fosforico_Armature|Skill2
+      takeName: Skill2
       internalID: -3725859895167401718
       firstFrame: 0
       lastFrame: 48
@@ -207,7 +207,7 @@ ModelImporter:
       additiveReferencePoseFrame: 0
     - serializedVersion: 16
       name: Hit
-      takeName: cq03_morcego_lodo_fosforico_Armature|Hit
+      takeName: Hit
       internalID: 3652248779535697754
       firstFrame: 0
       lastFrame: 18
@@ -236,7 +236,7 @@ ModelImporter:
       additiveReferencePoseFrame: 0
     - serializedVersion: 16
       name: Death
-      takeName: cq03_morcego_lodo_fosforico_Armature|Death
+      takeName: Death
       internalID: 1431675739572352241
       firstFrame: 0
       lastFrame: 45

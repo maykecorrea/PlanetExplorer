@@ -221,8 +221,7 @@ namespace PlanetDiscover.Presentation
 
                 if (_oreUnitPrefab == null)
                 {
-                    _oreUnitPrefab = Resources.Load<GameObject>("Models/Props/ore_pile_unit")
-                                  ?? Resources.Load<GameObject>("Models/ore_pile_unit");
+                    _oreUnitPrefab = Resources.Load<GameObject>("Models/Props/ore_pile_unit");
                 }
 
                 // Restaura a pilha persistida somente quando PersistenceKey foi explicitamente definida

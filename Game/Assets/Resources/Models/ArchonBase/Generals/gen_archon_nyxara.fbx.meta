@@ -33,7 +33,7 @@ ModelImporter:
     clipAnimations:
     - serializedVersion: 16
       name: Spawn
-      takeName: gen_archon_nyxara_Armature|Spawn
+      takeName: Spawn
       internalID: -840635119658766817
       firstFrame: 0
       lastFrame: 45
@@ -62,7 +62,7 @@ ModelImporter:
       additiveReferencePoseFrame: 0
     - serializedVersion: 16
       name: Idle
-      takeName: gen_archon_nyxara_Armature|Idle
+      takeName: Idle
       internalID: 9122146421943040014
       firstFrame: 0
       lastFrame: 90
@@ -91,7 +91,7 @@ ModelImporter:
       additiveReferencePoseFrame: 0
     - serializedVersion: 16
       name: Walk
-      takeName: gen_archon_nyxara_Armature|Walk
+      takeName: Walk
       internalID: -5787168073039240760
       firstFrame: 0
       lastFrame: 36
@@ -120,7 +120,7 @@ ModelImporter:
       additiveReferencePoseFrame: 0
     - serializedVersion: 16
       name: Attack
-      takeName: gen_archon_nyxara_Armature|Attack
+      takeName: Attack
       internalID: -4983202288062974021
       firstFrame: 0
       lastFrame: 30
@@ -149,7 +149,7 @@ ModelImporter:
       additiveReferencePoseFrame: 0
     - serializedVersion: 16
       name: Skill
-      takeName: gen_archon_nyxara_Armature|Skill
+      takeName: Skill
       internalID: 8561320713147554102
       firstFrame: 0
       lastFrame: 42
@@ -178,7 +178,7 @@ ModelImporter:
       additiveReferencePoseFrame: 0
     - serializedVersion: 16
       name: Skill2
-      takeName: gen_archon_nyxara_Armature|Skill2
+      takeName: Skill2
       internalID: 4612041348467080877
       firstFrame: 0
       lastFrame: 48
@@ -207,7 +207,7 @@ ModelImporter:
       additiveReferencePoseFrame: 0
     - serializedVersion: 16
       name: Hit
-      takeName: gen_archon_nyxara_Armature|Hit
+      takeName: Hit
       internalID: 8800669377664186856
       firstFrame: 0
       lastFrame: 18
@@ -236,7 +236,7 @@ ModelImporter:
       additiveReferencePoseFrame: 0
     - serializedVersion: 16
       name: Death
-      takeName: gen_archon_nyxara_Armature|Death
+      takeName: Death
       internalID: -882757685284920714
       firstFrame: 0
       lastFrame: 45

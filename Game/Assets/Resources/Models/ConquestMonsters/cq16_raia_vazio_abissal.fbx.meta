@@ -33,7 +33,7 @@ ModelImporter:
     clipAnimations:
     - serializedVersion: 16
       name: Spawn
-      takeName: cq16_raia_vazio_abissal_Armature|Spawn
+      takeName: Spawn
       internalID: -8573133090340872061
       firstFrame: 0
       lastFrame: 45
@@ -62,7 +62,7 @@ ModelImporter:
       additiveReferencePoseFrame: 0
     - serializedVersion: 16
       name: Idle
-      takeName: cq16_raia_vazio_abissal_Armature|Idle
+      takeName: Idle
       internalID: 6898979832351361595
       firstFrame: 0
       lastFrame: 90
@@ -91,7 +91,7 @@ ModelImporter:
       additiveReferencePoseFrame: 0
     - serializedVersion: 16
       name: Walk
-      takeName: cq16_raia_vazio_abissal_Armature|Walk
+      takeName: Walk
       internalID: -4990393508469841408
       firstFrame: 0
       lastFrame: 36
@@ -120,7 +120,7 @@ ModelImporter:
       additiveReferencePoseFrame: 0
     - serializedVersion: 16
       name: Attack
-      takeName: cq16_raia_vazio_abissal_Armature|Attack
+      takeName: Attack
       internalID: 6655107325619747405
       firstFrame: 0
       lastFrame: 30
@@ -149,7 +149,7 @@ ModelImporter:
       additiveReferencePoseFrame: 0
     - serializedVersion: 16
       name: Skill
-      takeName: cq16_raia_vazio_abissal_Armature|Skill
+      takeName: Skill
       internalID: 2953220356378158277
       firstFrame: 0
       lastFrame: 42
@@ -178,7 +178,7 @@ ModelImporter:
       additiveReferencePoseFrame: 0
     - serializedVersion: 16
       name: Skill2
-      takeName: cq16_raia_vazio_abissal_Armature|Skill2
+      takeName: Skill2
       internalID: -7887007594967033140
       firstFrame: 0
       lastFrame: 48
@@ -207,7 +207,7 @@ ModelImporter:
       additiveReferencePoseFrame: 0
     - serializedVersion: 16
       name: Hit
-      takeName: cq16_raia_vazio_abissal_Armature|Hit
+      takeName: Hit
       internalID: 491548135975037065
       firstFrame: 0
       lastFrame: 18
@@ -236,7 +236,7 @@ ModelImporter:
       additiveReferencePoseFrame: 0
     - serializedVersion: 16
       name: Death
-      takeName: cq16_raia_vazio_abissal_Armature|Death
+      takeName: Death
       internalID: 5260078078107797652
       firstFrame: 0
       lastFrame: 45

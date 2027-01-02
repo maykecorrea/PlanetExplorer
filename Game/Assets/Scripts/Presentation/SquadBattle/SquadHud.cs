@@ -999,13 +999,13 @@ namespace PlanetDiscover.Presentation.SquadBattle
             _attackMoveTxt.fontStyle = FontStyle.Bold;
             SetBestFit(_attackMoveTxt, 10, 10);
 
-            _quickBuildBtn = MakeButton(_tacticalBar, "BtnQuickBuild", new Vector2(0f, -4f), new Vector2(82f, 26f), () => OnQuickBuildClicked?.Invoke());
+            _quickBuildBtn = MakeButton(_tacticalBar, "BtnQuickBuild", new Vector2(0f, -4f), new Vector2(112f, 26f), () => OnQuickBuildClicked?.Invoke());
             _quickBuildBg = _quickBuildBtn.GetComponent<Image>();
             _quickBuildBg.color = ObsidianDeep;
             _quickBuildOutline = _quickBuildBtn.GetComponent<Outline>();
             if (_quickBuildOutline != null) _quickBuildOutline.effectColor = new Color(0.42f, 0.92f, 0.62f, 0.72f);
             AddHudIcon((RectTransform)_quickBuildBtn.transform, "IconBuild", PcIconsRoot + "icon_pc_build", new Vector2(4f, -5f), 16f, preserveAspect: true);
-            _quickBuildTxt = Label((RectTransform)_quickBuildBtn.transform, "Txt", "[B] " + QuickBuildWord(), 10, TextAnchor.MiddleCenter, new Vector2(21f, 0f), new Vector2(58f, 26f), new Color(0.68f, 1f, 0.78f));
+            _quickBuildTxt = Label((RectTransform)_quickBuildBtn.transform, "Txt", "[B] " + QuickBuildWord(), 10, TextAnchor.MiddleCenter, new Vector2(21f, 0f), new Vector2(88f, 26f), new Color(0.68f, 1f, 0.78f));
             _quickBuildTxt.fontStyle = FontStyle.Bold;
             SetBestFit(_quickBuildTxt, 10, 10);
 
@@ -2345,7 +2345,7 @@ namespace PlanetDiscover.Presentation.SquadBattle
             if (_tacDiv1 != null) { _tacDiv1.anchoredPosition = new Vector2(tx + 2f, -7f); tx += 9f; }
             if (_orbitalBtn != null) { ((RectTransform)_orbitalBtn.transform).anchoredPosition = new Vector2(tx, -4f); tx += 118f; }
             if (_attackMoveBtn != null) { ((RectTransform)_attackMoveBtn.transform).anchoredPosition = new Vector2(tx, -4f); tx += 102f; }
-            if (_quickBuildBtn != null) { ((RectTransform)_quickBuildBtn.transform).anchoredPosition = new Vector2(tx, -4f); tx += 86f; }
+            if (_quickBuildBtn != null) { ((RectTransform)_quickBuildBtn.transform).anchoredPosition = new Vector2(tx, -4f); tx += 116f; }
             if (_tacDiv2 != null) { _tacDiv2.anchoredPosition = new Vector2(tx + 2f, -7f); tx += 9f; }
 
             for (int ci = 0; ci < _conquestTabBtns.Length; ci++)

@@ -33,7 +33,7 @@ ModelImporter:
     clipAnimations:
     - serializedVersion: 16
       name: Spawn
-      takeName: cq11_colosso_luloide_pantano_Armature|Spawn
+      takeName: Spawn
       internalID: 2767857986547337480
       firstFrame: 0
       lastFrame: 45
@@ -62,7 +62,7 @@ ModelImporter:
       additiveReferencePoseFrame: 0
     - serializedVersion: 16
       name: Idle
-      takeName: cq11_colosso_luloide_pantano_Armature|Idle
+      takeName: Idle
       internalID: -1174392169120698323
       firstFrame: 0
       lastFrame: 90
@@ -91,7 +91,7 @@ ModelImporter:
       additiveReferencePoseFrame: 0
     - serializedVersion: 16
       name: Walk
-      takeName: cq11_colosso_luloide_pantano_Armature|Walk
+      takeName: Walk
       internalID: -1838177032042047824
       firstFrame: 0
       lastFrame: 36
@@ -120,7 +120,7 @@ ModelImporter:
       additiveReferencePoseFrame: 0
     - serializedVersion: 16
       name: Attack
-      takeName: cq11_colosso_luloide_pantano_Armature|Attack
+      takeName: Attack
       internalID: -1227282322970887313
       firstFrame: 0
       lastFrame: 30
@@ -149,7 +149,7 @@ ModelImporter:
       additiveReferencePoseFrame: 0
     - serializedVersion: 16
       name: Skill
-      takeName: cq11_colosso_luloide_pantano_Armature|Skill
+      takeName: Skill
       internalID: 2737218459293391464
       firstFrame: 0
       lastFrame: 42
@@ -178,7 +178,7 @@ ModelImporter:
       additiveReferencePoseFrame: 0
     - serializedVersion: 16
       name: Skill2
-      takeName: cq11_colosso_luloide_pantano_Armature|Skill2
+      takeName: Skill2
       internalID: 7868355855162660614
       firstFrame: 0
       lastFrame: 48
@@ -207,7 +207,7 @@ ModelImporter:
       additiveReferencePoseFrame: 0
     - serializedVersion: 16
       name: Hit
-      takeName: cq11_colosso_luloide_pantano_Armature|Hit
+      takeName: Hit
       internalID: 3923655989154053527
       firstFrame: 0
       lastFrame: 18
@@ -236,7 +236,7 @@ ModelImporter:
       additiveReferencePoseFrame: 0
     - serializedVersion: 16
       name: Death
-      takeName: cq11_colosso_luloide_pantano_Armature|Death
+      takeName: Death
       internalID: -1455694113469001022
       firstFrame: 0
       lastFrame: 45

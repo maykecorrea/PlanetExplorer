@@ -814,6 +814,14 @@ namespace PlanetDiscover.Presentation.SquadBattle
             return primary;
         }
 
+        private static bool IsUnitId(SquadEntity attacker, string expectedId)
+        {
+            string unitId = attacker.Unit != null && !string.IsNullOrEmpty(attacker.Unit.Id)
+                ? attacker.Unit.Id
+                : attacker.DefId;
+            return string.Equals(unitId, expectedId, StringComparison.OrdinalIgnoreCase);
+        }
+
         /// <summary>Classifies an attacking entity into one of the dedicated Conquest weapon SFX roles.</summary>
         public static SquadWeaponSfxKind ResolveWeaponSfxKind(SquadEntity attacker, SquadEntity target = null)
         {
@@ -826,17 +834,17 @@ namespace PlanetDiscover.Presentation.SquadBattle
             {
                 if (attacker.Building != null)
                 {
+                    if (target != null && target.IsEffectivelyFlying)
+                    {
+                        return SquadWeaponSfxKind.TurretAa;
+                    }
+
                     int effectiveLv = Math.Max(1, attacker.StructureLevel);
                     if (attacker.Building.AttackSplashRadius > 0f
                         || attacker.Building.AttackType == SquadAttackType.Siege
                         || SquadStructureUpgradeRules.TowerSplashRadius(effectiveLv) > 0f)
                     {
                         return SquadWeaponSfxKind.Cannon;
-                    }
-
-                    if (target != null && target.IsEffectivelyFlying)
-                    {
-                        return SquadWeaponSfxKind.TurretAa;
                     }
 
                     if (attacker.Building.AttackType == SquadAttackType.Magic || attacker.Faction == SquadFaction.Void)
@@ -850,9 +858,24 @@ namespace PlanetDiscover.Presentation.SquadBattle
 
             if (attacker.Unit != null)
             {
-                if (attacker.Unit.AttackRange <= 3.0f)
+                if (IsUnitId(attacker, "creep_dragao"))
+                {
+                    return SquadWeaponSfxKind.Cannon;
+                }
+
+                if (attacker.Unit.AttackRange <= 3.2f)
                 {
                     return SquadWeaponSfxKind.Melee;
+                }
+
+                if (IsUnitId(attacker, "anu_aa_orbital_flak")
+                    || IsUnitId(attacker, "archon_aa_orbital_flak")
+                    || (!attacker.Unit.CanTargetGround
+                        && attacker.Unit.CanTargetAir
+                        && !attacker.IsFlying
+                        && attacker.Unit.Branch != SquadTroopBranch.AirShip))
+                {
+                    return SquadWeaponSfxKind.TurretAa;
                 }
 
                 if (attacker.Unit.Branch == SquadTroopBranch.AirShip || attacker.IsFlying)
@@ -871,7 +894,8 @@ namespace PlanetDiscover.Presentation.SquadBattle
                 if (attacker.Unit.Role == SquadUnitRole.Caster
                     || attacker.Unit.AttackType == SquadAttackType.Magic
                     || attacker.Unit.AttackType == SquadAttackType.Spell
-                    || attacker.Faction == SquadFaction.Void)
+                    || (attacker.Unit.Tags & SquadUnitTags.Psionic) != 0
+                    || IsUnitId(attacker, "arc_mon_dune_photon_scorpion"))
                 {
                     return SquadWeaponSfxKind.Laser;
                 }
