@@ -416,7 +416,7 @@ namespace PlanetDiscover.Core.Mounts
                     groundSigilTexturePath: TexHexCircuit,
                     particleTexturePath: TexCrystalShard,
                     ribbonTexturePath: TexHexCircuit,
-                    haloTexturePath: TexClockwork,
+                    haloTexturePath: TexShockRing,
                     particleScale: 0.45f, auraLightIntensity: 1.85f, auraLightRange: 5.8f,
                     locomotionBobAmplitude: 0f, locomotionBobFrequency: 3.2f,
                     wingSwayAmplitudeDeg: 0f, stridePitchDeg: 0f,
