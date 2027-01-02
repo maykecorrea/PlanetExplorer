@@ -2052,6 +2052,8 @@ namespace PlanetDiscover.Presentation.Combat
                     if (squad != null)
                     {
                         bool spilloverApplied = false;
+                        if (Application.isPlaying && xp > 0)
+                            PlanetDiscover.Presentation.UI.XpGainPopupController.NotifyKillWorldPosition(deathPos + Vector3.up * Mathf.Min(enemy.VisualHeightMeters + 0.35f, 3.2f));
                         for (int i = 0; i < squad.Count; i++)
                         {
                             var u = squad[i];

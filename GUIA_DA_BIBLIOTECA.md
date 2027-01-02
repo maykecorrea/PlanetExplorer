@@ -1477,3 +1477,12 @@ Pasta: `Game/Assets/Scripts/Core/` e `Core/Story/`
 | Arquivo / Pasta | Papel |
 | :--- | :--- |
 | `Game/Assets/Tests/EditMode/ResourceGatherSfxSilencedGuardTests.cs` (`+ .meta`, GUID `55496bc6950644759516c7d944f620c5`) | Trava permanente EditMode puro-Core garantindo que `SquadRtsAudioRouter.PlayResourceDeposit()` permaneça silenciado (sem `CooldownResourceDeposit`/`_lastResourceDepositTime`), preservando o popup `+N`, `cq_resource_deposit.ogg` e o catálogo de 53 SFX. |
+
+### Popup Estilizado de XP ao Derrotar Inimigos (2027-01-01)
+
+| Arquivo / Pasta | Papel |
+| :--- | :--- |
+| `Game/Assets/Scripts/Core/Combat/XpGainPopupRules.cs` (`+ .meta`, GUID `13e3d73f570b4363857e6df7e17561f8`) | Regras puro-Core do popup estilizado de XP (acúmulo de multi-abates, animação cubic/quad, ancoragem segura longe do HUD/XP/minimapa e formatação `+XP`/`+JP`/`×N`). |
+| `Game/Assets/Resources/UI/XpGainPopup.uss` (`+ .meta`, GUID `ae5b3624f064413b963627dfa9c317a9`) | Estilo UI Toolkit obsidiana translúcida sem borda com paleta ciano-dourada e tipografia `PlanetDiscoverCosmicTitle` para o brasão flutuante de XP. |
+| `Game/Assets/Scripts/Presentation/UI/XpGainPopupController.cs` (`+ .meta`, GUID `60403b89c22240db970e216c68434421`) | Controlador global (hook automático em `ExperienceSystem.OnExperienceAwarded`) com asas celestiais `Painter2D`, ícone PNG `icon_xp`, deduplicação de esquadrão e supressão anti-duplicação no Espaço. |
+| `Game/Assets/Tests/EditMode/XpGainPopupTests.cs` (`+ .meta`, GUID `a0249211c6fa49afb09adc7fa57ad27f`) | Testes EditMode puro-Core validando disparo do evento `OnExperienceAwarded`, acúmulo/expiração, curvas de animação, clamping seguro, USS sem azul-escuro e wiring nas cenas. |

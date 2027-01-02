@@ -1349,6 +1349,8 @@ namespace PlanetDiscover.Presentation.VaelMora
                     primarySpilloverUnit = _heroUnit;
 
                 bool spilloverApplied = false;
+                if (Application.isPlaying && xp > 0)
+                    PlanetDiscover.Presentation.UI.XpGainPopupController.NotifyKillWorldPosition(mobPos + Vector3.up * Mathf.Min(MobHeight(m.Kind) + 0.35f, 3.2f));
                 for (int i = 0; i < squad.Count; i++)
                 {
                     var member = squad[i];
