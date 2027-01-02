@@ -33,6 +33,15 @@ namespace PlanetDiscover.Presentation
         private bool _mountHasSavedFootPlantingState;
         private bool _mountSavedFootPlantingEnabled;
 
+        private float _lastAppliedMountSpineLeanDeg;
+        private float _lastAppliedMountHandGripPitchDeg;
+        private bool _hasAppliedClavicleL;
+        private bool _hasAppliedClavicleR;
+        private Quaternion _lastClavicleWrittenRotL = Quaternion.identity;
+        private Quaternion _lastClavicleWrittenRotR = Quaternion.identity;
+        private Quaternion _lastClavicleDeltaL = Quaternion.identity;
+        private Quaternion _lastClavicleDeltaR = Quaternion.identity;
+
         private Animator _mountBoundAnimator;
         private Transform _mountHips;
         private Transform _mountSpine;
@@ -48,6 +57,8 @@ namespace PlanetDiscover.Presentation
         private Transform _mountRightFoot;
         private Transform _mountLeftToes;
         private Transform _mountRightToes;
+        private Transform _mountLeftShoulder;
+        private Transform _mountRightShoulder;
         private Transform _mountLeftUpperArm;
         private Transform _mountRightUpperArm;
         private Transform _mountLeftLowerArm;
@@ -57,7 +68,17 @@ namespace PlanetDiscover.Presentation
         private Transform _mountLeftMiddleProximal;
         private Transform _mountRightMiddleProximal;
         private Transform _mountLeftThumbProximal;
+        private Transform _mountLeftThumbIntermediate;
+        private Transform _mountLeftThumbDistal;
         private Transform _mountRightThumbProximal;
+        private Transform _mountRightThumbIntermediate;
+        private Transform _mountRightThumbDistal;
+        private readonly Transform[] _mountLeftFingerProximals = new Transform[4];
+        private readonly Transform[] _mountLeftFingerIntermediates = new Transform[4];
+        private readonly Transform[] _mountLeftFingerDistals = new Transform[4];
+        private readonly Transform[] _mountRightFingerProximals = new Transform[4];
+        private readonly Transform[] _mountRightFingerIntermediates = new Transform[4];
+        private readonly Transform[] _mountRightFingerDistals = new Transform[4];
 
         /// <summary>
         /// Define o perfil anatomico de assento e postura usado enquanto a montaria estiver ativa.
@@ -115,6 +136,10 @@ namespace PlanetDiscover.Presentation
             else
             {
                 _activeMountSeatProfile = null;
+                _lastAppliedMountSpineLeanDeg = 0f;
+                _lastAppliedMountHandGripPitchDeg = 0f;
+                _hasAppliedClavicleL = false;
+                _hasAppliedClavicleR = false;
                 if (wasMounted)
                 {
                     _mountFlightBlend = 0f;
@@ -184,6 +209,8 @@ namespace PlanetDiscover.Presentation
             if (anim == null || !anim.isHuman)
             {
                 _mountBoundAnimator = null;
+                _hasAppliedClavicleL = false;
+                _hasAppliedClavicleR = false;
                 return;
             }
 
@@ -191,6 +218,8 @@ namespace PlanetDiscover.Presentation
                 return;
 
             _mountBoundAnimator = anim;
+            _hasAppliedClavicleL = false;
+            _hasAppliedClavicleR = false;
             _mountHips = anim.GetBoneTransform(HumanBodyBones.Hips);
             _mountSpine = anim.GetBoneTransform(HumanBodyBones.Spine);
             _mountChest = anim.GetBoneTransform(HumanBodyBones.Chest);
@@ -205,6 +234,8 @@ namespace PlanetDiscover.Presentation
             _mountRightFoot = anim.GetBoneTransform(HumanBodyBones.RightFoot);
             _mountLeftToes = anim.GetBoneTransform(HumanBodyBones.LeftToes);
             _mountRightToes = anim.GetBoneTransform(HumanBodyBones.RightToes);
+            _mountLeftShoulder = anim.GetBoneTransform(HumanBodyBones.LeftShoulder);
+            _mountRightShoulder = anim.GetBoneTransform(HumanBodyBones.RightShoulder);
             _mountLeftUpperArm = anim.GetBoneTransform(HumanBodyBones.LeftUpperArm);
             _mountRightUpperArm = anim.GetBoneTransform(HumanBodyBones.RightUpperArm);
             _mountLeftLowerArm = anim.GetBoneTransform(HumanBodyBones.LeftLowerArm);
@@ -216,7 +247,37 @@ namespace PlanetDiscover.Presentation
             _mountRightMiddleProximal = anim.GetBoneTransform(HumanBodyBones.RightMiddleProximal)
                 ?? anim.GetBoneTransform(HumanBodyBones.RightIndexProximal);
             _mountLeftThumbProximal = anim.GetBoneTransform(HumanBodyBones.LeftThumbProximal);
+            _mountLeftThumbIntermediate = anim.GetBoneTransform(HumanBodyBones.LeftThumbIntermediate);
+            _mountLeftThumbDistal = anim.GetBoneTransform(HumanBodyBones.LeftThumbDistal);
             _mountRightThumbProximal = anim.GetBoneTransform(HumanBodyBones.RightThumbProximal);
+            _mountRightThumbIntermediate = anim.GetBoneTransform(HumanBodyBones.RightThumbIntermediate);
+            _mountRightThumbDistal = anim.GetBoneTransform(HumanBodyBones.RightThumbDistal);
+
+            _mountLeftFingerProximals[0] = anim.GetBoneTransform(HumanBodyBones.LeftIndexProximal);
+            _mountLeftFingerProximals[1] = anim.GetBoneTransform(HumanBodyBones.LeftMiddleProximal);
+            _mountLeftFingerProximals[2] = anim.GetBoneTransform(HumanBodyBones.LeftRingProximal);
+            _mountLeftFingerProximals[3] = anim.GetBoneTransform(HumanBodyBones.LeftLittleProximal);
+            _mountLeftFingerIntermediates[0] = anim.GetBoneTransform(HumanBodyBones.LeftIndexIntermediate);
+            _mountLeftFingerIntermediates[1] = anim.GetBoneTransform(HumanBodyBones.LeftMiddleIntermediate);
+            _mountLeftFingerIntermediates[2] = anim.GetBoneTransform(HumanBodyBones.LeftRingIntermediate);
+            _mountLeftFingerIntermediates[3] = anim.GetBoneTransform(HumanBodyBones.LeftLittleIntermediate);
+            _mountLeftFingerDistals[0] = anim.GetBoneTransform(HumanBodyBones.LeftIndexDistal);
+            _mountLeftFingerDistals[1] = anim.GetBoneTransform(HumanBodyBones.LeftMiddleDistal);
+            _mountLeftFingerDistals[2] = anim.GetBoneTransform(HumanBodyBones.LeftRingDistal);
+            _mountLeftFingerDistals[3] = anim.GetBoneTransform(HumanBodyBones.LeftLittleDistal);
+
+            _mountRightFingerProximals[0] = anim.GetBoneTransform(HumanBodyBones.RightIndexProximal);
+            _mountRightFingerProximals[1] = anim.GetBoneTransform(HumanBodyBones.RightMiddleProximal);
+            _mountRightFingerProximals[2] = anim.GetBoneTransform(HumanBodyBones.RightRingProximal);
+            _mountRightFingerProximals[3] = anim.GetBoneTransform(HumanBodyBones.RightLittleProximal);
+            _mountRightFingerIntermediates[0] = anim.GetBoneTransform(HumanBodyBones.RightIndexIntermediate);
+            _mountRightFingerIntermediates[1] = anim.GetBoneTransform(HumanBodyBones.RightMiddleIntermediate);
+            _mountRightFingerIntermediates[2] = anim.GetBoneTransform(HumanBodyBones.RightRingIntermediate);
+            _mountRightFingerIntermediates[3] = anim.GetBoneTransform(HumanBodyBones.RightLittleIntermediate);
+            _mountRightFingerDistals[0] = anim.GetBoneTransform(HumanBodyBones.RightIndexDistal);
+            _mountRightFingerDistals[1] = anim.GetBoneTransform(HumanBodyBones.RightMiddleDistal);
+            _mountRightFingerDistals[2] = anim.GetBoneTransform(HumanBodyBones.RightRingDistal);
+            _mountRightFingerDistals[3] = anim.GetBoneTransform(HumanBodyBones.RightLittleDistal);
         }
 
         private void ApplyMountedPoseLateUpdate()
@@ -272,6 +333,8 @@ namespace PlanetDiscover.Presentation
             float armSpread = Mathf.Clamp(SafeFinite(p.ArmSpreadDeg, 14f), 0f, 60f);
             float elbowBend = Mathf.Clamp(SafeFinite(p.ElbowBendDeg, 32f), 0f, 110f);
             float handGripPitch = Mathf.Clamp(SafeFinite(p.HandGripPitchDeg, -10f), -60f, 45f);
+            _lastAppliedMountSpineLeanDeg = spineLean;
+            _lastAppliedMountHandGripPitchDeg = handGripPitch;
 
             Transform root = _mountBoundAnimator.transform;
             Vector3 rootRight = SafeNormalize(root.right, Vector3.right);
@@ -294,39 +357,8 @@ namespace PlanetDiscover.Presentation
                 }
             }
 
-            // 2) Distribute spine lean smoothly across Spine / Chest / UpperChest (absolute angle from rootUp).
-            bool hasUpperTorso = _mountChest != null || _mountUpperChest != null;
-
-            if (_mountChest == null && _mountSpine != null)
-                AlignBonePairYawToRootRight(_mountSpine, _mountLeftUpperArm, _mountRightUpperArm, rootRight, rootUp);
-
-            if (_mountSpine != null)
-            {
-                Transform spineTarget = _mountChest ?? _mountUpperChest ?? _mountNeck ?? _mountHead;
-                float spineFactor = hasUpperTorso ? 0.60f : 1.00f;
-                AimBoneToward(_mountSpine, spineTarget, Quaternion.AngleAxis(spineLean * spineFactor, rootRight) * rootUp);
-            }
-
-            if (_mountChest != null)
-            {
-                AlignBonePairYawToRootRight(_mountChest, _mountLeftUpperArm, _mountRightUpperArm, rootRight, rootUp);
-                Transform chestTarget = _mountUpperChest ?? _mountNeck ?? _mountHead;
-                float chestFactor = _mountUpperChest != null ? 0.90f : 1.00f;
-                AimBoneToward(_mountChest, chestTarget, Quaternion.AngleAxis(spineLean * chestFactor, rootRight) * rootUp);
-            }
-
-            if (_mountUpperChest != null)
-            {
-                Transform upperChestTarget = _mountNeck ?? _mountHead;
-                AimBoneToward(_mountUpperChest, upperChestTarget, Quaternion.AngleAxis(spineLean, rootRight) * rootUp);
-            }
-
-            // 3) Counter-lean neck toward the horizon so the rider gazes ahead rather than down into the deck/console.
-            if (_mountNeck != null && _mountHead != null)
-            {
-                float neckLean = Mathf.Clamp(spineLean * 0.28f, 0f, 7f);
-                AimBoneToward(_mountNeck, _mountHead, Quaternion.AngleAxis(neckLean, rootRight) * rootUp);
-            }
+            // 2) Distribute spine lean across Spine/Chest/UpperChest and counter-lean neck toward the horizon.
+            ApplySpineAndNeckLean(spineLean, rootRight, rootUp);
 
             // 4) Per-mount thighs, forward-hinging shins, and ankle-oriented boots.
             Vector3 leftThighLocal = ComputeThighLocalDir(-1f, thighFwd, thighAbd);
@@ -371,6 +403,300 @@ namespace PlanetDiscover.Presentation
                 _mountRightThumbProximal,
                 root.TransformDirection(rightHandFingers),
                 root.TransformDirection(rightHandThumb));
+        }
+
+        /// <summary>
+        /// Posiciona as maos do piloto exatamente nos alvos de guidao usando lean dinamico idempotente da coluna,
+        /// protacao suave das claviculas, IK analitico 2-ossos e curvatura dos dedos envolvendo a barra.
+        /// Chamado por HeroMountRigController apos ancoragem final do quadril.
+        /// </summary>
+        public void ApplyMountedHandGripIk(Vector3 leftGripWorld, Vector3 rightGripWorld)
+        {
+            if (IsDead || !IsMountedPoseActive) return;
+
+            ResolveMountBonesIfNeeded();
+            if (_mountBoundAnimator == null || !_mountBoundAnimator.isHuman)
+                return;
+
+            if (!IsFiniteVector(leftGripWorld) || !IsFiniteVector(rightGripWorld))
+                return;
+
+            Transform root = _mountBoundAnimator.transform;
+            Vector3 rootRight = SafeNormalize(root.right, Vector3.right);
+            Vector3 rootUp = SafeNormalize(root.up, Vector3.up);
+            Vector3 rootForward = SafeNormalize(root.forward, Vector3.forward);
+
+            float handGripPitch = SafeFinite(_lastAppliedMountHandGripPitchDeg, -10f);
+            Vector3 leftHandFwdWorld = root.TransformDirection(ComputeHandFingersLocalDir(-1f, handGripPitch));
+            Vector3 rightHandFwdWorld = root.TransformDirection(ComputeHandFingersLocalDir(1f, handGripPitch));
+            Vector3 leftHandThumbWorld = root.TransformDirection(ComputeHandThumbLocalDir(-1f));
+            Vector3 rightHandThumbWorld = root.TransformDirection(ComputeHandThumbLocalDir(1f));
+
+            float palmOffsetL = ComputePalmGripOffset(_mountLeftHand, _mountLeftMiddleProximal);
+            float palmOffsetR = ComputePalmGripOffset(_mountRightHand, _mountRightMiddleProximal);
+
+            Vector3 leftWristTarget = ToUnityVec3(
+                MountHandGripIkSolver.ComputeWristTargetFromPalmGrip(
+                    ToMountVec3(leftGripWorld),
+                    ToMountVec3(leftHandFwdWorld),
+                    palmOffsetL));
+            Vector3 rightWristTarget = ToUnityVec3(
+                MountHandGripIkSolver.ComputeWristTargetFromPalmGrip(
+                    ToMountVec3(rightGripWorld),
+                    ToMountVec3(rightHandFwdWorld),
+                    palmOffsetR));
+
+            if (!IsFiniteVector(leftWristTarget) || !IsFiniteVector(rightWristTarget))
+                return;
+
+            bool hasLeftArm = _mountLeftUpperArm != null && _mountLeftLowerArm != null && _mountLeftHand != null;
+            bool hasRightArm = _mountRightUpperArm != null && _mountRightLowerArm != null && _mountRightHand != null;
+
+            float l1L = hasLeftArm ? Vector3.Distance(_mountLeftUpperArm.position, _mountLeftLowerArm.position) : 0f;
+            float l2L = hasLeftArm ? Vector3.Distance(_mountLeftLowerArm.position, _mountLeftHand.position) : 0f;
+            float l1R = hasRightArm ? Vector3.Distance(_mountRightUpperArm.position, _mountRightLowerArm.position) : 0f;
+            float l2R = hasRightArm ? Vector3.Distance(_mountRightLowerArm.position, _mountRightHand.position) : 0f;
+
+            if (_mountHips != null && _mountSpine != null && hasLeftArm && hasRightArm)
+            {
+                float maxArm = Mathf.Min(l1L + l2L, l1R + l2R);
+                Vector3 hipsPos = _mountHips.position;
+                Vector3 shoulderMid = 0.5f * (_mountLeftUpperArm.position + _mountRightUpperArm.position);
+                Vector3 hipsToSh = shoulderMid - hipsPos;
+                float shYCur = Vector3.Dot(hipsToSh, rootUp);
+                float shZCur = Vector3.Dot(hipsToSh, rootForward);
+                float hipsToShHeight = Mathf.Sqrt(shYCur * shYCur + shZCur * shZCur);
+
+                Vector3 leftShRel = _mountLeftUpperArm.position - hipsPos;
+                Vector3 rightShRel = _mountRightUpperArm.position - hipsPos;
+                float shoulderHalfWidth = 0.5f * (
+                    Mathf.Abs(Vector3.Dot(leftShRel, rootRight)) +
+                    Mathf.Abs(Vector3.Dot(rightShRel, rootRight)));
+
+                Vector3 leftWristRel = leftWristTarget - hipsPos;
+                Vector3 rightWristRel = rightWristTarget - hipsPos;
+                float avgDeltaY = 0.5f * (Vector3.Dot(leftWristRel, rootUp) + Vector3.Dot(rightWristRel, rootUp));
+                float avgDeltaZ = 0.5f * (Vector3.Dot(leftWristRel, rootForward) + Vector3.Dot(rightWristRel, rootForward));
+                float avgWristHalfWidth = 0.5f * (
+                    Mathf.Abs(Vector3.Dot(leftWristRel, rootRight)) +
+                    Mathf.Abs(Vector3.Dot(rightWristRel, rootRight)));
+
+                float baseLean = SafeFinite(_lastAppliedMountSpineLeanDeg, MountGroundTorsoLeanDeg);
+                float extraLean = MountHandGripIkSolver.ComputeExtraForwardLeanDeg(
+                    baseLean,
+                    44f,
+                    hipsToShHeight,
+                    shoulderHalfWidth,
+                    avgDeltaY,
+                    avgDeltaZ,
+                    avgWristHalfWidth,
+                    maxArm,
+                    0.94f);
+
+                if (IsFinite(extraLean) && extraLean > 0.25f)
+                {
+                    float totalLean = Mathf.Clamp(baseLean + extraLean, -20f, 44f);
+                    ApplySpineAndNeckLean(totalLean, rootRight, rootUp);
+                }
+            }
+
+            for (int side = 0; side < 2; side++)
+            {
+                bool isLeft = side == 0;
+                float sideSign = isLeft ? -1f : 1f;
+                Transform shoulderBone = isLeft ? _mountLeftShoulder : _mountRightShoulder;
+                Transform upperArm = isLeft ? _mountLeftUpperArm : _mountRightUpperArm;
+                Transform lowerArm = isLeft ? _mountLeftLowerArm : _mountRightLowerArm;
+                Transform hand = isLeft ? _mountLeftHand : _mountRightHand;
+                Transform middleProximal = isLeft ? _mountLeftMiddleProximal : _mountRightMiddleProximal;
+                Transform thumbProximal = isLeft ? _mountLeftThumbProximal : _mountRightThumbProximal;
+                Transform thumbIntermediate = isLeft ? _mountLeftThumbIntermediate : _mountRightThumbIntermediate;
+                Transform[] fingerProximals = isLeft ? _mountLeftFingerProximals : _mountRightFingerProximals;
+                Transform[] fingerIntermediates = isLeft ? _mountLeftFingerIntermediates : _mountRightFingerIntermediates;
+                Transform[] fingerDistals = isLeft ? _mountLeftFingerDistals : _mountRightFingerDistals;
+                Vector3 wristTargetWorld = isLeft ? leftWristTarget : rightWristTarget;
+                Vector3 handFwdWorld = isLeft ? leftHandFwdWorld : rightHandFwdWorld;
+                Vector3 handThumbWorld = isLeft ? leftHandThumbWorld : rightHandThumbWorld;
+                float l1 = isLeft ? l1L : l1R;
+                float l2 = isLeft ? l2L : l2R;
+
+                if (upperArm == null || lowerArm == null || hand == null)
+                    continue;
+
+                if (isLeft)
+                {
+                    ApplyClavicleProtraction(
+                        shoulderBone,
+                        upperArm,
+                        wristTargetWorld,
+                        l1 + l2,
+                        ref _hasAppliedClavicleL,
+                        ref _lastClavicleWrittenRotL,
+                        ref _lastClavicleDeltaL);
+                }
+                else
+                {
+                    ApplyClavicleProtraction(
+                        shoulderBone,
+                        upperArm,
+                        wristTargetWorld,
+                        l1 + l2,
+                        ref _hasAppliedClavicleR,
+                        ref _lastClavicleWrittenRotR,
+                        ref _lastClavicleDeltaR);
+                }
+
+                Vector3 poleHintWorld = SafeNormalize(
+                    root.TransformDirection(new Vector3(sideSign * 0.55f, -0.78f, -0.28f)),
+                    -rootUp);
+
+                TwoBoneArmIkResult res = MountHandGripIkSolver.SolveTwoBoneArmIk(
+                    ToMountVec3(upperArm.position),
+                    ToMountVec3(wristTargetWorld),
+                    l1,
+                    l2,
+                    ToMountVec3(poleHintWorld));
+
+                if (res.Solved)
+                {
+                    AimBoneToward(upperArm, lowerArm, ToUnityVec3(res.UpperArmDirection));
+                    AimBoneToward(lowerArm, hand, ToUnityVec3(res.ForeArmDirection));
+                }
+
+                OrientHandWithAxes(hand, middleProximal, thumbProximal, handFwdWorld, handThumbWorld);
+
+                Vector3 palmDownWorld = SafeNormalize(Vector3.Cross(handFwdWorld, handThumbWorld) * sideSign, -rootUp);
+                Vector3 proxCurlDir = SafeNormalize(handFwdWorld * 0.72f + palmDownWorld * 0.69f, palmDownWorld);
+                Vector3 interCurlDir = SafeNormalize(handFwdWorld * 0.10f + palmDownWorld * 0.995f, palmDownWorld);
+
+                for (int f = 0; f < fingerProximals.Length; f++)
+                {
+                    AimBoneToward(fingerProximals[f], fingerIntermediates[f], proxCurlDir);
+                    AimBoneToward(fingerIntermediates[f], fingerDistals[f], interCurlDir);
+                }
+
+                if (thumbProximal != null && thumbIntermediate != null)
+                {
+                    AimBoneToward(
+                        thumbProximal,
+                        thumbIntermediate,
+                        SafeNormalize(handFwdWorld * 0.55f + handThumbWorld * 0.55f + palmDownWorld * 0.62f, handFwdWorld));
+                }
+            }
+        }
+
+        private void ApplySpineAndNeckLean(float spineLean, Vector3 rootRight, Vector3 rootUp)
+        {
+            bool hasUpperTorso = _mountChest != null || _mountUpperChest != null;
+
+            if (_mountChest == null && _mountSpine != null)
+                AlignBonePairYawToRootRight(_mountSpine, _mountLeftUpperArm, _mountRightUpperArm, rootRight, rootUp);
+
+            if (_mountSpine != null)
+            {
+                Transform spineTarget = _mountChest ?? _mountUpperChest ?? _mountNeck ?? _mountHead;
+                float spineFactor = hasUpperTorso ? 0.60f : 1.00f;
+                AimBoneToward(_mountSpine, spineTarget, Quaternion.AngleAxis(spineLean * spineFactor, rootRight) * rootUp);
+            }
+
+            if (_mountChest != null)
+            {
+                AlignBonePairYawToRootRight(_mountChest, _mountLeftUpperArm, _mountRightUpperArm, rootRight, rootUp);
+                Transform chestTarget = _mountUpperChest ?? _mountNeck ?? _mountHead;
+                float chestFactor = _mountUpperChest != null ? 0.90f : 1.00f;
+                AimBoneToward(_mountChest, chestTarget, Quaternion.AngleAxis(spineLean * chestFactor, rootRight) * rootUp);
+            }
+
+            if (_mountUpperChest != null)
+            {
+                Transform upperChestTarget = _mountNeck ?? _mountHead;
+                AimBoneToward(_mountUpperChest, upperChestTarget, Quaternion.AngleAxis(spineLean, rootRight) * rootUp);
+            }
+
+            // Counter-lean neck toward the horizon so the rider gazes ahead rather than down into the deck/console.
+            if (_mountNeck != null && _mountHead != null)
+            {
+                float neckLean = Mathf.Clamp(spineLean * 0.28f, 0f, 7f);
+                AimBoneToward(_mountNeck, _mountHead, Quaternion.AngleAxis(neckLean, rootRight) * rootUp);
+            }
+        }
+
+        private static void ApplyClavicleProtraction(
+            Transform shoulderBone,
+            Transform upperArmBone,
+            Vector3 wristTargetWorld,
+            float maxArmLength,
+            ref bool hasApplied,
+            ref Quaternion lastWrittenRot,
+            ref Quaternion lastDelta)
+        {
+            if (shoulderBone == null || upperArmBone == null)
+            {
+                hasApplied = false;
+                return;
+            }
+
+            if (hasApplied && IsFiniteQuaternion(lastWrittenRot) && IsFiniteQuaternion(lastDelta)
+                && Quaternion.Angle(shoulderBone.rotation, lastWrittenRot) < 0.01f)
+            {
+                TrySetRotation(shoulderBone, Quaternion.Inverse(lastDelta) * shoulderBone.rotation);
+            }
+            hasApplied = false;
+
+            if (!IsFinite(maxArmLength) || maxArmLength <= 1e-4f || !IsFiniteVector(wristTargetWorld))
+                return;
+
+            float dist = Vector3.Distance(upperArmBone.position, wristTargetWorld);
+            float threshold = maxArmLength * 0.90f;
+            if (!IsFinite(dist) || dist <= threshold)
+                return;
+
+            Vector3 curDir = upperArmBone.position - shoulderBone.position;
+            Vector3 targetDir = wristTargetWorld - shoulderBone.position;
+            if (!IsFiniteVector(curDir) || !IsFiniteVector(targetDir)
+                || curDir.sqrMagnitude < 1e-6f || targetDir.sqrMagnitude < 1e-6f)
+                return;
+
+            float reachRatio = Mathf.Clamp01((dist - threshold) / Mathf.Max(0.05f, maxArmLength * 0.12f));
+            float maxAngleDeg = Mathf.Clamp(reachRatio * 16f, 0f, 16f);
+            if (maxAngleDeg <= 0.05f)
+                return;
+
+            Quaternion fullDelta = Quaternion.FromToRotation(curDir.normalized, targetDir.normalized);
+            if (!IsFiniteQuaternion(fullDelta))
+                return;
+
+            Quaternion clampedDelta = Quaternion.RotateTowards(Quaternion.identity, fullDelta, maxAngleDeg);
+            Quaternion newRot = clampedDelta * shoulderBone.rotation;
+            if (IsFiniteQuaternion(newRot))
+            {
+                shoulderBone.rotation = newRot;
+                hasApplied = true;
+                lastWrittenRot = newRot;
+                lastDelta = clampedDelta;
+            }
+        }
+
+        private static float ComputePalmGripOffset(Transform hand, Transform middleProximal)
+        {
+            if (hand == null || middleProximal == null)
+                return 0.045f;
+
+            float dist = Vector3.Distance(hand.position, middleProximal.position);
+            if (!IsFinite(dist) || dist <= 1e-4f)
+                return 0.045f;
+
+            return Mathf.Clamp(dist * 0.55f, 0.03f, 0.065f);
+        }
+
+        private static MountVec3 ToMountVec3(Vector3 v)
+        {
+            return new MountVec3(v.x, v.y, v.z);
+        }
+
+        private static Vector3 ToUnityVec3(MountVec3 v)
+        {
+            return new Vector3(v.X, v.Y, v.Z);
         }
 
         private static Vector3 ComputeThighLocalDir(float sideSign, float thighFwdDeg, float thighAbdDeg)

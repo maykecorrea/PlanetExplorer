@@ -888,6 +888,7 @@ namespace PlanetDiscover.Presentation.Mounts
             }
 
             Vector3 seatWorldPos;
+            Vector3 clampedBoneDelta = Vector3.zero;
             if (_mountSeat != null)
             {
                 seatWorldPos = _mountSeat.position;
@@ -898,7 +899,6 @@ namespace PlanetDiscover.Presentation.Mounts
                     seatProfile.SeatLocalX,
                     seatProfile.SeatLocalY,
                     seatProfile.SeatLocalZ);
-                Vector3 clampedBoneDelta = Vector3.zero;
                 if (_hasSaddleTrackBone && _saddleTrackBone != null)
                 {
                     Vector3 curBoneInModel = _mountModelInstance.transform.InverseTransformPoint(_saddleTrackBone.position);
@@ -948,51 +948,67 @@ namespace PlanetDiscover.Presentation.Mounts
                 {
                     _riderOffsetPivot.position = seatWorldPos;
                 }
+            }
+            else
+            {
+                if (_fallbackHipsBone == null)
+                {
+                    CacheHeroAnimator();
+                }
 
+                if (_fallbackHipsBone != null)
+                {
+                    if (!_hasFallbackHipsSavedPose)
+                    {
+                        _fallbackSavedHipsLocalPos = _fallbackHipsBone.localPosition;
+                        _fallbackSavedHipsLocalRot = _fallbackHipsBone.localRotation;
+                        _hasFallbackHipsSavedPose = true;
+                    }
+
+                    Quaternion baseRot;
+                    if (_heroAnimator != null && !_heroAnimator.enabled && _fallbackHipsBone.parent != null)
+                    {
+                        baseRot = _fallbackHipsBone.parent.rotation * _fallbackSavedHipsLocalRot;
+                    }
+                    else if (_hasAppliedFallbackHipsRot && Quaternion.Angle(_fallbackHipsBone.rotation, _fallbackLastWrittenRot) < 0.01f)
+                    {
+                        baseRot = Quaternion.Inverse(_fallbackLastAppliedWorldRotDelta) * _fallbackHipsBone.rotation;
+                    }
+                    else
+                    {
+                        baseRot = _fallbackHipsBone.rotation;
+                    }
+
+                    Quaternion worldTiltYawDelta = seatWorldRot * Quaternion.Inverse(transform.rotation);
+                    Quaternion targetRot = worldTiltYawDelta * baseRot;
+                    _fallbackHipsBone.rotation = targetRot;
+                    _fallbackLastWrittenRot = targetRot;
+                    _fallbackLastAppliedWorldRotDelta = worldTiltYawDelta;
+                    _hasAppliedFallbackHipsRot = true;
+
+                    if (IsFiniteVector(hipsWorldPos))
+                    {
+                        _fallbackHipsBone.position = hipsWorldPos;
+                        _hasFallbackHipsPos = true;
+                    }
+                }
+            }
+
+            ApplyRiderHandGripIk(seatProfile, clampedBoneDelta);
+        }
+
+        private void ApplyRiderHandGripIk(MountSeatProfile seatProfile, Vector3 clampedBoneDelta)
+        {
+            if (_usedFallbackModel || _mountModelInstance == null || _heroAnim == null || seatProfile == null || !seatProfile.HasHandGripTargets)
+            {
                 return;
             }
 
-            if (_fallbackHipsBone == null)
-            {
-                CacheHeroAnimator();
-            }
-
-            if (_fallbackHipsBone != null)
-            {
-                if (!_hasFallbackHipsSavedPose)
-                {
-                    _fallbackSavedHipsLocalPos = _fallbackHipsBone.localPosition;
-                    _fallbackSavedHipsLocalRot = _fallbackHipsBone.localRotation;
-                    _hasFallbackHipsSavedPose = true;
-                }
-
-                Quaternion baseRot;
-                if (_heroAnimator != null && !_heroAnimator.enabled && _fallbackHipsBone.parent != null)
-                {
-                    baseRot = _fallbackHipsBone.parent.rotation * _fallbackSavedHipsLocalRot;
-                }
-                else if (_hasAppliedFallbackHipsRot && Quaternion.Angle(_fallbackHipsBone.rotation, _fallbackLastWrittenRot) < 0.01f)
-                {
-                    baseRot = Quaternion.Inverse(_fallbackLastAppliedWorldRotDelta) * _fallbackHipsBone.rotation;
-                }
-                else
-                {
-                    baseRot = _fallbackHipsBone.rotation;
-                }
-
-                Quaternion worldTiltYawDelta = seatWorldRot * Quaternion.Inverse(transform.rotation);
-                Quaternion targetRot = worldTiltYawDelta * baseRot;
-                _fallbackHipsBone.rotation = targetRot;
-                _fallbackLastWrittenRot = targetRot;
-                _fallbackLastAppliedWorldRotDelta = worldTiltYawDelta;
-                _hasAppliedFallbackHipsRot = true;
-
-                if (IsFiniteVector(hipsWorldPos))
-                {
-                    _fallbackHipsBone.position = hipsWorldPos;
-                    _hasFallbackHipsPos = true;
-                }
-            }
+            Vector3 leftGripLocal = new Vector3(-seatProfile.HandGripLocalX, seatProfile.HandGripLocalY, seatProfile.HandGripLocalZ) + clampedBoneDelta;
+            Vector3 rightGripLocal = new Vector3(seatProfile.HandGripLocalX, seatProfile.HandGripLocalY, seatProfile.HandGripLocalZ) + clampedBoneDelta;
+            Vector3 leftGripWorld = _mountModelInstance.transform.TransformPoint(leftGripLocal);
+            Vector3 rightGripWorld = _mountModelInstance.transform.TransformPoint(rightGripLocal);
+            _heroAnim.ApplyMountedHandGripIk(leftGripWorld, rightGripWorld);
         }
 
         private void EnsureRiderVisualWrapped()
