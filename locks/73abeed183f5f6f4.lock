@@ -1,0 +1,6 @@
+path=GUIA_DA_BIBLIOTECA.md
+agent=mira
+task=fix-conquest-unit-textures-and-attacks
+branch=agent/mira/fix-conquest-unit-textures-and-attacks
+since=2027-01-02T04:49:30Z
+expires=1798894170
