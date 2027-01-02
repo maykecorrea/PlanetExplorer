@@ -1,0 +1,6 @@
+path=Game/Assets/Scripts/Presentation/SquadBattle/TerraNovaRtsHudOverlay.cs
+agent=mira
+task=simplify-conquest-rts-top-hud
+branch=agent/mira/simplify-conquest-rts-top-hud
+since=2027-01-02T00:15:23Z
+expires=1798877723
