@@ -85,8 +85,8 @@ namespace PlanetDiscover.Presentation.UI
             _historicalTabRoot = null;
             _historicalInspectorHost = null;
 
-            // 1. Faixa unificada de compartimentos + 5 sub-abas históricas
-            root.Add(BuildInventoryCompartmentAndFilterRibbon(maxWidth: 0f, out _));
+            // 1. Faixa exclusiva das 5 sub-abas históricas (renderizada dentro de MISSÕES -> HISTÓRICOS)
+            root.Add(BuildHistoricalCategoryFilterRibbon());
 
             // 2. Painel exclusivo Histórico (obsidiana neutra + Rosa Astral #FF78C8 + Ouro Soberano #FFE285)
             var histRoot = new VisualElement { name = "historical_inventory_root" };

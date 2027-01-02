@@ -7,6 +7,8 @@ using PlanetDiscover.Core.Cosmos;
 using PlanetDiscover.Core.EclipsePerpetuo;
 using PlanetDiscover.Core.FendaDestrocos;
 using PlanetDiscover.Core.FerrumIX;
+using PlanetDiscover.Core.Items;
+using PlanetDiscover.Core.Localization;
 using PlanetDiscover.Core.MarDeNevoa;
 using PlanetDiscover.Core.MiragemDeVidro;
 using PlanetDiscover.Core.NoZero;
@@ -36,6 +38,8 @@ namespace PlanetDiscover.Presentation.UI
     public sealed partial class SplitCharacterModalPanel
     {
         public const string MissionsTabIconResource = "Textures/UI/Tabs/tab_missions_icon";
+        public const int MissionsHistoricalSubTabIndex = 5;
+        public const string MissionsHistoricalTabIconResource = "Textures/UI/Tabs/tab_historical_icon";
         public const string MissionsStylesheetResource = "UI/MissionsJournalTab";
         public const string MissionsBackdropResource = "Textures/UI/Missions/bg_missions_chronicle";
         public const string MissionsHeroBannerFrameResource = "Textures/UI/Missions/frame_missions_hero_banner";
@@ -248,6 +252,21 @@ namespace PlanetDiscover.Presentation.UI
                 _missionsToastLabel.style.display = DisplayStyle.Flex;
             }
             shell.Add(_missionsToastLabel);
+
+            if (_missionsSubTabIndex == MissionsHistoricalSubTabIndex)
+            {
+                var histHost = new VisualElement { name = "missions_historical_host" };
+                histHost.AddToClassList("pd-missions-historical-host");
+                histHost.style.flexDirection = FlexDirection.Column;
+                histHost.style.flexGrow = 1;
+                histHost.style.flexShrink = 1;
+                histHost.style.minWidth = 0;
+                histHost.style.minHeight = 0;
+                BuildHistoricalInventoryView(histHost);
+                shell.Add(histHost);
+                parent.Add(root);
+                return;
+            }
 
             // 4. CORPO ROLÁVEL (com respiro lateral contra a barra de rolagem)
             var scroll = new ScrollView(ScrollViewMode.Vertical) { name = "missions_journal_scroll" };
@@ -471,13 +490,39 @@ namespace PlanetDiscover.Presentation.UI
             AddMissionsSubTab(bar, 2, "◇ SECUNDÁRIAS", readySides, isLast: false);
             AddMissionsSubTab(bar, 3, "TRIPULAÇÃO", unwatchedScenes, isLast: false,
                 badgeOverride: unwatchedScenes == 1 ? "1 NOVA" : $"{unwatchedScenes} NOVAS");
-            AddMissionsSubTab(bar, 4, "★ COSMOS & MUNDOS", cosmosReady, isLast: true,
+            AddMissionsSubTab(bar, 4, "★ COSMOS & MUNDOS", cosmosReady, isLast: false,
                 badgeOverride: cosmosReady == 1 ? "1 ATIVO" : $"{cosmosReady} ATIVOS");
+
+            var histInv = _inventory ?? s?.Inventory;
+            int histTotalUnits = histInv != null ? histInv.TotalHistoricalItemQuantity : 0;
+            var lang = UiLang;
+            bool markPreLocalized = lang != GameLanguage.BR;
+            AddMissionsSubTab(
+                bar,
+                MissionsHistoricalSubTabIndex,
+                HistoricalInventoryLocalization.GetHistoricalCompartmentLabel(lang),
+                histTotalUnits,
+                isLast: true,
+                badgeOverride: histTotalUnits.ToString(),
+                iconResource: MissionsHistoricalTabIconResource,
+                preLocalized: markPreLocalized,
+                isHistorical: true,
+                alwaysShowBadge: true);
 
             return bar;
         }
 
-        private void AddMissionsSubTab(VisualElement bar, int idx, string label, int readyCount, bool isLast, string badgeOverride = null)
+        private void AddMissionsSubTab(
+            VisualElement bar,
+            int idx,
+            string label,
+            int readyCount,
+            bool isLast,
+            string badgeOverride = null,
+            string iconResource = null,
+            bool preLocalized = false,
+            bool isHistorical = false,
+            bool alwaysShowBadge = false)
         {
             bool active = _missionsSubTabIndex == idx;
             var btn = new Button(() =>
@@ -490,21 +535,58 @@ namespace PlanetDiscover.Presentation.UI
                 name = $"missions_subtab_{idx}",
                 text = ""
             };
+            if (isHistorical)
+            {
+                btn.tooltip = HistoricalInventoryLocalization.GetHistoricalCompartmentTooltip(UiLang);
+            }
+            if (preLocalized) btn.userData = PreLocalizedText.Marker;
             btn.AddToClassList("pd-missions-subtab-btn");
             if (active) btn.AddToClassList("pd-missions-subtab-btn-active");
+            if (isHistorical)
+            {
+                btn.AddToClassList("pd-missions-subtab-btn-historical");
+                if (active) btn.AddToClassList("pd-missions-subtab-btn-historical-active");
+            }
             if (isLast) btn.style.marginRight = 0;
+
+            if (!string.IsNullOrEmpty(iconResource))
+            {
+                var iconTex = LoadMissionsArt(iconResource);
+                if (iconTex != null)
+                {
+                    var iconEl = new VisualElement
+                    {
+                        name = isHistorical ? "inv_comp_historical_icon" : $"missions_subtab_icon_{idx}",
+                        pickingMode = PickingMode.Ignore
+                    };
+                    iconEl.AddToClassList("pd-missions-subtab-icon");
+                    iconEl.style.backgroundImage = new StyleBackground(iconTex);
+                    btn.Add(iconEl);
+                }
+            }
 
             var lbl = new Label(label) { pickingMode = PickingMode.Ignore };
             lbl.AddToClassList("pd-missions-subtab-label");
+            if (preLocalized) lbl.userData = PreLocalizedText.Marker;
             btn.Add(lbl);
 
-            if (readyCount > 0)
+            if (readyCount > 0 || alwaysShowBadge)
             {
                 string badgeText = !string.IsNullOrEmpty(badgeOverride)
                     ? badgeOverride
                     : (readyCount == 1 ? "PRONTA!" : $"{readyCount} PRONTAS!");
                 var badge = new Label(badgeText) { pickingMode = PickingMode.Ignore };
-                badge.AddToClassList("pd-missions-ready-badge");
+                if (isHistorical)
+                {
+                    badge.name = "inv_comp_historical_badge";
+                    badge.AddToClassList("pd-missions-hist-badge");
+                    if (active) badge.AddToClassList("pd-missions-hist-badge-active");
+                }
+                else
+                {
+                    badge.AddToClassList("pd-missions-ready-badge");
+                }
+                if (preLocalized) badge.userData = PreLocalizedText.Marker;
                 btn.Add(badge);
             }
 
