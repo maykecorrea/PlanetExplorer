@@ -1,0 +1,6 @@
+path=Game/Assets/Scripts/Presentation/Environment/KharDunPhase1Skyline.cs
+agent=pulsar
+task=adicionar-colisao-solida-corrimao
+branch=agent/pulsar/adicionar-colisao-solida-corrimao
+since=2027-01-02T07:45:56Z
+expires=1798904756
