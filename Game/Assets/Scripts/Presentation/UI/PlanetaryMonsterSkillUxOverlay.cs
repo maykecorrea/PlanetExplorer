@@ -3108,7 +3108,7 @@ namespace PlanetDiscover.Presentation.UI
 
         public void EnsureMounted(Transform parentOrNull = null)
         {
-            if (_docGo != null && _root != null)
+            if (IsMounted)
                 return;
 
             Dispose();

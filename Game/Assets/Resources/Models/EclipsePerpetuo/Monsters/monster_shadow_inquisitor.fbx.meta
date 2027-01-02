@@ -33,7 +33,7 @@ ModelImporter:
     clipAnimations:
     - serializedVersion: 16
       name: Idle
-      takeName: Esqueleto.001|Esqueleto.001|Idle
+      takeName: Esqueleto.001|Idle
       internalID: 9221296317015939434
       firstFrame: 0
       lastFrame: 30
@@ -62,7 +62,7 @@ ModelImporter:
       additiveReferencePoseFrame: 0
     - serializedVersion: 16
       name: Walk
-      takeName: Esqueleto.001|Esqueleto.001|Walk
+      takeName: Esqueleto.001|Walk
       internalID: -3054743976720198709
       firstFrame: 0
       lastFrame: 24
@@ -91,7 +91,7 @@ ModelImporter:
       additiveReferencePoseFrame: 0
     - serializedVersion: 16
       name: Attack
-      takeName: Esqueleto.001|Esqueleto.001|Attack
+      takeName: Esqueleto.001|Attack
       internalID: 2977562773862583980
       firstFrame: 0
       lastFrame: 28
@@ -120,7 +120,7 @@ ModelImporter:
       additiveReferencePoseFrame: 0
     - serializedVersion: 16
       name: Skill
-      takeName: Esqueleto.001|Esqueleto.001|Skill
+      takeName: Esqueleto.001|Skill
       internalID: -4655069242669281744
       firstFrame: 0
       lastFrame: 36
@@ -149,7 +149,7 @@ ModelImporter:
       additiveReferencePoseFrame: 0
     - serializedVersion: 16
       name: Hit
-      takeName: Esqueleto.001|Esqueleto.001|Hit
+      takeName: Esqueleto.001|Hit
       internalID: -6384907455258861860
       firstFrame: 0
       lastFrame: 16
@@ -178,7 +178,7 @@ ModelImporter:
       additiveReferencePoseFrame: 0
     - serializedVersion: 16
       name: Death
-      takeName: Esqueleto.001|Esqueleto.001|Death
+      takeName: Esqueleto.001|Death
       internalID: -1903453897081097050
       firstFrame: 0
       lastFrame: 42

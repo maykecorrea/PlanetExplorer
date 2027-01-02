@@ -27,6 +27,9 @@ namespace PlanetDiscover.Presentation
         public float CurrentSpeed => _speed;
         public bool IsSkillActive => _skillActive;
         public MonsterSkillChoreographyKind ActiveSkillChoreography => _activeSkillKind;
+        public bool HasMeasuredBounds { get; private set; }
+        public float MeasuredHeight { get; private set; } = 1.6f;
+        public float MeasuredFootOffsetY { get; private set; }
         public float DeathDurationSeconds => _clipDurations[(int)CustomMonsterClip.Death] > 0.25f
             ? _clipDurations[(int)CustomMonsterClip.Death]
             : KharDunCustomMonsterClipRules.DefaultDeathDuration;
@@ -106,6 +109,21 @@ namespace PlanetDiscover.Presentation
 
             foreach (var tr in visual.GetComponentsInChildren<Transform>(true))
                 if (tr != null) tr.gameObject.isStatic = false;
+
+            if (HeroRuntimeSpawnAndLocomotion.TryComputeCharacterBounds(wrapper.transform, out Bounds trueBounds))
+            {
+                anim.HasMeasuredBounds = true;
+                anim.MeasuredHeight = Mathf.Max(0.8f, trueBounds.size.y);
+                anim.MeasuredFootOffsetY = wrapper.transform.position.y - trueBounds.min.y;
+
+                var col = wrapper.AddComponent<CapsuleCollider>();
+                col.isTrigger = true;
+                float radius = Mathf.Clamp(Mathf.Min(trueBounds.extents.x, trueBounds.extents.z), 0.35f, 2.0f);
+                col.radius = radius;
+                col.height = Mathf.Max(radius * 2f, trueBounds.size.y);
+                col.center = wrapper.transform.InverseTransformPoint(trueBounds.center);
+            }
+
             foreach (var smr in visual.GetComponentsInChildren<SkinnedMeshRenderer>(true))
             {
                 if (smr == null) continue;
@@ -115,16 +133,6 @@ namespace PlanetDiscover.Presentation
 
             anim.TryBuildPlayableGraph(visual, profile.ModelResourcePath);
             anim.CacheSkeletonBones(visual);
-
-            if (HeroRuntimeSpawnAndLocomotion.TryComputeCharacterBounds(wrapper.transform, out Bounds b))
-            {
-                var col = wrapper.AddComponent<CapsuleCollider>();
-                col.isTrigger = true;
-                float radius = Mathf.Max(0.35f, Mathf.Min(b.extents.x, b.extents.z));
-                col.radius = radius;
-                col.height = Mathf.Max(radius * 2f, b.size.y);
-                col.center = wrapper.transform.InverseTransformPoint(b.center);
-            }
 
             return anim;
         }

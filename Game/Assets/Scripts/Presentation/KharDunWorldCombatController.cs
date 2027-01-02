@@ -561,7 +561,13 @@ namespace PlanetDiscover.Presentation
                 else if (rank == MonsterCombatRank.General) e.Radius = 0.70f;
                 e.Hp = e.MaxHp;
                 MonsterEmberGlow.AttachIfSupported(visual, species); // Colosso: ranhuras + coração pulsando e luz no peito (t535u)
-                if (HeroRuntimeSpawnAndLocomotion.TryComputeCharacterBounds(visual, out Bounds b))
+                var customAnimRef = e.CustomAnim ?? visual.GetComponent<KharDunCustomMonsterAnimator>() ?? visual.GetComponentInParent<KharDunCustomMonsterAnimator>();
+                if (customAnimRef != null && customAnimRef.HasMeasuredBounds)
+                {
+                    e.Height = Mathf.Max(isCrystalBeetleBrood ? 0.85f : 1.2f, customAnimRef.MeasuredHeight);
+                    e.FootOffsetY = customAnimRef.MeasuredFootOffsetY;
+                }
+                else if (HeroRuntimeSpawnAndLocomotion.TryComputeCharacterBounds(visual, out Bounds b))
                 {
                     e.Height = Mathf.Max(isCrystalBeetleBrood ? 0.85f : 1.2f, b.size.y);
                     e.FootOffsetY = visual.position.y - b.min.y;
@@ -3093,7 +3099,8 @@ namespace PlanetDiscover.Presentation
                 return;
             }
 
-            if (dist > e.AttackRange || !physicalLos)
+            bool attackLos = physicalLos || HasDirectAttackLineOfSight(e, myFeet, tp, tt);
+            if (dist > e.AttackRange || !attackLos)
             {
                 // Bote (gap-closer): alvo a até 4,5 m — somente se o corpo inteiro passar livre sem colidir em prop/quina
                 if (physicalLos
@@ -3112,7 +3119,7 @@ namespace PlanetDiscover.Presentation
                 {
                     chaseGoal = ChaseGoal(e, tp, out chaseStop); // slot do cerco
                 }
-                else if (!physicalLos && dist <= e.AttackRange + 2.2f)
+                else if (!attackLos && dist <= e.AttackRange + 2.2f)
                 {
                     chaseGoal = ComputeVantageGoalWhenBlocked(e, tp, out chaseStop); // flanqueia obstáculo no meio da sala
                 }
@@ -3483,7 +3490,7 @@ namespace PlanetDiscover.Presentation
                 MonsterSwingArcFx.Play(feet, dir, e.Height, e.CurrentMove, hitIndex, Mathf.Max(0, e.StrikeCounter - 1));
             }
             if (FlatDist(p, tp) > e.AttackRange + EnemyDodgeExtraMeters) return; // esquivou saindo do alcance
-            if (!HasFullBodyLineOfSight(e, feet, targetFeet, tt)) return; // parede/obstáculo no meio
+            if (!HasDirectAttackLineOfSight(e, feet, targetFeet, tt)) return; // parede/obstáculo no meio
             if (EnemyStrikeMissedByBlind(e)) return; // Blind: 50% de erro no golpe físico
 
             var unit = targetExtra ? extra : (targetPartner ? partner : Hero);

@@ -33,7 +33,7 @@ ModelImporter:
     clipAnimations:
     - serializedVersion: 16
       name: Idle
-      takeName: EclipseHollowKnight_Armature|EclipseHollowKnight_Armature|Idle
+      takeName: EclipseHollowKnight_Armature|Idle
       internalID: 469606231327486307
       firstFrame: 0
       lastFrame: 34
@@ -62,7 +62,7 @@ ModelImporter:
       additiveReferencePoseFrame: 0
     - serializedVersion: 16
       name: Walk
-      takeName: EclipseHollowKnight_Armature|EclipseHollowKnight_Armature|Walk
+      takeName: EclipseHollowKnight_Armature|Walk
       internalID: 1689431321149848206
       firstFrame: 0
       lastFrame: 24
@@ -91,7 +91,7 @@ ModelImporter:
       additiveReferencePoseFrame: 0
     - serializedVersion: 16
       name: Attack
-      takeName: Attack
+      takeName: EclipseHollowKnight_Armature|Attack
       internalID: -6113812253106243302
       firstFrame: 0
       lastFrame: 28
@@ -120,7 +120,7 @@ ModelImporter:
       additiveReferencePoseFrame: 0
     - serializedVersion: 16
       name: Skill
-      takeName: EclipseHollowKnight_Armature|EclipseHollowKnight_Armature|Skill
+      takeName: EclipseHollowKnight_Armature|Skill
       internalID: -6848598154347100805
       firstFrame: 0
       lastFrame: 34
@@ -149,7 +149,7 @@ ModelImporter:
       additiveReferencePoseFrame: 0
     - serializedVersion: 16
       name: Hit
-      takeName: EclipseHollowKnight_Armature|EclipseHollowKnight_Armature|Hit
+      takeName: EclipseHollowKnight_Armature|Hit
       internalID: -5242962860491392109
       firstFrame: 0
       lastFrame: 16
@@ -178,7 +178,7 @@ ModelImporter:
       additiveReferencePoseFrame: 0
     - serializedVersion: 16
       name: Death
-      takeName: EclipseHollowKnight_Armature|EclipseHollowKnight_Armature|Death
+      takeName: EclipseHollowKnight_Armature|Death
       internalID: 2943148843956105964
       firstFrame: 0
       lastFrame: 42
