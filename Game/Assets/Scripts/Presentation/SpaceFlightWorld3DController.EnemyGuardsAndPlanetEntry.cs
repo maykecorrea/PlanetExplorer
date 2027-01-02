@@ -205,6 +205,26 @@ namespace PlanetDiscover.Presentation
             "enemy_space_sniper"
         };
 
+        private static readonly string[] EnemyShipAlbedoSuffixes = { "_albedo", "_basecolor" };
+        private static readonly string[] EnemyShipNormalSuffixes = { "_normal" };
+        private static readonly string[] EnemyShipMetallicSuffixes = { "_metallic_smoothness", "_metallic" };
+        private static readonly string[] EnemyShipEmissiveSuffixes = { "_emissive" };
+
+        private readonly struct CachedEnemyPbrTexture
+        {
+            public readonly Texture2D Texture;
+            public readonly bool FromEnemiesFolder;
+
+            public CachedEnemyPbrTexture(Texture2D texture, bool fromEnemiesFolder)
+            {
+                Texture = texture;
+                FromEnemiesFolder = fromEnemiesFolder;
+            }
+        }
+
+        private readonly Dictionary<string, CachedEnemyPbrTexture> _enemyShipPbrTexCache = new Dictionary<string, CachedEnemyPbrTexture>(StringComparer.OrdinalIgnoreCase);
+        private readonly Dictionary<string, Material> _enemyShipPbrMatCache = new Dictionary<string, Material>(StringComparer.OrdinalIgnoreCase);
+
         private readonly List<EnemyGuardShip> _enemyGuards = new List<EnemyGuardShip>();
         private readonly List<SpaceLaserBolt> _activeLasers = new List<SpaceLaserBolt>();
         private readonly List<TransientSpaceVfx> _transientVfx = new List<TransientSpaceVfx>();
@@ -808,53 +828,118 @@ namespace PlanetDiscover.Presentation
             });
         }
 
-        private void ApplyShipPbrTextures(GameObject model, string texturePrefix)
+        private Texture2D LoadEnemyShipPbrTexture(string texturePrefix, string[] suffixes, out bool fromEnemiesFolder)
         {
-            if (model == null || string.IsNullOrEmpty(texturePrefix)) return;
+            fromEnemiesFolder = false;
+            if (string.IsNullOrEmpty(texturePrefix) || suffixes == null) return null;
 
-            Texture2D albedo = Resources.Load<Texture2D>($"Textures/Ships/{texturePrefix}_albedo")
-                            ?? Resources.Load<Texture2D>($"Textures/Ships/{texturePrefix}_basecolor");
-            Texture2D normal = Resources.Load<Texture2D>($"Textures/Ships/{texturePrefix}_normal");
-            Texture2D emissive = Resources.Load<Texture2D>($"Textures/Ships/{texturePrefix}_emissive");
-            Texture2D metallic = Resources.Load<Texture2D>($"Textures/Ships/{texturePrefix}_metallic");
+            for (int i = 0; i < suffixes.Length; i++)
+            {
+                string cacheKey = texturePrefix + suffixes[i];
+                if (_enemyShipPbrTexCache.TryGetValue(cacheKey, out var cached))
+                {
+                    if (cached.Texture != null)
+                    {
+                        fromEnemiesFolder = cached.FromEnemiesFolder;
+                        return cached.Texture;
+                    }
+                    continue;
+                }
 
-            var litShader = _litTemplate?.shader ?? Shader.Find("Universal Render Pipeline/Lit") ?? Shader.Find("Standard");
-            if (litShader == null) return;
+                Texture2D loaded = Resources.Load<Texture2D>($"Textures/Ships/{cacheKey}");
+                bool loadedFromEnemies = false;
+                if (loaded == null)
+                {
+                    loaded = Resources.Load<Texture2D>($"Textures/Ships/Enemies/{cacheKey}");
+                    loadedFromEnemies = loaded != null;
+                }
+                if (loaded != null && loadedFromEnemies)
+                    loaded.wrapMode = TextureWrapMode.Repeat;
 
-            var mat = new Material(litShader) { name = $"Mat_Ship_{texturePrefix}" };
-            if (albedo != null)
-            {
-                mat.SetTexture("_BaseMap", albedo);
-                mat.SetTexture("_MainTex", albedo);
-                mat.SetColor("_BaseColor", new Color(0.90f, 0.92f, 0.95f, 1f));
+                _enemyShipPbrTexCache[cacheKey] = new CachedEnemyPbrTexture(loaded, loadedFromEnemies);
+                if (loaded != null)
+                {
+                    fromEnemiesFolder = loadedFromEnemies;
+                    return loaded;
+                }
             }
-            else
+
+            return null;
+        }
+
+        private void ClearEnemyShipPbrCaches()
+        {
+            foreach (var kv in _enemyShipPbrMatCache)
             {
-                mat.SetColor("_BaseColor", new Color(0.76f, 0.82f, 0.90f, 1f));
+                if (kv.Value != null)
+                    SafeDestroy(kv.Value);
             }
-            if (normal != null)
+            _enemyShipPbrMatCache.Clear();
+            _enemyShipPbrTexCache.Clear();
+        }
+
+        private bool ApplyShipPbrTextures(GameObject model, string texturePrefix)
+        {
+            if (model == null || string.IsNullOrEmpty(texturePrefix)) return false;
+
+            Material mat;
+            if (!_enemyShipPbrMatCache.TryGetValue(texturePrefix, out mat) || mat == null)
             {
-                mat.SetTexture("_BumpMap", normal);
-                mat.SetFloat("_BumpScale", 0.78f);
-                mat.EnableKeyword("_NORMALMAP");
-            }
-            if (metallic != null)
-            {
-                mat.SetTexture("_MetallicGlossMap", metallic);
-                mat.EnableKeyword("_METALLICSPECGLOSSMAP");
-                mat.SetFloat("_Metallic", 0.90f);
-                mat.SetFloat("_Smoothness", 0.62f);
-            }
-            else
-            {
-                mat.SetFloat("_Metallic", 0.32f);
-                mat.SetFloat("_Smoothness", 0.56f);
-            }
-            if (emissive != null)
-            {
-                mat.SetTexture("_EmissionMap", emissive);
-                mat.EnableKeyword("_EMISSION");
-                mat.SetColor("_EmissionColor", Color.white * 0.65f);
+                bool albedoFromEnemies;
+                bool normalFromEnemies;
+                bool emissiveFromEnemies;
+                bool metallicFromEnemies;
+                Texture2D albedo = LoadEnemyShipPbrTexture(texturePrefix, EnemyShipAlbedoSuffixes, out albedoFromEnemies);
+                Texture2D normal = LoadEnemyShipPbrTexture(texturePrefix, EnemyShipNormalSuffixes, out normalFromEnemies);
+                Texture2D emissive = LoadEnemyShipPbrTexture(texturePrefix, EnemyShipEmissiveSuffixes, out emissiveFromEnemies);
+                Texture2D metallic = LoadEnemyShipPbrTexture(texturePrefix, EnemyShipMetallicSuffixes, out metallicFromEnemies);
+
+                if (albedo == null && normal == null && emissive == null && metallic == null)
+                    return false;
+
+                var litShader = _litTemplate?.shader ?? Shader.Find("Universal Render Pipeline/Lit") ?? Shader.Find("Standard");
+                if (litShader == null) return false;
+
+                bool fromEnemiesFolder = albedoFromEnemies || normalFromEnemies || emissiveFromEnemies || metallicFromEnemies;
+                mat = new Material(litShader) { name = $"Mat_Ship_{texturePrefix}" };
+                if (albedo != null)
+                {
+                    mat.SetTexture("_BaseMap", albedo);
+                    mat.SetTexture("_MainTex", albedo);
+                    mat.SetColor("_BaseColor", fromEnemiesFolder ? Color.white : new Color(0.90f, 0.92f, 0.95f, 1f));
+                }
+                else
+                {
+                    mat.SetColor("_BaseColor", new Color(0.76f, 0.82f, 0.90f, 1f));
+                }
+                if (normal != null)
+                {
+                    mat.SetTexture("_BumpMap", normal);
+                    mat.SetFloat("_BumpScale", 0.82f);
+                    mat.EnableKeyword("_NORMALMAP");
+                }
+                if (metallic != null)
+                {
+                    mat.SetTexture("_MetallicGlossMap", metallic);
+                    mat.EnableKeyword("_METALLICSPECGLOSSMAP");
+                    if (mat.HasProperty("_SmoothnessTextureChannel"))
+                        mat.SetFloat("_SmoothnessTextureChannel", 0f);
+                    mat.SetFloat("_Metallic", 0.90f);
+                    mat.SetFloat("_Smoothness", 0.64f);
+                }
+                else
+                {
+                    mat.SetFloat("_Metallic", 0.32f);
+                    mat.SetFloat("_Smoothness", 0.56f);
+                }
+                if (emissive != null)
+                {
+                    mat.SetTexture("_EmissionMap", emissive);
+                    mat.EnableKeyword("_EMISSION");
+                    mat.SetColor("_EmissionColor", Color.white * 0.65f);
+                }
+
+                _enemyShipPbrMatCache[texturePrefix] = mat;
             }
 
             var renderers = model.GetComponentsInChildren<Renderer>(true);
@@ -863,6 +948,7 @@ namespace PlanetDiscover.Presentation
                 if (renderers[i] != null)
                     renderers[i].sharedMaterial = mat;
             }
+            return renderers.Length > 0;
         }
 
         // Estado do interior mock de planeta (para planetas ainda sem mapa construído)
@@ -1089,6 +1175,9 @@ namespace PlanetDiscover.Presentation
                 string fallbackShipPath = isBoss
                     ? "Models/Ships/Enemies/enemy_leviathan_dreadnought"
                     : (variant == 1 ? "Models/Ships/Enemies/enemy_archon_cruiser" : "Models/Ships/Enemies/enemy_void_interceptor");
+                string fallbackTexPrefix = isBoss
+                    ? "enemy_leviathan_dreadnought"
+                    : (variant == 1 ? "enemy_archon_cruiser" : "enemy_void_interceptor");
                 resolvedShipKey = fallbackShipPath;
                 model = InstantiateSpacePropOrSmoothFallback(
                     fallbackShipPath,
@@ -1096,15 +1185,18 @@ namespace PlanetDiscover.Presentation
                     shipRoot.transform,
                     fitTargetRadius: visualScale,
                     secondaryResourcePath: "Models/SpaceProps/space_orbital_turret");
-                var mrList = model.GetComponentsInChildren<Renderer>(true);
-                if (mrList.Length > 0 && _litTemplate != null)
+                if (!ApplyShipPbrTextures(model, fallbackTexPrefix))
                 {
-                    var mat = new Material(_litTemplate);
-                    mat.SetColor("_BaseColor", isBoss ? new Color(0.95f, 0.24f, 0.55f) : new Color(0.86f, 0.22f, 0.24f));
-                    mat.EnableKeyword("_EMISSION");
-                    mat.SetColor("_EmissionColor", new Color(0.95f, 0.18f, 0.14f) * 0.75f);
-                    for (int ri = 0; ri < mrList.Length; ri++)
-                        mrList[ri].sharedMaterial = mat;
+                    var mrList = model.GetComponentsInChildren<Renderer>(true);
+                    if (mrList.Length > 0 && _litTemplate != null)
+                    {
+                        var mat = new Material(_litTemplate);
+                        mat.SetColor("_BaseColor", isBoss ? new Color(0.95f, 0.24f, 0.55f) : new Color(0.86f, 0.22f, 0.24f));
+                        mat.EnableKeyword("_EMISSION");
+                        mat.SetColor("_EmissionColor", new Color(0.95f, 0.18f, 0.14f) * 0.75f);
+                        for (int ri = 0; ri < mrList.Length; ri++)
+                            mrList[ri].sharedMaterial = mat;
+                    }
                 }
             }
 
@@ -5118,6 +5210,7 @@ namespace PlanetDiscover.Presentation
             }
             _lastSpaceExplosionSfxTime = -99f;
             _lastSpaceLaserSfxTime = -99f;
+            ClearEnemyShipPbrCaches();
         }
 
         private void ClearActiveLasers()

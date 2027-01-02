@@ -922,15 +922,6 @@ namespace PlanetDiscover.Core.Monsters
         {
             if (string.IsNullOrWhiteSpace(speciesId)) return null;
             string clean = speciesId.Trim();
-            if (string.Equals(clean, "monster_besouro_cristal_filhote", StringComparison.OrdinalIgnoreCase)
-                || string.Equals(clean, "monster_besouro_cristal_alfa", StringComparison.OrdinalIgnoreCase))
-                return "Textures/UI/Bestiary/monster_besouro_cristal";
-            if (string.Equals(clean, "khardun_crystal_scorpion", StringComparison.OrdinalIgnoreCase))
-                return "Textures/UI/Skills/Monsters/icon_ms_escorpiao_cauda_prisma";
-            if (string.Equals(clean, "khardun_garca_mecanica", StringComparison.OrdinalIgnoreCase))
-                return "Textures/UI/Skills/Monsters/icon_ms_garca_rasante_relojoeiro";
-            if (string.Equals(clean, "khardun_cavaleiro_espectral", StringComparison.OrdinalIgnoreCase))
-                return "Textures/UI/PlanetaryConquest/Units/creep_khardun_cavaleiro";
 
             var mb = StrategicMiniBossCatalog.GetBySpeciesId(clean);
             if (mb?.Species != null && !string.IsNullOrWhiteSpace(mb.Species.PortraitResourcePath))
