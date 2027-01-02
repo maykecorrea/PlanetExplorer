@@ -1,6 +1,0 @@
-path=Game/Assets/Scripts/Presentation/Mounts/MountHudOverlay.cs
-agent=altair
-task=hide-mount-buttons-inside-menus
-branch=agent/altair/hide-mount-buttons-inside-menus
-since=2027-01-02T04:55:52Z
-expires=1798894552
