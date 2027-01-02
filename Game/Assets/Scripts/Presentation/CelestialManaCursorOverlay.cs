@@ -29,6 +29,8 @@ namespace PlanetDiscover.Presentation
         public static bool PreviewForceVisible;
         /// <summary>Opcional em testes/capturas: força um modo visual específico (null = automático).</summary>
         public static CursorVisualMode? PreviewVisualMode;
+        /// <summary>Opcional em testes/capturas: se &gt;= 0, força o surto elétrico de clique (0–1).</summary>
+        public static float PreviewClickSurge = -1f;
 
         private Canvas _canvas;
         private RectTransform _cursorRt;
@@ -53,6 +55,8 @@ namespace PlanetDiscover.Presentation
         private CursorHoverKind _appliedHover = (CursorHoverKind)(-1);
         private CursorVisualMode _appliedVisualMode = (CursorVisualMode)(-1);
         private float _clickScale = 1f;
+        private float _clickSurge;
+        private bool _wasLeftHeld;
         private bool _hasContextualOverride;
         private Texture2D _overrideTex;
         private Vector2 _overrideHotspot;
@@ -160,7 +164,10 @@ namespace PlanetDiscover.Presentation
             PreviewVelocity = new Vector2(float.NaN, float.NaN);
             PreviewForceVisible = false;
             PreviewVisualMode = null;
+            PreviewClickSurge = -1f;
             if (Instance == null) return;
+            Instance._clickSurge = 0f;
+            Instance._wasLeftHeld = false;
             var go = Instance.gameObject;
             Instance = null;
             Object.DestroyImmediate(go);
@@ -304,9 +311,10 @@ namespace PlanetDiscover.Presentation
             _appliedVisualMode = mode;
 
             float display = GameCursorTheme.DisplaySizeForMode(mode);
-            float pad = GameCursorTheme.AuraPadding;
+            float pad = GameCursorTheme.PaddingForMode(mode);
             float size = GameCursorTheme.OverlaySize(display, pad);
             Vector2 tipUv = GameCursorTheme.TipUvForMode(mode);
+            bool isMenuElectric = GameCursorTheme.IsMenuElectricMode(mode);
 
             _tex = GameCursorTheme.LoadCursorTextureForMode(mode);
             if (_cursorImg != null)
@@ -329,6 +337,7 @@ namespace PlanetDiscover.Presentation
                 _mat.SetFloat("_Px", 1f / Mathf.Max(1f, display));
                 _mat.SetFloat("_SizePx", size);
                 _mat.SetColor("_Color", Color.white);
+                _mat.SetFloat("_MenuElectric", isMenuElectric ? 1f : 0f);
 
                 // Paleta harmônica da aura por contexto:
                 // Combate / Movimento = ciano/violeta celestial | Mão UI = ciano-safira etéreo (combina com a gema da luva) | Interação = ciano/ouro luminoso
@@ -444,6 +453,8 @@ namespace PlanetDiscover.Presentation
                 _mat.SetColor("_CoreColor", core);
                 _mat.SetColor("_AccentColor", accent);
                 _mat.SetFloat("_HoverKind", 0f);
+                _mat.SetFloat("_MenuElectric", 0f);
+                _mat.SetFloat("_ClickSurge", 0f);
             }
         }
 
@@ -574,6 +585,27 @@ namespace PlanetDiscover.Presentation
             if (_cursorRt != null)
                 _cursorRt.localScale = new Vector3(_clickScale, _clickScale, 1f);
 
+            // Surto elétrico de descarga ao clicar/segurar no modo menu (override contextual mantém 0).
+            bool activeOverride = _hasContextualOverride && _overrideTex != null;
+            bool isMenuElectric = !activeOverride && GameCursorTheme.IsMenuElectricMode(mode);
+            if (isMenuElectric)
+            {
+                if (leftHeld && !_wasLeftHeld)
+                {
+                    _clickSurge = 1f;
+                }
+                else
+                {
+                    float targetFloor = leftHeld ? 0.38f : 0f;
+                    _clickSurge = dt > 0f ? Mathf.MoveTowards(_clickSurge, targetFloor, dt * 2.4f) : targetFloor;
+                }
+            }
+            else
+            {
+                _clickSurge = dt > 0f ? Mathf.MoveTowards(_clickSurge, 0f, dt * 2.4f) : 0f;
+            }
+            _wasLeftHeld = leftHeld;
+
             // Teleporte (captura/teste): não herda velocidade nem rastro do salto.
             if (_hasLast && (pos - _lastPos).sqrMagnitude > 200f * 200f)
                 ClearTrail();
@@ -595,8 +627,12 @@ namespace PlanetDiscover.Presentation
 
             if (_mat != null)
             {
+                float effectiveSurge = activeOverride
+                    ? 0f
+                    : (PreviewClickSurge >= 0f ? Mathf.Clamp01(PreviewClickSurge) : _clickSurge);
                 _mat.SetFloat("_AnimTime", t);
                 _mat.SetVector("_Velocity", new Vector4(vel.x, vel.y, 0f, 0f));
+                _mat.SetFloat("_ClickSurge", effectiveSurge);
             }
 
             UpdateTrail(pos, vel, t, dt);

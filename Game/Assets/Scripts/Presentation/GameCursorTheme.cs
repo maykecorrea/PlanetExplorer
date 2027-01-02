@@ -79,6 +79,15 @@ namespace PlanetDiscover.Presentation
         /// <summary>Folga de cada lado para o halo, os fios e as estrelinhas.</summary>
         public const float AuraPadding = 44f;
         /// <summary>
+        /// Folga expandida de cada lado para ampliar o quad dos arcos elétricos que irradiam
+        /// atrás das manoplas de cursor nos menus (<see cref="CursorVisualMode.UiHand"/> e
+        /// <see cref="CursorVisualMode.UiHandGrab"/>), mantendo <see cref="AuraPadding"/> intacta
+        /// para o cursor de espada no mundo.
+        /// </summary>
+        public const float MenuAuraPadding = 76f;
+        public static bool IsMenuElectricMode(CursorVisualMode mode) => mode == CursorVisualMode.UiHand || mode == CursorVisualMode.UiHandGrab;
+        public static float PaddingForMode(CursorVisualMode mode) => IsMenuElectricMode(mode) ? MenuAuraPadding : AuraPadding;
+        /// <summary>
         /// Canvas do cursor por software / aura: o mesmo 32000 de
         /// <c>KharDunWorldCombatController.SoftwareCursorSortingOrder</c> (fix/modal-input-block).
         /// Acima do HUD uGUI (100), UI Toolkit (200), save (9960) e cutscene (9990). Máx. Unity: 32767.

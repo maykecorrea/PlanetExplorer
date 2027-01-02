@@ -1876,15 +1876,20 @@ namespace PlanetDiscover.Presentation.UI
             var p = ctx.painter2D;
             p.lineCap = LineCap.Round;
             Vector2 c = rect.center;
-            float rx = rect.width * 0.44f;
-            float ry = rect.height * 0.44f;
+            // Brilho energético horizontal estritamente contido na metade inferior da aba (sem vazar fora de rect)
+            float outerH = Mathf.Min(Mathf.Min(10f, rect.height * 0.40f), rect.width * 0.72f);
+            float outerHalf = Mathf.Max(0f, rect.width * 0.36f - outerH * 0.5f);
+            float outerY = rect.height - 0.5f - outerH * 0.5f;
+            p.lineWidth = outerH;
+            p.strokeColor = new Color(0.24f, 0.78f, 1.00f, 0.065f);
+            p.BeginPath(); p.MoveTo(new Vector2(c.x - outerHalf, outerY)); p.LineTo(new Vector2(c.x + outerHalf, outerY)); p.Stroke();
 
-            // Aura atmosférica radial suave sem retângulo duro (camadas concêntricas translúcidas)
-            p.fillColor = new Color(0.24f, 0.78f, 1.00f, 0.055f);
-            p.BeginPath(); p.Arc(c, Mathf.Min(rx, ry * 2.2f), 0f, 360f); p.Fill();
-
-            p.fillColor = new Color(0.36f, 0.86f, 1.00f, 0.050f);
-            p.BeginPath(); p.Arc(c, Mathf.Min(rx * 0.68f, ry * 1.45f), 0f, 360f); p.Fill();
+            float innerH = Mathf.Min(4f, rect.height * 0.20f);
+            float innerHalf = Mathf.Max(0f, rect.width * 0.25f - innerH * 0.5f);
+            float innerY = rect.height - 2.0f - innerH * 0.5f;
+            p.lineWidth = innerH;
+            p.strokeColor = new Color(0.36f, 0.86f, 1.00f, 0.085f);
+            p.BeginPath(); p.MoveTo(new Vector2(c.x - innerHalf, innerY)); p.LineTo(new Vector2(c.x + innerHalf, innerY)); p.Stroke();
 
             // Filamento energético ciano sutil na base da aba em foco
             float halfW = rect.width * 0.34f;
