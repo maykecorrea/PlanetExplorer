@@ -1,0 +1,6 @@
+path=Game/Assets/Scripts/Presentation/UI/UIThemeAndPanelManager.cs
+agent=mira
+task=clean-missions-layout-and-fix-claim
+branch=agent/mira/clean-missions-layout-and-fix-claim
+since=2027-01-02T02:34:50Z
+expires=1798886090
