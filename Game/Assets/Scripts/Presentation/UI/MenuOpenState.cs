@@ -42,6 +42,7 @@ namespace PlanetDiscover.Presentation.UI
         /// <summary>Chamado pelo UIThemeAndPanelManager em OpenExclusive/CloseAll.</summary>
         public static void ReportExclusivePanel(object owner, ExclusivePanelId id)
         {
+            if (id == ExclusivePanelId.None && _panelOwner != null && !ReferenceEquals(_panelOwner, owner)) return;
             _panelOwner = owner;
             _activePanel = id;
         }
@@ -53,6 +54,10 @@ namespace PlanetDiscover.Presentation.UI
             _panelOwner = null;
             _activePanel = ExclusivePanelId.None;
         }
+
+        // Play Mode sem domain reload: começa limpo (evita estado preso da sessão anterior).
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+        private static void ResetOnPlay() => ResetForTests();
 
         public static void ResetForTests()
         {

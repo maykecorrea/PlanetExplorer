@@ -1,6 +1,9 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.IO;
+using System.Text;
+using System.Text.RegularExpressions;
 using NUnit.Framework;
 using PlanetDiscover.Core;
 using PlanetDiscover.Core.Mounts;
@@ -87,6 +90,166 @@ namespace PlanetDiscover.Tests.EditMode
             {
                 missing.Add($"{label} (missing '{token}')");
             }
+        }
+
+        private static string StripCSharpComments(string src)
+        {
+            var sb = new StringBuilder(src.Length);
+            int i = 0;
+            while (i < src.Length)
+            {
+                char c = src[i];
+                if (c == '@' && i + 1 < src.Length && src[i + 1] == '"')
+                {
+                    sb.Append("@\"");
+                    i += 2;
+                    while (i < src.Length)
+                    {
+                        sb.Append(src[i]);
+                        if (src[i] == '"')
+                        {
+                            if (i + 1 < src.Length && src[i + 1] == '"')
+                            {
+                                sb.Append('"');
+                                i += 2;
+                                continue;
+                            }
+                            i++;
+                            break;
+                        }
+                        i++;
+                    }
+                    continue;
+                }
+
+                if (c == '"' || c == '\'')
+                {
+                    char quote = c;
+                    sb.Append(quote);
+                    i++;
+                    while (i < src.Length)
+                    {
+                        sb.Append(src[i]);
+                        if (src[i] == '\\' && i + 1 < src.Length)
+                        {
+                            sb.Append(src[i + 1]);
+                            i += 2;
+                            continue;
+                        }
+                        if (src[i] == quote)
+                        {
+                            i++;
+                            break;
+                        }
+                        i++;
+                    }
+                    continue;
+                }
+
+                if (c == '/' && i + 1 < src.Length && src[i + 1] == '/')
+                {
+                    i += 2;
+                    while (i < src.Length && src[i] != '\n')
+                    {
+                        i++;
+                    }
+                    continue;
+                }
+
+                if (c == '/' && i + 1 < src.Length && src[i + 1] == '*')
+                {
+                    i += 2;
+                    while (i + 1 < src.Length && !(src[i] == '*' && src[i + 1] == '/'))
+                    {
+                        i++;
+                    }
+                    i = Math.Min(src.Length, i + 2);
+                    continue;
+                }
+
+                sb.Append(c);
+                i++;
+            }
+            return sb.ToString();
+        }
+
+        private static string ExtractMethodBody(string codeNoComments, string methodSignaturePattern)
+        {
+            Match match = Regex.Match(codeNoComments, methodSignaturePattern, RegexOptions.CultureInvariant);
+            if (!match.Success)
+            {
+                return null;
+            }
+
+            int braceStart = codeNoComments.IndexOf('{', match.Index + match.Length - 1);
+            if (braceStart < 0)
+            {
+                return null;
+            }
+
+            int depth = 1;
+            int i = braceStart + 1;
+            while (i < codeNoComments.Length && depth > 0)
+            {
+                char c = codeNoComments[i];
+                if (c == '@' && i + 1 < codeNoComments.Length && codeNoComments[i + 1] == '"')
+                {
+                    i += 2;
+                    while (i < codeNoComments.Length)
+                    {
+                        if (codeNoComments[i] == '"')
+                        {
+                            if (i + 1 < codeNoComments.Length && codeNoComments[i + 1] == '"')
+                            {
+                                i += 2;
+                                continue;
+                            }
+                            i++;
+                            break;
+                        }
+                        i++;
+                    }
+                    continue;
+                }
+
+                if (c == '"' || c == '\'')
+                {
+                    char quote = c;
+                    i++;
+                    while (i < codeNoComments.Length)
+                    {
+                        if (codeNoComments[i] == '\\' && i + 1 < codeNoComments.Length)
+                        {
+                            i += 2;
+                            continue;
+                        }
+                        if (codeNoComments[i] == quote)
+                        {
+                            i++;
+                            break;
+                        }
+                        i++;
+                    }
+                    continue;
+                }
+
+                if (c == '{')
+                {
+                    depth++;
+                }
+                else if (c == '}')
+                {
+                    depth--;
+                    if (depth == 0)
+                    {
+                        return codeNoComments.Substring(braceStart + 1, i - braceStart - 1);
+                    }
+                }
+
+                i++;
+            }
+
+            return null;
         }
 
         [Test]
@@ -559,6 +722,121 @@ namespace PlanetDiscover.Tests.EditMode
             }
 
             Assert.IsEmpty(missing, "Mount combat lock source-wiring violations:\n" + string.Join("\n", missing));
+        }
+
+        [Test]
+        public void MountHudAndHotkeys_HideAndBlockInsideAllMenus_AndRenderBelowMenus()
+        {
+            string assetsRoot = ResolveGameAssetsRoot();
+            string scriptsRoot = Path.Combine(assetsRoot, "Scripts");
+            var issues = new List<string>();
+
+            string hudRel = "Presentation/Mounts/MountHudOverlay.cs";
+            string hudPath = Path.Combine(scriptsRoot, hudRel.Replace('/', Path.DirectorySeparatorChar));
+            if (!File.Exists(hudPath))
+            {
+                issues.Add($"{hudRel} (file missing)");
+            }
+            else
+            {
+                string hudCode = StripCSharpComments(File.ReadAllText(hudPath));
+
+                Match sortMatch = Regex.Match(
+                    hudCode,
+                    @"\bconst\s+int\s+CanvasSortingOrder\s*=\s*(-?\d+)\s*;",
+                    RegexOptions.CultureInvariant);
+                if (!sortMatch.Success)
+                {
+                    issues.Add($"{hudRel} (missing 'const int CanvasSortingOrder = <int>;')");
+                }
+                else
+                {
+                    int sortingOrder;
+                    if (!int.TryParse(sortMatch.Groups[1].Value, NumberStyles.Integer, CultureInfo.InvariantCulture, out sortingOrder))
+                    {
+                        issues.Add($"{hudRel} (failed to parse CanvasSortingOrder value '{sortMatch.Groups[1].Value}')");
+                    }
+                    else if (sortingOrder < 100 || sortingOrder >= 200)
+                    {
+                        issues.Add($"{hudRel} (CanvasSortingOrder={sortingOrder}; expected >= 100 and < 200 to stay below UIThemeAndPanelManager PanelSettings.sortingOrder = 200)");
+                    }
+                }
+
+                string[] hudTokens =
+                {
+                    "MenuOpenState.IsAnyFullMenuOpen",
+                    "UIInputBlocker.IsSoftMenuOpen",
+                    "LateUpdate",
+                    "_raycaster.enabled"
+                };
+                for (int i = 0; i < hudTokens.Length; i++)
+                {
+                    AssertContainsToken(issues, hudRel, hudCode, hudTokens[i]);
+                }
+
+                string[] clickHandlers =
+                {
+                    "OnMountButtonClicked",
+                    "OnModeButtonClicked",
+                    "OnEquipMountClicked",
+                    "TogglePopover"
+                };
+                for (int i = 0; i < clickHandlers.Length; i++)
+                {
+                    string handler = clickHandlers[i];
+                    string body = ExtractMethodBody(hudCode, @"\bvoid\s+" + Regex.Escape(handler) + @"\s*\([^)]*\)\s*\{");
+                    if (body == null)
+                    {
+                        issues.Add($"{hudRel} (method '{handler}' missing)");
+                    }
+                    else if (!Regex.IsMatch(body, @"\bShouldDisplayOverlay\s*\(\s*\)", RegexOptions.CultureInvariant))
+                    {
+                        issues.Add($"{hudRel} (method '{handler}' does not check ShouldDisplayOverlay())");
+                    }
+                }
+            }
+
+            string rigRel = "Presentation/Mounts/HeroMountRigController.cs";
+            string rigPath = Path.Combine(scriptsRoot, rigRel.Replace('/', Path.DirectorySeparatorChar));
+            if (!File.Exists(rigPath))
+            {
+                issues.Add($"{rigRel} (file missing)");
+            }
+            else
+            {
+                string rigCode = StripCSharpComments(File.ReadAllText(rigPath));
+                string hotkeyBody = ExtractMethodBody(rigCode, @"\bbool\s+IsHotkeyBlocked\s*\(\s*\)\s*\{");
+                if (hotkeyBody == null)
+                {
+                    issues.Add($"{rigRel} (method 'IsHotkeyBlocked' missing)");
+                }
+                else
+                {
+                    AssertContainsToken(issues, $"{rigRel}::IsHotkeyBlocked", hotkeyBody, "MenuOpenState.IsAnyFullMenuOpen");
+                    AssertContainsToken(issues, $"{rigRel}::IsHotkeyBlocked", hotkeyBody, "UIInputBlocker.IsSoftMenuOpen");
+                }
+            }
+
+            string menuStateRel = "Presentation/UI/MenuOpenState.cs";
+            string menuStatePath = Path.Combine(scriptsRoot, menuStateRel.Replace('/', Path.DirectorySeparatorChar));
+            if (!File.Exists(menuStatePath))
+            {
+                issues.Add($"{menuStateRel} (file missing)");
+            }
+            else
+            {
+                string menuStateCode = StripCSharpComments(File.ReadAllText(menuStatePath));
+                bool hasResetGuard = Regex.IsMatch(
+                    menuStateCode,
+                    @"RuntimeInitializeOnLoadMethod\s*\([^)]*SubsystemRegistration[^)]*\)[\s\S]{0,200}?ResetForTests\s*\(",
+                    RegexOptions.CultureInvariant);
+                if (!hasResetGuard)
+                {
+                    issues.Add($"{menuStateRel} (missing RuntimeInitializeOnLoadMethod(SubsystemRegistration) reset guard calling ResetForTests())");
+                }
+            }
+
+            Assert.IsEmpty(issues, "Mount HUD / menu-hide / hotkey-block guard violations:\n" + string.Join("\n", issues));
         }
     }
 }
