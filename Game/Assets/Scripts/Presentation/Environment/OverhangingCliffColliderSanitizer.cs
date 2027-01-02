@@ -101,7 +101,8 @@ namespace PlanetDiscover.Presentation.Environment
 
                 for (int b = 0; b < subBoxes.Length; b++)
                 {
-                    LocalColliderBoxSpec spec = subBoxes[b];
+                    float stripMinFracY = OverhangingCliffFootprintRules.GetStripMinFracY(profile, b);
+                    LocalColliderBoxSpec spec = OverhangingCliffFootprintRules.ApplyStripBaseElevation(subBoxes[b], stripMinFracY);
                     BoxCollider box = child.gameObject.AddComponent<BoxCollider>();
                     box.isTrigger = false;
                     box.center = new Vector3(spec.CenterX, spec.CenterY, spec.CenterZ);

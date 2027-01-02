@@ -1691,7 +1691,7 @@ namespace PlanetDiscover.Presentation.Environment
                 ("cliff_namaqualand_01", 46.2f, 27.2f,  178f, 1.9f, 1.6f, 1.7f),
                 ("cliff_namaqualand_02", 52.2f, 27.6f,  190f, 1.8f, 1.6f, 1.7f),
                 ("cliff_namaqualand_01", 12.2f, 25.8f,  152f, 1.8f, 1.5f, 1.7f),
-                ("cliff_namaqualand_02", 12.2f,  9.2f,  148f, 1.7f, 1.5f, 1.6f),
+                ("cliff_namaqualand_02", 10.8f,  8.2f,  146f, 1.40f, 1.48f, 1.45f),
                 ("cliff_namaqualand_01", 55.2f,  9.8f,  198f, 1.9f, 1.6f, 1.8f),
                 ("cliff_namaqualand_02", 61.2f, 12.8f,  212f, 1.8f, 1.6f, 1.7f),
             };

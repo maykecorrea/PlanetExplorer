@@ -118,6 +118,8 @@ namespace PlanetDiscover.Presentation
         private const float CliffLipMarginMeters = -0.35f;
         private const float MaxGroundedHeightAboveGrid = 0.65f;
 
+        private static bool IsSolidRockTypeIndex(int typeIndex) => typeIndex == 10 || typeIndex == 11;
+
         private bool ShouldFilterCenarioACliffs()
         {
             return Data != null && (
@@ -196,6 +198,11 @@ namespace PlanetDiscover.Presentation
                         mats[validCount++] = Matrix4x4.TRS(ins.Pos, Quaternion.Euler(tx, ins.Yaw, tz), Vector3.one * ins.Scale);
                         mn = Vector3.Min(mn, ins.Pos); mx = Vector3.Max(mx, ins.Pos);
                     }
+                    if (IsSolidRockTypeIndex(t) && ShouldFilterCenarioACliffs())
+                    {
+                        int keep = Mathf.Clamp(Mathf.RoundToInt(validCount * CenarioADeclutterDensityMultiplier), 0, validCount);
+                        validCount = keep;
+                    }
                     if (validCount == 0) continue;
                     if (validCount < mats.Length) Array.Resize(ref mats, validCount);
                     var b = new Bounds(); b.SetMinMax(mn - Vector3.one * 2.5f, mx + Vector3.one * 2.5f);
@@ -204,7 +211,7 @@ namespace PlanetDiscover.Presentation
                 _chunks[t] = chunks;
             }
             PrepareShrubs();
-            EnsureSolidRockColliders(perType, keepOut, hf);
+            EnsureSolidRockCollidersFromBuiltChunks();
         }
 
         private bool IsFrontierActive()
@@ -232,28 +239,12 @@ namespace PlanetDiscover.Presentation
         /// </summary>
         public int EnsureSolidRockColliders()
         {
-            if (Data == null || Types == null || Types.Length <= 10) return 0;
-            var perType = Decode(Data.bytes);
-            var keepOut = CollectCheckpointKeepOuts();
-            KharDunZoneAHeightField hf = ShouldFilterCenarioACliffs() ? KharDunZoneAHeightField.GetOrCreateShared() : null;
-            return EnsureSolidRockColliders(perType, keepOut, hf);
+            EnsureBuilt();
+            return EnsureSolidRockCollidersFromBuiltChunks();
         }
 
-        private List<Vector4> CollectCheckpointKeepOuts()
+        private int EnsureSolidRockCollidersFromBuiltChunks()
         {
-            var keepOut = new List<Vector4>();
-            foreach (var mono in FindObjectsByType<CheckpointMonolithVisual>(FindObjectsInactive.Include, FindObjectsSortMode.None))
-            {
-                if (mono == null || (gameObject.scene.IsValid() && mono.gameObject.scene != gameObject.scene)) continue;
-                var p = mono.transform.position;
-                keepOut.Add(new Vector4(p.x, p.z, CheckpointMonolithVisual.VegetationKeepOutRadius * CheckpointMonolithVisual.VegetationKeepOutRadius, 0f));
-            }
-            return keepOut;
-        }
-
-        private int EnsureSolidRockColliders(List<List<Instance>> perType, List<Vector4> keepOut, KharDunZoneAHeightField hf)
-        {
-            if (perType == null || Types == null) return 0;
             Transform existing = transform.Find(RockCollidersRootName);
             if (_rockCollidersRoot != null && existing == _rockCollidersRoot.transform)
                 return _rockCollidersRoot.transform.childCount;
@@ -262,50 +253,45 @@ namespace PlanetDiscover.Presentation
                 if (Application.isPlaying) Destroy(existing.gameObject);
                 else DestroyImmediate(existing.gameObject);
             }
+            if (_chunks == null || Types == null) return 0;
 
             var root = new GameObject(RockCollidersRootName);
             root.transform.SetParent(transform, false);
             _rockCollidersRoot = root;
             int obstacleLayer = SolidWorldPropColliders.ObstacleLayerIndex;
-            bool frontierActive = IsFrontierActive();
             int count = 0;
 
-            for (int t = 10; t <= 11 && t < Types.Length && t < perType.Count; t++)
+            for (int t = 10; t <= 11 && t < Types.Length && t < _chunks.Length; t++)
             {
-                var list = perType[t];
-                for (int i = 0; i < list.Count; i++)
+                var list = _chunks[t];
+                if (list == null) continue;
+                for (int cIdx = 0; cIdx < list.Count; cIdx++)
                 {
-                    var ins = list[i];
-                    if (ins.Scale < SolidRockGroupMinScale) continue;
-                    if (IsBlockedByCliffXZ(ins.Pos.x, ins.Pos.z, hf)) continue;
-                    bool blocked = false;
-                    for (int k = 0; k < keepOut.Count && !blocked; k++)
+                    var c = list[cIdx];
+                    if (c == null || c.M == null) continue;
+                    for (int i = 0; i < c.M.Length; i++)
                     {
-                        float dx = ins.Pos.x - keepOut[k].x, dz = ins.Pos.z - keepOut[k].y;
-                        blocked = dx * dx + dz * dz < keepOut[k].z;
+                        Matrix4x4 m = c.M[i];
+                        float scale = ((Vector3)m.GetColumn(0)).magnitude;
+                        if (scale < SolidRockGroupMinScale) continue;
+                        Vector3 pos = m.GetColumn(3);
+                        Quaternion rot = m.rotation;
+
+                        var go = new GameObject($"RockGroupCol_{t}_{count}");
+                        go.transform.SetParent(root.transform, false);
+                        go.transform.position = pos;
+                        go.transform.rotation = rot;
+                        go.transform.localScale = Vector3.one * scale;
+                        if (obstacleLayer > 0) go.layer = obstacleLayer;
+
+                        // Corpo central da pedra (r=0,38..0,50 m no gerador MakeRockGroup); satélites rasteiros ficam pisáveis.
+                        var cap = go.AddComponent<CapsuleCollider>();
+                        cap.direction = 1;
+                        cap.radius = 0.42f;
+                        cap.height = 0.78f;
+                        cap.center = new Vector3(0f, 0.25f, 0f);
+                        count++;
                     }
-                    if (blocked) continue;
-
-                    float groundedY = ResolveGroundedY(ins.Pos.x, ins.Pos.z, ins.Pos.y, frontierActive);
-                    if (IsElevatedAboveTerrain(ins.Pos.x, ins.Pos.z, groundedY, hf)) continue;
-                    Vector3 pos = new Vector3(ins.Pos.x, groundedY, ins.Pos.z);
-                    float tx = Mathf.Clamp(ins.TiltX, -10f, 10f);
-                    float tz = Mathf.Clamp(ins.TiltZ, -10f, 10f);
-
-                    var go = new GameObject($"RockGroupCol_{t}_{i}");
-                    go.transform.SetParent(root.transform, false);
-                    go.transform.position = pos;
-                    go.transform.rotation = Quaternion.Euler(tx, ins.Yaw, tz);
-                    go.transform.localScale = Vector3.one * ins.Scale;
-                    if (obstacleLayer > 0) go.layer = obstacleLayer;
-
-                    // Corpo central da pedra (r=0,38..0,50 m no gerador MakeRockGroup); satélites rasteiros ficam pisáveis.
-                    var cap = go.AddComponent<CapsuleCollider>();
-                    cap.direction = 1;
-                    cap.radius = 0.42f;
-                    cap.height = 0.78f;
-                    cap.center = new Vector3(0f, 0.25f, 0f);
-                    count++;
                 }
             }
             return count;
@@ -379,7 +365,9 @@ namespace PlanetDiscover.Presentation
                     if (d > far) continue;
                     if (!GeometryUtility.TestPlanesAABB(_planes, c.Bounds)) continue;
                     float frac = d <= full ? 1f : Mathf.Lerp(1f, 0.25f, (d - full) / Mathf.Max(1f, far - full));
-                    int count = Mathf.Clamp(Mathf.RoundToInt(c.M.Length * frac * effDensity), 0, c.M.Length);
+                    int count = IsSolidRockTypeIndex(t)
+                        ? c.M.Length
+                        : Mathf.Clamp(Mathf.RoundToInt(c.M.Length * frac * effDensity), 0, c.M.Length);
                     rp.worldBounds = c.Bounds;
                     for (int start = 0; start < count; start += 1023)
                         Graphics.RenderMeshInstanced(rp, td.Mesh, 0, c.M, Mathf.Min(1023, count - start), start);
