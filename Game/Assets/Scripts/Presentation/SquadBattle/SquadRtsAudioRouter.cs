@@ -339,7 +339,6 @@ namespace PlanetDiscover.Presentation.SquadBattle
         private const float CooldownBuild = 0.35f;
         private const float CooldownUnitReady = 0.60f;
         private const float CooldownProgression = 0.25f;
-        private const float CooldownResourceDeposit = 1.20f;
         private const float CooldownPing = 0.22f;
         private const float CooldownWarning = 4.00f;
         private const float CooldownWaveSpawned = 3.00f;
@@ -442,7 +441,6 @@ namespace PlanetDiscover.Presentation.SquadBattle
         private float _lastStructureUpgradeStartedTime = float.NegativeInfinity;
         private float _lastStructureUpgradedTime = float.NegativeInfinity;
         private float _lastHeroRevivedTime = float.NegativeInfinity;
-        private float _lastResourceDepositTime = float.NegativeInfinity;
         private float _lastLightHitTime = float.NegativeInfinity;
         private float _lastHeavyHitTime = float.NegativeInfinity;
         private float _lastShieldHitTime = float.NegativeInfinity;
@@ -1217,7 +1215,9 @@ namespace PlanetDiscover.Presentation.SquadBattle
 
         public void PlayResourceDeposit()
         {
-            PlayThrottled(SquadSfxCategory.Progression, ResourceDepositPath, null, ref _lastResourceDepositTime, CooldownResourceDeposit, 0.45f, 0f);
+            // Silenciado: coletores entregando recursos nao devem tocar som repetitivo.
+            // Metodo, ResourceDepositPath e cq_resource_deposit.ogg sao preservados
+            // para manter compatibilidade com os guards do catalogo de 53 SFX de Conquista.
         }
 
         public void PlayMinimapPing()

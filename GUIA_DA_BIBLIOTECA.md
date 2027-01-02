@@ -1471,3 +1471,9 @@ Pasta: `Game/Assets/Scripts/Core/` e `Core/Story/`
 | :--- | :--- |
 | `Game/Assets/Scripts/Core/Items/HudNoticeLayoutRules.cs` (`+ .meta`, GUID `decffcdd4b194cffa96a5fcccbbdec06`) | Regras puro-Core de posicionamento limpo das notificações acima da barra de XP inferior esquerda (`y=98`, `x=18`, fundo translúcido obsidiana `alpha=0.36`, texto sem borda). |
 | `Game/Assets/Tests/EditMode/HudNoticeAboveXpBarTests.cs` (`+ .meta`, GUID `009b101bbe6d40b4b7875fc12b84257b`) | Testes EditMode puro-Core validando ancoragem acima do XP, transparência neutra e guardas estruturais em `KharDunSceneRuntimeController`, `CombatFloatingFeedbackController` e `CosmicMiniToastModal.uss`. |
+
+### Coleta de Recursos Silenciada no Conquista/RTS (2027-01-01)
+
+| Arquivo / Pasta | Papel |
+| :--- | :--- |
+| `Game/Assets/Tests/EditMode/ResourceGatherSfxSilencedGuardTests.cs` (`+ .meta`, GUID `55496bc6950644759516c7d944f620c5`) | Trava permanente EditMode puro-Core garantindo que `SquadRtsAudioRouter.PlayResourceDeposit()` permaneça silenciado (sem `CooldownResourceDeposit`/`_lastResourceDepositTime`), preservando o popup `+N`, `cq_resource_deposit.ogg` e o catálogo de 53 SFX. |
