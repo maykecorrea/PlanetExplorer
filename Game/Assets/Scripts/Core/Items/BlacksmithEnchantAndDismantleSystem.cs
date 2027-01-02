@@ -844,6 +844,20 @@ namespace PlanetDiscover.Core.Items
             ref int playerCrystalDust,
             string targetWeaponId)
         {
+            return LevelUpWeaponWithCrystalDust(
+                state, ref playerCrystalDust, targetWeaponId, UniqueWeaponScalingSystem.MaxCharacterLevel);
+        }
+
+        /// <summary>
+        /// Usa Pó de Estrela diretamente para subir 1 nível (+0 → +17) de qualquer arma/escudo,
+        /// escalando ATQ/MAG de Armas Únicas (Tier 6) conforme o nível atual do portador.
+        /// </summary>
+        public static BlacksmithUpgradeResult LevelUpWeaponWithCrystalDust(
+            WeaponEnchantProgressState state,
+            ref int playerCrystalDust,
+            string targetWeaponId,
+            int holderLevel)
+        {
             if (state == null || string.IsNullOrWhiteSpace(targetWeaponId))
                 return Fail("Selecione uma arma válida para evoluir com Pó de Estrela.");
 
@@ -878,6 +892,8 @@ namespace PlanetDiscover.Core.Items
             AddSymbolicTypeMasteryXp(state, kind, Math.Max(1, xpAwarded), rec.EnhanceLevel);
             int newMasteryLv = state.GetTypeMasteryLevel(kind);
 
+            int baseAtk = UniqueWeaponScalingSystem.ScaleIntBonus(targetDef, targetDef.BonusAtk, holderLevel);
+            int baseMag = UniqueWeaponScalingSystem.ScaleIntBonus(targetDef, targetDef.BonusMag, holderLevel);
             int runes = GetUnlockedRuneSlotsForEnhanceLevel(rec.EnhanceLevel);
             string auraLabel = GetAuraMilestoneUnlockedAtLevel(rec.EnhanceLevel);
             string runeTag = cost.UnlocksRuneSlotIndex > 0 ? $" ★ {cost.UnlocksRuneSlotIndex}ª RUNA LIBERADA!" : "";
@@ -894,10 +910,10 @@ namespace PlanetDiscover.Core.Items
                 UnlockedAuraLabel = auraLabel,
                 PreviousDamageBonusPct = GetDamageBonusMultiplier(prevLv) - 1.0f,
                 NewDamageBonusPct = GetDamageBonusMultiplier(rec.EnhanceLevel) - 1.0f,
-                PreviousEffectiveAtk = ComputeEffectiveWeaponStat(targetDef.BonusAtk, prevLv),
-                NewEffectiveAtk = ComputeEffectiveWeaponStat(targetDef.BonusAtk, rec.EnhanceLevel),
-                PreviousEffectiveMag = ComputeEffectiveWeaponStat(targetDef.BonusMag, prevLv),
-                NewEffectiveMag = ComputeEffectiveWeaponStat(targetDef.BonusMag, rec.EnhanceLevel),
+                PreviousEffectiveAtk = ComputeEffectiveWeaponStat(baseAtk, prevLv),
+                NewEffectiveAtk = ComputeEffectiveWeaponStat(baseAtk, rec.EnhanceLevel),
+                PreviousEffectiveMag = ComputeEffectiveWeaponStat(baseMag, prevLv),
+                NewEffectiveMag = ComputeEffectiveWeaponStat(baseMag, rec.EnhanceLevel),
                 PreviousTypeMasteryLevel = prevMasteryLv,
                 NewTypeMasteryLevel = newMasteryLv,
                 AppliedSuccessChance = 1.0f,
@@ -1031,7 +1047,8 @@ namespace PlanetDiscover.Core.Items
                 || sacDef.IsSellProtected
                 || sacDef.IsBossUnique
                 || BossUniqueItemRules.IsBossExclusive(sacDef)
-                || BossUniqueItemRules.IsBossExclusive(sacrificeWeaponId))
+                || BossUniqueItemRules.IsBossExclusive(sacrificeWeaponId)
+                || UniqueWeaponScalingSystem.IsDynamicUniqueWeapon(sacDef))
                 return Fail("Este item histórico/único não pode ser sacrificado.");
 
             int targetTier = Math.Max(1, Math.Min(6, (int)targetDef.RarityTier));
@@ -1109,6 +1126,28 @@ namespace PlanetDiscover.Core.Items
             double? forcedSuccessRoll = null,
             double? forcedRegressionRoll = null)
         {
+            return AttemptEnhanceLevelUp(
+                state, inventory, ref playerMetals, ref playerMinerals, ref playerCrystalDust,
+                targetWeaponId, rng, forcedSuccessRoll, forcedRegressionRoll,
+                UniqueWeaponScalingSystem.MaxCharacterLevel);
+        }
+
+        /// <summary>
+        /// Encantamento AAA simplificado (+0 → +17), escalando ATQ/MAG de Armas Únicas (Tier 6)
+        /// conforme o nível atual do portador (<paramref name="holderLevel"/>).
+        /// </summary>
+        public static BlacksmithUpgradeResult AttemptEnhanceLevelUp(
+            WeaponEnchantProgressState state,
+            InventorySystem inventory,
+            ref int playerMetals,
+            ref int playerMinerals,
+            ref int playerCrystalDust,
+            string targetWeaponId,
+            Random rng,
+            double? forcedSuccessRoll,
+            double? forcedRegressionRoll,
+            int holderLevel)
+        {
             if (state == null || inventory == null)
                 return Fail("Estado do Ferreiro ou inventário inválido.");
 
@@ -1123,6 +1162,9 @@ namespace PlanetDiscover.Core.Items
             var cost = GetUpgradeCost(targetWeaponId, rec.EnhanceLevel);
             if (cost == null)
                 return Fail($"{targetDef.Name} já está no nível máximo (+{MaxEnhanceLevel})!");
+
+            int baseAtk = UniqueWeaponScalingSystem.ScaleIntBonus(targetDef, targetDef.BonusAtk, holderLevel);
+            int baseMag = UniqueWeaponScalingSystem.ScaleIntBonus(targetDef, targetDef.BonusMag, holderLevel);
 
             if (playerCrystalDust < cost.CrystalDustCost)
                 return Fail($"Pó de Estrela insuficiente ({playerCrystalDust:N0}/{cost.CrystalDustCost:N0} necessários para +{cost.TargetLevel}).");
@@ -1174,10 +1216,10 @@ namespace PlanetDiscover.Core.Items
                     UnlockedAuraLabel = auraLabel,
                     PreviousDamageBonusPct = GetDamageBonusMultiplier(prevLv) - 1.0f,
                     NewDamageBonusPct = GetDamageBonusMultiplier(rec.EnhanceLevel) - 1.0f,
-                    PreviousEffectiveAtk = ComputeEffectiveWeaponStat(targetDef.BonusAtk, prevLv),
-                    NewEffectiveAtk = ComputeEffectiveWeaponStat(targetDef.BonusAtk, rec.EnhanceLevel),
-                    PreviousEffectiveMag = ComputeEffectiveWeaponStat(targetDef.BonusMag, prevLv),
-                    NewEffectiveMag = ComputeEffectiveWeaponStat(targetDef.BonusMag, rec.EnhanceLevel),
+                    PreviousEffectiveAtk = ComputeEffectiveWeaponStat(baseAtk, prevLv),
+                    NewEffectiveAtk = ComputeEffectiveWeaponStat(baseAtk, rec.EnhanceLevel),
+                    PreviousEffectiveMag = ComputeEffectiveWeaponStat(baseMag, prevLv),
+                    NewEffectiveMag = ComputeEffectiveWeaponStat(baseMag, rec.EnhanceLevel),
                     PreviousTypeMasteryLevel = prevMasteryLv,
                     NewTypeMasteryLevel = newMasteryLv,
                     AppliedSuccessChance = effectiveChance,
@@ -1215,10 +1257,10 @@ namespace PlanetDiscover.Core.Items
                     UnlockedRuneSlots = GetUnlockedRuneSlotsForEnhanceLevel(rec.EnhanceLevel),
                     PreviousDamageBonusPct = GetDamageBonusMultiplier(prevLv) - 1.0f,
                     NewDamageBonusPct = GetDamageBonusMultiplier(rec.EnhanceLevel) - 1.0f,
-                    PreviousEffectiveAtk = ComputeEffectiveWeaponStat(targetDef.BonusAtk, prevLv),
-                    NewEffectiveAtk = ComputeEffectiveWeaponStat(targetDef.BonusAtk, rec.EnhanceLevel),
-                    PreviousEffectiveMag = ComputeEffectiveWeaponStat(targetDef.BonusMag, prevLv),
-                    NewEffectiveMag = ComputeEffectiveWeaponStat(targetDef.BonusMag, rec.EnhanceLevel),
+                    PreviousEffectiveAtk = ComputeEffectiveWeaponStat(baseAtk, prevLv),
+                    NewEffectiveAtk = ComputeEffectiveWeaponStat(baseAtk, rec.EnhanceLevel),
+                    PreviousEffectiveMag = ComputeEffectiveWeaponStat(baseMag, prevLv),
+                    NewEffectiveMag = ComputeEffectiveWeaponStat(baseMag, rec.EnhanceLevel),
                     PreviousTypeMasteryLevel = prevMasteryLv,
                     NewTypeMasteryLevel = prevMasteryLv,
                     AppliedSuccessChance = effectiveChance,
@@ -1242,10 +1284,10 @@ namespace PlanetDiscover.Core.Items
                 UnlockedRuneSlots = GetUnlockedRuneSlotsForEnhanceLevel(rec.EnhanceLevel),
                 PreviousDamageBonusPct = GetDamageBonusMultiplier(prevLv) - 1.0f,
                 NewDamageBonusPct = GetDamageBonusMultiplier(rec.EnhanceLevel) - 1.0f,
-                PreviousEffectiveAtk = ComputeEffectiveWeaponStat(targetDef.BonusAtk, prevLv),
-                NewEffectiveAtk = ComputeEffectiveWeaponStat(targetDef.BonusAtk, rec.EnhanceLevel),
-                PreviousEffectiveMag = ComputeEffectiveWeaponStat(targetDef.BonusMag, prevLv),
-                NewEffectiveMag = ComputeEffectiveWeaponStat(targetDef.BonusMag, rec.EnhanceLevel),
+                PreviousEffectiveAtk = ComputeEffectiveWeaponStat(baseAtk, prevLv),
+                NewEffectiveAtk = ComputeEffectiveWeaponStat(baseAtk, rec.EnhanceLevel),
+                PreviousEffectiveMag = ComputeEffectiveWeaponStat(baseMag, prevLv),
+                NewEffectiveMag = ComputeEffectiveWeaponStat(baseMag, rec.EnhanceLevel),
                 PreviousTypeMasteryLevel = prevMasteryLv,
                 NewTypeMasteryLevel = prevMasteryLv,
                 AppliedSuccessChance = effectiveChance,
@@ -1279,6 +1321,11 @@ namespace PlanetDiscover.Core.Items
             if (def.IsStoryBound || HistoricalItemRules.IsHistorical(def))
             {
                 reason = $"{name} é um item histórico e não pode ser desmontado.";
+                return true;
+            }
+            if (UniqueWeaponScalingSystem.IsDynamicUniqueWeapon(def))
+            {
+                reason = $"{name} é uma Arma Única de Herói e não pode ser desmontada.";
                 return true;
             }
             if (def.IsSellProtected || HistoricalItemRules.IsProtected(def) || HistoricalItemRules.IsProtected(itemId))

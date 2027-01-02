@@ -1387,8 +1387,8 @@ namespace PlanetDiscover.Tests.EditMode
                 "eq_escudo_do_destino must be blocked from listing on the Global Market.");
             Assert.AreEqual("market.err.historical_or_pet", blockedShieldReason);
 
-            Assert.GreaterOrEqual(listableCount, 1986,
-                "Expected at least 1,986 listable Equipment items after EnsureAllSkillNecklacesLoaded().");
+            Assert.GreaterOrEqual(listableCount, 1978,
+                "Expected at least 1,978 listable Equipment items after EnsureAllSkillNecklacesLoaded() (8 more wpn_leg_* protected).");
             Assert.Greater(skillNecklaceCount, 0, "Expected lazy neck_* skill necklaces registered and swept.");
             Assert.Greater(bossUniqueEquipCount, 0, "Expected BossUnique equipment items registered and swept.");
 

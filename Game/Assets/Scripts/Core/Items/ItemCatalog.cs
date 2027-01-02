@@ -2063,11 +2063,14 @@ namespace PlanetDiscover.Core.Items
                 Weight = 0f,
                 RequiredLevel = 1,
                 GemSlots = 2,
-                BonusAtk = 14,
-                BonusMag = 8,
-                BonusDef = 4,
-                BonusSpeed = 2,
-                BonusCritChance = 0.05f,
+                BonusAtk = 108,
+                BonusMag = 68,
+                BonusDef = 20,
+                BonusSpeed = 4,
+                BonusStr = 6,
+                BonusInt = 4,
+                BonusCritChance = 0.15f,
+                BonusHitChance = 0.12f,
                 SpecialEffect = "Lâmina Real de ANU · +5% Crítico"
             });
             Add(new ItemDefinition

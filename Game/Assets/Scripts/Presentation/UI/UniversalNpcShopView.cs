@@ -2898,6 +2898,7 @@ namespace PlanetDiscover.Presentation.UI
                 : (_inspectorLastHeight > 80f ? _inspectorLastHeight : 540f);
 
             var compHero = ResolveComparisonHero();
+            int holderLevel = compHero != null ? compHero.Level : UniqueWeaponScalingSystem.MaxCharacterLevel;
             GameLanguage activeLang = LocalizationCatalog.ActiveLanguage;
             var rowDef = row?.Definition;
             EquipmentSlot effectiveCompareSlot = (rowDef != null && compHero != null && EquipmentManager.IsOneHandWeapon(rowDef))
@@ -2912,7 +2913,7 @@ namespace PlanetDiscover.Presentation.UI
                 : "no_cmp";
 
             string sizeBucket = $"{Mathf.RoundToInt(availW / 8f)}x{Mathf.RoundToInt(availH / 8f)}";
-            string key = (row == null ? "none" : GetRowKey(row)) + "|" + sizeBucket + "|" + (int)activeLang + "|" + eqCompareKey;
+            string key = (row == null ? "none" : GetRowKey(row)) + "|" + sizeBucket + "|" + (int)activeLang + "|" + eqCompareKey + "|lv" + holderLevel;
             if (key == _inspectorShownKey && _inspectorContent.childCount > 0) return;
             _inspectorShownKey = key;
             _inspectorContent.Clear();
@@ -2940,7 +2941,7 @@ namespace PlanetDiscover.Presentation.UI
             var inv = _sessionProvider?.Invoke()?.Inventory;
             int ownedQty = inv != null ? inv.GetCount(row.ItemId) : 0;
             var def = row.Definition;
-            var effectLines = BuildItemEffectLines(def);
+            var effectLines = BuildItemEffectLines(def, holderLevel);
             string displayName = ShopText.Data(row.DisplayName);
             displayName = BlacksmithEnchantAndDismantleSystem.FormatWeaponNameWithEnhance(displayName, _sessionProvider?.Invoke()?.WeaponEnchants, def);
             string descText = !string.IsNullOrEmpty(row.Description) ? ShopText.Data(row.Description) : string.Empty;
@@ -3359,6 +3360,9 @@ namespace PlanetDiscover.Presentation.UI
         }
 
         private static List<string> BuildItemEffectLines(ItemDefinition def)
+            => BuildItemEffectLines(def, UniqueWeaponScalingSystem.MaxCharacterLevel);
+
+        private static List<string> BuildItemEffectLines(ItemDefinition def, int holderLevel)
         {
             var parts = new List<string>();
             if (def == null) return parts;
@@ -3369,10 +3373,14 @@ namespace PlanetDiscover.Presentation.UI
                 int ctPct = def.CtBoost > 1f ? Mathf.RoundToInt(def.CtBoost) : Mathf.RoundToInt(def.CtBoost * 100f);
                 parts.Add(ShopText.EffectCt(ctPct));
             }
-            if (def.BonusAtk != 0) parts.Add(ShopText.StatAtk + " +" + def.BonusAtk);
-            if (def.BonusMag != 0) parts.Add(ShopText.StatMag + " +" + def.BonusMag);
-            if (def.BonusDef != 0) parts.Add(ShopText.StatDef + " +" + def.BonusDef);
-            if (def.BonusMDef != 0) parts.Add(ShopText.StatMDef + " +" + def.BonusMDef);
+            int bonusAtk = UniqueWeaponScalingSystem.ScaleIntBonus(def, def.BonusAtk, holderLevel);
+            int bonusMag = UniqueWeaponScalingSystem.ScaleIntBonus(def, def.BonusMag, holderLevel);
+            int bonusDef = UniqueWeaponScalingSystem.ScaleIntBonus(def, def.BonusDef, holderLevel);
+            int bonusMDef = UniqueWeaponScalingSystem.ScaleIntBonus(def, def.BonusMDef, holderLevel);
+            if (bonusAtk != 0) parts.Add(ShopText.StatAtk + " +" + bonusAtk);
+            if (bonusMag != 0) parts.Add(ShopText.StatMag + " +" + bonusMag);
+            if (bonusDef != 0) parts.Add(ShopText.StatDef + " +" + bonusDef);
+            if (bonusMDef != 0) parts.Add(ShopText.StatMDef + " +" + bonusMDef);
             if (def.GemSlots > 0) parts.Add(ShopText.EffectGemSlots(def.GemSlots));
             if (!string.IsNullOrEmpty(def.SpecialEffect)) parts.Add(ShopText.Data(def.SpecialEffect));
             var setPreview = ArmorSetEvaluator.BuildCandidatePreview(null, def);

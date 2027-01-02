@@ -765,68 +765,93 @@ namespace PlanetDiscover.Core.Items
         /// </summary>
         public static float ScoreItemForDestiny(ItemDefinition def, AutoLevelUpDestinyMode destiny, bool prefersMagic)
         {
+            return ScoreItemForDestiny(def, destiny, prefersMagic, UniqueWeaponScalingSystem.MaxCharacterLevel);
+        }
+
+        /// <summary>
+        /// Pontuação determinística de um equipamento segundo o destino de Auto Evolução do herói,
+        /// aplicando escalonamento dinâmico de Armas Únicas (Tier 6) conforme o nível do portador.
+        /// </summary>
+        public static float ScoreItemForDestiny(ItemDefinition def, AutoLevelUpDestinyMode destiny, bool prefersMagic, int holderLevel)
+        {
             if (def == null) return 0f;
+            int atk = UniqueWeaponScalingSystem.ScaleIntBonus(def, def.BonusAtk, holderLevel);
+            int mag = UniqueWeaponScalingSystem.ScaleIntBonus(def, def.BonusMag, holderLevel);
+            int bonusDef = UniqueWeaponScalingSystem.ScaleIntBonus(def, def.BonusDef, holderLevel);
+            int mDef = UniqueWeaponScalingSystem.ScaleIntBonus(def, def.BonusMDef, holderLevel);
+            int maxHp = UniqueWeaponScalingSystem.ScaleIntBonus(def, def.BonusMaxHp, holderLevel);
+            int maxMp = UniqueWeaponScalingSystem.ScaleIntBonus(def, def.BonusMaxMp, holderLevel);
+            int speed = UniqueWeaponScalingSystem.ScaleIntBonus(def, def.BonusSpeed, holderLevel);
+            int str = UniqueWeaponScalingSystem.ScaleIntBonus(def, def.BonusStr, holderLevel);
+            int intel = UniqueWeaponScalingSystem.ScaleIntBonus(def, def.BonusInt, holderLevel);
+            int dex = UniqueWeaponScalingSystem.ScaleIntBonus(def, def.BonusDex, holderLevel);
+            int sta = UniqueWeaponScalingSystem.ScaleIntBonus(def, def.BonusSta, holderLevel);
+            float crit = UniqueWeaponScalingSystem.ScaleFloatBonus(def, def.BonusCritChance, holderLevel);
+            float hit = UniqueWeaponScalingSystem.ScaleFloatBonus(def, def.BonusHitChance, holderLevel);
+            float atkSpd = UniqueWeaponScalingSystem.ScaleFloatBonus(def, def.BonusAttackSpeedPercent, holderLevel);
+            float elemRes = UniqueWeaponScalingSystem.ScaleFloatBonus(def, def.BonusElementalResistPercent, holderLevel);
+            float debuffRes = UniqueWeaponScalingSystem.ScaleFloatBonus(def, def.BonusDebuffResistPercent, holderLevel);
             float baseScore;
             switch (destiny)
             {
                 case AutoLevelUpDestinyMode.Aggressive:
-                    baseScore = def.BonusAtk * (prefersMagic ? 1.2f : 3.2f)
-                         + def.BonusMag * (prefersMagic ? 3.2f : 1.2f)
-                         + def.BonusDef * 1.0f
-                         + def.BonusMDef * 0.8f
-                         + def.BonusMaxHp * 0.25f
-                         + def.BonusMaxMp * 0.35f
-                         + def.BonusSpeed * 2.4f
-                         + def.BonusStr * (prefersMagic ? 0.6f : 2.2f)
-                         + def.BonusInt * (prefersMagic ? 2.2f : 0.6f)
-                         + def.BonusDex * 2.0f
-                         + def.BonusSta * 0.7f
-                         + def.BonusCritChance * 100f * 2.8f
-                         + def.BonusHitChance * 100f * 1.6f
+                    baseScore = atk * (prefersMagic ? 1.2f : 3.2f)
+                         + mag * (prefersMagic ? 3.2f : 1.2f)
+                         + bonusDef * 1.0f
+                         + mDef * 0.8f
+                         + maxHp * 0.25f
+                         + maxMp * 0.35f
+                         + speed * 2.4f
+                         + str * (prefersMagic ? 0.6f : 2.2f)
+                         + intel * (prefersMagic ? 2.2f : 0.6f)
+                         + dex * 2.0f
+                         + sta * 0.7f
+                         + crit * 100f * 2.8f
+                         + hit * 100f * 1.6f
                          + def.BonusRange * 6.0f
-                         + def.BonusAttackSpeedPercent * 100f * 2.4f
-                         + def.BonusElementalResistPercent * 100f * 0.8f
-                         + def.BonusDebuffResistPercent * 100f * 0.7f
+                         + atkSpd * 100f * 2.4f
+                         + elemRes * 100f * 0.8f
+                         + debuffRes * 100f * 0.7f
                          + def.BoostedSkillPowerBonusPercent * 100f * 2.2f;
                     break;
                 case AutoLevelUpDestinyMode.Defensive:
-                    baseScore = def.BonusAtk * 1.0f
-                         + def.BonusMag * 1.0f
-                         + def.BonusDef * 3.0f
-                         + def.BonusMDef * 2.6f
-                         + def.BonusMaxHp * 0.75f
-                         + def.BonusMaxMp * 0.65f
-                         + def.BonusSpeed * 1.6f
-                         + def.BonusStr * 0.6f
-                         + def.BonusInt * 0.8f
-                         + def.BonusDex * 0.9f
-                         + def.BonusSta * 2.6f
-                         + def.BonusCritChance * 100f * 0.8f
-                         + def.BonusHitChance * 100f * 0.9f
+                    baseScore = atk * 1.0f
+                         + mag * 1.0f
+                         + bonusDef * 3.0f
+                         + mDef * 2.6f
+                         + maxHp * 0.75f
+                         + maxMp * 0.65f
+                         + speed * 1.6f
+                         + str * 0.6f
+                         + intel * 0.8f
+                         + dex * 0.9f
+                         + sta * 2.6f
+                         + crit * 100f * 0.8f
+                         + hit * 100f * 0.9f
                          + def.BonusRange * 3.0f
-                         + def.BonusAttackSpeedPercent * 100f * 0.9f
-                         + def.BonusElementalResistPercent * 100f * 2.4f
-                         + def.BonusDebuffResistPercent * 100f * 2.2f
+                         + atkSpd * 100f * 0.9f
+                         + elemRes * 100f * 2.4f
+                         + debuffRes * 100f * 2.2f
                          + def.BoostedSkillPowerBonusPercent * 100f * 1.2f;
                     break;
                 default:
-                    baseScore = def.BonusAtk * 2.2f
-                         + def.BonusMag * 2.2f
-                         + def.BonusDef * 1.8f
-                         + def.BonusMDef * 1.6f
-                         + def.BonusMaxHp * 0.4f
-                         + def.BonusMaxMp * 0.5f
-                         + def.BonusSpeed * 2.5f
-                         + def.BonusStr * 1.5f
-                         + def.BonusInt * 1.5f
-                         + def.BonusDex * 1.5f
-                         + def.BonusSta * 1.5f
-                         + def.BonusCritChance * 100f * 1.8f
-                         + def.BonusHitChance * 100f * 1.3f
+                    baseScore = atk * 2.2f
+                         + mag * 2.2f
+                         + bonusDef * 1.8f
+                         + mDef * 1.6f
+                         + maxHp * 0.4f
+                         + maxMp * 0.5f
+                         + speed * 2.5f
+                         + str * 1.5f
+                         + intel * 1.5f
+                         + dex * 1.5f
+                         + sta * 1.5f
+                         + crit * 100f * 1.8f
+                         + hit * 100f * 1.3f
                          + def.BonusRange * 5.0f
-                         + def.BonusAttackSpeedPercent * 100f * 1.8f
-                         + def.BonusElementalResistPercent * 100f * 1.4f
-                         + def.BonusDebuffResistPercent * 100f * 1.2f
+                         + atkSpd * 100f * 1.8f
+                         + elemRes * 100f * 1.4f
+                         + debuffRes * 100f * 1.2f
                          + def.BoostedSkillPowerBonusPercent * 100f * 1.6f;
                     break;
             }
@@ -985,14 +1010,14 @@ namespace PlanetDiscover.Core.Items
 
                 string curId = GetEquippedItemId(unit, slot);
                 ItemDefinition curDef = ResolveItemDef(curId);
-                float curScore = curDef != null ? ScoreItemForDestiny(curDef, destiny, prefersMagic) : 0f;
+                float curScore = curDef != null ? ScoreItemForDestiny(curDef, destiny, prefersMagic, unit.Level) : 0f;
 
                 float offhandScoreIfTwoHandSwap = 0f;
                 if (slot == EquipmentSlot.Weapon && !string.IsNullOrEmpty(unit.EquippedShieldOrOffhandId))
                 {
                     var offDef = ResolveItemDef(unit.EquippedShieldOrOffhandId);
                     if (offDef != null)
-                        offhandScoreIfTwoHandSwap = ScoreItemForDestiny(offDef, destiny, prefersMagic);
+                        offhandScoreIfTwoHandSwap = ScoreItemForDestiny(offDef, destiny, prefersMagic, unit.Level);
                 }
 
                 candidateIds.Clear();
@@ -1005,8 +1030,8 @@ namespace PlanetDiscover.Core.Items
 
                 candidateIds.Sort((a, b) =>
                 {
-                    float sa = ScoreItemForDestiny(ResolveItemDef(a), destiny, prefersMagic);
-                    float sb = ScoreItemForDestiny(ResolveItemDef(b), destiny, prefersMagic);
+                    float sa = ScoreItemForDestiny(ResolveItemDef(a), destiny, prefersMagic, unit.Level);
+                    float sb = ScoreItemForDestiny(ResolveItemDef(b), destiny, prefersMagic, unit.Level);
                     return sb.CompareTo(sa);
                 });
 
@@ -1045,7 +1070,7 @@ namespace PlanetDiscover.Core.Items
                 if (candDef == null || candDef.Category != ItemCategory.Equipment) continue;
                 if (!CanEquipInSlot(unit, candDef, slot, out _)) continue;
 
-                float candScore = ScoreItemForDestiny(candDef, destiny, prefersMagic);
+                float candScore = ScoreItemForDestiny(candDef, destiny, prefersMagic, unit.Level);
                 if (candScore <= 0.5f) continue;
 
                 float baseline = curScore;
@@ -1083,7 +1108,7 @@ namespace PlanetDiscover.Core.Items
                 if (curDef != null && string.Equals(candDef.Id, curDef.Id, StringComparison.OrdinalIgnoreCase))
                     continue;
 
-                float candScore = ScoreItemForDestiny(candDef, destiny, prefersMagic);
+                float candScore = ScoreItemForDestiny(candDef, destiny, prefersMagic, unit.Level);
                 if (candScore <= 0.5f) continue;
                 if (candScore <= curScore + 0.5f) continue;
 

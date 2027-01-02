@@ -227,9 +227,9 @@ namespace PlanetDiscover.Tests
 
             var expected = new (string Profile, string Main, string Off)[]
             {
-                ("kael", "Models/Weapons/wpn_kael_asa_borboleta", null),
-                ("party_kael", "Models/Weapons/wpn_kael_asa_borboleta", null),
-                ("ally_kael_anu", "Models/Weapons/wpn_kael_asa_borboleta", null),
+                ("kael", "Models/Weapons/wpn_t4_espada_2m", null),
+                ("party_kael", "Models/Weapons/wpn_t4_espada_2m", null),
+                ("ally_kael_anu", "Models/Weapons/wpn_t4_espada_2m", null),
                 ("aelira", "Models/Weapons/wpn_t4_espada_2m", "Models/Weapons/eq_escudo_do_destino"),
                 ("party_aelira", "Models/Weapons/wpn_t4_espada_2m", "Models/Weapons/eq_escudo_do_destino"),
                 ("ally_aelira_anu", "Models/Weapons/wpn_t4_espada_2m", "Models/Weapons/eq_escudo_do_destino"),

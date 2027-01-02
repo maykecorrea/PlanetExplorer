@@ -4533,6 +4533,9 @@ namespace PlanetDiscover.Backend
 
             // Avança cronologicamente para o Capítulo III (Ferrum-IX) e garante Lições/Lendários/Classes desbloqueadas
             SynchronizeChronologicalStoryProgress(syncDestinyCrystalGems: false);
+            CombatUnitState aureliaUnit = PlayerSquad?.Find(IsAureliaSolisUnit) ?? ReserveSquad?.Find(IsAureliaSolisUnit);
+            if (aureliaUnit != null)
+                EnsureAureliaUniqueSolarLance(aureliaUnit);
 
             var sync = SyncDestinyCrystalGems();
             crystalNewlyGranted = sync != null && sync.Granted.Contains(PlanetDiscover.Core.VaelMora.VaelMoraIds.DestinyCrystalItemId);
@@ -4618,14 +4621,7 @@ namespace PlanetDiscover.Backend
 
         public void EnsureDanteUniqueRifle(CombatUnitState dante)
         {
-            if (dante == null) return;
-            string rifleId = PlanetDiscover.Core.FerrumIX.FerrumIXIds.DanteUniqueWeaponId;
-            if (ItemCatalog.Get(rifleId) == null) return;
-            if (string.IsNullOrEmpty(dante.EquippedWeaponId) && !dante.WeaponManuallyUnequipped)
-            {
-                dante.EquippedWeaponId = rifleId;
-                dante.EquippedShieldOrOffhandId = null;
-            }
+            TryEquipUniqueWeapon(dante, PlanetDiscover.Core.FerrumIX.FerrumIXIds.DanteUniqueWeaponId);
         }
 
         /// <summary>
@@ -4775,14 +4771,7 @@ namespace PlanetDiscover.Backend
 
         public void EnsureRheaUniqueWeapon(CombatUnitState rhea)
         {
-            if (rhea == null) return;
-            string weaponId = PlanetDiscover.Core.NoZero.NoZeroIds.RheaUniqueWeaponId;
-            if (ItemCatalog.Get(weaponId) == null) return;
-            if (string.IsNullOrEmpty(rhea.EquippedWeaponId) && !rhea.WeaponManuallyUnequipped)
-            {
-                rhea.EquippedWeaponId = weaponId;
-                rhea.EquippedShieldOrOffhandId = null;
-            }
+            TryEquipUniqueWeapon(rhea, PlanetDiscover.Core.NoZero.NoZeroIds.RheaUniqueWeaponId);
         }
 
         /// <summary>
@@ -4933,14 +4922,7 @@ namespace PlanetDiscover.Backend
 
         public void EnsureLucienUniqueWeapon(CombatUnitState lucien)
         {
-            if (lucien == null) return;
-            string weaponId = PlanetDiscover.Core.MiragemDeVidro.MiragemIds.LucienUniqueWeaponId;
-            if (ItemCatalog.Get(weaponId) == null) return;
-            if (string.IsNullOrEmpty(lucien.EquippedWeaponId) && !lucien.WeaponManuallyUnequipped)
-            {
-                lucien.EquippedWeaponId = weaponId;
-                lucien.EquippedShieldOrOffhandId = null;
-            }
+            TryEquipUniqueWeapon(lucien, PlanetDiscover.Core.MiragemDeVidro.MiragemIds.LucienUniqueWeaponId);
         }
 
         /// <summary>
@@ -5092,14 +5074,7 @@ namespace PlanetDiscover.Backend
 
         public void EnsureNyraUniqueWeapon(CombatUnitState nyra)
         {
-            if (nyra == null) return;
-            string weaponId = PlanetDiscover.Core.SelvaVyr.SelvaVyrIds.NyraUniqueWeaponId;
-            if (ItemCatalog.Get(weaponId) == null) return;
-            if (string.IsNullOrEmpty(nyra.EquippedWeaponId) && !nyra.WeaponManuallyUnequipped)
-            {
-                nyra.EquippedWeaponId = weaponId;
-                nyra.EquippedShieldOrOffhandId = null;
-            }
+            TryEquipUniqueWeapon(nyra, PlanetDiscover.Core.SelvaVyr.SelvaVyrIds.NyraUniqueWeaponId);
         }
 
         /// <summary>
@@ -5330,7 +5305,7 @@ namespace PlanetDiscover.Backend
                 selene.ArcanaClassId = classId;
                 AddUnitToSquadOrReserve(selene);
             }
-            EnsureUniqueWeaponIfEmpty(selene, weaponId);
+            TryEquipUniqueWeapon(selene, weaponId);
 
             var noxian = FindRosterUnit(PlanetDiscover.Core.EclipsePerpetuo.EclipsePerpetuoIds.NoxianPartyUnitId);
             if (noxian == null)
@@ -5345,7 +5320,6 @@ namespace PlanetDiscover.Backend
                 noxian.ArcanaClassId = classId;
                 AddUnitToSquadOrReserve(noxian);
             }
-            EnsureUniqueWeaponIfEmpty(noxian, weaponId);
 
             RegisterLegendaryRecruited(classId);
             Log("✦ Selene & Noxian Vaelor (Gêmeos da Anomalia) juntaram-se ao Esquadrão com o Orbe Astrolábio da Anomalia!");
@@ -5833,12 +5807,7 @@ namespace PlanetDiscover.Backend
 
         private void EnsureUniqueWeaponIfEmpty(CombatUnitState unit, string weaponId)
         {
-            if (unit == null || ItemCatalog.Get(weaponId) == null) return;
-            if (string.IsNullOrEmpty(unit.EquippedWeaponId) && !unit.WeaponManuallyUnequipped)
-            {
-                unit.EquippedWeaponId = weaponId;
-                unit.EquippedShieldOrOffhandId = null;
-            }
+            TryEquipUniqueWeapon(unit, weaponId);
         }
 
         private void AddUnitToSquadOrReserve(CombatUnitState unit)
@@ -9156,6 +9125,12 @@ namespace PlanetDiscover.Backend
             return res;
         }
 
+        private int ResolveForgeWeaponHolderLevel(string targetWeaponId)
+        {
+            CombatUnitState holder = FindUniqueWeaponHolder(targetWeaponId, null);
+            return holder != null ? holder.Level : UniqueWeaponScalingSystem.MaxCharacterLevel;
+        }
+
         /// <summary>
         /// Usa Pó de Estrela diretamente para subir 1 nível (+0 → +17) de uma arma/escudo,
         /// sincronizando a Maestria compartilhada do tipo (`WeaponKind`) e os bônus de combate do grupo.
@@ -9163,8 +9138,9 @@ namespace PlanetDiscover.Backend
         public BlacksmithUpgradeResult TryLevelUpWeaponWithCrystalDust(string targetWeaponId)
         {
             int dust = CrystalDust;
+            int holderLevel = ResolveForgeWeaponHolderLevel(targetWeaponId);
             var res = BlacksmithEnchantAndDismantleSystem.LevelUpWeaponWithCrystalDust(
-                WeaponEnchants, ref dust, targetWeaponId);
+                WeaponEnchants, ref dust, targetWeaponId, holderLevel);
             CrystalDust = dust;
             if (res.Ok)
             {
@@ -9282,9 +9258,10 @@ namespace PlanetDiscover.Backend
                 }
             }
 
+            int holderLevel = ResolveForgeWeaponHolderLevel(targetWeaponId);
             var res = BlacksmithEnchantAndDismantleSystem.AttemptEnhanceLevelUp(
                 WeaponEnchants, Inventory, ref ResourceMine.Metals, ref ResourceMine.Minerals, ref dust,
-                targetWeaponId, Rng, forcedSuccessRoll, forcedRegressionRoll);
+                targetWeaponId, Rng, forcedSuccessRoll, forcedRegressionRoll, holderLevel);
             CrystalDust = dust;
             if (res.Outcome == BlacksmithUpgradeOutcomeKind.Invalid)
             {
@@ -13293,13 +13270,15 @@ namespace PlanetDiscover.Backend
             if (IsAureliaSolisUnit(unit)) return AureliaUniqueLanceItemId;
 
             string cls = (unit.ArcanaClassId ?? unit.BaseLineageId ?? string.Empty).Trim().ToLowerInvariant();
+            string baseLin = (unit.BaseLineageId ?? string.Empty).Trim().ToLowerInvariant();
             string uid = (unit.UnitId ?? string.Empty).Trim().ToLowerInvariant();
             if (cls == "engenheiro_balistico" || uid == "party_dante" || uid == "dante_ferros") return "wpn_leg_engenheiro";
             if (cls == "quebradora_sistemas" || uid == "party_rhea" || uid == "rhea_voss") return "wpn_leg_quebradora";
             if (cls == "inquisidor_psionico" || uid == "party_lucien" || uid == "lucien_vey") return "wpn_leg_inquisidor";
             if (cls == "hibrida_draconica" || uid == "party_nyra" || uid == "nyra_astria") return "wpn_leg_hibrida";
             if (cls == "mercenario_dimensional" || uid == "party_kieran" || uid == "kieran_ashvale") return "wpn_leg_mercenario";
-            if (cls == "gemeos_anomalia" || cls == "gemea_celeste" || cls == "gemeo_abissal" || uid == "party_selene" || uid == "party_noxian" || uid == "selene_vaelor" || uid == "noxian_vaelor") return "wpn_leg_gemeos";
+            if (uid == "party_noxian" || uid == "noxian_vaelor" || baseLin == "gemeo_abissal" || cls == "gemeo_abissal") return null;
+            if (cls == "gemeos_anomalia" || cls == "gemea_celeste" || uid == "party_selene" || uid == "selene_vaelor") return "wpn_leg_gemeos";
             if (cls == "corsario_estelar" || uid == "party_darian" || uid == "darian_locke") return "wpn_leg_corsario";
             return null;
         }

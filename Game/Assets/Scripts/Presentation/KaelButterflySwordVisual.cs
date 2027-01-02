@@ -7,17 +7,15 @@ using UnityEngine;
 namespace PlanetDiscover.Presentation
 {
     /// <summary>
-    /// A lâmina-borboleta (ESPADA PRINCIPAL) é exclusiva do Kael. A Espada do Destino (wpn_espada_do_destino) é compartilhada
-    /// pelo protagonista e pelo aliado canônico do Slot PT 2 (Kael ou Aelira): só quando quem a empunha é o Kael ela aparece
-    /// com o modelo/ícone da borboleta. Em qualquer outro portador (Aelira, herói criado) e na mochila/loja, usa o visual
-    /// anterior (wpn_t4_espada_2m). Stats e encaixes do item não mudam.
+    /// Resolve o visual da Espada do Destino (wpn_espada_do_destino) para qualquer portador, incluindo Kael.
+    /// Kael agora empunha a lâmina alada canônica Corte Soberano / Espada do Destino (<c>Models/Weapons/wpn_t4_espada_2m</c>
+    /// e <c>Textures/UI/Items/wpn_espada_do_destino.png</c>, alinhada a <c>anu_corte_soberano.png</c>), sem override visual.
+    /// O arquivo <c>wpn_kael_asa_borboleta.fbx</c> permanece no disco para o teste de catálogo das 84 armas.
     /// </summary>
     public static class KaelButterflySwordVisual
     {
         public const string ButterflyModelPath = "Models/Weapons/wpn_kael_asa_borboleta";
         public const string ButterflyIconPath = "Textures/UI/Items/wpn_kael_asa_borboleta";
-
-        private static Texture2D _icon;
 
         public static bool IsSwordOfDestiny(string itemId) => DestinyCrystalGems.IsSwordOfDestiny(itemId);
 
@@ -38,25 +36,23 @@ namespace PlanetDiscover.Presentation
             return !protagonistIsFemale;
         }
 
-        /// <summary>Modelo da Espada do Destino para este portador; null se não houver override (usa o modelo padrão do item).</summary>
-        /// <summary>Como acima, consultando o gênero do protagonista só quando a arma é a Espada do Destino (evita Find* por chamada).</summary>
+        /// <summary>Sem override: retorna null para que Kael use o modelo canônico do item (wpn_t4_espada_2m).</summary>
         public static string ResolveModelOverride(string equippedWeaponId, CombatUnitState holder)
         {
             if (!IsSwordOfDestiny(equippedWeaponId) || holder == null) return null;
             return ResolveModelOverride(equippedWeaponId, holder, ProtagonistIsFemale());
         }
 
+        /// <summary>Sem override: retorna null para que Kael use o modelo canônico Corte Soberano / Espada do Destino (wpn_t4_espada_2m).</summary>
         public static string ResolveModelOverride(string equippedWeaponId, CombatUnitState holder, bool protagonistIsFemale)
         {
-            return IsSwordOfDestiny(equippedWeaponId) && IsKael(holder, protagonistIsFemale) ? ButterflyModelPath : null;
+            return null;
         }
 
-        /// <summary>Ícone da lâmina-borboleta quando a Espada do Destino é exibida como equipamento do Kael; null = ícone padrão.</summary>
+        /// <summary>Sem override: retorna null para usar o ícone canônico da Espada do Destino (wpn_espada_do_destino.png, alinhado a anu_corte_soberano.png).</summary>
         public static Texture2D ResolveIconOverride(string itemId, CombatUnitState holder, bool protagonistIsFemale)
         {
-            if (!IsSwordOfDestiny(itemId) || !IsKael(holder, protagonistIsFemale)) return null;
-            if (_icon == null) _icon = Resources.Load<Texture2D>(ButterflyIconPath);
-            return _icon;
+            return null;
         }
 
         /// <summary>Gênero do protagonista da sessão ativa (false = Kael quando não há sessão).</summary>

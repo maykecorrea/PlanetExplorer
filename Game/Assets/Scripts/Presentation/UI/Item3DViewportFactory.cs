@@ -807,7 +807,9 @@ namespace PlanetDiscover.Presentation.UI
 
             _titleLbl.text = def != null ? BlacksmithEnchantAndDismantleSystem.FormatWeaponNameWithEnhance(def.Name, enhanceLevel) : fallbackId;
             _titleLbl.style.color = _currentAccent;
-            _metaLbl.text = BuildMetaLine(def);
+            var holder = Item3DInspectionStage.UiHolderContext;
+            int holderLevel = holder != null ? holder.Level : UniqueWeaponScalingSystem.MaxCharacterLevel;
+            _metaLbl.text = BuildMetaLine(def, holderLevel);
             _descLbl.text = BuildFooterSummary(def);
             _stageImage.image = stage.StageTexture;
             // Tela cheia: reenquadra o item inteiro (zoom 1×, mantém yaw/pitch) para o formato real do palco.
@@ -1198,6 +1200,9 @@ namespace PlanetDiscover.Presentation.UI
         }
 
         private static string BuildMetaLine(ItemDefinition def)
+            => BuildMetaLine(def, UniqueWeaponScalingSystem.MaxCharacterLevel);
+
+        private static string BuildMetaLine(ItemDefinition def, int holderLevel)
         {
             if (def == null) return "Modelo 3D";
             string tierPart = def.IsHistorical
@@ -1207,10 +1212,14 @@ namespace PlanetDiscover.Presentation.UI
                 ? "0,0 kg · 0 espaços"
                 : $"{def.Weight:F1} kg";
             var parts = new List<string>(6) { tierPart, weightPart };
-            if (def.BonusAtk > 0) parts.Add($"ATQ +{def.BonusAtk}");
-            if (def.BonusMag > 0) parts.Add($"MAG +{def.BonusMag}");
-            if (def.BonusDef > 0) parts.Add($"DEF +{def.BonusDef}");
-            if (def.BonusMDef > 0) parts.Add($"DEF.M +{def.BonusMDef}");
+            int bonusAtk = UniqueWeaponScalingSystem.ScaleIntBonus(def, def.BonusAtk, holderLevel);
+            int bonusMag = UniqueWeaponScalingSystem.ScaleIntBonus(def, def.BonusMag, holderLevel);
+            int bonusDef = UniqueWeaponScalingSystem.ScaleIntBonus(def, def.BonusDef, holderLevel);
+            int bonusMDef = UniqueWeaponScalingSystem.ScaleIntBonus(def, def.BonusMDef, holderLevel);
+            if (bonusAtk > 0) parts.Add($"ATQ +{bonusAtk}");
+            if (bonusMag > 0) parts.Add($"MAG +{bonusMag}");
+            if (bonusDef > 0) parts.Add($"DEF +{bonusDef}");
+            if (bonusMDef > 0) parts.Add($"DEF.M +{bonusMDef}");
             return string.Join("  ·  ", parts);
         }
 
