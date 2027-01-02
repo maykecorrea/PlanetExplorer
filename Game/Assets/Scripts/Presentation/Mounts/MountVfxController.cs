@@ -21,6 +21,10 @@ namespace PlanetDiscover.Presentation.Mounts
         private const float ShowcaseMinWindSpeed = 0.35f;
         private const float MaxSafeHdrChannel = 1.40f;
         private const float MaxSafeQuadHdrChannel = 1.25f;
+        private const float ShockRingLifetimeSeconds = 0.28f;
+        private const float ShockRingShowcaseFadeStartDist = 0.85f;
+        private const float ShockRingShowcaseMaxDist = 1.65f;
+        private const float ShockRingMaxScaleMul = 1.60f;
 
         private const string VfxRootName = "MountVfxRoot";
 
@@ -126,6 +130,7 @@ namespace PlanetDiscover.Presentation.Mounts
         private Quaternion _baselineModelLocalRot = Quaternion.identity;
 
         private MountVfxStyle _activeStyle = MountVfxStyle.None;
+        private float _clock;
         private float _animPhase;
         private float _pulsePhase;
         private float _stepSpawnTimer;
@@ -160,6 +165,7 @@ namespace PlanetDiscover.Presentation.Mounts
         private MeshRenderer[] _thrusterCoreRenderers;
         private ParticleSystem _thrusterJetL;
         private ParticleSystem _thrusterJetR;
+        private Vector3 _shockRingSpawnLocalPos;
 
         // Ambient, ground wake, and speed slipstream particle systems
         private ParticleSystem _ambientAuraPs;
@@ -258,6 +264,7 @@ namespace PlanetDiscover.Presentation.Mounts
 
             _hasLastRootWorldPos = true;
             _lastRootWorldPos = _visualRoot.position;
+            _clock = 0f;
             _animPhase = 0f;
             _pulsePhase = 0f;
             _stepSpawnTimer = 0f;
@@ -379,6 +386,7 @@ namespace PlanetDiscover.Presentation.Mounts
                 rateScale *= 0.90f;
             }
 
+            _clock += safeDt;
             _animPhase += safeDt * baseFreq * rateScale;
             _pulsePhase += safeDt * Mathf.Max(0.25f, _profile.EmissivePulseSpeed);
 
@@ -460,6 +468,7 @@ namespace PlanetDiscover.Presentation.Mounts
             _thrusterCoreRenderers = null;
             _thrusterJetL = null;
             _thrusterJetR = null;
+            _shockRingSpawnLocalPos = Vector3.zero;
 
             _ambientAuraPs = null;
             _groundWakePs = null;
@@ -476,6 +485,7 @@ namespace PlanetDiscover.Presentation.Mounts
             _configured = false;
             _active = false;
             _showcaseWindSimulated = false;
+            _clock = 0f;
             _activeStyle = MountVfxStyle.None;
             _hasActiveSteppingPlatforms = false;
         }
@@ -712,11 +722,14 @@ namespace PlanetDiscover.Presentation.Mounts
 
         private void BuildThrusterPlumes()
         {
-            bool hasCustomNozzle = ResolveThrusterNozzleLayout(out float spreadX, out float plumeY, out float plumeZ);
+            bool hasCustomNozzle = ResolveThrusterNozzleLayout(
+                out float spreadX,
+                out float plumeY,
+                out float plumeZ,
+                out int nozzleCount,
+                out float shockOriginZ);
             float centerOffsetX = hasCustomNozzle && _hasModelBaseline ? _baselineModelLocalPos.x : 0f;
-
-            Vector3 leftPos = new Vector3(centerOffsetX - spreadX, plumeY, plumeZ);
-            Vector3 rightPos = new Vector3(centerOffsetX + spreadX, plumeY, plumeZ);
+            _shockRingSpawnLocalPos = new Vector3(centerOffsetX, plumeY, shockOriginZ);
 
             bool useWarmFlame = !_profile.IsHoverVehicle
                 && _profile.PrimaryColor.R >= 0.70f
@@ -732,18 +745,31 @@ namespace PlanetDiscover.Presentation.Mounts
                 Color.white,
                 118);
 
-            _thrusterCoreRenderers = new MeshRenderer[4];
-            _thrusterCoreRootL = CreateThrusterCore("ThrusterCore_L", leftPos, coreMesh, coreMat, _thrusterCoreRenderers, 0);
-            _thrusterCoreRootR = CreateThrusterCore("ThrusterCore_R", rightPos, coreMesh, coreMat, _thrusterCoreRenderers, 2);
-
             Material jetMat = CreateAdditiveMaterial(
                 "MountThrusterJetPsMat",
                 useWarmFlame ? MountVfxProfileCatalog.TexFlameWisp : MountVfxProfileCatalog.TexSoftGlow,
                 Color.white,
                 115);
 
-            _thrusterJetL = CreateThrusterParticleSystem("ThrusterJetPS_L", leftPos, jetMat);
-            _thrusterJetR = CreateThrusterParticleSystem("ThrusterJetPS_R", rightPos, jetMat);
+            if (nozzleCount <= 1)
+            {
+                Vector3 centerPos = new Vector3(centerOffsetX, plumeY, plumeZ);
+                _thrusterCoreRenderers = new MeshRenderer[2];
+                _thrusterCoreRootL = CreateThrusterCore("ThrusterCore_C", centerPos, coreMesh, coreMat, _thrusterCoreRenderers, 0);
+                _thrusterCoreRootR = null;
+                _thrusterJetL = CreateThrusterParticleSystem("ThrusterJetPS_C", centerPos, jetMat);
+                _thrusterJetR = null;
+            }
+            else
+            {
+                Vector3 leftPos = new Vector3(centerOffsetX - spreadX, plumeY, plumeZ);
+                Vector3 rightPos = new Vector3(centerOffsetX + spreadX, plumeY, plumeZ);
+                _thrusterCoreRenderers = new MeshRenderer[4];
+                _thrusterCoreRootL = CreateThrusterCore("ThrusterCore_L", leftPos, coreMesh, coreMat, _thrusterCoreRenderers, 0);
+                _thrusterCoreRootR = CreateThrusterCore("ThrusterCore_R", rightPos, coreMesh, coreMat, _thrusterCoreRenderers, 2);
+                _thrusterJetL = CreateThrusterParticleSystem("ThrusterJetPS_L", leftPos, jetMat);
+                _thrusterJetR = CreateThrusterParticleSystem("ThrusterJetPS_R", rightPos, jetMat);
+            }
 
             _thrusterShockMat = CreateAdditiveMaterial(
                 "MountThrusterShockMat",
@@ -766,7 +792,12 @@ namespace PlanetDiscover.Presentation.Mounts
             }
         }
 
-        private bool ResolveThrusterNozzleLayout(out float spreadX, out float plumeY, out float plumeZ)
+        private bool ResolveThrusterNozzleLayout(
+            out float spreadX,
+            out float plumeY,
+            out float plumeZ,
+            out int nozzleCount,
+            out float shockOriginZ)
         {
             string mountId = _definition != null ? _definition.Id : (_profile != null ? _profile.Id : null);
             float modelScale = (_modelInstance != null && _modelInstance.localScale.x > 0.01f)
@@ -780,6 +811,8 @@ namespace PlanetDiscover.Presentation.Mounts
                 spreadX = 0.222f * modelScale;
                 plumeY = offsetY + 0.620f * modelScale;
                 plumeZ = offsetZ - 1.62f * modelScale;
+                nozzleCount = 2;
+                shockOriginZ = Mathf.Min(plumeZ - 0.12f, _rearZ - 0.03f);
                 return true;
             }
 
@@ -788,26 +821,27 @@ namespace PlanetDiscover.Presentation.Mounts
                 spreadX = 0.170f * modelScale;
                 plumeY = offsetY + 0.479f * modelScale;
                 plumeZ = offsetZ - 1.35f * modelScale;
+                nozzleCount = 2;
+                shockOriginZ = Mathf.Min(plumeZ - 0.12f, _rearZ - 0.03f);
                 return true;
             }
 
             if (string.Equals(mountId, "mount_void_prism_drill", StringComparison.Ordinal))
             {
-                spreadX = 0.08f * modelScale;
-                plumeY = offsetY + 1.103f * modelScale;
-                plumeZ = offsetZ - 1.03f * modelScale;
+                spreadX = 0f;
+                plumeY = offsetY + 1.08f * modelScale;
+                plumeZ = offsetZ - 1.32f * modelScale;
+                nozzleCount = 1;
+                shockOriginZ = offsetZ - 1.72f * modelScale;
                 return true;
             }
 
             spreadX = Mathf.Clamp(_halfSpanX * 0.24f, 0.16f, 0.52f);
             plumeY = Mathf.Clamp(_minY + _heightY * 0.42f, 0.25f, 1.65f);
             plumeZ = _rearZ - 0.04f;
+            nozzleCount = 2;
+            shockOriginZ = _rearZ - 0.18f;
             return false;
-        }
-
-        private float ResolveThrusterShockOriginZ(bool hasCustomNozzle, float plumeZ)
-        {
-            return hasCustomNozzle ? plumeZ - 0.12f : _rearZ - 0.18f;
         }
 
         private Transform CreateThrusterCore(string name, Vector3 localPos, Mesh mesh, Material mat, MeshRenderer[] outRenderers, int startIdx)
@@ -1228,9 +1262,17 @@ namespace PlanetDiscover.Presentation.Mounts
             _antiGravLight.color = tinted;
             _antiGravLight.range = Mathf.Max(2.0f, _profile.AuraLightRange + flightBlend * 0.65f);
 
-            float pulseFactor = Mathf.Lerp(0.84f, 1.14f, pulseWave);
-            float activityBoost = Mathf.Lerp(0.78f, 1.08f, Mathf.Max(speedNorm, flightBlend * 0.6f));
-            _antiGravLight.intensity = Mathf.Clamp(_profile.AuraLightIntensity * pulseFactor * activityBoost, 0.15f, 2.2f);
+            if (_profile.IsHoverVehicle)
+            {
+                float pulseFactor = 1f + Mathf.Sin(_clock * 1.4f) * HoverVehicleMotionRules.LightPulseAmplitude;
+                _antiGravLight.intensity = Mathf.Clamp(_profile.AuraLightIntensity * pulseFactor, 0.15f, 2.2f);
+            }
+            else
+            {
+                float pulseFactor = Mathf.Lerp(0.84f, 1.14f, pulseWave);
+                float activityBoost = Mathf.Lerp(0.78f, 1.08f, Mathf.Max(speedNorm, flightBlend * 0.6f));
+                _antiGravLight.intensity = Mathf.Clamp(_profile.AuraLightIntensity * pulseFactor * activityBoost, 0.15f, 2.2f);
+            }
         }
 
         private void UpdateUnderMountPedestalRings(float flightBlend, float speedNorm, float pulseValue, float dt)
@@ -1653,7 +1695,7 @@ namespace PlanetDiscover.Presentation.Mounts
                 return;
             }
 
-            bool emitHighSpeed = (flightBlend > 0.35f && speedNorm > 0.50f) || (_showcaseWindSimulated && speedNorm > 0.50f);
+            bool emitHighSpeed = flightBlend > 0.35f && speedNorm > 0.50f;
             if (emitHighSpeed)
             {
                 float interval = Mathf.Lerp(0.34f, 0.16f, speedNorm);
@@ -1664,15 +1706,13 @@ namespace PlanetDiscover.Presentation.Mounts
                     ThrusterShockSlot slot = _thrusterShockPool[_shockSpawnIndex];
                     _shockSpawnIndex = (_shockSpawnIndex + 1) % _thrusterShockPool.Length;
 
-                    bool hasCustomNozzle = ResolveThrusterNozzleLayout(out _, out float plumeY, out float plumeZ);
-                    float shockZ = ResolveThrusterShockOriginZ(hasCustomNozzle, plumeZ);
-                    Vector3 spawnLocal = new Vector3(_localBounds.center.x, plumeY, shockZ);
+                    Vector3 spawnLocal = _shockRingSpawnLocalPos;
 
                     slot.Active = true;
                     slot.LocalMode = _showcaseWindSimulated;
                     slot.Age = 0f;
-                    slot.Lifetime = 0.45f;
-                    slot.BaseScale = Mathf.Clamp(_halfSpanX * 0.52f, 0.42f, 0.95f);
+                    slot.Lifetime = ShockRingLifetimeSeconds;
+                    slot.BaseScale = Mathf.Clamp(_halfSpanX * 0.42f, 0.34f, 0.65f);
                     slot.DriftSpeed = Mathf.Lerp(4.2f, 8.8f, speedNorm);
 
                     if (slot.LocalMode)
@@ -1712,21 +1752,22 @@ namespace PlanetDiscover.Presentation.Mounts
                 }
 
                 float t = Mathf.Clamp01(slot.Age / slot.Lifetime);
-                float scale = slot.BaseScale * Mathf.Lerp(0.45f, 1.65f, t);
+                float scale = slot.BaseScale * Mathf.Lerp(0.45f, ShockRingMaxScaleMul, t);
                 float alpha = (1f - t) * (1f - t) * 0.72f;
 
                 if (slot.LocalMode)
                 {
                     slot.LocalPos.z -= slot.DriftSpeed * dt;
-                    float absZ = Mathf.Abs(slot.LocalPos.z);
-                    if (absZ > 3.1f)
+                    float distBehindSpawn = _shockRingSpawnLocalPos.z - slot.LocalPos.z;
+                    if (distBehindSpawn > ShockRingShowcaseMaxDist)
                     {
                         slot.Active = false;
                         slot.Go.SetActive(false);
                         continue;
                     }
 
-                    alpha *= 1f - SmoothStep01((absZ - 1.9f) / 1.2f);
+                    float fadeRange = Mathf.Max(0.01f, ShockRingShowcaseMaxDist - ShockRingShowcaseFadeStartDist);
+                    alpha *= 1f - SmoothStep01((distBehindSpawn - ShockRingShowcaseFadeStartDist) / fadeRange);
                     slot.Tr.localPosition = slot.LocalPos;
                     slot.Tr.localScale = Vector3.one * scale;
                 }
