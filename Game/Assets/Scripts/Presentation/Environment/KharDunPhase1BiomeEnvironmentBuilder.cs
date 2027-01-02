@@ -373,13 +373,6 @@ namespace PlanetDiscover.Presentation.Environment
             return inst;
         }
 
-        private GameObject DriveWalkableStair(Transform parent, int id, string tag, float gx, float gy, float yaw, float targetDim, float sink = 0.06f)
-        {
-            var inst = DriveProp(parent, id, tag, gx, gy, yaw, targetDim, sink);
-            if (inst != null) MarkLastSpawnedAsFlushSlab(inst);
-            return inst;
-        }
-
         /// <summary>Empilha blocos cortados de pedra (drive_prop_09) em uma torre/baluarte quadrado de topo quebrado com escombros na base.</summary>
         private void BuildStoneBastionTower(Transform parent, string tag, float gx, float gy, float yaw, float heightScale = 1.0f)
         {
@@ -1826,9 +1819,8 @@ namespace PlanetDiscover.Presentation.Environment
             PlaceCliffSafe(pinaculos, "cliff_namaqualand_02", "Pinaculos_Cliff_NW", 29.0f, 15.5f, 150f, new Vector3(1.55f, 1.42f, 1.50f), sink: 0.9f);
             PlaceCliffSafe(pinaculos, "cliff_namaqualand_01", "Pinaculos_Cliff_E",  43.8f, 19.2f, 225f, new Vector3(1.60f, 1.45f, 1.50f), sink: 1.1f);
 
-            // Altar cerimonial hexagonal + piso de lajes rentes ao chao + degraus + pedras agrupadas
+            // Altar cerimonial hexagonal + piso de lajes rentes ao chao + pedras agrupadas
             DriveProp(pinaculos, 16, "Pinaculos_AltarCentral", 35.0f, 20.8f,   0f, 5.2f, 0.14f);
-            DriveWalkableStair(pinaculos, 8,  "Pinaculos_Degraus",      35.0f, 22.8f, 180f, 3.6f, 0.16f);
             DriveSlabFlush(pinaculos, 10, "Pinaculos_Laje_O",  32.8f, 21.0f,  15f, 3.2f, 0.10f);
             DriveSlabFlush(pinaculos, 11, "Pinaculos_Laje_L",  37.2f, 21.0f, 105f, 3.2f, 0.10f);
             DriveSlabFlush(pinaculos, 11, "Pinaculos_Laje_N",  35.0f, 18.8f,  45f, 3.0f, 0.10f);
@@ -1878,9 +1870,8 @@ namespace PlanetDiscover.Presentation.Environment
             BuildStonePatio(ruinas, "Ruinas_PatioContinuo", rcx, rcy - 0.55f, 14.6f, 13.6f, 0f, 0.14f, 0.55f);
             BuildStonePatio(ruinas, "Ruinas_Passarela_S",   rcx, rcy + 2.35f, 5.2f, 5.6f, 0f, 0.13f, 0.55f);
 
-            // Santuario central: altar cerimonial + degraus de entrada + bacia sagrada + reliquia
+            // Santuario central: altar cerimonial + bacia sagrada + reliquia
             DriveProp(ruinas, 16, "Ruinas_AltarCentral", rcx,        rcy - 2.4f,   0f, 4.8f, 0.12f);
-            DriveWalkableStair(ruinas, 8,  "Ruinas_Degraus_Sul",  rcx,        rcy + 4.1f, 180f, 4.2f, 0.16f);
             DriveProp(ruinas, 15, "Ruinas_BaciaSagrada", rcx + 4.8f, rcy + 1.2f,  15f, 3.8f, 0.16f);
             DriveProp(ruinas, 5,  "Ruinas_BaciaPedra",   rcx + 5.7f, rcy + 0.2f, 120f, 2.2f, 0.18f);
             PlaceByHeight(ruinas, "ruin_vm_serpent_altar", "Ruinas_Reliquia_W", rcx - 3.6f, rcy + 1.2f, 35f, 2.4f, sink: 0.14f);
@@ -1950,9 +1941,8 @@ namespace PlanetDiscover.Presentation.Environment
             DriveSlabFlush(bastiao, 10, "Bastiao_Piso_W",           37.2f, 36.2f, 180f, 4.0f, 0.10f);
             DriveSlabFlush(bastiao, 11, "Bastiao_Piso_E",           40.8f, 36.2f, 270f, 4.0f, 0.10f);
             DriveSlabFlush(bastiao, 7,  "Bastiao_LajeQuebradaSul",  39.2f, 39.4f,   0f, 4.8f, 0.16f);
-            DriveWalkableStair(bastiao, 8,       "Bastiao_DegrausSul",       39.2f, 37.8f, 180f, 3.6f, 0.16f);
 
-            // Barricadas de blocos cortados + escombros agrupados + escadas + ferramentas + 4 lanternas
+            // Barricadas de blocos cortados + escombros agrupados + ferramentas + 4 lanternas
             DriveProp(bastiao, 9, "Bastiao_Barricada_E1", 41.8f, 38.0f,  25f, 2.7f, 0.16f);
             DriveProp(bastiao, 9, "Bastiao_Barricada_W1", 36.4f, 37.6f,  65f, 2.6f, 0.16f);
             DriveProp(bastiao, 9, "Bastiao_Barricada_S1", 37.4f, 39.8f,  12f, 2.4f, 0.16f);
@@ -1960,8 +1950,6 @@ namespace PlanetDiscover.Presentation.Environment
             PlaceGrounded(bastiao, "rock_rubble_small_01",  "Bastiao_Escombro_2",  41.6f, 35.0f, 165f, Vector3.one * 1.85f, sink: 0.14f);
             PlaceGrounded(bastiao, "rock_rubble_small_01",  "Bastiao_Escombro_3",  38.0f, 39.2f, 250f, Vector3.one * 1.85f, sink: 0.14f);
             PlaceGrounded(bastiao, "rock_rubble_small_01",  "Bastiao_Escombro_4",  40.6f, 39.4f,  95f, Vector3.one * 1.80f, sink: 0.14f);
-            PlaceGrounded(bastiao, "quarry_wooden_ladder",  "Bastiao_Escada_E",    42.6f, 36.4f, -75f, Vector3.one * 1.55f, sink: 0.08f, pitch: -16f);
-            PlaceGrounded(bastiao, "quarry_wooden_ladder",  "Bastiao_Escada_NW",   36.2f, 34.0f,  20f, Vector3.one * 1.50f, sink: 0.08f, pitch: -16f);
             PlaceGrounded(bastiao, "quarry_sledgehammer_01","Bastiao_Hammer",      41.2f, 38.2f, 120f, Vector3.one * 1.75f, sink: 0.02f, pitch: 82f);
             PlaceGrounded(bastiao, "quarry_pickaxe_01",     "Bastiao_Pickaxe",     36.8f, 37.2f,  45f, Vector3.one * 1.75f, sink: 0.02f, pitch: 78f);
             DriveProp(bastiao, 2, "Bastiao_Lanterna_NO",  36.8f, 34.4f,  30f, 3.5f, 0.08f, true, true);
@@ -1990,7 +1978,6 @@ namespace PlanetDiscover.Presentation.Environment
             DriveProp(pedreira, 1, "Quarry_Guindaste_O", 48.6f, 34.4f, 25f, 5.2f, 0.14f, true);
             DriveProp(pedreira, 9, "Quarry_Bloco_O1", 47.5f, 32.6f, 18f, 2.8f, 0.14f);
             DriveSlabFlush(pedreira, 7, "Quarry_Plataforma_O", 49.2f, 37.8f, 15f, 4.4f, 0.12f);
-            DriveWalkableStair(pedreira, 8, "Quarry_Degraus_O", 50.6f, 37.8f, 90f, 3.4f, 0.14f);
 
             // Veio de Extração Norte (encostado na parede norte gy 30.8..31.2, longe da estrada NE e dos spawns ZE2)
             DriveProp(pedreira, 1, "Quarry_Guindaste_N", 52.0f, 31.2f, 175f, 5.0f, 0.14f, true);
