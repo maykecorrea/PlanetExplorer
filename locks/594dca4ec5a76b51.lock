@@ -1,0 +1,6 @@
+path=Game/Assets/Scripts/Presentation/HeroRuntimeSpawnAndLocomotion.cs
+agent=mira
+task=fix-mount-rider-seat-fit-all-mounts
+branch=agent/mira/fix-mount-rider-seat-fit-all-mounts
+since=2027-01-02T05:34:32Z
+expires=1798896872
