@@ -341,7 +341,7 @@ namespace PlanetDiscover.Presentation.UI
                     RefreshActiveTabContent();
                     return;
                 }
-                if (_activeTab == CharacterModalTab.Inventory || _activeTab == CharacterModalTab.Pets)
+                if (_activeTab == CharacterModalTab.Inventory || _activeTab == CharacterModalTab.Pets || (_activeTab == CharacterModalTab.Missions && _missionsSubTabIndex == MissionsHistoricalSubTabIndex))
                 {
                     ulong sig = ComputeInventoryGridSignature(_inventory, _session);
                     if (!ReferenceEquals(_lastRenderedInventoryRef, _inventory) || sig != _lastRenderedInventoryGridHash)
@@ -2126,6 +2126,9 @@ namespace PlanetDiscover.Presentation.UI
                 _farmInspectorHost = null;
                 _farmCardRefs.Clear();
                 _farmVisibleStacks.Clear();
+            }
+            if (tab != CharacterModalTab.Missions)
+            {
                 _selectedHistoricalStackKey = null;
                 _historicalTabRoot = null;
                 _historicalInspectorHost = null;
@@ -5664,8 +5667,7 @@ namespace PlanetDiscover.Presentation.UI
             }
             if (_activeInventoryCompartment == InventoryCompartment.Historical)
             {
-                BuildHistoricalInventoryView(root);
-                return;
+                _activeInventoryCompartment = InventoryCompartment.Bag;
             }
 
             // Grade Tetris 10x8 preenchendo TODA a área útil do painel esquerdo com faixa unificada de compartimentos + filtros

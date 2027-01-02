@@ -255,12 +255,12 @@
     justify-content: center;
     flex-grow: 1;
     flex-shrink: 1;
-    min-width: 118px;
+    min-width: 112px;
     height: 36px;
     margin-right: 6px;
     margin-bottom: 4px;
-    padding-left: 10px;
-    padding-right: 10px;
+    padding-left: 8px;
+    padding-right: 8px;
     border-radius: 9px;
     border-width: 1.4px;
     border-color: rgba(84, 136, 196, 0.38);
@@ -309,6 +309,64 @@
     font-size: 10px;
     -unity-font-style: bold;
     color: rgb(6, 24, 18);
+}
+
+.pd-missions-subtab-icon {
+    width: 16px;
+    height: 16px;
+    margin-right: 6px;
+    flex-shrink: 0;
+    -unity-background-scale-mode: scale-to-fit;
+}
+
+.pd-missions-subtab-btn-historical {
+    border-color: rgba(255, 120, 200, 0.36);
+    background-color: rgba(12, 9, 12, 0.92);
+}
+
+.pd-missions-subtab-btn-historical:hover {
+    background-color: rgba(24, 16, 22, 0.96);
+    border-color: rgba(255, 148, 213, 0.78);
+}
+
+.pd-missions-subtab-btn-historical-active,
+.pd-missions-subtab-btn-historical-active:hover {
+    background-color: rgba(14, 11, 14, 0.98);
+    border-color: rgba(255, 120, 200, 0.94);
+    border-bottom-width: 2px;
+    border-bottom-color: rgb(255, 226, 133);
+}
+
+.pd-missions-subtab-btn-historical-active .pd-missions-subtab-label {
+    color: rgb(255, 209, 238);
+}
+
+.pd-missions-hist-badge {
+    margin-left: 6px;
+    padding-top: 1px;
+    padding-bottom: 1px;
+    padding-left: 6px;
+    padding-right: 6px;
+    border-radius: 6px;
+    background-color: rgb(5, 5, 5);
+    border-width: 1px;
+    border-color: rgba(255, 120, 200, 0.42);
+    font-size: 10px;
+    -unity-font-style: bold;
+    color: rgb(255, 209, 238);
+}
+
+.pd-missions-hist-badge-active {
+    border-color: rgba(255, 226, 133, 0.78);
+    color: rgb(255, 226, 133);
+}
+
+.pd-missions-historical-host {
+    flex-direction: column;
+    flex-grow: 1;
+    flex-shrink: 1;
+    min-width: 0;
+    min-height: 0;
 }
 
 /* ============================================================================

@@ -1203,6 +1203,8 @@ namespace PlanetDiscover.Tests.EditMode
             string mainSrc = ReadRelativeAssetFile("Scripts", "Presentation", "UI", "SplitCharacterModalPanel.cs");
             string tabsSrc = ReadRelativeAssetFile("Scripts", "Presentation", "UI", "SplitCharacterModalPanel.InventoryTabs.cs");
             string histSrc = ReadRelativeAssetFile("Scripts", "Presentation", "UI", "SplitCharacterModalPanel.HistoricalTab.cs");
+            string missionsSrc = ReadRelativeAssetFile("Scripts", "Presentation", "UI", "SplitCharacterModalPanel.MissionsTab.cs");
+            string missionsUss = ReadRelativeAssetFile("Resources", "UI", "MissionsJournalTab.uss");
             string equipSrc = ReadRelativeAssetFile("Scripts", "Presentation", "UI", "SplitCharacterModalPanel.Equipment.cs");
             string gemsSrc = ReadRelativeAssetFile("Scripts", "Presentation", "UI", "SplitCharacterModalPanel.GemSockets.cs");
             string dwarfSrc = ReadRelativeAssetFile("Scripts", "Presentation", "UI", "DwarfMerchantAndBlacksmithModal.cs");
@@ -1210,7 +1212,7 @@ namespace PlanetDiscover.Tests.EditMode
             string sessionSrc = ReadRelativeAssetFile("Scripts", "Backend", "GameSession.cs");
             string dashSrc = ReadRelativeAssetFile("Scripts", "Backend", "GameProfileDashboardSync.cs");
 
-            // 1) SplitCharacterModalPanel.cs: invariantes de 10 abas + migracao + compartimento + cores #FF78C8
+            // 1) SplitCharacterModalPanel.cs: invariantes de 10 abas + migracao + fallback de compartimento + cores #FF78C8
             StringAssert.Contains("public const int TotalCharacterModalTabs = 10;", mainSrc);
             StringAssert.Contains("Pets = 9", mainSrc);
             StringAssert.Contains("SkillTree = 3", mainSrc);
@@ -1234,7 +1236,8 @@ namespace PlanetDiscover.Tests.EditMode
             string buildInvBody = ExtractMethodBody(mainSrc, "private void BuildInventoryView(");
             StringAssert.Contains("MigrateHistoricalItemsFromBag();", buildInvBody);
             StringAssert.Contains("if (_activeInventoryCompartment == InventoryCompartment.Historical)", buildInvBody);
-            StringAssert.Contains("BuildHistoricalInventoryView(root);", buildInvBody);
+            StringAssert.Contains("_activeInventoryCompartment = InventoryCompartment.Bag;", buildInvBody);
+            StringAssert.DoesNotContain("BuildHistoricalInventoryView(root);", buildInvBody);
             StringAssert.Contains("InventorySystem.IsHistoricalItem(", buildInvBody);
 
             string neonColorBody = ExtractMethodBody(mainSrc, "private static Color GetNeonInventoryBorderColor(");
@@ -1250,7 +1253,7 @@ namespace PlanetDiscover.Tests.EditMode
             StringAssert.Contains("HistoricalItemRules.TierLabel(UiLang)", hoverBody);
             StringAssert.Contains("HistoricalInventoryLocalization.GetTooltipMetaWeightSpaceSuffix(UiLang)", hoverBody);
 
-            // 2) SplitCharacterModalPanel.InventoryTabs.cs
+            // 2) SplitCharacterModalPanel.InventoryTabs.cs (redireciona Historicos para MISSOES e expoe ribbon de filtros)
             StringAssert.Contains("public enum InventoryCompartment", tabsSrc);
             StringAssert.Contains("Bag = 0", tabsSrc);
             StringAssert.Contains("Farm = 1", tabsSrc);
@@ -1259,17 +1262,51 @@ namespace PlanetDiscover.Tests.EditMode
             StringAssert.Contains("SelectHistoricalCategoryFilter(", tabsSrc);
             StringAssert.Contains("CountNonFarmBagPlacements(", tabsSrc);
             StringAssert.Contains("InventorySystem.IsHistoricalItem(p.ItemId)", tabsSrc);
-            StringAssert.Contains("btn_inv_compartment_historical", tabsSrc);
-            StringAssert.Contains("pd-inv-comp-btn--historical-active", tabsSrc);
-            StringAssert.Contains("inv_comp_historical_icon", tabsSrc);
-            StringAssert.Contains("inv_comp_historical_badge", tabsSrc);
+            StringAssert.Contains("BuildHistoricalCategoryFilterRibbon()", tabsSrc);
             StringAssert.Contains("btn_inv_subtab_historical_", tabsSrc);
             StringAssert.Contains("GetFilteredHistoricalStacks(", tabsSrc);
             StringAssert.Contains("\"Textures/UI/Tabs/tab_historical_icon\"", tabsSrc);
+            StringAssert.DoesNotContain("btn_inv_compartment_historical", tabsSrc);
+
+            string openHistBody = ExtractMethodBody(tabsSrc, "public void OpenHistoricalInventory(");
+            StringAssert.Contains("_missionsSubTabIndex = MissionsHistoricalSubTabIndex;", openHistBody);
+            StringAssert.Contains("Open(CharacterModalTab.Missions);", openHistBody);
+
+            string selectCompBody = ExtractMethodBody(tabsSrc, "public void SelectInventoryCompartment(");
+            StringAssert.Contains("InventoryCompartment.Historical", selectCompBody);
+            StringAssert.Contains("OpenHistoricalInventory();", selectCompBody);
+
+            // 2b) SplitCharacterModalPanel.MissionsTab.cs & MissionsJournalTab.uss (sub-aba 5: HISTORICOS)
+            StringAssert.Contains("public const int MissionsHistoricalSubTabIndex = 5;", missionsSrc);
+            StringAssert.Contains("MissionsHistoricalTabIconResource = \"Textures/UI/Tabs/tab_historical_icon\"", missionsSrc);
+            StringAssert.Contains("missions_historical_host", missionsSrc);
+            StringAssert.Contains("BuildHistoricalInventoryView(histHost);", missionsSrc);
+            StringAssert.Contains("inv_comp_historical_icon", missionsSrc);
+            StringAssert.Contains("inv_comp_historical_badge", missionsSrc);
+            StringAssert.Contains("pd-missions-subtab-btn-historical-active", missionsSrc);
+            StringAssert.Contains("HistoricalInventoryLocalization.GetHistoricalCompartmentLabel(", missionsSrc);
+            StringAssert.Contains("PreLocalizedText.Marker", missionsSrc);
+
+            string buildMissionsBody = ExtractMethodBody(missionsSrc, "private void BuildMissionsView(");
+            int histHostIdx = buildMissionsBody.IndexOf("missions_historical_host", StringComparison.Ordinal);
+            int histBuildIdx = buildMissionsBody.IndexOf("BuildHistoricalInventoryView(histHost);", StringComparison.Ordinal);
+            int scrollIdx = buildMissionsBody.IndexOf("missions_journal_scroll", StringComparison.Ordinal);
+            Assert.GreaterOrEqual(histHostIdx, 0, "missions_historical_host ausente em BuildMissionsView");
+            Assert.GreaterOrEqual(histBuildIdx, 0, "BuildHistoricalInventoryView(histHost); ausente em BuildMissionsView");
+            Assert.Greater(scrollIdx, histHostIdx, "missions_historical_host deve ser montado antes de missions_journal_scroll");
+            Assert.Greater(scrollIdx, histBuildIdx, "BuildHistoricalInventoryView(histHost); deve ser montado antes de missions_journal_scroll");
+
+            string missionsUssCode = StripCssComments(missionsUss);
+            AssertBalancedBraces(missionsUssCode, "MissionsJournalTab.uss");
+            StringAssert.Contains(".pd-missions-subtab-btn-historical-active", missionsUssCode);
+            StringAssert.Contains(".pd-missions-hist-badge", missionsUssCode);
+            StringAssert.Contains(".pd-missions-historical-host", missionsUssCode);
 
             // 3) SplitCharacterModalPanel.HistoricalTab.cs
             StringAssert.Contains("BuildHistoricalInventoryView(VisualElement root)", histSrc);
             StringAssert.Contains("EnsureFarmInventoryStylesheet(root);", histSrc);
+            StringAssert.Contains("BuildHistoricalCategoryFilterRibbon()", histSrc);
+            StringAssert.DoesNotContain("BuildInventoryCompartmentAndFilterRibbon(", histSrc);
             StringAssert.Contains("MigrateHistoricalItemsFromBag();", histSrc);
             StringAssert.Contains("\"historical_inventory_root\"", histSrc);
             StringAssert.Contains("\"historical_header_banner\"", histSrc);
@@ -1338,6 +1375,7 @@ namespace PlanetDiscover.Tests.EditMode
             unicodeViolations.AddRange(FindForbiddenUnicodeIconsInScriptStringLiterals(mainSrc, "SplitCharacterModalPanel.cs"));
             unicodeViolations.AddRange(FindForbiddenUnicodeIconsInScriptStringLiterals(tabsSrc, "SplitCharacterModalPanel.InventoryTabs.cs"));
             unicodeViolations.AddRange(FindForbiddenUnicodeIconsInScriptStringLiterals(histSrc, "SplitCharacterModalPanel.HistoricalTab.cs"));
+            unicodeViolations.AddRange(FindForbiddenUnicodeIconsInScriptStringLiterals(missionsSrc, "SplitCharacterModalPanel.MissionsTab.cs"));
             unicodeViolations.AddRange(FindForbiddenUnicodeIconsInScriptStringLiterals(equipSrc, "SplitCharacterModalPanel.Equipment.cs"));
             unicodeViolations.AddRange(FindForbiddenUnicodeIconsInScriptStringLiterals(gemsSrc, "SplitCharacterModalPanel.GemSockets.cs"));
             unicodeViolations.AddRange(FindForbiddenUnicodeIconsInScriptStringLiterals(dwarfSrc, "DwarfMerchantAndBlacksmithModal.cs"));

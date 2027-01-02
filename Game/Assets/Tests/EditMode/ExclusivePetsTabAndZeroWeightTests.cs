@@ -1409,6 +1409,7 @@ namespace PlanetDiscover.Tests.EditMode
             string mainPath = Path.Combine(assetsRoot, "Scripts", "Presentation", "UI", "SplitCharacterModalPanel.cs");
             string petsTabPath = Path.Combine(assetsRoot, "Scripts", "Presentation", "UI", "SplitCharacterModalPanel.PetsTab.cs");
             string invTabsPath = Path.Combine(assetsRoot, "Scripts", "Presentation", "UI", "SplitCharacterModalPanel.InventoryTabs.cs");
+            string missionsPath = Path.Combine(assetsRoot, "Scripts", "Presentation", "UI", "SplitCharacterModalPanel.MissionsTab.cs");
             string equipPath = Path.Combine(assetsRoot, "Scripts", "Presentation", "UI", "SplitCharacterModalPanel.Equipment.cs");
             string chestPath = Path.Combine(assetsRoot, "Scripts", "Presentation", "UI", "TreasureChestLootModalPanel.cs");
             string farmUssPath = Path.Combine(assetsRoot, "Resources", "UI", "FarmInventoryTab.uss");
@@ -1418,6 +1419,7 @@ namespace PlanetDiscover.Tests.EditMode
             string mainSrc = File.ReadAllText(mainPath);
             string petsSrc = File.ReadAllText(petsTabPath);
             string invTabsSrc = File.ReadAllText(invTabsPath);
+            string missionsSrc = File.ReadAllText(missionsPath);
             string equipSrc = File.ReadAllText(equipPath);
             Assert.IsTrue(File.Exists(chestPath), $"Missing {chestPath}");
             string chestSrc = File.ReadAllText(chestPath);
@@ -1462,8 +1464,9 @@ namespace PlanetDiscover.Tests.EditMode
                 "InventoryTabs.cs must mark bagBtn with PreLocalizedText.Marker so its localized tooltip is preserved.");
             Assert.IsTrue(Regex.IsMatch(invTabsSrc, @"var\s+farmBtn\s*=\s*new\s+Button\b[\s\S]{0,600}farmBtn\.userData\s*=\s*PreLocalizedText\.Marker\s*;"),
                 "InventoryTabs.cs must mark farmBtn with PreLocalizedText.Marker so its localized tooltip is preserved.");
-            Assert.IsTrue(Regex.IsMatch(invTabsSrc, @"var\s+histBtn\s*=\s*new\s+Button\b[\s\S]{0,600}histBtn\.userData\s*=\s*PreLocalizedText\.Marker\s*;"),
-                "InventoryTabs.cs must mark histBtn with PreLocalizedText.Marker so its localized tooltip is preserved.");
+            StringAssert.DoesNotContain("btn_inv_compartment_historical", invTabsSrc);
+            StringAssert.Contains("MissionsHistoricalSubTabIndex", missionsSrc);
+            StringAssert.Contains("PreLocalizedText.Marker", missionsSrc);
             Assert.IsTrue(Regex.IsMatch(invTabsSrc, @"var\s+petsBtn\s*=\s*new\s+Button\b[\s\S]{0,600}petsBtn\.userData\s*=\s*PreLocalizedText\.Marker\s*;"),
                 "InventoryTabs.cs must mark petsBtn with PreLocalizedText.Marker so its localized tooltip is preserved.");
 

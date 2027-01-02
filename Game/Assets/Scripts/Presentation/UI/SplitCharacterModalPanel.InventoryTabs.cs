@@ -19,8 +19,9 @@ namespace PlanetDiscover.Presentation.UI
     }
 
     /// <summary>
-    /// Sistema de compartimentos e sub-abas rápidas do Inventário (Mochila / Fazenda / Históricos / Pets)
+    /// Sistema de compartimentos e sub-abas rápidas do Inventário (Mochila / Fazenda / Pets)
     /// e filtros rápidos em 1 clique por categoria dentro da aba INVENTÁRIO.
+    /// Os itens Históricos vivem na sub-aba dedicada dentro de MISSÕES.
     /// </summary>
     public sealed partial class SplitCharacterModalPanel
     {
@@ -77,6 +78,12 @@ namespace PlanetDiscover.Presentation.UI
 
         public void SelectInventoryCompartment(InventoryCompartment compartment)
         {
+            if (compartment == InventoryCompartment.Historical)
+            {
+                OpenHistoricalInventory();
+                return;
+            }
+
             HideHoverComparisonTooltip(force: true);
             if (compartment != InventoryCompartment.Bag)
             {
@@ -131,15 +138,16 @@ namespace PlanetDiscover.Presentation.UI
             DisarmBatchDeleteConfirm();
             RefreshInventoryMultiSelectToggleVisual();
             HideHoverComparisonTooltip(force: true);
-            _activeInventoryCompartment = InventoryCompartment.Historical;
-            Open(CharacterModalTab.Inventory);
+            _activeInventoryCompartment = InventoryCompartment.Bag;
+            _missionsSubTabIndex = MissionsHistoricalSubTabIndex;
+            Open(CharacterModalTab.Missions);
         }
 
         private void SelectHistoricalCategoryFilter(HistoricalInventoryCategoryFilter filter)
         {
             _activeHistoricalCategoryFilter = filter;
             HideHoverComparisonTooltip(force: true);
-            if (IsOpen && _activeTab == CharacterModalTab.Inventory && _activeInventoryCompartment == InventoryCompartment.Historical)
+            if (IsOpen && _activeTab == CharacterModalTab.Missions && _missionsSubTabIndex == MissionsHistoricalSubTabIndex)
                 RefreshActiveTabContent();
         }
 
@@ -281,13 +289,12 @@ namespace PlanetDiscover.Presentation.UI
             bool markPreLocalized = lang != GameLanguage.BR;
             bool isPetsMode = _activeTab == CharacterModalTab.Pets;
             bool isFarmMode = !isPetsMode && _activeInventoryCompartment == InventoryCompartment.Farm;
-            bool isHistoricalMode = !isPetsMode && _activeInventoryCompartment == InventoryCompartment.Historical;
-            bool isBagMode = !isPetsMode && !isFarmMode && !isHistoricalMode;
+            bool isBagMode = !isPetsMode && !isFarmMode;
             float w = maxWidth > 100f ? maxWidth : 1860f;
             float compH = w >= 1080f ? 42f : (w >= 640f ? 74f : 104f);
             float subH = isPetsMode
                 ? 0f
-                : ((isFarmMode || isHistoricalMode)
+                : (isFarmMode
                     ? (w >= 640f ? 40f : 70f)
                     : (w >= 1120f ? 40f : (w >= 640f ? 70f : 100f)));
             float cmpH = isBagMode ? (w >= 860f ? 34f : 60f) : 0f;
@@ -303,7 +310,7 @@ namespace PlanetDiscover.Presentation.UI
             if (maxWidth > 120f)
                 host.style.maxWidth = maxWidth;
 
-            // ── 1. Faixa Superior de Compartimentos: [MOCHILA] | [FAZENDA] | [HISTÓRICOS] | [PETS] + chip de status ──
+            // ── 1. Faixa Superior de Compartimentos: [MOCHILA] | [FAZENDA] | [PETS] + chip de status ──
             var compBar = new VisualElement { name = "inventory_compartment_bar" };
             host.Add(compBar);
 
@@ -374,33 +381,6 @@ namespace PlanetDiscover.Presentation.UI
             farmBtn.Add(farmBadge);
             leftCluster.Add(farmBtn);
 
-            int histTotalUnits = _inventory != null ? _inventory.TotalHistoricalItemQuantity : 0;
-            var histBtn = new Button(() => SelectInventoryCompartment(InventoryCompartment.Historical))
-            {
-                name = "btn_inv_compartment_historical",
-                text = string.Empty,
-                tooltip = HistoricalInventoryLocalization.GetHistoricalCompartmentTooltip(lang)
-            };
-            if (markPreLocalized) histBtn.userData = PreLocalizedText.Marker;
-            histBtn.AddToClassList("pd-inv-comp-btn");
-            if (isHistoricalMode)
-                histBtn.AddToClassList("pd-inv-comp-btn--historical-active");
-
-            var histIcon = CreateRibbonIcon("Textures/UI/Tabs/tab_historical_icon", 18f, "inv_comp_historical_icon");
-            if (histIcon != null) histBtn.Add(histIcon);
-            var histLbl = new Label(HistoricalInventoryLocalization.GetHistoricalCompartmentLabel(lang)) { pickingMode = PickingMode.Ignore };
-            if (markPreLocalized) histLbl.userData = PreLocalizedText.Marker;
-            histBtn.Add(histLbl);
-            var histBadge = new Label(HistoricalInventoryLocalization.GetHistoricalCompartmentSubtitle(lang, histTotalUnits))
-            {
-                name = "inv_comp_historical_badge",
-                pickingMode = PickingMode.Ignore
-            };
-            if (markPreLocalized) histBadge.userData = PreLocalizedText.Marker;
-            histBadge.AddToClassList("pd-inv-comp-badge");
-            histBtn.Add(histBadge);
-            leftCluster.Add(histBtn);
-
             int ownedPets = ComputeTotalOwnedPetsCountForUi();
             var petsBtn = new Button(() => SelectTab(CharacterModalTab.Pets))
             {
@@ -442,20 +422,16 @@ namespace PlanetDiscover.Presentation.UI
             SetBorderWidth(statusChip.style, 1f);
             SetBorderColor(statusChip.style, isFarmMode
                 ? new Color(0.204f, 0.827f, 0.600f, 0.62f)
-                : (isHistoricalMode
-                    ? new Color(HistoricalItemRules.ColorR, HistoricalItemRules.ColorG, HistoricalItemRules.ColorB, 0.72f)
-                    : (isPetsMode
-                        ? new Color(0.949f, 0.792f, 0.400f, 0.78f)
-                        : new Color(0.220f, 0.871f, 0.988f, 0.45f))));
+                : (isPetsMode
+                    ? new Color(0.949f, 0.792f, 0.400f, 0.78f)
+                    : new Color(0.220f, 0.871f, 0.988f, 0.45f)));
             SetBorderRadius(statusChip.style, 6f);
 
             string statusIconPath = isFarmMode
                 ? "Textures/UI/Tabs/tab_farm_icon"
-                : (isHistoricalMode
-                    ? "Textures/UI/Tabs/tab_historical_icon"
-                    : (isPetsMode
-                        ? "Textures/UI/Tabs/tab_pets_icon"
-                        : "Textures/UI/Tutorial/icon_tut_manual_grid"));
+                : (isPetsMode
+                    ? "Textures/UI/Tabs/tab_pets_icon"
+                    : "Textures/UI/Tutorial/icon_tut_manual_grid");
             var statusIcon = CreateRibbonIcon(statusIconPath, 14f, "inv_compartment_status_icon");
             if (statusIcon != null)
             {
@@ -465,11 +441,9 @@ namespace PlanetDiscover.Presentation.UI
 
             string statusText = isFarmMode
                 ? FarmInventoryLocalization.GetExclusiveStorageBadge(lang)
-                : (isHistoricalMode
-                    ? HistoricalInventoryLocalization.GetHistoricalStatusChipLabel(lang)
-                    : (isPetsMode
-                        ? PetsTabLocalization.GetZeroWeightSpaceBadge(lang)
-                        : $"{FarmInventoryLocalization.GetBagStatusChipLabel(lang)} · {FarmInventoryLocalization.GetBagCompartmentWeightSubtitle(lang, curWeight, maxWeight, isInfinite)}"));
+                : (isPetsMode
+                    ? PetsTabLocalization.GetZeroWeightSpaceBadge(lang)
+                    : $"{FarmInventoryLocalization.GetBagStatusChipLabel(lang)} · {FarmInventoryLocalization.GetBagCompartmentWeightSubtitle(lang, curWeight, maxWeight, isInfinite)}");
             var statusLbl = new Label(statusText) { name = "inv_compartment_status_label", pickingMode = PickingMode.Ignore };
             if (markPreLocalized) statusLbl.userData = PreLocalizedText.Marker;
             statusLbl.style.fontSize = 10.5f;
@@ -478,11 +452,9 @@ namespace PlanetDiscover.Presentation.UI
             statusLbl.style.marginTop = statusLbl.style.marginBottom = 0f;
             statusLbl.style.color = isFarmMode
                 ? new Color(0.482f, 0.957f, 0.769f, 1f)
-                : (isHistoricalMode
-                    ? new Color(HistoricalItemRules.ColorR, HistoricalItemRules.ColorG, HistoricalItemRules.ColorB, 1f)
-                    : (isPetsMode
-                        ? new Color(0.949f, 0.792f, 0.400f, 1f)
-                        : new Color(0.62f, 0.90f, 0.98f, 1f)));
+                : (isPetsMode
+                    ? new Color(0.949f, 0.792f, 0.400f, 1f)
+                    : new Color(0.62f, 0.90f, 0.98f, 1f));
             statusChip.Add(statusLbl);
             compBar.Add(statusChip);
 
@@ -569,7 +541,7 @@ namespace PlanetDiscover.Presentation.UI
                         subRibbon.Add(pillBtn);
                     }
                 }
-                else if (isFarmMode)
+                else
                 {
                     var farmFilters = FarmInventoryLocalization.AllFarmCategories;
                     for (int i = 0; i < farmFilters.Count; i++)
@@ -634,77 +606,6 @@ namespace PlanetDiscover.Presentation.UI
                             countLbl.style.backgroundColor = new Color(0.031f, 0.071f, 0.035f, 1f);
                             SetBorderColor(countLbl.style, new Color(0.204f, 0.827f, 0.600f, 0.65f));
                             countLbl.style.color = new Color(0.482f, 0.957f, 0.769f, 1f);
-                        }
-                        pillBtn.Add(countLbl);
-
-                        subRibbon.Add(pillBtn);
-                    }
-                }
-                else
-                {
-                    var histFilters = HistoricalInventoryLocalization.AllHistoricalCategories;
-                    for (int i = 0; i < histFilters.Count; i++)
-                    {
-                        var f = histFilters[i];
-                        bool active = f == _activeHistoricalCategoryFilter;
-                        var matchingStacks = _inventory != null ? _inventory.GetFilteredHistoricalStacks(f) : null;
-                        int stackCount = matchingStacks != null ? matchingStacks.Count : 0;
-
-                        var pillBtn = new Button(() => SelectHistoricalCategoryFilter(f))
-                        {
-                            name = $"btn_inv_subtab_historical_{f}",
-                            text = string.Empty,
-                            tooltip = $"{HistoricalInventoryLocalization.GetHistoricalCategoryLabel(lang, f)} ({stackCount})"
-                        };
-                        if (markPreLocalized) pillBtn.userData = PreLocalizedText.Marker;
-                        pillBtn.AddToClassList("pd-inv-pill-tab");
-                        pillBtn.style.paddingTop = 3f;
-                        pillBtn.style.paddingBottom = 3f;
-                        pillBtn.style.paddingLeft = 8f;
-                        pillBtn.style.paddingRight = 8f;
-                        pillBtn.style.marginRight = 4f;
-                        pillBtn.style.fontSize = 11f;
-                        if (active)
-                        {
-                            pillBtn.AddToClassList("pd-inv-pill-tab--active");
-                            pillBtn.style.backgroundColor = new Color(0.03f, 0.03f, 0.03f, 0.96f);
-                            SetBorderColor(pillBtn.style, new Color(HistoricalItemRules.ColorR, HistoricalItemRules.ColorG, HistoricalItemRules.ColorB, 0.92f));
-                            pillBtn.style.borderBottomColor = new Color(HistoricalItemRules.AccentR, HistoricalItemRules.AccentG, HistoricalItemRules.AccentB, 1f);
-                        }
-                        else if (stackCount == 0 && f != HistoricalInventoryCategoryFilter.All)
-                        {
-                            pillBtn.style.opacity = 0.62f;
-                        }
-
-                        var pillIcon = CreateRibbonIcon(ResolveHistoricalCategoryIconPath(f), 16f, $"inv_subtab_historical_icon_{f}");
-                        if (pillIcon != null)
-                        {
-                            pillIcon.style.marginRight = 4f;
-                            pillBtn.Add(pillIcon);
-                        }
-
-                        var pillLbl = new Label(HistoricalInventoryLocalization.GetHistoricalCategoryLabel(lang, f))
-                        {
-                            pickingMode = PickingMode.Ignore
-                        };
-                        if (markPreLocalized) pillLbl.userData = PreLocalizedText.Marker;
-                        pillLbl.style.fontSize = 11f;
-                        if (active)
-                            pillLbl.style.color = new Color(1.000f, 0.855f, 0.941f, 1f);
-                        pillBtn.Add(pillLbl);
-
-                        var countLbl = new Label(stackCount.ToString())
-                        {
-                            name = $"inv_subtab_historical_count_{f}",
-                            pickingMode = PickingMode.Ignore
-                        };
-                        if (markPreLocalized) countLbl.userData = PreLocalizedText.Marker;
-                        countLbl.AddToClassList("pd-inv-pill-count");
-                        if (active)
-                        {
-                            countLbl.style.backgroundColor = new Color(0.03f, 0.03f, 0.03f, 1f);
-                            SetBorderColor(countLbl.style, new Color(HistoricalItemRules.ColorR, HistoricalItemRules.ColorG, HistoricalItemRules.ColorB, 0.68f));
-                            countLbl.style.color = new Color(HistoricalItemRules.AccentR, HistoricalItemRules.AccentG, HistoricalItemRules.AccentB, 1f);
                         }
                         pillBtn.Add(countLbl);
 
@@ -829,6 +730,139 @@ namespace PlanetDiscover.Presentation.UI
                     cmpRibbon.Add(pillBtn);
                 }
             }
+
+            return host;
+        }
+
+        internal VisualElement BuildHistoricalCategoryFilterRibbon()
+        {
+            var lang = UiLang;
+            bool markPreLocalized = lang != GameLanguage.BR;
+
+            var host = new VisualElement { name = "historical_category_ribbon_host" };
+            EnsureFarmInventoryStylesheet(host);
+            host.style.flexDirection = FlexDirection.Column;
+            host.style.flexShrink = 0;
+            host.style.width = Length.Percent(100);
+            host.style.marginBottom = 4f;
+
+            var subRibbon = new VisualElement { name = "inventory_subtabs_ribbon" };
+            subRibbon.style.justifyContent = Justify.SpaceBetween;
+            host.Add(subRibbon);
+
+            var pillsCluster = new VisualElement { name = "historical_subtabs_pills_cluster" };
+            pillsCluster.style.flexDirection = FlexDirection.Row;
+            pillsCluster.style.flexWrap = Wrap.Wrap;
+            pillsCluster.style.alignItems = Align.Center;
+            pillsCluster.style.flexGrow = 1;
+            pillsCluster.style.flexShrink = 1;
+            pillsCluster.style.minWidth = 0;
+            subRibbon.Add(pillsCluster);
+
+            var histFilters = HistoricalInventoryLocalization.AllHistoricalCategories;
+            for (int i = 0; i < histFilters.Count; i++)
+            {
+                var f = histFilters[i];
+                bool active = f == _activeHistoricalCategoryFilter;
+                var matchingStacks = _inventory != null ? _inventory.GetFilteredHistoricalStacks(f) : null;
+                int stackCount = matchingStacks != null ? matchingStacks.Count : 0;
+
+                var pillBtn = new Button(() => SelectHistoricalCategoryFilter(f))
+                {
+                    name = $"btn_inv_subtab_historical_{f}",
+                    text = string.Empty,
+                    tooltip = $"{HistoricalInventoryLocalization.GetHistoricalCategoryLabel(lang, f)} ({stackCount})"
+                };
+                if (markPreLocalized) pillBtn.userData = PreLocalizedText.Marker;
+                pillBtn.AddToClassList("pd-inv-pill-tab");
+                pillBtn.style.paddingTop = 3f;
+                pillBtn.style.paddingBottom = 3f;
+                pillBtn.style.paddingLeft = 8f;
+                pillBtn.style.paddingRight = 8f;
+                pillBtn.style.marginRight = 4f;
+                pillBtn.style.fontSize = 11f;
+                if (active)
+                {
+                    pillBtn.AddToClassList("pd-inv-pill-tab--active");
+                    pillBtn.style.backgroundColor = new Color(0.03f, 0.03f, 0.03f, 0.96f);
+                    SetBorderColor(pillBtn.style, new Color(HistoricalItemRules.ColorR, HistoricalItemRules.ColorG, HistoricalItemRules.ColorB, 0.92f));
+                    pillBtn.style.borderBottomColor = new Color(HistoricalItemRules.AccentR, HistoricalItemRules.AccentG, HistoricalItemRules.AccentB, 1f);
+                }
+                else if (stackCount == 0 && f != HistoricalInventoryCategoryFilter.All)
+                {
+                    pillBtn.style.opacity = 0.62f;
+                }
+
+                var pillIcon = CreateRibbonIcon(ResolveHistoricalCategoryIconPath(f), 16f, $"inv_subtab_historical_icon_{f}");
+                if (pillIcon != null)
+                {
+                    pillIcon.style.marginRight = 4f;
+                    pillBtn.Add(pillIcon);
+                }
+
+                var pillLbl = new Label(HistoricalInventoryLocalization.GetHistoricalCategoryLabel(lang, f))
+                {
+                    pickingMode = PickingMode.Ignore
+                };
+                if (markPreLocalized) pillLbl.userData = PreLocalizedText.Marker;
+                pillLbl.style.fontSize = 11f;
+                if (active)
+                    pillLbl.style.color = new Color(1.000f, 0.855f, 0.941f, 1f);
+                pillBtn.Add(pillLbl);
+
+                var countLbl = new Label(stackCount.ToString())
+                {
+                    name = $"inv_subtab_historical_count_{f}",
+                    pickingMode = PickingMode.Ignore
+                };
+                if (markPreLocalized) countLbl.userData = PreLocalizedText.Marker;
+                countLbl.AddToClassList("pd-inv-pill-count");
+                if (active)
+                {
+                    countLbl.style.backgroundColor = new Color(0.03f, 0.03f, 0.03f, 1f);
+                    SetBorderColor(countLbl.style, new Color(HistoricalItemRules.ColorR, HistoricalItemRules.ColorG, HistoricalItemRules.ColorB, 0.68f));
+                    countLbl.style.color = new Color(HistoricalItemRules.AccentR, HistoricalItemRules.AccentG, HistoricalItemRules.AccentB, 1f);
+                }
+                pillBtn.Add(countLbl);
+
+                pillsCluster.Add(pillBtn);
+            }
+
+            var statusChip = new VisualElement { name = "inv_compartment_status_chip", pickingMode = PickingMode.Ignore };
+            if (markPreLocalized) statusChip.userData = PreLocalizedText.Marker;
+            statusChip.style.flexDirection = FlexDirection.Row;
+            statusChip.style.alignItems = Align.Center;
+            statusChip.style.flexShrink = 0;
+            statusChip.style.paddingTop = 3f;
+            statusChip.style.paddingBottom = 3f;
+            statusChip.style.paddingLeft = 9f;
+            statusChip.style.paddingRight = 9f;
+            statusChip.style.marginLeft = 8f;
+            statusChip.style.backgroundColor = new Color(0.03f, 0.03f, 0.03f, 0.96f);
+            SetBorderWidth(statusChip.style, 1f);
+            SetBorderColor(statusChip.style, new Color(HistoricalItemRules.ColorR, HistoricalItemRules.ColorG, HistoricalItemRules.ColorB, 0.72f));
+            SetBorderRadius(statusChip.style, 6f);
+
+            var statusIcon = CreateRibbonIcon("Textures/UI/Tabs/tab_historical_icon", 14f, "inv_compartment_status_icon");
+            if (statusIcon != null)
+            {
+                statusIcon.style.marginRight = 6f;
+                statusChip.Add(statusIcon);
+            }
+
+            var statusLbl = new Label(HistoricalInventoryLocalization.GetHistoricalStatusChipLabel(lang))
+            {
+                name = "inv_compartment_status_label",
+                pickingMode = PickingMode.Ignore
+            };
+            if (markPreLocalized) statusLbl.userData = PreLocalizedText.Marker;
+            statusLbl.style.fontSize = 10.5f;
+            statusLbl.style.unityFontStyleAndWeight = FontStyle.Bold;
+            statusLbl.style.whiteSpace = WhiteSpace.NoWrap;
+            statusLbl.style.marginTop = statusLbl.style.marginBottom = 0f;
+            statusLbl.style.color = new Color(HistoricalItemRules.ColorR, HistoricalItemRules.ColorG, HistoricalItemRules.ColorB, 1f);
+            statusChip.Add(statusLbl);
+            subRibbon.Add(statusChip);
 
             return host;
         }
