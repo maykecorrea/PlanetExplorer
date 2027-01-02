@@ -1,0 +1,6 @@
+path=Game/Assets/Scripts/Presentation/FrontierPlanets/FrontierPlanetSurfaceRuntimeController.cs
+agent=mira
+task=remove-xp-level-restriction
+branch=agent/mira/remove-xp-level-restriction
+since=2027-01-02T16:39:32Z
+expires=1798936772
