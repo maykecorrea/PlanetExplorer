@@ -5635,6 +5635,7 @@ namespace PlanetDiscover.Presentation.SquadBattle
             if (_ended || Sim == null || Sim.TerraNovaTutorial == null) return;
             if (next == TerraNovaTutorialStep.Completed)
             {
+                PlanetDiscover.Presentation.UI.UserTutorialPersistence.MarkSeen(PlanetDiscover.Core.Story.UserTutorialId.TerraNovaRts);
                 if (!Sim.TerraNovaTutorial.WasSkipped)
                 {
                     _audio?.PlayBuildComplete();
@@ -5752,6 +5753,7 @@ namespace PlanetDiscover.Presentation.SquadBattle
             {
                 _audio?.PlayUiClick();
                 Sim.TerraNovaTutorial?.Skip();
+                PlanetDiscover.Presentation.UI.UserTutorialPersistence.MarkSeen(PlanetDiscover.Core.Story.UserTutorialId.TerraNovaRts);
                 _hud.PushAlert(ConquestLocalization.T("tn.tutorial_skipped",
                     "Tutorial pulado - Batalha RTS completa iniciada!",
                     "Tutorial skipped - full RTS battle started!"),

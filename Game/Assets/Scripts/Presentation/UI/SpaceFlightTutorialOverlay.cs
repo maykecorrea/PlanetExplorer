@@ -221,6 +221,7 @@ namespace PlanetDiscover.Presentation.UI
             if (GameSettingsManager.HasSeenSpaceFlightTutorial)
                 return false;
             Open();
+            GameSettingsManager.MarkSpaceFlightTutorialSeen();
             return true;
         }
 

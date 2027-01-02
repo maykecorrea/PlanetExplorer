@@ -99,9 +99,12 @@ namespace PlanetDiscover.Presentation.UI
         {
             if (Flow.IsVisible || Flow.IsFinished) return false;
             if (journey != null && journey.GameplayTutorialFinished) return false;
+            string accId = _session != null ? _session.ActiveAccountId : null;
+            if (UserTutorialPersistence.HasSeen(UserTutorialId.GameplayIntro, accId)) return false;
             if (!GameplayTutorialFlow.ShouldAutoStart(journey, isFirstGameplayMap, introDialogueOpen, alreadyWonEarlyCombat))
                 return false;
             Flow.Start();
+            UserTutorialPersistence.MarkSeen(UserTutorialId.GameplayIntro, accId);
             RefreshVisuals();
             return true;
         }
@@ -339,6 +342,7 @@ namespace PlanetDiscover.Presentation.UI
 
         private void PersistAndHide()
         {
+            UserTutorialPersistence.MarkSeen(UserTutorialId.GameplayIntro, _session != null ? _session.ActiveAccountId : null);
             if (_session != null)
                 _session.MarkGameplayTutorialFinished(Flow.WasSkipped);
             else

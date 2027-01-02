@@ -643,6 +643,7 @@ namespace PlanetDiscover.Presentation.UI
                 return;
             _tutorialIsMandatory = true;
             _tutorial.StartTutorial(isMandatoryFirstRun: true);
+            GameSettingsManager.MarkMotherShipPropulsionTutorialSeen();
         }
 
         private void StartReplayTutorial()
