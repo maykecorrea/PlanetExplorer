@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.Rendering;
+using PlanetDiscover.Core.World;
 
 namespace PlanetDiscover.Presentation
 {
@@ -533,10 +534,7 @@ namespace PlanetDiscover.Presentation
     /// </summary>
     public sealed class SmartCameraOccluderFader
     {
-        private const float CastRadius = 0.34f;
-        private const float SkirtOverlapRadius = 3.0f;
         private const float MeshOverlapRadius = 0.45f;
-        private const float BoundsPad = 0.35f;
         private const float ReleaseDelaySeconds = 0.22f;
         private const float MinOccluderTopAboveFeet = 0.65f;
 
@@ -579,23 +577,77 @@ namespace PlanetDiscover.Presentation
 
             Vector3 toCam = camPos - heroAim;
             float dist = toCam.magnitude;
-            if (dist > 0.08f)
+            float heroClearance = SmartCameraOccluderMath.ComputeEffectiveHeroClearance(dist);
+            float castLen = dist - heroClearance;
+            if (dist > 0.08f && castLen > 0.05f)
             {
-                Vector3 dir = toCam / dist;
-                float castLen = Mathf.Max(0.05f, dist - 0.05f);
-                int hitCount = Physics.SphereCastNonAlloc(heroAim, CastRadius, dir, CastHits, castLen, mask, QueryTriggerInteraction.Ignore);
+                Vector3 dirToCam = toCam / dist;
+                Vector3 dirToHero = -dirToCam;
+
+                // Pass 1: SphereCast da câmera em direção ao herói, parando heroClearance antes de heroAim.
+                int hitCount = Physics.SphereCastNonAlloc(
+                    camPos,
+                    SmartCameraOccluderMath.ForwardCastRadiusMeters,
+                    dirToHero,
+                    CastHits,
+                    castLen,
+                    mask,
+                    QueryTriggerInteraction.Ignore);
                 for (int i = 0; i < hitCount; i++)
                 {
                     var hit = CastHits[i];
+                    if (hit.distance <= SmartCameraOccluderMath.MinValidHitDistanceMeters) continue;
                     if (ShouldSkipCollider(hit.collider, ignore)) continue;
                     // Ignora piso raso quando o raio tangencia o chão próximo aos pés.
                     if (hit.normal.y > 0.72f && hit.point.y <= heroFeet.y + MinOccluderTopAboveFeet) continue;
-                    HideVisualsForCollider(hit.collider, heroFeet, heroAim, camPos, requireBoundsHit: false, now);
+                    if (!SmartCameraOccluderMath.IsValidSightlineHit(
+                            heroAim.x, heroAim.y, heroAim.z,
+                            camPos.x, camPos.y, camPos.z,
+                            hit.point.x, hit.point.y, hit.point.z,
+                            hit.distance,
+                            castLen))
+                        continue;
+                    HideVisualsForCollider(hit.collider, heroFeet, heroAim, camPos, requireBoundsHit: true, now);
+                }
+
+                // Pass 2: SphereCast reverso a partir de heroGuard até camPos (captura backfaces com lente dentro de penhasco).
+                float revLen = Mathf.Max(0f, castLen - 0.05f);
+                if (revLen > 0.05f)
+                {
+                    Vector3 heroGuard = heroAim + dirToCam * heroClearance;
+                    int revCount = Physics.SphereCastNonAlloc(
+                        heroGuard,
+                        SmartCameraOccluderMath.ReverseCastRadiusMeters,
+                        dirToCam,
+                        CastHits,
+                        revLen,
+                        mask,
+                        QueryTriggerInteraction.Ignore);
+                    for (int i = 0; i < revCount; i++)
+                    {
+                        var hit = CastHits[i];
+                        if (hit.distance <= SmartCameraOccluderMath.MinValidHitDistanceMeters) continue;
+                        if (ShouldSkipCollider(hit.collider, ignore)) continue;
+                        if (hit.normal.y > 0.72f && hit.point.y <= heroFeet.y + MinOccluderTopAboveFeet) continue;
+                        if (!SmartCameraOccluderMath.IsValidSightlineHit(
+                                heroAim.x, heroAim.y, heroAim.z,
+                                camPos.x, camPos.y, camPos.z,
+                                hit.point.x, hit.point.y, hit.point.z,
+                                hit.distance,
+                                revLen))
+                            continue;
+                        HideVisualsForCollider(hit.collider, heroFeet, heroAim, camPos, requireBoundsHit: true, now);
+                    }
                 }
             }
 
-            // Captura cascas de penhascos/rochas cujo BoxCollider é mais estreito que a malha visual (ex.: 82% em cliff_namaqualand).
-            int overCount = Physics.OverlapSphereNonAlloc(camPos, SkirtOverlapRadius, OverlapHits, mask, QueryTriggerInteraction.Ignore);
+            // Pass 3: Captura cascas de penhascos/rochas cujo BoxCollider é mais estreito que a malha visual (ex.: 82% em cliff_namaqualand).
+            int overCount = Physics.OverlapSphereNonAlloc(
+                camPos,
+                SmartCameraOccluderMath.SkirtOverlapRadiusMeters,
+                OverlapHits,
+                mask,
+                QueryTriggerInteraction.Ignore);
             for (int i = 0; i < overCount; i++)
             {
                 var col = OverlapHits[i];
@@ -697,9 +749,6 @@ namespace PlanetDiscover.Presentation
             root.GetComponentsInChildren(false, _rendererScratch);
             if (_rendererScratch.Count == 0) return;
 
-            Vector3 delta = camPos - heroAim;
-            float dist = delta.magnitude;
-            Ray segRay = dist > 0.05f ? new Ray(heroAim, delta / dist) : default;
             int meshOverlapState = 0; // 0 = unchecked, 1 = touched, -1 = not touched
 
             for (int i = 0; i < _rendererScratch.Count; i++)
@@ -721,26 +770,34 @@ namespace PlanetDiscover.Presentation
 
                 if (requireBoundsHit)
                 {
-                    Bounds expanded = b;
-                    expanded.Expand(checkDirectMeshOverlap ? MeshOverlapRadius : BoundsPad);
-                    bool insideCam = expanded.Contains(camPos);
-                    bool hitsSeg = dist > 0.05f && expanded.IntersectRay(segRay, out float hitDist) && hitDist >= 0f && hitDist <= dist + 0.05f;
-                    if (!insideCam && !hitsSeg) continue;
-                    // Para malha grande (ex.: maciço), exige sobreposição real com o collider (não apenas AABB solto).
-                    if (checkDirectMeshOverlap && !hitsSeg)
+                    float pad = checkDirectMeshOverlap ? MeshOverlapRadius : SmartCameraOccluderMath.BoundsPadMeters;
+                    bool occludes = SmartCameraOccluderMath.DoesBoundsOccludeSightline(
+                        b.min.x, b.min.y, b.min.z,
+                        b.max.x, b.max.y, b.max.z,
+                        pad,
+                        heroAim.x, heroAim.y, heroAim.z,
+                        camPos.x, camPos.y, camPos.z);
+                    if (!occludes) continue;
+                    // Para malha grande (ex.: maciço), exige sobreposição real com o collider quando a lente está dentro do AABB solto.
+                    if (checkDirectMeshOverlap)
                     {
-                        if (meshOverlapState == 0)
+                        Bounds expanded = b;
+                        expanded.Expand(pad * 2f);
+                        if (expanded.Contains(camPos))
                         {
-                            int overlapMask = CameraCollisionRules.EnvironmentLayerMask | (1 << KharDunEdgeOccluderFader.OccluderLayer);
-                            int nearCount = Physics.OverlapSphereNonAlloc(camPos, MeshOverlapRadius, MeshOverlapHits, overlapMask, QueryTriggerInteraction.Ignore);
-                            bool touched = false;
-                            for (int k = 0; k < nearCount; k++)
+                            if (meshOverlapState == 0)
                             {
-                                if (MeshOverlapHits[k] == col) { touched = true; break; }
+                                int overlapMask = CameraCollisionRules.EnvironmentLayerMask | (1 << KharDunEdgeOccluderFader.OccluderLayer);
+                                int nearCount = Physics.OverlapSphereNonAlloc(camPos, MeshOverlapRadius, MeshOverlapHits, overlapMask, QueryTriggerInteraction.Ignore);
+                                bool touched = false;
+                                for (int k = 0; k < nearCount; k++)
+                                {
+                                    if (MeshOverlapHits[k] == col) { touched = true; break; }
+                                }
+                                meshOverlapState = touched ? 1 : -1;
                             }
-                            meshOverlapState = touched ? 1 : -1;
+                            if (meshOverlapState < 0) continue;
                         }
-                        if (meshOverlapState < 0) continue;
                     }
                 }
 
