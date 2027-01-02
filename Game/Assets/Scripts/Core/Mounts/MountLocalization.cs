@@ -140,7 +140,7 @@ namespace PlanetDiscover.Core.Mounts
 
         private static Dictionary<string, string[]> BuildTable()
         {
-            var d = new Dictionary<string, string[]>(112, StringComparer.Ordinal);
+            var d = new Dictionary<string, string[]>(160, StringComparer.Ordinal);
 
             // HUD
             Add(d, "mount.hud.mount",
@@ -192,7 +192,7 @@ namespace PlanetDiscover.Core.Mounts
             Add(d, "mount.role.air_creature",
                 "BioTech Winged Mount", "Criatura BioTech Alada", "Criatura BioTech Voadora", "生化飞翼坐骑", "Créature BioTech ailée", "BioTech-Flugkreatur", "كائن حيوي مجنح");
 
-            // Nomes das 14 montarias únicas ANU / Google Drive
+            // Nomes das 24 montarias únicas ANU / Google Drive
             Add(d, "mount.name.zephyr",
                 "Zephyr Speeder", "Zéfiro", "Zéfiro", "西风号", "Zéphyr", "Zephir", "زيفير");
             Add(d, "mount.name.khor_lupine",
@@ -221,8 +221,28 @@ namespace PlanetDiscover.Core.Mounts
                 "Capy-Seraph", "Capy-Serafim", "Capy-Serafim", "圣翼水豚", "Capy-Séraphin", "Capy-Seraph", "كابي سيراف");
             Add(d, "mount.name.astral_siren_leviathan",
                 "Astral Siren Leviathan", "Leviatã Sereia Astral", "Leviatã Sereia Astral", "星海塞壬利维坦", "Léviathan Sirène Astrale", "Astraler Sirenen-Leviathan", "ليفياثان الحورية النجمية");
+            Add(d, "mount.name.amethyst_wyvern",
+                "Amethyst Wyvern", "Wyvern de Ametista", "Wyvern de Ametista", "紫晶飞龙", "Vouivre d'Améthyste", "Amethyst-Wyvern", "وايفرن الجمشت");
+            Add(d, "mount.name.crystal_rhino",
+                "Crystal Rhino", "Rinoceronte de Cristal", "Rinoceronte de Cristal", "晶甲巨犀", "Rhinocéros de Cristal", "Kristall-Nashorn", "وحيد القرن البلوري");
+            Add(d, "mount.name.abyssal_eel_serpent",
+                "Abyssal Eel Serpent", "Serpente Enguia Abissal", "Serpente Enguia Abissal", "深渊鳗蛇", "Serpent Anguille Abyssal", "Abgrund-Aalschlange", "ثعبان الإنقليس السحيق");
+            Add(d, "mount.name.celestial_quadwing_dragon",
+                "Celestial Quadwing Dragon", "Dragão Celestial Quadriasas", "Dragão Celestial de Quatro Asas", "穹光四翼龙", "Dragon Céleste Quadri-Ailes", "Himmels-Vierflügeldrache", "التنين السماوي رباعي الأجنحة");
+            Add(d, "mount.name.chitin_stalker",
+                "Chitin Stalker", "Espreitador de Quitina", "Espreitador de Quitina", "甲壳潜行者", "Traqueur de Chitine", "Chitin-Pirschjäger", "مطارد الكيتين");
+            Add(d, "mount.name.crimson_void_drake",
+                "Crimson Void Drake", "Draco Carmesim do Vazio", "Draco Carmesim do Vazio", "绯红虚空龙", "Drake Cramoisi du Vide", "Purpur-Leeredrache", "دراك الفراغ القرمزي");
+            Add(d, "mount.name.seraphic_sixwing_griffin",
+                "Seraphic Six-Wing Griffin", "Grifo Seráfico de Seis Asas", "Grifo Seráfico de Seis Asas", "六翼炽天使狮鹫", "Griffon Séraphique Hexa-Ailes", "Seraphischer Sechsflügel-Greif", "غريفين السيرافيم سداسي الأجنحة");
+            Add(d, "mount.name.astral_kraken_glider",
+                "Astral Kraken Glider", "Planador Kraken Astral", "Planador Kraken Astral", "星界巨妖滑翔兽", "Planeur Kraken Astral", "Astraler Kraken-Gleiter", "كراكن النجوم المحلق");
+            Add(d, "mount.name.obsidian_arachnid",
+                "Obsidian Arachnid", "Aracnídeo de Obsidiana", "Aracnídeo de Obsidiana", "黑曜石魔蛛", "Arachnide d'Obsidienne", "Obsidian-Arachnid", "عنكبوت السبج");
+            Add(d, "mount.name.glacial_aegis_bear",
+                "Glacial Aegis Bear", "Urso Égide Glacial", "Urso Égide Glacial", "冰盾战熊", "Ours Égide Glacial", "Gletscher-Ägis-Bär", "دب الدرع الجليدي");
 
-            // Assinaturas VFX das 14 montarias
+            // Assinaturas VFX das 24 montarias
             Add(d, "mount.vfx.default",
                 "Signature ANU anti-gravity glow with reactive motion trails.",
                 "Brilho antigravidade ANU exclusivo com trilhas reativas ao movimento.",
@@ -343,6 +363,86 @@ namespace PlanetDiscover.Core.Mounts
                 "Ondes d'eau stellaire, disques nébulaires et triple halo galactique en orbite.",
                 "Sternenlicht-Wasserwellen, Nebel-Trittscheiben und ein dreifacher Galaxien-Halo.",
                 "تموجات ماء نجمي وأقراص سديمية وهالة مجرة ثلاثية تدور في الفلك.");
+            Add(d, "mount.vfx.amethyst_wyvern",
+                "Amethyst crystal wings casting violet star sparks, aurora ribbons, and an arcane halo.",
+                "Asas de cristal ametista espalhando faíscas violetas, fitas de aurora e halo arcano.",
+                "Asas de cristal ametista espalhando faíscas violetas, fitas de aurora e halo arcano.",
+                "紫晶双翼挥洒紫罗兰星火、极光绸带与奥术光环。",
+                "Ailes de cristal d'améthyste semant des étincelles violettes, des rubans d'aurore et un halo arcanique.",
+                "Amethyst-Kristallflügel versprühen violette Sternfunken, Polarlichtbänder und einen arkanen Halo.",
+                "أجنحة بلور الجمشت تنثر شرارات بنفسجية وأشرطة شفق وهالة سحرية.");
+            Add(d, "mount.vfx.crystal_rhino",
+                "Heavy magenta-violet crystal shards and gilded geo-runes stomping beneath each stride.",
+                "Fragmentos de cristal magenta-violeta e runas geométricas douradas a cada passada pesada.",
+                "Fragmentos de cristal magenta-violeta e runas geométricas douradas a cada passada pesada.",
+                "重型品红紫晶碎片与鎏金岩纹踏盘随每一步震落。",
+                "Éclats de cristal magenta-violet et runes géométriques dorées sous chaque foulée lourde.",
+                "Schwere magentaviolette Kristallsplitter und goldene Geo-Runen unter jedem wuchtigen Schritt.",
+                "شظايا بلور أرجوانية ثقيلة ورونيات ذهبية هندسية تحت كل خطوة قوية.");
+            Add(d, "mount.vfx.abyssal_eel_serpent",
+                "Deep cyan tide glyphs, luminous abyssal mist, and dual undulating aqua rings.",
+                "Glifos de maré ciano profundo, névoa abissal luminosa e anéis aquáticos duplos.",
+                "Glifos de maré ciano profundo, névoa abissal luminosa e anéis aquáticos duplos.",
+                "深青潮汐符文、荧光渊雾与双层荡漾水环伴随蜿蜒游动。",
+                "Glyphes de marée cyan profond, brume abyssale lumineuse et doubles anneaux aquatiques.",
+                "Tiefcyanfarbene Gezeitenglyphen, leuchtender Abgrundnebel und doppelte Wasserringe.",
+                "رموز مد سماوية عميقة وضباب سحيق متوهج وحلقتان مائيتان متموجتان.");
+            Add(d, "mount.vfx.celestial_quadwing_dragon",
+                "Quadruple opal-lilac wings streaming celestial gold starlight and twin astrolabe halos.",
+                "Quatro asas lilás-opala derramando luz estelar dourada celestial e halos duplos de astrolábio.",
+                "Quatro asas lilás-opala derramando luz estelar dourada celestial e halos duplos de astrolábio.",
+                "四重蛋白石紫翼倾泻穹光金星屑，环绕双层星盘光环。",
+                "Quadruples ailes lilas opale répandant une lumière stellaire dorée et un double halo céleste.",
+                "Vier opalfliederfarbene Flügel ziehen himmlisches Goldsternenlicht und doppelte Astrolabium-Halos.",
+                "أربعة أجنحة أوبال ليلكية تنثر ضوء نجوم ذهبيا سماويا وهالتين فلكيتين.");
+            Add(d, "mount.vfx.chitin_stalker",
+                "Amber-bronze chitin strides releasing acid-lime venom tracks and sharp crystalline sparks.",
+                "Passadas de quitina âmbar-bronze deixando trilhas de veneno lima-ácido e faíscas cristalinas.",
+                "Passadas de quitina âmbar-bronze deixando trilhas de veneno lima-ácido e faíscas cristalinas.",
+                "琥珀青铜甲壳奔袭，足下遗留酸绿毒痕与锋锐晶火。",
+                "Foulées de chitine ambre-bronze laissant des traces venin citron acide et des étincelles cristallines.",
+                "Bernsteinbronze Chitin-Schritte hinterlassen säurelimettenfarbene Giftspuren und Kristallfunken.",
+                "خطوات كيتين عنبرية وبرونزية تترك آثار سم خضراء حامضة وشرارات بلورية.");
+            Add(d, "mount.vfx.crimson_void_drake",
+                "Crimson-rose rift embers, void-violet eclipse ribbons, and roaring draconic jet plumes.",
+                "Brasas de fenda carmesim-rosa, fitas de eclipse violeta do vazio e plumas dracônicas.",
+                "Brasas de fenda carmesim-rosa, fitas de eclipse violeta do vazio e plumas dracônicas.",
+                "绯红裂隙余烬、虚空紫蚀绸带与烈焰龙息推进尾流。",
+                "Braises de faille cramoisi-rose, rubans d'éclipse violet du vide et panaches draconiques.",
+                "Purpurrosige Rissglut, violette Leere-Eklipse-Bänder und drachenhafte Schubfahnen.",
+                "جمر صدع قرمزي وردي وأشرطة كسوف بنفسجية من الفراغ ولهب تنيني دافع.");
+            Add(d, "mount.vfx.seraphic_sixwing_griffin",
+                "Six radiant gold and pearl-silver wings shedding sacred feathers and a triple divine halo.",
+                "Seis asas douradas e prata-pérola soltando penas sagradas e um halo divino triplo.",
+                "Seis asas douradas e prata-pérola soltando penas sagradas e um halo divino triplo.",
+                "六重炽金与珠银羽翼洒下圣羽，环绕三重神圣光环。",
+                "Six ailes or céleste et argent perle semant des plumes sacrées avec un triple halo divin.",
+                "Sechs himmelgoldene und perlsilberne Flügel verstreuen heilige Federn und einen dreifachen Halo.",
+                "ستة أجنحة ذهبية سماوية وفضية لؤلؤية تنثر ريشا مقدسا وهالة إلهية ثلاثية.");
+            Add(d, "mount.vfx.astral_kraken_glider",
+                "Astral periwinkle and indigo mist drifting from luminous tentacles and eclipse rings.",
+                "Névoa astral azul-lavanda e índigo flutuando dos tentáculos luminosos e anéis de eclipse.",
+                "Névoa astral azul-lavanda e índigo flutuando dos tentáculos luminosos e anéis de eclipse.",
+                "星界长春花蓝与靛青迷雾自发光触须涌动，伴随双层蚀环。",
+                "Brume astrale pervenche et indigo émanant des tentacules lumineux et des anneaux d'éclipse.",
+                "Astraler Immergrün- und Indigonebel strömt aus leuchtenden Tentakeln und Eklipse-Ringen.",
+                "ضباب نجمي أزرق ونيلي ينساب من المجسات المضيئة وحلقات الكسوف.");
+            Add(d, "mount.vfx.obsidian_arachnid",
+                "Magma-orange web runes and obsidian-violet sparks etched beneath rapid arachnid steps.",
+                "Runas de teia laranja-magma e faíscas violeta-obsidiana gravadas sob passos aracnídeos.",
+                "Runas de teia laranja-magma e faíscas violeta-obsidiana gravadas sob passos aracnídeos.",
+                "熔岩橙蛛网符文与黑曜紫火花在迅捷八足步履下刻画轨迹。",
+                "Runes de toile orange magma et étincelles violet obsidienne gravées sous chaque pas rapide.",
+                "Magmaorange Netzrunen und obsidianviolette Funken unter schnellen Spinnenschritten.",
+                "رونيات شبكية برتقالية حممية وشرارات سبجية بنفسجية تحت الخطوات السريعة.");
+            Add(d, "mount.vfx.glacial_aegis_bear",
+                "Glacial cyan frost seals and golden aegis rings fortifying every thunderous footfall.",
+                "Selos de gelo ciano glacial e anéis de égide dourada reforçando cada pisada firme.",
+                "Selos de gelo ciano glacial e anéis de égide dourada reforçando cada pisada firme.",
+                "极冰青色封印与鎏金护盾光环护持每一次沉重踏步。",
+                "Sceaux de givre cyan glacial et anneaux d'égide dorée renforçant chaque pas puissant.",
+                "Eisige cyanfarbene Frostsiegel und goldene Ägis-Ringe unter jedem kraftvollen Tritt.",
+                "أختام صقيع سماوية جليدية وحلقات درع ذهبية تعزز كل خطوة راسخة.");
 
             // Nomes curtos das trilhas VFX
             Add(d, "mount.vfx.trail.hex",
@@ -373,6 +473,26 @@ namespace PlanetDiscover.Core.Mounts
                 "Golden Feathers", "Penas Douradas", "Penas Douradas", "金羽流光", "Plumes Dorées", "Goldene Federn", "ريش ذهبي");
             Add(d, "mount.vfx.trail.cyber",
                 "Prismatic Stream", "Fluxo Prismático", "Fluxo Prismático", "棱彩流光", "Flux Prismatique", "Prismenstrom", "تيار منشوري");
+            Add(d, "mount.vfx.trail.amethyst_wyvern",
+                "Amethyst Sparks", "Faíscas Ametista", "Faíscas Ametista", "紫晶星火", "Étincelles d'Améthyste", "Amethystfunken", "شرارات الجمشت");
+            Add(d, "mount.vfx.trail.crystal_rhino",
+                "Geo Runes", "Runas de Cristal", "Runas de Cristal", "晶岩符文", "Runes de Cristal", "Kristallrunen", "رونيات بلورية");
+            Add(d, "mount.vfx.trail.abyssal_eel_serpent",
+                "Tide Glyphs", "Glifos de Maré", "Glifos de Maré", "潮汐符文", "Glyphes de Marée", "Gezeitenglyphen", "رموز المد");
+            Add(d, "mount.vfx.trail.celestial_quadwing_dragon",
+                "Opal Starlight", "Luz Estelar Opala", "Luz Estelar Opala", "蛋白星光", "Lueur d'Opale", "Opalsternenlicht", "ضوء الأوبال");
+            Add(d, "mount.vfx.trail.chitin_stalker",
+                "Venom Track", "Trilha Venenosa", "Trilha Venenosa", "毒液足痕", "Piste Venimeuse", "Giftspur", "أثر السم");
+            Add(d, "mount.vfx.trail.crimson_void_drake",
+                "Rift Embers", "Brasas de Fenda", "Brasas de Fenda", "裂隙余烬", "Braises de Faille", "Rissglut", "جمر الصدع");
+            Add(d, "mount.vfx.trail.seraphic_sixwing_griffin",
+                "Seraphic Feathers", "Penas Seráficas", "Penas Seráficas", "炽天圣羽", "Plumes Séraphiques", "Seraph-Federn", "ريش سيرافي");
+            Add(d, "mount.vfx.trail.astral_kraken_glider",
+                "Astral Mist", "Névoa Astral", "Névoa Astral", "星界迷雾", "Brume Astrale", "Astralnebel", "ضباب نجمي");
+            Add(d, "mount.vfx.trail.obsidian_arachnid",
+                "Web Runes", "Runas de Teia", "Runas de Teia", "蛛网符文", "Runes de Toile", "Netzrunen", "رونيات الشبكة");
+            Add(d, "mount.vfx.trail.glacial_aegis_bear",
+                "Aegis Seals", "Selos de Égide", "Selos de Égide", "冰盾封印", "Sceaux d'Égide", "Ägis-Siegel", "أختام الدرع");
 
             // Showcase / Vitrine de Montarias
             Add(d, "mount.showcase.title",
