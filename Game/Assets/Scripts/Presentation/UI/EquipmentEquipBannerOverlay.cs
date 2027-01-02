@@ -88,6 +88,7 @@ namespace PlanetDiscover.Presentation.UI
             var s = new EquipStatSnapshot();
             if (unit == null) return s;
 
+            int holderLevel = unit.Level;
             for (int i = 0; i < AllEquippedSlots.Length; i++)
             {
                 string id = EquipmentManager.GetEquippedItemId(unit, AllEquippedSlots[i]);
@@ -95,21 +96,21 @@ namespace PlanetDiscover.Presentation.UI
                 var d = ItemCatalog.Get(id);
                 if (d == null) continue;
 
-                s.Atk += d.BonusAtk;
-                s.Mag += d.BonusMag;
-                s.Def += d.BonusDef;
-                s.MDef += d.BonusMDef;
-                s.MaxHp += d.BonusMaxHp;
-                s.MaxMp += d.BonusMaxMp;
-                s.Speed += d.BonusSpeed;
-                s.Str += d.BonusStr;
-                s.Int += d.BonusInt;
-                s.Dex += d.BonusDex;
-                s.Sta += d.BonusSta;
-                s.CritChance += d.BonusCritChance;
-                s.AttackSpeedPct += d.BonusAttackSpeedPercent;
-                s.ElemResistPct += d.BonusElementalResistPercent;
-                s.DebuffResistPct += d.BonusDebuffResistPercent;
+                s.Atk += UniqueWeaponScalingSystem.ScaleIntBonus(d, d.BonusAtk, holderLevel);
+                s.Mag += UniqueWeaponScalingSystem.ScaleIntBonus(d, d.BonusMag, holderLevel);
+                s.Def += UniqueWeaponScalingSystem.ScaleIntBonus(d, d.BonusDef, holderLevel);
+                s.MDef += UniqueWeaponScalingSystem.ScaleIntBonus(d, d.BonusMDef, holderLevel);
+                s.MaxHp += UniqueWeaponScalingSystem.ScaleIntBonus(d, d.BonusMaxHp, holderLevel);
+                s.MaxMp += UniqueWeaponScalingSystem.ScaleIntBonus(d, d.BonusMaxMp, holderLevel);
+                s.Speed += UniqueWeaponScalingSystem.ScaleIntBonus(d, d.BonusSpeed, holderLevel);
+                s.Str += UniqueWeaponScalingSystem.ScaleIntBonus(d, d.BonusStr, holderLevel);
+                s.Int += UniqueWeaponScalingSystem.ScaleIntBonus(d, d.BonusInt, holderLevel);
+                s.Dex += UniqueWeaponScalingSystem.ScaleIntBonus(d, d.BonusDex, holderLevel);
+                s.Sta += UniqueWeaponScalingSystem.ScaleIntBonus(d, d.BonusSta, holderLevel);
+                s.CritChance += UniqueWeaponScalingSystem.ScaleFloatBonus(d, d.BonusCritChance, holderLevel);
+                s.AttackSpeedPct += UniqueWeaponScalingSystem.ScaleFloatBonus(d, d.BonusAttackSpeedPercent, holderLevel);
+                s.ElemResistPct += UniqueWeaponScalingSystem.ScaleFloatBonus(d, d.BonusElementalResistPercent, holderLevel);
+                s.DebuffResistPct += UniqueWeaponScalingSystem.ScaleFloatBonus(d, d.BonusDebuffResistPercent, holderLevel);
                 s.SkillPowerPct += d.BoostedSkillPowerBonusPercent;
             }
 

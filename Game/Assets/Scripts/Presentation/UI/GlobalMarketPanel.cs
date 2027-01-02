@@ -4068,26 +4068,27 @@ namespace PlanetDiscover.Presentation.UI
             _inspectStatsTitleLabel.text = GlobalMarketLocalization.Get(lang, "market.cat.equipment", "Equipamentos", "Equipment").ToUpperInvariant();
             _inspectStatsList.Clear();
 
+            int holderLevel = ResolveActiveHero()?.Level ?? UniqueWeaponScalingSystem.MaxCharacterLevel;
             int added = 0;
-            added += TryAddInspectIntStat(lang, "market.stat.atk", "ATK", def.BonusAtk);
-            added += TryAddInspectIntStat(lang, "market.stat.mag", "MAG", def.BonusMag);
-            added += TryAddInspectIntStat(lang, "market.stat.def", "DEF", def.BonusDef);
-            added += TryAddInspectIntStat(lang, "market.stat.mdef", "MDEF", def.BonusMDef);
-            added += TryAddInspectIntStat(lang, "market.stat.hp", "HP", def.BonusMaxHp);
-            added += TryAddInspectIntStat(lang, "market.stat.mp", "MP", def.BonusMaxMp);
-            added += TryAddInspectIntStat(lang, "market.stat.str", "STR", def.BonusStr);
-            added += TryAddInspectIntStat(lang, "market.stat.int", "INT", def.BonusInt);
-            added += TryAddInspectIntStat(lang, "market.stat.dex", "DEX", def.BonusDex);
-            added += TryAddInspectIntStat(lang, "market.stat.sta", "STA", def.BonusSta);
-            added += TryAddInspectIntStat(lang, "market.stat.spd", "SPD", def.BonusSpeed);
+            added += TryAddInspectIntStat(lang, "market.stat.atk", "ATK", UniqueWeaponScalingSystem.ScaleIntBonus(def, def.BonusAtk, holderLevel));
+            added += TryAddInspectIntStat(lang, "market.stat.mag", "MAG", UniqueWeaponScalingSystem.ScaleIntBonus(def, def.BonusMag, holderLevel));
+            added += TryAddInspectIntStat(lang, "market.stat.def", "DEF", UniqueWeaponScalingSystem.ScaleIntBonus(def, def.BonusDef, holderLevel));
+            added += TryAddInspectIntStat(lang, "market.stat.mdef", "MDEF", UniqueWeaponScalingSystem.ScaleIntBonus(def, def.BonusMDef, holderLevel));
+            added += TryAddInspectIntStat(lang, "market.stat.hp", "HP", UniqueWeaponScalingSystem.ScaleIntBonus(def, def.BonusMaxHp, holderLevel));
+            added += TryAddInspectIntStat(lang, "market.stat.mp", "MP", UniqueWeaponScalingSystem.ScaleIntBonus(def, def.BonusMaxMp, holderLevel));
+            added += TryAddInspectIntStat(lang, "market.stat.str", "STR", UniqueWeaponScalingSystem.ScaleIntBonus(def, def.BonusStr, holderLevel));
+            added += TryAddInspectIntStat(lang, "market.stat.int", "INT", UniqueWeaponScalingSystem.ScaleIntBonus(def, def.BonusInt, holderLevel));
+            added += TryAddInspectIntStat(lang, "market.stat.dex", "DEX", UniqueWeaponScalingSystem.ScaleIntBonus(def, def.BonusDex, holderLevel));
+            added += TryAddInspectIntStat(lang, "market.stat.sta", "STA", UniqueWeaponScalingSystem.ScaleIntBonus(def, def.BonusSta, holderLevel));
+            added += TryAddInspectIntStat(lang, "market.stat.spd", "SPD", UniqueWeaponScalingSystem.ScaleIntBonus(def, def.BonusSpeed, holderLevel));
 
-            added += TryAddInspectPctStat(lang, "market.stat.crit", "CRIT", def.BonusCritChance);
-            added += TryAddInspectPctStat(lang, "market.stat.hit", "HIT", def.BonusHitChance);
-            added += TryAddInspectPctRaw("VEL.ATQ", def.BonusAttackSpeedPercent);
-            added += TryAddInspectPctRaw("RES.ELEM", def.BonusElementalResistPercent);
-            added += TryAddInspectPctRaw("RES.DEB", def.BonusDebuffResistPercent);
+            added += TryAddInspectPctStat(lang, "market.stat.crit", "CRIT", UniqueWeaponScalingSystem.ScaleFloatBonus(def, def.BonusCritChance, holderLevel));
+            added += TryAddInspectPctStat(lang, "market.stat.hit", "HIT", UniqueWeaponScalingSystem.ScaleFloatBonus(def, def.BonusHitChance, holderLevel));
+            added += TryAddInspectPctRaw("VEL.ATQ", UniqueWeaponScalingSystem.ScaleFloatBonus(def, def.BonusAttackSpeedPercent, holderLevel));
+            added += TryAddInspectPctRaw("RES.ELEM", UniqueWeaponScalingSystem.ScaleFloatBonus(def, def.BonusElementalResistPercent, holderLevel));
+            added += TryAddInspectPctRaw("RES.DEB", UniqueWeaponScalingSystem.ScaleFloatBonus(def, def.BonusDebuffResistPercent, holderLevel));
             added += TryAddInspectIntRaw("RNG", def.BonusRange);
-            added += TryAddInspectIntRaw("JMP", def.BonusJump);
+            added += TryAddInspectIntRaw("JMP", UniqueWeaponScalingSystem.ScaleIntBonus(def, def.BonusJump, holderLevel));
 
             if (def.Category == ItemCategory.ShipPart)
             {

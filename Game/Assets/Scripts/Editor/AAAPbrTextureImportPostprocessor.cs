@@ -84,6 +84,10 @@ namespace PlanetDiscover.Editor
             if (normalized.Contains("Resources/Textures/Weapons/"))
             {
                 bool isWeaponNormal = normalized.EndsWith("_normal.png", System.StringComparison.OrdinalIgnoreCase);
+                bool isWeaponLinearData =
+                    normalized.EndsWith("_metallic.png", System.StringComparison.OrdinalIgnoreCase) ||
+                    normalized.EndsWith("_metallic_smoothness.png", System.StringComparison.OrdinalIgnoreCase) ||
+                    normalized.EndsWith("_orm.png", System.StringComparison.OrdinalIgnoreCase);
                 importer.mipmapEnabled = true;
                 importer.wrapMode = TextureWrapMode.Repeat;
                 importer.filterMode = FilterMode.Trilinear;
@@ -100,7 +104,7 @@ namespace PlanetDiscover.Editor
                 else
                 {
                     importer.textureType = TextureImporterType.Default;
-                    importer.sRGBTexture = true;
+                    importer.sRGBTexture = !isWeaponLinearData;
                     importer.textureCompression = TextureImporterCompression.Compressed;
                     importer.crunchedCompression = true;
                     importer.compressionQuality = 85;

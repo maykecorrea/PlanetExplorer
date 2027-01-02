@@ -189,36 +189,59 @@ namespace PlanetDiscover.Presentation.UI
 
             var setDelta = ArmorSetEvaluator.ComputeProjectedBonusDelta(unit, candidateDef);
 
-            int remAtk = (currentDef?.BonusAtk ?? 0) + (extraRemovedDef?.BonusAtk ?? 0);
-            int remStr = (currentDef?.BonusStr ?? 0) + (extraRemovedDef?.BonusStr ?? 0);
-            int remMag = (currentDef?.BonusMag ?? 0) + (extraRemovedDef?.BonusMag ?? 0);
-            int remInt = (currentDef?.BonusInt ?? 0) + (extraRemovedDef?.BonusInt ?? 0);
-            int remDef = (currentDef?.BonusDef ?? 0) + (extraRemovedDef?.BonusDef ?? 0);
-            int remSta = (currentDef?.BonusSta ?? 0) + (extraRemovedDef?.BonusSta ?? 0);
-            int remSpd = (currentDef?.BonusSpeed ?? 0) + (extraRemovedDef?.BonusSpeed ?? 0);
-            int remHp  = (currentDef?.BonusMaxHp ?? 0) + (extraRemovedDef?.BonusMaxHp ?? 0);
-            int remMp  = (currentDef?.BonusMaxMp ?? 0) + (extraRemovedDef?.BonusMaxMp ?? 0);
-            float remRes = (currentDef?.BonusElementalResistPercent ?? 0f) + (extraRemovedDef?.BonusElementalResistPercent ?? 0f);
+            int holderLevel = unit.Level;
 
-            int dAtk = (candidateDef?.BonusAtk ?? 0) - remAtk
-                     + ((candidateDef?.BonusStr ?? 0) - remStr) * 2
+            int remAtk = UniqueWeaponScalingSystem.ScaleIntBonus(currentDef, currentDef?.BonusAtk ?? 0, holderLevel)
+                       + UniqueWeaponScalingSystem.ScaleIntBonus(extraRemovedDef, extraRemovedDef?.BonusAtk ?? 0, holderLevel);
+            int remStr = UniqueWeaponScalingSystem.ScaleIntBonus(currentDef, currentDef?.BonusStr ?? 0, holderLevel)
+                       + UniqueWeaponScalingSystem.ScaleIntBonus(extraRemovedDef, extraRemovedDef?.BonusStr ?? 0, holderLevel);
+            int remMag = UniqueWeaponScalingSystem.ScaleIntBonus(currentDef, currentDef?.BonusMag ?? 0, holderLevel)
+                       + UniqueWeaponScalingSystem.ScaleIntBonus(extraRemovedDef, extraRemovedDef?.BonusMag ?? 0, holderLevel);
+            int remInt = UniqueWeaponScalingSystem.ScaleIntBonus(currentDef, currentDef?.BonusInt ?? 0, holderLevel)
+                       + UniqueWeaponScalingSystem.ScaleIntBonus(extraRemovedDef, extraRemovedDef?.BonusInt ?? 0, holderLevel);
+            int remDef = UniqueWeaponScalingSystem.ScaleIntBonus(currentDef, currentDef?.BonusDef ?? 0, holderLevel)
+                       + UniqueWeaponScalingSystem.ScaleIntBonus(extraRemovedDef, extraRemovedDef?.BonusDef ?? 0, holderLevel);
+            int remSta = UniqueWeaponScalingSystem.ScaleIntBonus(currentDef, currentDef?.BonusSta ?? 0, holderLevel)
+                       + UniqueWeaponScalingSystem.ScaleIntBonus(extraRemovedDef, extraRemovedDef?.BonusSta ?? 0, holderLevel);
+            int remSpd = UniqueWeaponScalingSystem.ScaleIntBonus(currentDef, currentDef?.BonusSpeed ?? 0, holderLevel)
+                       + UniqueWeaponScalingSystem.ScaleIntBonus(extraRemovedDef, extraRemovedDef?.BonusSpeed ?? 0, holderLevel);
+            int remHp  = UniqueWeaponScalingSystem.ScaleIntBonus(currentDef, currentDef?.BonusMaxHp ?? 0, holderLevel)
+                       + UniqueWeaponScalingSystem.ScaleIntBonus(extraRemovedDef, extraRemovedDef?.BonusMaxHp ?? 0, holderLevel);
+            int remMp  = UniqueWeaponScalingSystem.ScaleIntBonus(currentDef, currentDef?.BonusMaxMp ?? 0, holderLevel)
+                       + UniqueWeaponScalingSystem.ScaleIntBonus(extraRemovedDef, extraRemovedDef?.BonusMaxMp ?? 0, holderLevel);
+            float remRes = UniqueWeaponScalingSystem.ScaleFloatBonus(currentDef, currentDef?.BonusElementalResistPercent ?? 0f, holderLevel)
+                         + UniqueWeaponScalingSystem.ScaleFloatBonus(extraRemovedDef, extraRemovedDef?.BonusElementalResistPercent ?? 0f, holderLevel);
+
+            int candAtk = UniqueWeaponScalingSystem.ScaleIntBonus(candidateDef, candidateDef?.BonusAtk ?? 0, holderLevel);
+            int candStr = UniqueWeaponScalingSystem.ScaleIntBonus(candidateDef, candidateDef?.BonusStr ?? 0, holderLevel);
+            int candMag = UniqueWeaponScalingSystem.ScaleIntBonus(candidateDef, candidateDef?.BonusMag ?? 0, holderLevel);
+            int candInt = UniqueWeaponScalingSystem.ScaleIntBonus(candidateDef, candidateDef?.BonusInt ?? 0, holderLevel);
+            int candDef = UniqueWeaponScalingSystem.ScaleIntBonus(candidateDef, candidateDef?.BonusDef ?? 0, holderLevel);
+            int candSta = UniqueWeaponScalingSystem.ScaleIntBonus(candidateDef, candidateDef?.BonusSta ?? 0, holderLevel);
+            int candSpd = UniqueWeaponScalingSystem.ScaleIntBonus(candidateDef, candidateDef?.BonusSpeed ?? 0, holderLevel);
+            int candHp  = UniqueWeaponScalingSystem.ScaleIntBonus(candidateDef, candidateDef?.BonusMaxHp ?? 0, holderLevel);
+            int candMp  = UniqueWeaponScalingSystem.ScaleIntBonus(candidateDef, candidateDef?.BonusMaxMp ?? 0, holderLevel);
+            float candRes = UniqueWeaponScalingSystem.ScaleFloatBonus(candidateDef, candidateDef?.BonusElementalResistPercent ?? 0f, holderLevel);
+
+            int dAtk = candAtk - remAtk
+                     + (candStr - remStr) * 2
                      + setDelta.BonusAtk;
-            int dMag = (candidateDef?.BonusMag ?? 0) - remMag
-                     + ((candidateDef?.BonusInt ?? 0) - remInt) * 2
+            int dMag = candMag - remMag
+                     + (candInt - remInt) * 2
                      + setDelta.BonusMag;
-            int dDef = (candidateDef?.BonusDef ?? 0) - remDef
-                     + ((candidateDef?.BonusSta ?? 0) - remSta)
+            int dDef = candDef - remDef
+                     + (candSta - remSta)
                      + setDelta.BonusDef;
-            int dSpd = (candidateDef?.BonusSpeed ?? 0) - remSpd
+            int dSpd = candSpd - remSpd
                      + setDelta.BonusSpeed;
-            int dHp  = (candidateDef?.BonusMaxHp ?? 0) - remHp
-                     + ((candidateDef?.BonusSta ?? 0) - remSta) * 8
+            int dHp  = candHp - remHp
+                     + (candSta - remSta) * 8
                      + setDelta.BonusMaxHp;
-            int dMp  = (candidateDef?.BonusMaxMp ?? 0) - remMp
-                     + ((candidateDef?.BonusInt ?? 0) - remInt) * 4
+            int dMp  = candMp - remMp
+                     + (candInt - remInt) * 4
                      + setDelta.BonusMaxMp;
 
-            float dResPct = ((candidateDef?.BonusElementalResistPercent ?? 0f) - remRes
+            float dResPct = (candRes - remRes
                            + setDelta.BonusElementalResistPercent) * 100f;
             projectedElemResistDelta = Mathf.RoundToInt(dResPct);
 
@@ -597,24 +620,39 @@ namespace PlanetDiscover.Presentation.UI
 
         private static string BuildEquipSlotPetShortBonusText(ItemDefinition def, GameLanguage lang)
         {
+            return BuildEquipSlotPetShortBonusText(def, lang, UniqueWeaponScalingSystem.MaxCharacterLevel);
+        }
+
+        private static string BuildEquipSlotPetShortBonusText(ItemDefinition def, GameLanguage lang, int holderLevel)
+        {
             if (def == null) return "";
             if (lang == GameLanguage.BR)
-                return BuildItemShortBonusText(def);
+                return BuildItemShortBonusText(def, holderLevel);
 
             var sb = new StringBuilder();
-            if (def.BonusAtk != 0) sb.Append($"{PetsTabLocalization.GetStatShortLabel(lang, "ATQ")} +{def.BonusAtk}  ");
-            if (def.BonusMag != 0) sb.Append($"{PetsTabLocalization.GetStatShortLabel(lang, "MAG")} +{def.BonusMag}  ");
-            if (def.BonusDef != 0) sb.Append($"{PetsTabLocalization.GetStatShortLabel(lang, "DEF")} +{def.BonusDef}  ");
-            if (def.BonusMDef != 0) sb.Append($"{PetsTabLocalization.GetStatShortLabel(lang, "DEF.M")} +{def.BonusMDef}  ");
-            if (def.BonusSpeed != 0) sb.Append($"{PetsTabLocalization.GetStatShortLabel(lang, "VEL")} +{def.BonusSpeed}  ");
-            if (def.BonusMaxHp != 0) sb.Append($"{PetsTabLocalization.GetStatShortLabel(lang, "HP")} +{def.BonusMaxHp}  ");
-            if (def.BonusMaxMp != 0) sb.Append($"{PetsTabLocalization.GetStatShortLabel(lang, "MP")} +{def.BonusMaxMp}  ");
-            if (def.BonusAttackSpeedPercent > 0f)
-                sb.Append($"{PetsTabLocalization.GetStatShortLabel(lang, "VEL.ATQ")} {AttackSpeedRules.FormatSigned(AttackSpeedRules.PercentBonusAsAttacksPerSecond(def.BonusAttackSpeedPercent), lang)}  ");
-            if (def.BonusElementalResistPercent > 0f)
-                sb.Append($"{PickEquipLang(lang, "Res. Elem.", "Res. Elem.", "Elem. Res.", "Rés. Élém.", "Elementarres.", "元素抗性", "مقاومة العناصر")} +{(int)Math.Round(def.BonusElementalResistPercent * 100f)}%  ");
-            if (def.BonusDebuffResistPercent > 0f)
-                sb.Append($"{PickEquipLang(lang, "Res. Efeitos", "Res. Efeitos", "Debuff Res.", "Rés. Malus", "Debuff-Res.", "减益抗性", "مقاومة التأثيرات السلبية")} +{(int)Math.Round(def.BonusDebuffResistPercent * 100f)}%  ");
+            int atk = UniqueWeaponScalingSystem.ScaleIntBonus(def, def.BonusAtk, holderLevel);
+            int mag = UniqueWeaponScalingSystem.ScaleIntBonus(def, def.BonusMag, holderLevel);
+            int d = UniqueWeaponScalingSystem.ScaleIntBonus(def, def.BonusDef, holderLevel);
+            int md = UniqueWeaponScalingSystem.ScaleIntBonus(def, def.BonusMDef, holderLevel);
+            int spd = UniqueWeaponScalingSystem.ScaleIntBonus(def, def.BonusSpeed, holderLevel);
+            int hp = UniqueWeaponScalingSystem.ScaleIntBonus(def, def.BonusMaxHp, holderLevel);
+            int mp = UniqueWeaponScalingSystem.ScaleIntBonus(def, def.BonusMaxMp, holderLevel);
+            float atkSpd = UniqueWeaponScalingSystem.ScaleFloatBonus(def, def.BonusAttackSpeedPercent, holderLevel);
+            float elemRes = UniqueWeaponScalingSystem.ScaleFloatBonus(def, def.BonusElementalResistPercent, holderLevel);
+            float debuffRes = UniqueWeaponScalingSystem.ScaleFloatBonus(def, def.BonusDebuffResistPercent, holderLevel);
+            if (atk != 0) sb.Append($"{PetsTabLocalization.GetStatShortLabel(lang, "ATQ")} +{atk}  ");
+            if (mag != 0) sb.Append($"{PetsTabLocalization.GetStatShortLabel(lang, "MAG")} +{mag}  ");
+            if (d != 0) sb.Append($"{PetsTabLocalization.GetStatShortLabel(lang, "DEF")} +{d}  ");
+            if (md != 0) sb.Append($"{PetsTabLocalization.GetStatShortLabel(lang, "DEF.M")} +{md}  ");
+            if (spd != 0) sb.Append($"{PetsTabLocalization.GetStatShortLabel(lang, "VEL")} +{spd}  ");
+            if (hp != 0) sb.Append($"{PetsTabLocalization.GetStatShortLabel(lang, "HP")} +{hp}  ");
+            if (mp != 0) sb.Append($"{PetsTabLocalization.GetStatShortLabel(lang, "MP")} +{mp}  ");
+            if (atkSpd > 0f)
+                sb.Append($"{PetsTabLocalization.GetStatShortLabel(lang, "VEL.ATQ")} {AttackSpeedRules.FormatSigned(AttackSpeedRules.PercentBonusAsAttacksPerSecond(atkSpd), lang)}  ");
+            if (elemRes > 0f)
+                sb.Append($"{PickEquipLang(lang, "Res. Elem.", "Res. Elem.", "Elem. Res.", "Rés. Élém.", "Elementarres.", "元素抗性", "مقاومة العناصر")} +{(int)Math.Round(elemRes * 100f)}%  ");
+            if (debuffRes > 0f)
+                sb.Append($"{PickEquipLang(lang, "Res. Efeitos", "Res. Efeitos", "Debuff Res.", "Rés. Malus", "Debuff-Res.", "减益抗性", "مقاومة التأثيرات السلبية")} +{(int)Math.Round(debuffRes * 100f)}%  ");
             if (def.BoostedSkillPowerBonusPercent > 0f)
                 sb.Append($"{PickEquipLang(lang, "Habilidade", "Habilidade", "Skill", "Compétence", "Fähigkeit", "技能", "مهارة")} +{(int)Math.Round(def.BoostedSkillPowerBonusPercent * 100f)}%  ");
             if (!string.IsNullOrEmpty(def.UniqueArmorAbilityName))
@@ -817,9 +855,10 @@ namespace PlanetDiscover.Presentation.UI
             string detailStr;
             if (isEquipped)
             {
+                int holderLevel = _unit != null ? _unit.Level : UniqueWeaponScalingSystem.MaxCharacterLevel;
                 detailStr = isEquippedPet
-                    ? BuildEquipSlotPetShortBonusText(def, lang)
-                    : BuildItemShortBonusText(def);
+                    ? BuildEquipSlotPetShortBonusText(def, lang, holderLevel)
+                    : BuildItemShortBonusText(def, holderLevel);
             }
             else if (bagMatches > 0)
             {
@@ -1390,9 +1429,10 @@ namespace PlanetDiscover.Presentation.UI
                     curTag.style.fontSize = 11.5f; curTag.style.unityFontStyleAndWeight = FontStyle.Bold;
                     curTag.style.color = curIsHist ? curHistRose : CosmicTheme.Gold;
                     curTag.style.whiteSpace = WhiteSpace.NoWrap; curTag.style.overflow = Overflow.Hidden; curTag.style.textOverflow = TextOverflow.Ellipsis;
+                    int curHolderLevel = _unit != null ? _unit.Level : UniqueWeaponScalingSystem.MaxCharacterLevel;
                     var curStats = new Label(curIsPet
-                        ? BuildEquipSlotPetShortBonusText(curDef, lang)
-                        : BuildItemShortBonusText(curDef));
+                        ? BuildEquipSlotPetShortBonusText(curDef, lang, curHolderLevel)
+                        : BuildItemShortBonusText(curDef, curHolderLevel));
                     if (curIsPet && markPreLocalized)
                         curStats.userData = PreLocalizedText.Marker;
                     curStats.style.fontSize = 10; curStats.style.color = new Color(0.88f, 0.90f, 0.96f);
@@ -1676,9 +1716,10 @@ namespace PlanetDiscover.Presentation.UI
                     SetBorderRadius(bossPill.style, 4f);
                     info.Add(bossPill);
                 }
+                int candHolderLevel = _unit != null ? _unit.Level : UniqueWeaponScalingSystem.MaxCharacterLevel;
                 var sLbl = new Label(isPetCandidate
-                    ? BuildEquipSlotPetShortBonusText(def, lang)
-                    : BuildItemShortBonusText(def));
+                    ? BuildEquipSlotPetShortBonusText(def, lang, candHolderLevel)
+                    : BuildItemShortBonusText(def, candHolderLevel));
                 if (isPetCandidate && markPreLocalized)
                     sLbl.userData = PreLocalizedText.Marker;
                 sLbl.style.fontSize = 10; sLbl.style.color = new Color(0.72f, 0.88f, 0.98f);

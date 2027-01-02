@@ -4066,8 +4066,9 @@ namespace PlanetDiscover.Presentation.UI
             float nextMult = BlacksmithEnchantAndDismantleSystem.GetDamageBonusMultiplier(nextLvPreview);
             int curBonusPct = Mathf.RoundToInt((curMult - 1f) * 100f);
             int nextBonusPct = Mathf.RoundToInt((nextMult - 1f) * 100f);
-            int baseAtk = targetDef?.BonusAtk ?? 0;
-            int baseMag = targetDef?.BonusMag ?? 0;
+            int holderLevel = hero != null ? hero.Level : UniqueWeaponScalingSystem.MaxCharacterLevel;
+            int baseAtk = UniqueWeaponScalingSystem.ScaleIntBonus(targetDef, targetDef?.BonusAtk ?? 0, holderLevel);
+            int baseMag = UniqueWeaponScalingSystem.ScaleIntBonus(targetDef, targetDef?.BonusMag ?? 0, holderLevel);
             int curEffAtk = BlacksmithEnchantAndDismantleSystem.ComputeEffectiveWeaponStat(baseAtk, curLv);
             int nextEffAtk = BlacksmithEnchantAndDismantleSystem.ComputeEffectiveWeaponStat(baseAtk, nextLvPreview);
             int curEffMag = BlacksmithEnchantAndDismantleSystem.ComputeEffectiveWeaponStat(baseMag, curLv);
@@ -5316,6 +5317,11 @@ namespace PlanetDiscover.Presentation.UI
                     : BlacksmithEnchantAndDismantleSystem.GetAuraMilestoneUnlockedAtLevel(newLv))
                 : "";
 
+            var hero = _session?.PlayerSquad != null && _session.PlayerSquad.Count > 0 ? _session.PlayerSquad[0] : null;
+            int holderLevel = hero != null ? hero.Level : UniqueWeaponScalingSystem.MaxCharacterLevel;
+            int baseAtk = UniqueWeaponScalingSystem.ScaleIntBonus(targetDef, targetDef?.BonusAtk ?? 0, holderLevel);
+            int baseMag = UniqueWeaponScalingSystem.ScaleIntBonus(targetDef, targetDef?.BonusMag ?? 0, holderLevel);
+
             return new EnchantResultModalData
             {
                 IsSuccess = ok,
@@ -5333,16 +5339,16 @@ namespace PlanetDiscover.Presentation.UI
                     : (newMult - 1f),
                 PrevEffectiveAtk = res != null && (res.Ok || res.Outcome != BlacksmithUpgradeOutcomeKind.Invalid)
                     ? res.PreviousEffectiveAtk
-                    : BlacksmithEnchantAndDismantleSystem.ComputeEffectiveWeaponStat(targetDef?.BonusAtk ?? 0, prevLv),
+                    : BlacksmithEnchantAndDismantleSystem.ComputeEffectiveWeaponStat(baseAtk, prevLv),
                 NewEffectiveAtk = res != null && (res.Ok || res.Outcome != BlacksmithUpgradeOutcomeKind.Invalid)
                     ? res.NewEffectiveAtk
-                    : BlacksmithEnchantAndDismantleSystem.ComputeEffectiveWeaponStat(targetDef?.BonusAtk ?? 0, newLv),
+                    : BlacksmithEnchantAndDismantleSystem.ComputeEffectiveWeaponStat(baseAtk, newLv),
                 PrevEffectiveMag = res != null && (res.Ok || res.Outcome != BlacksmithUpgradeOutcomeKind.Invalid)
                     ? res.PreviousEffectiveMag
-                    : BlacksmithEnchantAndDismantleSystem.ComputeEffectiveWeaponStat(targetDef?.BonusMag ?? 0, prevLv),
+                    : BlacksmithEnchantAndDismantleSystem.ComputeEffectiveWeaponStat(baseMag, prevLv),
                 NewEffectiveMag = res != null && (res.Ok || res.Outcome != BlacksmithUpgradeOutcomeKind.Invalid)
                     ? res.NewEffectiveMag
-                    : BlacksmithEnchantAndDismantleSystem.ComputeEffectiveWeaponStat(targetDef?.BonusMag ?? 0, newLv),
+                    : BlacksmithEnchantAndDismantleSystem.ComputeEffectiveWeaponStat(baseMag, newLv),
                 UnlockedRuneSlot = unlockedRune,
                 UnlockedRuneSlotIndex = unlockedSlotIdx,
                 UnlockedAuraLabel = auraLabel,

@@ -555,7 +555,7 @@ namespace PlanetDiscover.Backend
             string itemId,
             ref int gemAndCrystalCount)
         {
-            if (string.IsNullOrEmpty(itemId) || target.Count >= 160) return;
+            if (unit == null || string.IsNullOrEmpty(itemId) || target.Count >= 160) return;
             var def = ItemCatalog.Get(itemId);
             var socketed = new List<string>();
             if (unit.SocketedGems != null)
@@ -580,9 +580,9 @@ namespace PlanetDiscover.Backend
                 name = def != null && !string.IsNullOrEmpty(def.Name) ? def.Name : itemId,
                 category = ResolveCategoryLabel(def, false),
                 rarity = ResolveRarityLabel(def),
-                bonusAtk = def != null ? def.BonusAtk : 0,
-                bonusMag = def != null ? def.BonusMag : 0,
-                bonusDef = def != null ? def.BonusDef : 0,
+                bonusAtk = def != null ? UniqueWeaponScalingSystem.ScaleIntBonus(def, def.BonusAtk, unit.Level) : 0,
+                bonusMag = def != null ? UniqueWeaponScalingSystem.ScaleIntBonus(def, def.BonusMag, unit.Level) : 0,
+                bonusDef = def != null ? UniqueWeaponScalingSystem.ScaleIntBonus(def, def.BonusDef, unit.Level) : 0,
                 isHistorical = def != null && def.IsHistorical,
                 socketedGems = socketed,
             });

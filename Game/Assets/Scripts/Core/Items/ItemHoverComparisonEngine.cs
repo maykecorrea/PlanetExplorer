@@ -155,23 +155,24 @@ namespace PlanetDiscover.Core.Items
             report.EquippedName = equippedDef != null ? equippedDef.Name : "— Vazio —";
             report.EquippedTier = equippedDef != null ? equippedDef.RarityTier : EquipmentRarityTier.Normal;
 
-            // Compara todos os atributos relevantes
-            AddIntStat(report, "ATQ",   candidate.BonusAtk,   equippedDef?.BonusAtk ?? 0,   weight: 2.2f);
-            AddIntStat(report, "MAG",   candidate.BonusMag,   equippedDef?.BonusMag ?? 0,   weight: 2.2f);
-            AddIntStat(report, "DEF",   candidate.BonusDef,   equippedDef?.BonusDef ?? 0,   weight: 1.8f);
-            AddIntStat(report, "DEF.M",  candidate.BonusMDef,  equippedDef?.BonusMDef ?? 0,  weight: 1.6f);
-            AddIntStat(report, "HP",    candidate.BonusMaxHp, equippedDef?.BonusMaxHp ?? 0, weight: 0.4f);
-            AddIntStat(report, "MP",    candidate.BonusMaxMp, equippedDef?.BonusMaxMp ?? 0, weight: 0.5f);
-            AddIntStat(report, "VEL",   candidate.BonusSpeed, equippedDef?.BonusSpeed ?? 0, weight: 2.5f);
-            AddIntStat(report, "FOR",   candidate.BonusStr,   equippedDef?.BonusStr ?? 0,   weight: 1.5f);
-            AddIntStat(report, "INT",   candidate.BonusInt,   equippedDef?.BonusInt ?? 0,   weight: 1.5f);
-            AddIntStat(report, "DES",   candidate.BonusDex,   equippedDef?.BonusDex ?? 0,   weight: 1.5f);
-            AddIntStat(report, "VIT",   candidate.BonusSta,   equippedDef?.BonusSta ?? 0,   weight: 1.5f);
-            AddPctStat(report, "CRÍT",      candidate.BonusCritChance,             equippedDef?.BonusCritChance ?? 0f,             weight: 1.8f);
-            AddPctStat(report, "VEL.ATQ",      candidate.BonusAttackSpeedPercent,     equippedDef?.BonusAttackSpeedPercent ?? 0f,     weight: 1.8f);
-            AddPctStat(report, "Res.Elem",  candidate.BonusElementalResistPercent, equippedDef?.BonusElementalResistPercent ?? 0f, weight: 1.4f);
-            AddPctStat(report, "Res.Efeitos",candidate.BonusDebuffResistPercent,    equippedDef?.BonusDebuffResistPercent ?? 0f,    weight: 1.2f);
-            AddPctStat(report, "Habilidade+",    candidate.BoostedSkillPowerBonusPercent, equippedDef?.BoostedSkillPowerBonusPercent ?? 0f, weight: 1.6f);
+            // Compara todos os atributos relevantes (escalonando Armas Únicas Tier 6 conforme nível do portador)
+            int holderLevel = unit != null ? unit.Level : UniqueWeaponScalingSystem.MaxCharacterLevel;
+            AddIntStat(report, "ATQ",    UniqueWeaponScalingSystem.ScaleIntBonus(candidate, candidate.BonusAtk, holderLevel),    UniqueWeaponScalingSystem.ScaleIntBonus(equippedDef, equippedDef?.BonusAtk ?? 0, holderLevel),    weight: 2.2f);
+            AddIntStat(report, "MAG",    UniqueWeaponScalingSystem.ScaleIntBonus(candidate, candidate.BonusMag, holderLevel),    UniqueWeaponScalingSystem.ScaleIntBonus(equippedDef, equippedDef?.BonusMag ?? 0, holderLevel),    weight: 2.2f);
+            AddIntStat(report, "DEF",    UniqueWeaponScalingSystem.ScaleIntBonus(candidate, candidate.BonusDef, holderLevel),    UniqueWeaponScalingSystem.ScaleIntBonus(equippedDef, equippedDef?.BonusDef ?? 0, holderLevel),    weight: 1.8f);
+            AddIntStat(report, "DEF.M",  UniqueWeaponScalingSystem.ScaleIntBonus(candidate, candidate.BonusMDef, holderLevel),   UniqueWeaponScalingSystem.ScaleIntBonus(equippedDef, equippedDef?.BonusMDef ?? 0, holderLevel),   weight: 1.6f);
+            AddIntStat(report, "HP",     UniqueWeaponScalingSystem.ScaleIntBonus(candidate, candidate.BonusMaxHp, holderLevel),  UniqueWeaponScalingSystem.ScaleIntBonus(equippedDef, equippedDef?.BonusMaxHp ?? 0, holderLevel),  weight: 0.4f);
+            AddIntStat(report, "MP",     UniqueWeaponScalingSystem.ScaleIntBonus(candidate, candidate.BonusMaxMp, holderLevel),  UniqueWeaponScalingSystem.ScaleIntBonus(equippedDef, equippedDef?.BonusMaxMp ?? 0, holderLevel),  weight: 0.5f);
+            AddIntStat(report, "VEL",    UniqueWeaponScalingSystem.ScaleIntBonus(candidate, candidate.BonusSpeed, holderLevel),  UniqueWeaponScalingSystem.ScaleIntBonus(equippedDef, equippedDef?.BonusSpeed ?? 0, holderLevel),  weight: 2.5f);
+            AddIntStat(report, "FOR",    UniqueWeaponScalingSystem.ScaleIntBonus(candidate, candidate.BonusStr, holderLevel),    UniqueWeaponScalingSystem.ScaleIntBonus(equippedDef, equippedDef?.BonusStr ?? 0, holderLevel),    weight: 1.5f);
+            AddIntStat(report, "INT",    UniqueWeaponScalingSystem.ScaleIntBonus(candidate, candidate.BonusInt, holderLevel),    UniqueWeaponScalingSystem.ScaleIntBonus(equippedDef, equippedDef?.BonusInt ?? 0, holderLevel),    weight: 1.5f);
+            AddIntStat(report, "DES",    UniqueWeaponScalingSystem.ScaleIntBonus(candidate, candidate.BonusDex, holderLevel),    UniqueWeaponScalingSystem.ScaleIntBonus(equippedDef, equippedDef?.BonusDex ?? 0, holderLevel),    weight: 1.5f);
+            AddIntStat(report, "VIT",    UniqueWeaponScalingSystem.ScaleIntBonus(candidate, candidate.BonusSta, holderLevel),    UniqueWeaponScalingSystem.ScaleIntBonus(equippedDef, equippedDef?.BonusSta ?? 0, holderLevel),    weight: 1.5f);
+            AddPctStat(report, "CRÍT",        UniqueWeaponScalingSystem.ScaleFloatBonus(candidate, candidate.BonusCritChance, holderLevel),             UniqueWeaponScalingSystem.ScaleFloatBonus(equippedDef, equippedDef?.BonusCritChance ?? 0f, holderLevel),             weight: 1.8f);
+            AddPctStat(report, "VEL.ATQ",     UniqueWeaponScalingSystem.ScaleFloatBonus(candidate, candidate.BonusAttackSpeedPercent, holderLevel),     UniqueWeaponScalingSystem.ScaleFloatBonus(equippedDef, equippedDef?.BonusAttackSpeedPercent ?? 0f, holderLevel),     weight: 1.8f);
+            AddPctStat(report, "Res.Elem",    UniqueWeaponScalingSystem.ScaleFloatBonus(candidate, candidate.BonusElementalResistPercent, holderLevel), UniqueWeaponScalingSystem.ScaleFloatBonus(equippedDef, equippedDef?.BonusElementalResistPercent ?? 0f, holderLevel), weight: 1.4f);
+            AddPctStat(report, "Res.Efeitos", UniqueWeaponScalingSystem.ScaleFloatBonus(candidate, candidate.BonusDebuffResistPercent, holderLevel),    UniqueWeaponScalingSystem.ScaleFloatBonus(equippedDef, equippedDef?.BonusDebuffResistPercent ?? 0f, holderLevel),    weight: 1.2f);
+            AddPctStat(report, "Habilidade+", candidate.BoostedSkillPowerBonusPercent, equippedDef?.BoostedSkillPowerBonusPercent ?? 0f, weight: 1.6f);
 
             // Preview do Conjunto de Armadura (2p / 3p / 5p) + impacto real no score líquido de comparação
             report.SetPreview = ArmorSetEvaluator.BuildCandidatePreview(unit, candidate);

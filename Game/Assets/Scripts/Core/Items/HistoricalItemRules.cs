@@ -80,8 +80,11 @@ namespace PlanetDiscover.Core.Items
 
         public static bool IsPet(ItemDefinition def) => def != null && def.EquipSlot == EquipmentSlot.Pet;
 
-        /// <summary>Histórico ou Pet: protegido contra venda, descarte e listagem em lojas.</summary>
-        public static bool IsProtected(ItemDefinition def) => IsHistorical(def) || IsPet(def);
+        /// <summary>Arma Única de Herói (Tier 6): protegida contra venda, descarte, desmontagem, sacrifício e listagem.</summary>
+        public static bool IsUniqueHeroWeapon(ItemDefinition def) => UniqueWeaponScalingSystem.IsDynamicUniqueWeapon(def);
+
+        /// <summary>Histórico, Pet ou Arma Única de Herói: protegido contra venda, descarte e listagem em lojas.</summary>
+        public static bool IsProtected(ItemDefinition def) => IsHistorical(def) || IsPet(def) || IsUniqueHeroWeapon(def);
         public static bool IsProtected(string itemId) => IsProtected(ResolveItemDef(itemId));
 
         public static bool CanSell(ItemDefinition def) => def != null && !IsProtected(def);

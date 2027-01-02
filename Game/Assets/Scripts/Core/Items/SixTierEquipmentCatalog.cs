@@ -526,7 +526,7 @@ namespace PlanetDiscover.Core.Items
             // MODELOS 3D REAIS TIER 6 (ÚNICAS — HERÓIS LENDÁRIOS): Escalonam com o nível do portador (Lv.1..100) e abrem 0->5 Gemas!
             add(MakeGear("wpn_leg_inquisidor", "Rapieira Neural do Inquisidor [3D · Única]", "Arma Única de Lucien Vey (Inquisidor Psiônico): escala com o nível do portador e desperta 0→5 gemas.",
                 EquipmentSlot.Weapon, EquipmentRarityTier.Unique, 25000, 2.4f, 1, 3, 1, 0,
-                atk: 134, mag: 108, intel: 18, dex: 16, spd: 4, crit: 0.22f, hit: 0.20f,
+                atk: 120, mag: 96, intel: 14, dex: 16, spd: 4, crit: 0.20f, hit: 0.18f,
                 wKind: WeaponKind.Rapier, wCat: WeaponCombatCategory.OneHandMelee,
                 modelPath: "Models/Weapons/wpn_leg_inquisidor", ownerHero: "inquisidor_psionico",
                 special: "Escala com o nível do portador (Lv.1→100) + Gemas progressivas (0→5) + +30% Silence/Petrify/Blind.", thumb: "Textures/UI/Items/wpn_leg_inquisidor"));
@@ -570,14 +570,14 @@ namespace PlanetDiscover.Core.Items
             // MODELOS 3D REAIS TIER 6 (ÚNICAS — HERÓIS LENDÁRIOS): Escalonam com o nível do portador (Lv.1..100) e abrem 0->5 Gemas!
             add(MakeGear("wpn_leg_hibrida", "Chicote Vivo Dracônico Estelar [3D · Única]", "Arma Única de Nyra Astria (Híbrida Dracônica): escala com o nível do portador e desperta 0→5 gemas.",
                 EquipmentSlot.Weapon, EquipmentRarityTier.Unique, 25000, 2.5f, 2, 2, 1, 0,
-                atk: 138, mag: 96, str: 12, dex: 16, sta: 12, range: 4, crit: 0.19f, hit: 0.16f,
+                atk: 118, mag: 84, str: 8, dex: 16, sta: 10, range: 4, crit: 0.18f, hit: 0.16f,
                 wKind: WeaponKind.Whip, wCat: WeaponCombatCategory.OneHandRanged,
                 modelPath: "Models/Weapons/wpn_leg_hibrida", ownerHero: "hibrida_draconica",
                 special: "Escala Lv.1→100 + Gemas 0→5 + puxa inimigos e aplica Veneno/Fogo (+35% Sopro Cósmico).", thumb: "Textures/UI/Items/wpn_leg_hibrida"));
 
             add(MakeGear("wpn_leg_gemeos", "Orbe Astrolábio da Anomalia [3D · Única]", "Arma Única de Selene & Noxian Vaelor (Gêmeos da Anomalia): escala com o nível do portador e desperta 0→5 gemas.",
                 EquipmentSlot.Weapon, EquipmentRarityTier.Unique, 25000, 1.8f, 2, 2, 1, 0,
-                atk: 54, mag: 152, mp: 180, intel: 22, dex: 12, range: 6, crit: 0.20f, hit: 0.18f,
+                atk: 42, mag: 112, mp: 140, intel: 12, dex: 12, range: 6, crit: 0.18f, hit: 0.16f,
                 wKind: WeaponKind.AntimatterOrb, wCat: WeaponCombatCategory.OneHandRanged,
                 modelPath: "Models/Weapons/wpn_leg_gemeos", ownerHero: "gemeos_anomalia",
                 special: "Escala Lv.1→100 + Gemas 0→5 + alterna Celeste/Abissal dobrando bônus de Magic Burst.", thumb: "Textures/UI/Items/wpn_leg_gemeos"));
@@ -632,7 +632,7 @@ namespace PlanetDiscover.Core.Items
             // MODELOS 3D REAIS TIER 6 (ÚNICAS — HERÓIS LENDÁRIOS): Escalonam com o nível do portador (Lv.1..100) e abrem 0->5 Gemas!
             add(MakeGear("wpn_leg_paladina_solar", "Lança Solar de Solis [2 Mãos · 3D · Única]", "Arma Única de 2 Mãos de Aurelia / Angelica Solis (Paladina Solar): lança alada sagrada de éter solar que escala com o nível do portador e desperta 0→5 gemas.",
                 EquipmentSlot.Weapon, EquipmentRarityTier.Unique, 28000, 5.4f, 2, 3, 1, 0,
-                atk: 168, mag: 98, def: 26, mdef: 26, str: 16, intel: 14, sta: 14, range: 1, crit: 0.20f, hit: 0.18f,
+                atk: 168, mag: 104, def: 26, mdef: 26, str: 16, intel: 14, sta: 14, range: 1, crit: 0.20f, hit: 0.18f,
                 wKind: WeaponKind.Trident, wCat: WeaponCombatCategory.TwoHandMelee, twoHanded: true,
                 modelPath: "Models/Weapons/wpn_leg_paladina_solar", ownerHero: "paladina_solar",
                 special: "Lança de 2 Mãos · Escala com o nível do portador (Lv.1→100) + Gemas progressivas (0→5) + Supernova Sagrada (+40% Luz e alcance estendido).", thumb: "Textures/UI/Items/wpn_leg_paladina_solar"));
@@ -645,15 +645,15 @@ namespace PlanetDiscover.Core.Items
                 special: "Espada de Lava · Escala Lv.1→100 + Gemas 0→5 + Arte Suprema da Lâmina (+45% Skillchain Lv.3/4 e corte AoE).", thumb: "Textures/UI/Items/wpn_leg_grao_arquiteto"));
 
             add(MakeGear("wpn_leg_quebradora", "Desmontadora Vulcânica Divina [3D · Única]", "Arma Única de Rhea Voss (Quebradora de Sistemas): escala com o nível do portador e desperta 0→5 gemas.",
-                EquipmentSlot.Weapon, EquipmentRarityTier.Unique, 27500, 7.8f, 2, 3, 1, 0,
-                atk: 184, def: 20, str: 24, sta: 16, crit: 0.18f, hit: 0.14f,
+                EquipmentSlot.Weapon, EquipmentRarityTier.Unique, 27500, 7.2f, 2, 3, 1, 0,
+                atk: 162, mag: 124, def: 18, mdef: 12, mp: 60, str: 14, intel: 18, sta: 14, crit: 0.18f, hit: 0.16f,
                 wKind: WeaponKind.Axe, wCat: WeaponCombatCategory.TwoHandMelee, twoHanded: true,
                 modelPath: "Models/Weapons/wpn_ultra_espada_lira", ownerHero: "quebradora_sistemas",
                 special: "Escala Lv.1→100 + Gemas 0→5 + quebra 40% DEF/Escudo + explosão ígnea e Wall Slam.", thumb: "Textures/UI/Items/wpn_leg_quebradora"));
 
             add(MakeGear("wpn_leg_mercenario", "Âncora Dimensional de Fenda [3D · Única]", "Arma Única de Kieran Ashvale (Mercenário Dimensional): escala com o nível do portador e desperta 0→5 gemas.",
                 EquipmentSlot.Weapon, EquipmentRarityTier.Unique, 28000, 7.4f, 2, 3, 1, 0,
-                atk: 182, mag: 72, str: 22, dex: 14, jump: 2, crit: 0.24f, hit: 0.15f,
+                atk: 184, mag: 64, str: 22, dex: 14, jump: 2, crit: 0.24f, hit: 0.16f,
                 wKind: WeaponKind.AnchorBlade, wCat: WeaponCombatCategory.TwoHandMelee, twoHanded: true,
                 modelPath: "Models/Weapons/wpn_leg_mercenario", ownerHero: "mercenario_dimensional",
                 special: "Escala Lv.1→100 + Gemas 0→5 + Overdrive/Onicorte (+50% dano crítico e teleporte curto).", thumb: "Textures/UI/Items/wpn_leg_mercenario"));

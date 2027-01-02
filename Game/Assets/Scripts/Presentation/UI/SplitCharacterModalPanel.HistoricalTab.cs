@@ -856,38 +856,56 @@ namespace PlanetDiscover.Presentation.UI
                     addedPills++;
                 }
 
-                if (selDef.BonusAtk != 0)
-                    TryAddStatPill(HistoricalInventoryLocalization.GetStatPillShortLabel("ATK", lang), FormatSignedInt(selDef.BonusAtk), HistRoseColor, HistGoldColor);
-                if (selDef.BonusMag != 0)
-                    TryAddStatPill(HistoricalInventoryLocalization.GetStatPillShortLabel("MAG", lang), FormatSignedInt(selDef.BonusMag), HistRoseColor, HistRoseSoft);
-                if (selDef.BonusDef != 0)
-                    TryAddStatPill(HistoricalInventoryLocalization.GetStatPillShortLabel("DEF", lang), FormatSignedInt(selDef.BonusDef), HistGoldColor, HistTextPrimary);
-                if (selDef.BonusMDef != 0)
-                    TryAddStatPill(HistoricalInventoryLocalization.GetStatPillShortLabel("MDEF", lang), FormatSignedInt(selDef.BonusMDef), HistGoldColor, HistTextPrimary);
-                if (selDef.BonusMaxHp != 0)
-                    TryAddStatPill(HistoricalInventoryLocalization.GetStatPillShortLabel("HP", lang), FormatSignedInt(selDef.BonusMaxHp), HistEquippedGreen, HistEquippedGreen);
-                if (selDef.BonusMaxMp != 0)
-                    TryAddStatPill(HistoricalInventoryLocalization.GetStatPillShortLabel("MP", lang), FormatSignedInt(selDef.BonusMaxMp), HistRoseSoft, HistRoseSoft);
-                if (Math.Abs(selDef.BonusCritChance) > 0.0001f)
-                    TryAddStatPill(HistoricalInventoryLocalization.GetStatPillShortLabel("CRIT", lang), FormatSignedPercent(selDef.BonusCritChance * 100f), HistGoldColor, HistGoldColor);
-                if (selDef.BonusSpeed != 0)
-                    TryAddStatPill(HistoricalInventoryLocalization.GetStatPillShortLabel("SPD", lang), FormatSignedInt(selDef.BonusSpeed), HistRoseColor, HistRoseSoft);
-                if (selDef.BonusStr != 0)
-                    TryAddStatPill(HistoricalInventoryLocalization.GetStatPillShortLabel("STR", lang), FormatSignedInt(selDef.BonusStr), HistGoldColor, HistTextPrimary);
-                if (selDef.BonusInt != 0)
-                    TryAddStatPill(HistoricalInventoryLocalization.GetStatPillShortLabel("INT", lang), FormatSignedInt(selDef.BonusInt), HistRoseColor, HistTextPrimary);
-                if (selDef.BonusDex != 0)
-                    TryAddStatPill(HistoricalInventoryLocalization.GetStatPillShortLabel("DEX", lang), FormatSignedInt(selDef.BonusDex), HistRoseColor, HistTextPrimary);
-                if (selDef.BonusSta != 0)
-                    TryAddStatPill(HistoricalInventoryLocalization.GetStatPillShortLabel("VIT", lang), FormatSignedInt(selDef.BonusSta), HistGoldColor, HistTextPrimary);
-                if (Math.Abs(selDef.BonusHitChance) > 0.0001f)
-                    TryAddStatPill(HistoricalInventoryLocalization.GetStatPillShortLabel("HIT", lang), FormatSignedPercent(selDef.BonusHitChance * 100f), HistGoldColor, HistTextPrimary);
-                if (Math.Abs(selDef.BonusAttackSpeedPercent) > 0.0001f)
-                    TryAddStatPill(HistoricalInventoryLocalization.GetStatPillShortLabel("ASPD", lang), FormatSignedPercent(selDef.BonusAttackSpeedPercent * 100f), HistRoseColor, HistRoseSoft);
-                if (Math.Abs(selDef.BonusDebuffResistPercent) > 0.0001f)
-                    TryAddStatPill(HistoricalInventoryLocalization.GetStatPillShortLabel("DEBUFF_RES", lang), FormatSignedPercent(selDef.BonusDebuffResistPercent * 100f), HistGoldColor, HistTextPrimary);
-                if (Math.Abs(selDef.BonusElementalResistPercent) > 0.0001f)
-                    TryAddStatPill(HistoricalInventoryLocalization.GetStatPillShortLabel("ELEM_RES", lang), FormatSignedPercent(selDef.BonusElementalResistPercent * 100f), HistEquippedGreen, HistEquippedGreen);
+                int holderLevel = _unit != null ? _unit.Level : UniqueWeaponScalingSystem.MaxCharacterLevel;
+                int bonusAtk = UniqueWeaponScalingSystem.ScaleIntBonus(selDef, selDef.BonusAtk, holderLevel);
+                int bonusMag = UniqueWeaponScalingSystem.ScaleIntBonus(selDef, selDef.BonusMag, holderLevel);
+                int bonusDef = UniqueWeaponScalingSystem.ScaleIntBonus(selDef, selDef.BonusDef, holderLevel);
+                int bonusMDef = UniqueWeaponScalingSystem.ScaleIntBonus(selDef, selDef.BonusMDef, holderLevel);
+                int bonusMaxHp = UniqueWeaponScalingSystem.ScaleIntBonus(selDef, selDef.BonusMaxHp, holderLevel);
+                int bonusMaxMp = UniqueWeaponScalingSystem.ScaleIntBonus(selDef, selDef.BonusMaxMp, holderLevel);
+                float bonusCrit = UniqueWeaponScalingSystem.ScaleFloatBonus(selDef, selDef.BonusCritChance, holderLevel);
+                int bonusSpeed = UniqueWeaponScalingSystem.ScaleIntBonus(selDef, selDef.BonusSpeed, holderLevel);
+                int bonusStr = UniqueWeaponScalingSystem.ScaleIntBonus(selDef, selDef.BonusStr, holderLevel);
+                int bonusInt = UniqueWeaponScalingSystem.ScaleIntBonus(selDef, selDef.BonusInt, holderLevel);
+                int bonusDex = UniqueWeaponScalingSystem.ScaleIntBonus(selDef, selDef.BonusDex, holderLevel);
+                int bonusSta = UniqueWeaponScalingSystem.ScaleIntBonus(selDef, selDef.BonusSta, holderLevel);
+                float bonusHit = UniqueWeaponScalingSystem.ScaleFloatBonus(selDef, selDef.BonusHitChance, holderLevel);
+                float bonusAtkSpd = UniqueWeaponScalingSystem.ScaleFloatBonus(selDef, selDef.BonusAttackSpeedPercent, holderLevel);
+                float bonusDebuffRes = UniqueWeaponScalingSystem.ScaleFloatBonus(selDef, selDef.BonusDebuffResistPercent, holderLevel);
+                float bonusElemRes = UniqueWeaponScalingSystem.ScaleFloatBonus(selDef, selDef.BonusElementalResistPercent, holderLevel);
+
+                if (bonusAtk != 0)
+                    TryAddStatPill(HistoricalInventoryLocalization.GetStatPillShortLabel("ATK", lang), FormatSignedInt(bonusAtk), HistRoseColor, HistGoldColor);
+                if (bonusMag != 0)
+                    TryAddStatPill(HistoricalInventoryLocalization.GetStatPillShortLabel("MAG", lang), FormatSignedInt(bonusMag), HistRoseColor, HistRoseSoft);
+                if (bonusDef != 0)
+                    TryAddStatPill(HistoricalInventoryLocalization.GetStatPillShortLabel("DEF", lang), FormatSignedInt(bonusDef), HistGoldColor, HistTextPrimary);
+                if (bonusMDef != 0)
+                    TryAddStatPill(HistoricalInventoryLocalization.GetStatPillShortLabel("MDEF", lang), FormatSignedInt(bonusMDef), HistGoldColor, HistTextPrimary);
+                if (bonusMaxHp != 0)
+                    TryAddStatPill(HistoricalInventoryLocalization.GetStatPillShortLabel("HP", lang), FormatSignedInt(bonusMaxHp), HistEquippedGreen, HistEquippedGreen);
+                if (bonusMaxMp != 0)
+                    TryAddStatPill(HistoricalInventoryLocalization.GetStatPillShortLabel("MP", lang), FormatSignedInt(bonusMaxMp), HistRoseSoft, HistRoseSoft);
+                if (Math.Abs(bonusCrit) > 0.0001f)
+                    TryAddStatPill(HistoricalInventoryLocalization.GetStatPillShortLabel("CRIT", lang), FormatSignedPercent(bonusCrit * 100f), HistGoldColor, HistGoldColor);
+                if (bonusSpeed != 0)
+                    TryAddStatPill(HistoricalInventoryLocalization.GetStatPillShortLabel("SPD", lang), FormatSignedInt(bonusSpeed), HistRoseColor, HistRoseSoft);
+                if (bonusStr != 0)
+                    TryAddStatPill(HistoricalInventoryLocalization.GetStatPillShortLabel("STR", lang), FormatSignedInt(bonusStr), HistGoldColor, HistTextPrimary);
+                if (bonusInt != 0)
+                    TryAddStatPill(HistoricalInventoryLocalization.GetStatPillShortLabel("INT", lang), FormatSignedInt(bonusInt), HistRoseColor, HistTextPrimary);
+                if (bonusDex != 0)
+                    TryAddStatPill(HistoricalInventoryLocalization.GetStatPillShortLabel("DEX", lang), FormatSignedInt(bonusDex), HistRoseColor, HistTextPrimary);
+                if (bonusSta != 0)
+                    TryAddStatPill(HistoricalInventoryLocalization.GetStatPillShortLabel("VIT", lang), FormatSignedInt(bonusSta), HistGoldColor, HistTextPrimary);
+                if (Math.Abs(bonusHit) > 0.0001f)
+                    TryAddStatPill(HistoricalInventoryLocalization.GetStatPillShortLabel("HIT", lang), FormatSignedPercent(bonusHit * 100f), HistGoldColor, HistTextPrimary);
+                if (Math.Abs(bonusAtkSpd) > 0.0001f)
+                    TryAddStatPill(HistoricalInventoryLocalization.GetStatPillShortLabel("ASPD", lang), FormatSignedPercent(bonusAtkSpd * 100f), HistRoseColor, HistRoseSoft);
+                if (Math.Abs(bonusDebuffRes) > 0.0001f)
+                    TryAddStatPill(HistoricalInventoryLocalization.GetStatPillShortLabel("DEBUFF_RES", lang), FormatSignedPercent(bonusDebuffRes * 100f), HistGoldColor, HistTextPrimary);
+                if (Math.Abs(bonusElemRes) > 0.0001f)
+                    TryAddStatPill(HistoricalInventoryLocalization.GetStatPillShortLabel("ELEM_RES", lang), FormatSignedPercent(bonusElemRes * 100f), HistEquippedGreen, HistEquippedGreen);
                 if (selDef.GemSlots > 0)
                     TryAddStatPill(GetGemSlotsPillLabel(lang), selDef.GemSlots.ToString(), HistRoseColor, HistGoldColor);
 

@@ -1108,10 +1108,12 @@ namespace PlanetDiscover.Core.Combat
             if (extraPct <= 0.0001f) return 0;
             var def = ResolvePrimaryOrOffhandWeaponDef();
             if (def == null) return 0;
-            int stat = isMagic ? def.BonusMag : def.BonusAtk;
+            int sAtk = UniqueWeaponScalingSystem.ScaleIntBonus(def, def.BonusAtk, Level);
+            int sMag = UniqueWeaponScalingSystem.ScaleIntBonus(def, def.BonusMag, Level);
+            int stat = isMagic ? sMag : sAtk;
             if (stat <= 0)
             {
-                bool primarilyMagic = def.BonusMag > def.BonusAtk;
+                bool primarilyMagic = sMag > sAtk;
                 if (primarilyMagic != isMagic) return 0;
                 stat = 10;
             }
@@ -1153,8 +1155,8 @@ namespace PlanetDiscover.Core.Combat
             if (!IsDualWieldingTwoWeapons) return 0;
             var main = !string.IsNullOrEmpty(EquippedWeaponId) ? ItemCatalog.Get(EquippedWeaponId) : null;
             var off = !string.IsNullOrEmpty(EquippedShieldOrOffhandId) ? ItemCatalog.Get(EquippedShieldOrOffhandId) : null;
-            int mainStat = main != null ? (isMagic ? main.BonusMag : main.BonusAtk) : 0;
-            int offStat = (off != null && EquipmentManager.IsOneHandWeapon(off)) ? (isMagic ? off.BonusMag : off.BonusAtk) : 0;
+            int mainStat = main != null ? UniqueWeaponScalingSystem.ScaleIntBonus(main, isMagic ? main.BonusMag : main.BonusAtk, Level) : 0;
+            int offStat = (off != null && EquipmentManager.IsOneHandWeapon(off)) ? UniqueWeaponScalingSystem.ScaleIntBonus(off, isMagic ? off.BonusMag : off.BonusAtk, Level) : 0;
             int total = mainStat + offStat;
             if (total <= 0) return 0;
             // Arma pareada em 1 slot (ex.: Pistolas Duplas): +22% ofensivo; 2 armas separadas (já somam ambas): +15% sinergia
@@ -1169,9 +1171,9 @@ namespace PlanetDiscover.Core.Combat
             if (!IsDualWieldingTwoWeapons) return 0;
             int wDef = 0;
             var main = !string.IsNullOrEmpty(EquippedWeaponId) ? ItemCatalog.Get(EquippedWeaponId) : null;
-            if (main != null) wDef += main.BonusDef;
+            if (main != null) wDef += UniqueWeaponScalingSystem.ScaleIntBonus(main, main.BonusDef, Level);
             var off = !string.IsNullOrEmpty(EquippedShieldOrOffhandId) ? ItemCatalog.Get(EquippedShieldOrOffhandId) : null;
-            if (off != null && EquipmentManager.IsOneHandWeapon(off)) wDef += off.BonusDef;
+            if (off != null && EquipmentManager.IsOneHandWeapon(off)) wDef += UniqueWeaponScalingSystem.ScaleIntBonus(off, off.BonusDef, Level);
             return wDef;
         }
 

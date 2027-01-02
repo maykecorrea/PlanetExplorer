@@ -14,9 +14,12 @@ namespace PlanetDiscover.Core.Items
     public static class UniqueWeaponScalingSystem
     {
         public const int MaxCharacterLevel = 100;
-        public const float Level1StatScale = 0.18f;
+        public const float Level1StatScale = 0.14f;
         public const float Level100StatScale = 1.00f;
         public const float Level1CritHitScale = 0.40f;
+
+        private static readonly int[] StatScaleKnotLevels = { 1, 15, 35, 55, 75, 90, MaxCharacterLevel };
+        private static readonly float[] StatScaleKnotValues = { Level1StatScale, 0.26f, 0.43f, 0.65f, 0.84f, 0.95f, Level100StatScale };
 
         /// <summary>
         /// Retorna true exclusivamente para Armas Únicas (Tier 6) que escalam conforme o nível do portador.
@@ -30,18 +33,36 @@ namespace PlanetDiscover.Core.Items
         }
 
         /// <summary>
-        /// Multiplicador de status da Arma Única relativo ao nível atual do portador (1..100).
-        /// Lv.1 = 18% do teto (forte/lendária para o início, sem quebrar o balanceamento) -> Lv.100 = 100% do teto.
+        /// Retorna true para armas cujos status escalam conforme o nível do portador:
+        /// Armas Únicas (Tier 6) e a Espada do Destino (preservando os 2 encaixes normais e flag Unique=false).
+        /// </summary>
+        public static bool ScalesStatsByHolderLevel(ItemDefinition def) =>
+            IsDynamicUniqueWeapon(def) || (def != null && DestinyCrystalGems.IsSwordOfDestiny(def.Id));
+
+        /// <summary>
+        /// Multiplicador de status relativo ao nível atual do portador (1..100),
+        /// interpolado linearmente por trechos sobre os nós convexos (1:14%, 15:26%, 35:43%, 55:65%, 75:84%, 90:95%, 100:100%).
         /// </summary>
         public static float ComputeWeaponStatMultiplier(int holderLevel)
         {
             int lv = Math.Max(1, Math.Min(MaxCharacterLevel, holderLevel));
-            float t = (lv - 1) / (float)(MaxCharacterLevel - 1);
-            return Level1StatScale + (Level100StatScale - Level1StatScale) * t;
+            if (lv <= StatScaleKnotLevels[0]) return StatScaleKnotValues[0];
+            for (int i = 0; i < StatScaleKnotLevels.Length - 1; i++)
+            {
+                int lv0 = StatScaleKnotLevels[i];
+                int lv1 = StatScaleKnotLevels[i + 1];
+                if (lv == lv1) return StatScaleKnotValues[i + 1];
+                if (lv < lv1)
+                {
+                    float t = (lv - lv0) / (float)(lv1 - lv0);
+                    return StatScaleKnotValues[i] + (StatScaleKnotValues[i + 1] - StatScaleKnotValues[i]) * t;
+                }
+            }
+            return Level100StatScale;
         }
 
         /// <summary>
-        /// Multiplicador suave de Crit%/Hit% para Armas Únicas (40% no Lv.1 até 100% no Lv.100).
+        /// Multiplicador suave de Crit%/Hit% para armas escaláveis (40% no Lv.1 até 100% no Lv.100).
         /// </summary>
         public static float ComputeWeaponCritHitMultiplier(int holderLevel)
         {
@@ -51,22 +72,22 @@ namespace PlanetDiscover.Core.Items
         }
 
         /// <summary>
-        /// Escala um bônus inteiro (ATK, MAG, DEF, STR, etc.) SOMENTE se o item for Arma Única Tier 6.
+        /// Escala um bônus inteiro (ATK, MAG, DEF, STR, etc.) para Armas Únicas Tier 6 e Espada do Destino.
         /// </summary>
         public static int ScaleIntBonus(ItemDefinition def, int rawBonus, int holderLevel)
         {
-            if (rawBonus == 0 || !IsDynamicUniqueWeapon(def)) return rawBonus;
+            if (rawBonus == 0 || !ScalesStatsByHolderLevel(def)) return rawBonus;
             float mult = ComputeWeaponStatMultiplier(holderLevel);
             int scaled = (int)Math.Round(rawBonus * mult);
             return rawBonus > 0 ? Math.Max(1, scaled) : scaled;
         }
 
         /// <summary>
-        /// Escala um bônus percentual (Crit%, Hit%) SOMENTE se o item for Arma Única Tier 6.
+        /// Escala um bônus percentual (Crit%, Hit%) para Armas Únicas Tier 6 e Espada do Destino.
         /// </summary>
         public static float ScaleFloatBonus(ItemDefinition def, float rawBonus, int holderLevel)
         {
-            if (Math.Abs(rawBonus) < 0.00001f || !IsDynamicUniqueWeapon(def)) return rawBonus;
+            if (Math.Abs(rawBonus) < 0.00001f || !ScalesStatsByHolderLevel(def)) return rawBonus;
             return rawBonus * ComputeWeaponCritHitMultiplier(holderLevel);
         }
 
@@ -131,28 +152,37 @@ namespace PlanetDiscover.Core.Items
             {
                 case "planet_terra_verde":
                 case "planet_01_terra_nova":
+                case "planet_khardun":
                     return 1;
                 case "planet_oceania":
                     return 12;
+                case "planet_ferrum":
+                case "planet_ferrum_ix":
+                    return 22;
                 case "planet_cristal":
                 case "planet_02_aetherion":
                     return 25;
+                case "planet_no_zero":
+                    return 30;
                 case "planet_vulcan":
                 case "planet_03_pyros_iv":
                     return 42;
                 case "planet_duna":
-                    return 58;
-                case "planet_ferrum_ix":
-                    return 68;
-                case "planet_no_zero":
-                    return 74;
                 case "planet_miragem_vidro":
-                    return 80;
+                    return 54;
+                case "planet_vyr":
                 case "planet_selva_vyr":
-                    return 85;
+                    return 65;
+                case "planet_fenda":
+                    return 75;
                 case "planet_eclipse":
-                case "planet_cidadela_final":
+                    return 85;
+                case "planet_mar_nevoa":
+                case "planet_mar_nevoa_omega":
                     return 90;
+                case "planet_anu_core":
+                case "planet_cidadela_final":
+                    return 92;
                 default:
                     return 1;
             }

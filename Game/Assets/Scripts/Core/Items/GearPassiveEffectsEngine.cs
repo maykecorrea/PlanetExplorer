@@ -69,6 +69,8 @@ namespace PlanetDiscover.Core.Items
             AstralPassiveEvaluator.ApplyToGearPassives(unit, s);
             // Passivas únicas dos 64 Pets Companheiros (4 iniciais + 60 T1..T6)
             PetPassiveEffectsSystem.ApplyToGearPassives(unit, s);
+            // Passivas unicas das armas lendarias e unicas equipadas (wpn_leg_* e boss_lamina_carapaca_colosso)
+            UniqueWeaponPassiveEffects.ApplyToGearPassives(unit.EquippedWeaponId, s);
             return s;
         }
 

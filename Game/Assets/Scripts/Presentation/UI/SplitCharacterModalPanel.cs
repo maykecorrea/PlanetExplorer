@@ -8359,6 +8359,11 @@ namespace PlanetDiscover.Presentation.UI
 
         private static string BuildLocalizedPetShortBonusText(ItemDefinition def, GameLanguage lang)
         {
+            return BuildLocalizedPetShortBonusText(def, lang, UniqueWeaponScalingSystem.MaxCharacterLevel);
+        }
+
+        private static string BuildLocalizedPetShortBonusText(ItemDefinition def, GameLanguage lang, int holderLevel)
+        {
             if (def == null) return string.Empty;
             var parts = new List<string>(10);
             void AddInt(string key, int val)
@@ -8378,15 +8383,15 @@ namespace PlanetDiscover.Presentation.UI
                 parts.Add($"{lbl} +{pct}%");
             }
 
-            AddInt("ATK", def.BonusAtk);
-            AddInt("MAG", def.BonusMag);
-            AddInt("DEF", def.BonusDef);
-            AddInt("MDEF", def.BonusMDef);
-            AddInt("VEL", def.BonusSpeed);
-            AddInt("HP", def.BonusMaxHp);
-            AddInt("MP", def.BonusMaxMp);
-            AddPct("CRIT", def.BonusCritChance);
-            AddPct("ACC", def.BonusHitChance);
+            AddInt("ATK", UniqueWeaponScalingSystem.ScaleIntBonus(def, def.BonusAtk, holderLevel));
+            AddInt("MAG", UniqueWeaponScalingSystem.ScaleIntBonus(def, def.BonusMag, holderLevel));
+            AddInt("DEF", UniqueWeaponScalingSystem.ScaleIntBonus(def, def.BonusDef, holderLevel));
+            AddInt("MDEF", UniqueWeaponScalingSystem.ScaleIntBonus(def, def.BonusMDef, holderLevel));
+            AddInt("VEL", UniqueWeaponScalingSystem.ScaleIntBonus(def, def.BonusSpeed, holderLevel));
+            AddInt("HP", UniqueWeaponScalingSystem.ScaleIntBonus(def, def.BonusMaxHp, holderLevel));
+            AddInt("MP", UniqueWeaponScalingSystem.ScaleIntBonus(def, def.BonusMaxMp, holderLevel));
+            AddPct("CRIT", UniqueWeaponScalingSystem.ScaleFloatBonus(def, def.BonusCritChance, holderLevel));
+            AddPct("ACC", UniqueWeaponScalingSystem.ScaleFloatBonus(def, def.BonusHitChance, holderLevel));
             AddInt("RANGE", def.BonusRange);
 
             return string.Join("  ", parts);
@@ -8646,9 +8651,10 @@ namespace PlanetDiscover.Presentation.UI
             {
                 bool isPet = HistoricalItemRules.IsPet(def);
                 GameLanguage lang = UiLang;
+                int holderLevel = s_gemDetailsUnit != null ? s_gemDetailsUnit.Level : UniqueWeaponScalingSystem.MaxCharacterLevel;
                 if (isPet && lang != GameLanguage.BR)
                 {
-                    string petBonusSummary = BuildLocalizedPetShortBonusText(def, lang);
+                    string petBonusSummary = BuildLocalizedPetShortBonusText(def, lang, holderLevel);
                     if (!string.IsNullOrEmpty(petBonusSummary))
                         lines.Add(($"✦ {PetsTabLocalization.GetStatsSectionTitle(lang)}{LocalizedColon(lang)}{petBonusSummary}", manaCol, true));
 
@@ -8660,7 +8666,7 @@ namespace PlanetDiscover.Presentation.UI
                 }
                 else
                 {
-                    string bonusSummary = BuildItemShortBonusText(def);
+                    string bonusSummary = BuildItemShortBonusText(def, holderLevel);
                     if (!string.IsNullOrEmpty(bonusSummary))
                         lines.Add(($"✦ Atributos: {bonusSummary}", manaCol, true));
                     if (!string.IsNullOrEmpty(def.UniqueArmorAbilityName))
@@ -11197,18 +11203,34 @@ namespace PlanetDiscover.Presentation.UI
 
         private static string BuildItemShortBonusText(ItemDefinition def)
         {
+            return BuildItemShortBonusText(def, UniqueWeaponScalingSystem.MaxCharacterLevel);
+        }
+
+        private static string BuildItemShortBonusText(ItemDefinition def, int holderLevel)
+        {
             if (def == null) return "";
+            int atk = UniqueWeaponScalingSystem.ScaleIntBonus(def, def.BonusAtk, holderLevel);
+            int mag = UniqueWeaponScalingSystem.ScaleIntBonus(def, def.BonusMag, holderLevel);
+            int defense = UniqueWeaponScalingSystem.ScaleIntBonus(def, def.BonusDef, holderLevel);
+            int mdef = UniqueWeaponScalingSystem.ScaleIntBonus(def, def.BonusMDef, holderLevel);
+            int speed = UniqueWeaponScalingSystem.ScaleIntBonus(def, def.BonusSpeed, holderLevel);
+            int maxHp = UniqueWeaponScalingSystem.ScaleIntBonus(def, def.BonusMaxHp, holderLevel);
+            int maxMp = UniqueWeaponScalingSystem.ScaleIntBonus(def, def.BonusMaxMp, holderLevel);
+            float atkSpd = UniqueWeaponScalingSystem.ScaleFloatBonus(def, def.BonusAttackSpeedPercent, holderLevel);
+            float elemRes = UniqueWeaponScalingSystem.ScaleFloatBonus(def, def.BonusElementalResistPercent, holderLevel);
+            float debuffRes = UniqueWeaponScalingSystem.ScaleFloatBonus(def, def.BonusDebuffResistPercent, holderLevel);
+
             var sb = new System.Text.StringBuilder();
-            if (def.BonusAtk != 0) sb.Append($"ATQ +{def.BonusAtk}  ");
-            if (def.BonusMag != 0) sb.Append($"MAG +{def.BonusMag}  ");
-            if (def.BonusDef != 0) sb.Append($"DEF +{def.BonusDef}  ");
-            if (def.BonusMDef != 0) sb.Append($"DEF.M +{def.BonusMDef}  ");
-            if (def.BonusSpeed != 0) sb.Append($"VEL +{def.BonusSpeed}  ");
-            if (def.BonusMaxHp != 0) sb.Append($"HP +{def.BonusMaxHp}  ");
-            if (def.BonusMaxMp != 0) sb.Append($"MP +{def.BonusMaxMp}  ");
-            if (def.BonusAttackSpeedPercent > 0f) sb.Append($"{AttackSpeedRules.ShortPt} {AttackSpeedRules.FormatSigned(AttackSpeedRules.PercentBonusAsAttacksPerSecond(def.BonusAttackSpeedPercent), PlanetDiscover.Core.GameLanguage.BR)}  ");
-            if (def.BonusElementalResistPercent > 0f) sb.Append($"Res. Elem. +{(int)Math.Round(def.BonusElementalResistPercent * 100f)}%  ");
-            if (def.BonusDebuffResistPercent > 0f) sb.Append($"Res. Efeitos +{(int)Math.Round(def.BonusDebuffResistPercent * 100f)}%  ");
+            if (atk != 0) sb.Append($"ATQ +{atk}  ");
+            if (mag != 0) sb.Append($"MAG +{mag}  ");
+            if (defense != 0) sb.Append($"DEF +{defense}  ");
+            if (mdef != 0) sb.Append($"DEF.M +{mdef}  ");
+            if (speed != 0) sb.Append($"VEL +{speed}  ");
+            if (maxHp != 0) sb.Append($"HP +{maxHp}  ");
+            if (maxMp != 0) sb.Append($"MP +{maxMp}  ");
+            if (atkSpd > 0f) sb.Append($"{AttackSpeedRules.ShortPt} {AttackSpeedRules.FormatSigned(AttackSpeedRules.PercentBonusAsAttacksPerSecond(atkSpd), PlanetDiscover.Core.GameLanguage.BR)}  ");
+            if (elemRes > 0f) sb.Append($"Res. Elem. +{(int)Math.Round(elemRes * 100f)}%  ");
+            if (debuffRes > 0f) sb.Append($"Res. Efeitos +{(int)Math.Round(debuffRes * 100f)}%  ");
             if (def.BoostedSkillPowerBonusPercent > 0f) sb.Append($"Habilidade +{(int)Math.Round(def.BoostedSkillPowerBonusPercent * 100f)}%  ");
             if (!string.IsNullOrEmpty(def.UniqueArmorAbilityName)) sb.Append($"✦ {def.UniqueArmorAbilityName}");
             return sb.ToString().Trim();

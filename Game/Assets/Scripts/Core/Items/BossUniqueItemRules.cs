@@ -327,12 +327,12 @@ namespace PlanetDiscover.Core.Items
                 Weight = 3.2f,
                 GridWidth = 1,
                 GridHeight = 1,
-                RequiredLevel = 8,
+                RequiredLevel = 15,
                 GemSlots = 2,
-                BonusAtk = 22,
+                BonusAtk = 35,
                 BonusDef = 8,
                 BonusMaxHp = 35,
-                BonusCritChance = 0.08f,
+                BonusCritChance = 0.10f,
                 ThumbnailResourcePath = "Textures/UI/Items/wpn_t4_espada_1m"
             });
 

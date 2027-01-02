@@ -490,8 +490,8 @@ namespace PlanetDiscover.Presentation
                 case "kael":
                 case "party_kael":
                 case "ally_kael_anu":
-                    // Espada canônica do Kael: lâmina alada de borboleta (ESPADA PRINCIPAL.glb).
-                    mainHandResourcePath = "Models/Weapons/wpn_kael_asa_borboleta";
+                    // Espada canônica do Kael: Corte Soberano / Espada do Destino alada (wpn_t4_espada_2m).
+                    mainHandResourcePath = "Models/Weapons/wpn_t4_espada_2m";
                     return;
                 case "hero_princess_anu":
                 case "hero_female":
@@ -1139,12 +1139,12 @@ namespace PlanetDiscover.Presentation
         /// <summary>Caminhos de textura que <see cref="PreserveOrUpgradeWeaponMaterials"/> consulta para o modelo.</summary>
         public static List<string> PredictWeaponTexturePaths(string resourcePath)
         {
-            var list = new List<string>(5);
+            var list = new List<string>(6);
             string key = ExtractWeaponBaseName(NormalizeModelPath(resourcePath));
             if (string.IsNullOrEmpty(key)) return list;
             list.Add($"Textures/Weapons/{key}_albedo"); list.Add($"Textures/Weapons/{key}_texture_diffuse");
             list.Add($"Textures/Weapons/{key}_normal"); list.Add($"Textures/Weapons/{key}_texture_normal");
-            list.Add($"Textures/Weapons/{key}_emissive");
+            list.Add($"Textures/Weapons/{key}_metallic"); list.Add($"Textures/Weapons/{key}_emissive");
             return list;
         }
 
@@ -1879,7 +1879,7 @@ namespace PlanetDiscover.Presentation
                     // When an extracted PBR texture exists (fixes FBXs whose embedded PNG/JPG had empty RelativeFilename
                     // and previously rendered flat unshaded white due to missing _BaseMap + white _EmissionColor!):
                     // Cacheado por weaponKey+slot para ZERO vazamento de Material em trocas repetidas de equipamento!
-                    if (albedoTex != null && (!hasBaseTex || hasBlankWhiteEmission || brokenShader))
+                    if (albedoTex != null && (!hasBaseTex || hasBlankWhiteEmission || brokenShader || normalTex != null || metallicTex != null || emissiveTex != null))
                     {
                         string cacheKey = $"{weaponKey}|PBR|{i}";
                         if (!SharedUpgradedWeaponMaterialCache.TryGetValue(cacheKey, out var matInst) || matInst == null)
