@@ -121,6 +121,23 @@ namespace PlanetDiscover.Tests.EditMode
             Assert.Greater(built.SeamDetailCount, 6, "Deve posicionar tufos de grama e seixos na junção madeira-terra");
             Assert.NotNull(built.Root.transform.Find("Timber_Planks"));
             Assert.NotNull(built.Root.transform.Find("Timber_RusticRailings"));
+
+            Assert.AreEqual(2, built.RailingColliderCount, "Passarela com corrimãos deve criar 2 colisores laterais sólidos.");
+            var leftRail = built.Root.transform.Find("Test_RusticBoardwalk_RailingCollider_L");
+            var rightRail = built.Root.transform.Find("Test_RusticBoardwalk_RailingCollider_R");
+            Assert.NotNull(leftRail);
+            Assert.NotNull(rightRail);
+
+            var railTransforms = new[] { leftRail, rightRail };
+            foreach (var railTransform in railTransforms)
+            {
+                var railCol = railTransform.GetComponent<BoxCollider>();
+                Assert.NotNull(railCol, $"{railTransform.name} deve possuir BoxCollider sólido.");
+                Assert.IsFalse(railCol.isTrigger, $"{railTransform.name} não pode ser trigger.");
+                Assert.IsFalse(
+                    CharacterCollisionSweep.IsRealWalkableRampOrStairCollider(railCol),
+                    "Corrimão deve bloquear como obstáculo sólido, nunca ser piso pisável.");
+            }
         }
 
         [Test]

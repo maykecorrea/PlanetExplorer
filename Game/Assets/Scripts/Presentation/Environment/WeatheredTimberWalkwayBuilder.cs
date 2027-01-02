@@ -64,6 +64,7 @@ namespace PlanetDiscover.Presentation
             public int PlankCount;
             public int SoftApronCount;
             public int SeamDetailCount;
+            public int RailingColliderCount;
         }
 
         /// <summary>
@@ -83,7 +84,7 @@ namespace PlanetDiscover.Presentation
             bool addSideAprons = true,
             bool addWalkableCollider = true,
             float deckElevationAboveGround = 0.08f,
-            bool addRailingColliders = false)
+            bool addRailingColliders = true)
         {
             var result = new BuiltWalkway();
             var root = new GameObject(name);
@@ -147,19 +148,23 @@ namespace PlanetDiscover.Presentation
             }
 
             // 2b) Colisão sólida dos corrimãos laterais: ninguém atravessa as laterais; as duas pontas ficam abertas
-            //     (corrimão cobre 88% do comprimento, igual à malha visual) para entrar/sair pela ponte.
+            //     (cobre 100% dos postes das pontas e da travessa superior usableLen + 0,12 m) para entrar/sair pela ponte.
             if (addRailingColliders && addLowRailings && length >= 3.2f)
             {
                 float railHalfW = widthMeters * 0.5f - 0.06f;
-                float railLen = length * 0.88f;
+                float railLen = length * 0.88f + 0.14f;
+                int obstacleLayer = SolidWorldPropColliders.ObstacleLayerIndex;
                 for (int side = -1; side <= 1; side += 2)
                 {
                     var railColGo = new GameObject(name + (side < 0 ? "_RailingCollider_L" : "_RailingCollider_R"));
                     railColGo.transform.SetParent(root.transform, false);
+                    if (obstacleLayer > 0) railColGo.layer = obstacleLayer;
                     var rb = railColGo.AddComponent<BoxCollider>();
-                    // Do pé dos postes (-0,22) até acima do corrimão (+1,0): passa do degrau máximo (0,6 m) e bloqueia.
-                    rb.center = new Vector3(side * railHalfW, 0.39f, 0f);
-                    rb.size = new Vector3(0.18f, 1.22f, railLen);
+                    // De -0,22 m abaixo do deck até +1,26 m (acima do degrau máximo de 0,6 m e do topo visual de 0,82 m),
+                    // com 0,22 m de espessura contra tunneling.
+                    rb.center = new Vector3(side * railHalfW, 0.52f, 0f);
+                    rb.size = new Vector3(0.22f, 1.48f, railLen);
+                    result.RailingColliderCount++;
                 }
             }
 
