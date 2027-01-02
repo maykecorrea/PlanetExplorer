@@ -235,53 +235,99 @@ def _rmat(rx=0.0, ry=0.0, rz=0.0):
     return Euler((math.radians(rx), math.radians(ry), math.radians(rz)), 'XYZ').to_matrix()
 
 
-def _fk_leg_tip(leg_key, r1, r2, r3, hip_offset=Vector((0, 0, 0))):
-    """Compute exact armature-space hoof tip Z/X/Y for a 3-seg leg given world-axis deltas r1,r2,r3=(rx,ry,rz)."""
+# Exact lowest rest-mesh hoof vertex per leg (measured from static FBX verts dominated by Leg_*_3)
+FOOT_REST = {
+    "FL": Vector(( 0.178, -1.172, 0.0856)),
+    "FR": Vector((-0.185, -1.142, 0.0841)),
+    "ML": Vector(( 0.537, -0.323, 0.0000)),
+    "MR": Vector((-0.539, -0.324, 0.0081)),
+    "BL": Vector(( 0.407,  0.553, 0.0090)),
+    "BR": Vector((-0.406,  0.554, 0.0009)),
+}
+
+LEG_PARENT = {
+    "FL": "Chest",
+    "FR": "Chest",
+    "ML": "Spine_Mid",
+    "MR": "Spine_Mid",
+    "BL": "Spine_Rear",
+    "BR": "Spine_Rear",
+}
+
+# Real-time 6-beat metachronal wave order:
+# BL(0.00) -> ML(0.17) -> FL(0.33) -> BR(0.50) -> MR(0.67) -> FR(0.83)
+# Equivalent to passing offset = (1 - t_phase) % 1 in ph = tau + 2*pi*offset.
+METACHRONAL_T = {
+    "BL": 0.0 / 6.0,
+    "ML": 1.0 / 6.0,
+    "FL": 2.0 / 6.0,
+    "BR": 3.0 / 6.0,
+    "MR": 4.0 / 6.0,
+    "FR": 5.0 / 6.0,
+}
+
+
+def _pivot_xform(pivot, rx=0.0, ry=0.0, rz=0.0, loc=(0.0, 0.0, 0.0)):
+    R = _rmat(rx, ry, rz).to_4x4()
+    return Matrix.Translation(Vector(loc)) @ Matrix.Translation(pivot) @ R @ Matrix.Translation(-pivot)
+
+
+def _spine_xforms(sr_rot, sr_loc, sm_rot, ch_rot):
+    M_sr = _pivot_xform(BONE_SEGS["Spine_Rear"][0], sr_rot[0], sr_rot[1], sr_rot[2], sr_loc)
+    M_sm = M_sr @ _pivot_xform(BONE_SEGS["Spine_Mid"][0], sm_rot[0], sm_rot[1], sm_rot[2])
+    M_ch = M_sm @ _pivot_xform(BONE_SEGS["Chest"][0], ch_rot[0], ch_rot[1], ch_rot[2])
+    return {"Spine_Rear": M_sr, "Spine_Mid": M_sm, "Chest": M_ch}
+
+
+def _fk_leg_tip(leg_key, r1, r2, r3, hip_offset=Vector((0, 0, 0)), parent_mat=None, foot_rest=None):
+    """Compute exact world/armature-space hoof tip for a 3-seg leg including parent spine transform."""
     h1, t1 = BONE_SEGS[f"Leg_{leg_key}_1"]
     h2, t2 = BONE_SEGS[f"Leg_{leg_key}_2"]
     h3, t3 = BONE_SEGS[f"Leg_{leg_key}_3"]
+    ft = foot_rest if foot_rest is not None else t3
     R1 = _rmat(*r1)
     R2 = R1 @ _rmat(*r2)
     R3 = R2 @ _rmat(*r3)
     p1 = h1 + hip_offset
     p2 = p1 + R1 @ (t1 - h1)
     p3 = p2 + R2 @ (t2 - h2)
-    p4 = p3 + R3 @ (t3 - h3)
-    return p4
+    pf = p3 + R3 @ (ft - h3)
+    return (parent_mat @ pf) if parent_mat is not None else pf
 
 
-def _solve_joint2_for_z(leg_key, r1, axis_idx, lo_deg, hi_deg, r3_fn, target_z):
-    """Smooth 1D bisection finding joint-2 angle (deg) that plants hoof tip cleanly at target_z."""
+def _solve_joint2_for_z(leg_key, r1, axis_idx, lo_deg, hi_deg, r3_fn, target_z, parent_mat=None, foot_rest=None, prefer_deg=0.0):
+    """Smooth 1D bisection finding joint-2 angle (deg) that plants actual hoof mesh tip at target_z."""
     def eval_z(ang):
         r2 = [0.0, 0.0, 0.0]
         r2[axis_idx] = ang
         r3 = r3_fn(ang)
-        return _fk_leg_tip(leg_key, r1, tuple(r2), r3).z
+        return _fk_leg_tip(leg_key, r1, tuple(r2), r3, parent_mat=parent_mat, foot_rest=foot_rest).z
 
-    # Sample coarse grid to pick a monotonic bracket closest to 0 deg
-    n = 25
+    n = 48
     vals = []
     for i in range(n + 1):
         a = lo_deg + (hi_deg - lo_deg) * (i / n)
         vals.append((a, eval_z(a) - target_z))
     best_a = min(vals, key=lambda kv: abs(kv[1]))[0]
+    brackets = []
     for i in range(n):
         a0, e0 = vals[i]
         a1, e1 = vals[i + 1]
         if e0 == 0.0:
             return a0
         if (e0 < 0.0 < e1) or (e1 < 0.0 < e0):
-            # Bisect
             lo, hi = a0, a1
             flo = e0
-            for _ in range(14):
+            for _ in range(16):
                 mid = 0.5 * (lo + hi)
                 fm = eval_z(mid) - target_z
                 if (flo < 0.0 and fm < 0.0) or (flo > 0.0 and fm > 0.0):
                     lo, flo = mid, fm
                 else:
                     hi = mid
-            return 0.5 * (lo + hi)
+            brackets.append(0.5 * (lo + hi))
+    if brackets:
+        return min(brackets, key=lambda a: abs(a - prefer_deg))
     return best_a
 
 
@@ -309,71 +355,109 @@ def smooth_swing_lift(ph):
     return c * c * (3.0 - 2.0 * c)
 
 
-def make_poses(arm_obj):
+def make_poses(arm_obj, foot_rest_map=None):
     p = make_pose_converter(arm_obj)
+    frest = foot_rest_map if foot_rest_map is not None else FOOT_REST
 
     def pose_idle(t):
         tau = 2.0 * math.pi * t
         br = math.sin(tau)
-        # Calm breathing, hooves firmly planted, serene full 360-deg HaloRing rotation (0.5 rev/s)
-        return {
-            "Spine_Rear": p("Spine_Rear", rx= 0.65 * br, ry= 0.35 * math.sin(tau + 0.5), loc=(0.0, 0.0, 0.010 * br)),
-            "Spine_Mid":  p("Spine_Mid",  rx=-0.45 * br, ry=-0.18 * math.sin(tau + 0.5)),
-            "Chest":      p("Chest",      rx=-0.85 * math.sin(tau - 0.2), ry=-0.18 * math.sin(tau + 0.5)),
+        # Calm breathing, all 6 hooves grounded with alive staggered 3.6-4.0 deg suspension sway,
+        # serene full 360-deg HaloRing rotation (0.5 rev/s).
+        sr_rot = (0.50 * br, 0.22 * math.sin(tau + 0.5), 0.0)
+        sr_loc = (0.0, 0.0, 0.015 + 0.007 * br)
+        sm_rot = (-0.30 * br, -0.10 * math.sin(tau + 0.5), 0.0)
+        ch_rot = (-0.55 * math.sin(tau - 0.2), -0.10 * math.sin(tau + 0.5), 0.0)
+        out = {
+            "Spine_Rear": p("Spine_Rear", *sr_rot, loc=sr_loc),
+            "Spine_Mid":  p("Spine_Mid",  *sm_rot),
+            "Chest":      p("Chest",      *ch_rot),
             "Neck":       p("Neck",       rx= 1.40 * math.sin(tau - 0.3), rz= 1.80 * math.sin(tau)),
             "Head":       p("Head",       rx=-1.90 * math.sin(tau - 0.6), ry= 0.85 * math.sin(tau), rz= 2.30 * math.sin(tau - 0.2)),
             "HaloRing":   p("HaloRing",   rx= 1.80 * math.sin(tau + 0.4), ry= 360.0 * t, rz= 1.50 * math.cos(tau), loc=(0.0, 0.0, 0.014 * math.sin(tau - 0.5))),
             "Tail_1":     p("Tail_1",     rx= 2.50 * br, rz= 5.50 * math.sin(tau - 0.15)),
             "Tail_2":     p("Tail_2",     rx= 4.00 * math.sin(tau - 0.6), rz= 9.50 * math.sin(tau - 0.7)),
         }
+        for lk in LEG_GROUPS:
+            # Staggered subtle idle weight-shift following the 6-beat wave (zero frozen joints!)
+            ph = tau - 2.0 * math.pi * METACHRONAL_T[lk]
+            sl = math.sin(ph)
+            cl = math.cos(ph)
+            if lk in ("FL", "FR"):
+                out[f"Leg_{lk}_1"] = p(f"Leg_{lk}_1", rx= 10.5 + 1.8 * sl)
+                out[f"Leg_{lk}_2"] = p(f"Leg_{lk}_2", rx= -6.0 - 2.0 * sl)
+                out[f"Leg_{lk}_3"] = p(f"Leg_{lk}_3", rx=  2.0 + 1.8 * cl)
+            elif lk in ("ML", "MR"):
+                side = 1.0 if lk == "ML" else -1.0
+                out[f"Leg_{lk}_1"] = p(f"Leg_{lk}_1", ry=-side * (2.2 + 1.8 * cl), rz=-side * (1.8 * sl))
+                out[f"Leg_{lk}_2"] = p(f"Leg_{lk}_2", ry=-side * (6.0 + 2.0 * sl))
+                out[f"Leg_{lk}_3"] = p(f"Leg_{lk}_3", ry= side * (2.8 + 1.8 * cl))
+            else:
+                out[f"Leg_{lk}_1"] = p(f"Leg_{lk}_1", rx=  2.2 + 1.8 * sl)
+                out[f"Leg_{lk}_2"] = p(f"Leg_{lk}_2", rx= -1.5 - 2.0 * sl)
+                out[f"Leg_{lk}_3"] = p(f"Leg_{lk}_3", rx=  1.8 * cl)
+        return out
 
-    def front_leg_run(ph, lkey):
-        # Smooth ground-glide stance (z_foot ~ 0.018m) + graceful high swing lift (femur lift, tibia flex, tarsus curl)!
+    def front_leg_run(ph, lkey, parent_mat):
+        # Centered at rx1=+13.5 so front hooves (rest Z=+0.085m) plant firmly at Z=0.006m across entire stance!
+        # Balanced rx1 swing (-20*lift) against rx2 (+24*lift) / rx3 (+22*lift) keeps Y-profile aligned to ph.
         s = math.sin(ph)
         lift = smooth_swing_lift(ph)
-        rx1_st = -14.0 * s
-        rx1 = rx1_st - 13.0 * lift
+        rx1_st = 13.5 - 9.5 * s
+        rx1 = rx1_st - 20.0 * lift
         r3_stance = lambda rx2: (max(-14.0, min(14.0, -0.35 * (rx1_st + rx2))), 0.0, 0.0)
-        rx2_stance = _solve_joint2_for_z(lkey, (rx1_st, 0.0, 0.0), 0, -24.0, 56.0, r3_stance, 0.018)
-        rx2 = rx2_stance * (1.0 - lift) + 30.0 * lift
+        rx2_stance = _solve_joint2_for_z(
+            lkey, (rx1_st, 0.0, 0.0), 0, -52.0, 20.0, r3_stance, 0.006,
+            parent_mat=parent_mat, foot_rest=frest[lkey], prefer_deg=-15.0,
+        )
+        rx2 = rx2_stance * (1.0 - lift) + 24.0 * lift
         rx3_st = r3_stance(rx2_stance)[0]
-        rx3 = rx3_st * (1.0 - lift) + 18.0 * lift
+        rx3 = rx3_st * (1.0 - lift) + 22.0 * lift
         return {
             f"Leg_{lkey}_1": p(f"Leg_{lkey}_1", rx=rx1),
             f"Leg_{lkey}_2": p(f"Leg_{lkey}_2", rx=rx2),
             f"Leg_{lkey}_3": p(f"Leg_{lkey}_3", rx=rx3),
         }
 
-    def mid_leg_run(ph, lkey, side):
+    def mid_leg_run(ph, lkey, side, parent_mat):
         # side=+1 left (+X), side=-1 right (-X)
-        # Strong readable lateral fore/aft stride around Z (+-26 deg => ~0.20m stride!)
+        # Outward-only stance bracket and outward-balanced swing (ry1=-side*24, ry2=-side*32, ry3=+side*40)
+        # keep ML/MR scythes cleanly outside the flank (zero belly poke!) with strong CCW loop & >=24 deg pp!
         s = math.sin(ph)
         lift = smooth_swing_lift(ph)
         rz1 = -side * (26.0 * s)
-        ry1 = -side * (16.0 * lift)
+        ry1_st = -side * 2.5
+        ry1 = ry1_st - side * (24.0 * lift)
         r3_stance = lambda ry2: (0.0, -0.35 * ry2, 0.0)
-        lo, hi = (-20.0, 38.0) if side > 0 else (-38.0, 20.0)
-        ry2_stance = _solve_joint2_for_z(lkey, (0.0, 0.0, rz1), 1, lo, hi, r3_stance, 0.018)
-        ry2 = ry2_stance * (1.0 - lift) + side * (22.0 * lift)
+        lo, hi = (-22.0, -1.0) if side > 0 else (1.0, 22.0)
+        ry2_stance = _solve_joint2_for_z(
+            lkey, (0.0, ry1_st, rz1), 1, lo, hi, r3_stance, 0.006,
+            parent_mat=parent_mat, foot_rest=frest[lkey], prefer_deg=-side * 8.0,
+        )
+        ry2 = ry2_stance * (1.0 - lift) - side * (32.0 * lift)
         ry3_st = r3_stance(ry2_stance)[1]
-        ry3 = ry3_st * (1.0 - lift) + side * (14.0 * lift)
+        ry3 = ry3_st * (1.0 - lift) + side * (40.0 * lift)
         return {
             f"Leg_{lkey}_1": p(f"Leg_{lkey}_1", ry=ry1, rz=rz1),
             f"Leg_{lkey}_2": p(f"Leg_{lkey}_2", ry=ry2),
             f"Leg_{lkey}_3": p(f"Leg_{lkey}_3", ry=ry3),
         }
 
-    def back_leg_run(ph, lkey):
+    def back_leg_run(ph, lkey, parent_mat):
+        # +rx1_sw lifts hind femur knee UP while balancing -rx2/-rx3 forward tuck so Y-profile & touchdown
+        # align accurately with the 6-beat metachronal wave (zero premature forward stab, >=30 deg pp!).
         s = math.sin(ph)
         lift = smooth_swing_lift(ph)
-        # Dip-free forward-recovery hind swing (matches horse/strider hock kinematics, ZERO ground dip!)
-        rx1_st = -11.5 * s
-        rx1 = rx1_st - 9.0 * lift
+        rx1_st = -13.0 * s
+        rx1 = rx1_st + 13.5 * lift
         r3_stance = lambda rx2: (max(-14.0, min(14.0, -0.35 * (rx1_st + rx2))), 0.0, 0.0)
-        rx2_stance = _solve_joint2_for_z(lkey, (rx1_st, 0.0, 0.0), 0, -40.0, 48.0, r3_stance, 0.018)
-        rx2 = rx2_stance * (1.0 - lift) - 27.0 * lift
+        rx2_stance = _solve_joint2_for_z(
+            lkey, (rx1_st, 0.0, 0.0), 0, -28.0, 42.0, r3_stance, 0.006,
+            parent_mat=parent_mat, foot_rest=frest[lkey], prefer_deg=8.0,
+        )
+        rx2 = rx2_stance * (1.0 - lift) - 24.0 * lift
         rx3_st = r3_stance(rx2_stance)[0]
-        rx3 = rx3_st * (1.0 - lift) - 10.0 * lift
+        rx3 = rx3_st * (1.0 - lift) - 24.0 * lift
         return {
             f"Leg_{lkey}_1": p(f"Leg_{lkey}_1", rx=rx1),
             f"Leg_{lkey}_2": p(f"Leg_{lkey}_2", rx=rx2),
@@ -384,71 +468,74 @@ def make_poses(arm_obj):
         tau = 2.0 * math.pi * t
         s = math.sin(tau)
         c = math.cos(tau)
-        # TRUE alternating hexapod tripod gait: Tripod A (FL+MR+BL) vs Tripod B (FR+ML+BR)!
-        # Smooth 2Hz sinusoidal micro-glide (NO abs(sin) cusp!): p-p dz = 0.024m (<= 0.035m cap!)
+        # TRUE staggered 6-beat metachronal wave: BL(0.00) -> ML(0.17) -> FL(0.33) -> BR(0.50) -> MR(0.67) -> FR(0.83)
+        # 2Hz smooth vertical bob/pitch keeps L/R pairs symmetric; p-p dz = 0.022m (<= 0.035m cap!).
+        sr_rot = (0.8 + 0.6 * math.sin(2.0 * tau), 0.7 * s, 0.6 * c)
+        sr_loc = (0.0, 0.0, 0.011 * math.cos(2.0 * tau))
+        sm_rot = (-0.4 * math.sin(2.0 * tau - 0.2), -0.35 * s, -0.8 * c)
+        ch_rot = (-0.6 - 0.4 * math.sin(2.0 * tau - 0.4), -0.35 * s, -0.5 * c)
+        spine_m = _spine_xforms(sr_rot, sr_loc, sm_rot, ch_rot)
         out = {
-            "Spine_Rear": p("Spine_Rear", rx= 1.2 + 0.8 * math.sin(2.0 * tau), ry= 1.1 * s, rz= 1.0 * c, loc=(0.0, 0.0, 0.012 * math.cos(2.0 * tau))),
-            "Spine_Mid":  p("Spine_Mid",  rx=-0.6 * math.sin(2.0 * tau - 0.2), ry=-0.6 * s, rz=-1.4 * c),
-            "Chest":      p("Chest",      rx=-0.9 - 0.6 * math.sin(2.0 * tau - 0.4), ry=-0.5 * s, rz=-0.8 * c),
+            "Spine_Rear": p("Spine_Rear", *sr_rot, loc=sr_loc),
+            "Spine_Mid":  p("Spine_Mid",  *sm_rot),
+            "Chest":      p("Chest",      *ch_rot),
             "Neck":       p("Neck",       rx= 2.6 + 1.1 * math.cos(2.0 * tau), rz= 1.2 * c),
             "Head":       p("Head",       rx=-2.8 - 0.9 * math.cos(2.0 * tau - 0.25), rz=-0.7 * c),
             "HaloRing":   p("HaloRing",   rx= 1.8 * s, ry= 360.0 * t, rz= 1.8 * c, loc=(0.0, 0.0, 0.012 * math.sin(tau - 0.35))),
             "Tail_1":     p("Tail_1",     rx=-5.0 + 4.0 * s, rz= 7.0 * c),
             "Tail_2":     p("Tail_2",     rx=-3.0 + 7.0 * math.sin(tau - 0.65), rz= 11.5 * math.cos(tau - 0.65)),
         }
-        # Tripod A: FL + MR + BL
-        out.update(front_leg_run(tau, "FL"))
-        out.update(mid_leg_run(tau, "MR", -1.0))
-        out.update(back_leg_run(tau, "BL"))
-        # Tripod B: FR + ML + BR (exact 180-deg antiphase)
-        out.update(front_leg_run(tau + math.pi, "FR"))
-        out.update(mid_leg_run(tau + math.pi, "ML", +1.0))
-        out.update(back_leg_run(tau + math.pi, "BR"))
+        ph0 = 0.5 * math.pi - 2.0 * math.pi * 0.03
+        for lk in LEG_GROUPS:
+            ph = tau - 2.0 * math.pi * METACHRONAL_T[lk] + ph0
+            pm = spine_m[LEG_PARENT[lk]]
+            if lk in ("FL", "FR"):
+                out.update(front_leg_run(ph, lk, pm))
+            elif lk in ("ML", "MR"):
+                out.update(mid_leg_run(ph, lk, 1.0 if lk == "ML" else -1.0, pm))
+            else:
+                out.update(back_leg_run(ph, lk, pm))
         return out
 
     def pose_fly(t):
         tau = 2.0 * math.pi * t
         s = math.sin(tau)
         c = math.cos(tau)
-        # Smooth serene airborne hover/glide: p-p dz = 0.046m (<= 0.055m cap!)
-        # Outward flare (-ry on L, +ry on R) keeps ALL 6 tucked hooves widely separated in Front view!
-        return {
-            "Spine_Rear": p("Spine_Rear", rx=-1.8 + 1.3 * s, ry= 1.6 * c, loc=(0.0, 0.0, 0.023 * math.sin(tau - 0.6))),
-            "Spine_Mid":  p("Spine_Mid",  rx=-0.7 * math.sin(tau + 0.3), ry=-0.8 * c),
-            "Chest":      p("Chest",      rx=-1.1 * math.sin(tau + 0.5), ry=-0.5 * c),
+        # Smooth serene aerial hover with elevated baseline (+0.18m, p-p dz = 0.040m <= 0.055m cap)
+        # and TRUE staggered 6-beat metachronal swimming wave (all 6 tips >= +0.11m, intZdY < -0.04!).
+        sr_rot = (-1.6 + 1.0 * math.sin(2.0 * tau), 0.7 * c, 0.5 * s)
+        sr_loc = (0.0, 0.0, 0.18 + 0.020 * math.sin(2.0 * tau - 0.6))
+        sm_rot = (-0.5 * math.sin(2.0 * tau + 0.3), -0.4 * c, -0.5 * s)
+        ch_rot = (-0.8 * math.sin(2.0 * tau + 0.5), -0.25 * c, -0.35 * s)
+        out = {
+            "Spine_Rear": p("Spine_Rear", *sr_rot, loc=sr_loc),
+            "Spine_Mid":  p("Spine_Mid",  *sm_rot),
+            "Chest":      p("Chest",      *ch_rot),
             "Neck":       p("Neck",       rx= 3.4 + 1.3 * c),
             "Head":       p("Head",       rx=-3.8 - 1.1 * math.cos(tau - 0.3)),
             "HaloRing":   p("HaloRing",   rx= 2.0 * s, ry= 360.0 * t, rz= 2.0 * c, loc=(0.0, 0.0, 0.018 * math.sin(tau - 0.45))),
             "Tail_1":     p("Tail_1",     rx=-9.0 + 4.5 * s, rz= 7.5 * s),
             "Tail_2":     p("Tail_2",     rx=-6.0 + 7.5 * math.sin(tau - 0.7), rz= 12.0 * math.sin(tau - 0.7)),
-
-            # Front legs gracefully tucked back with gentle outward flare (zero centerline cross!)
-            "Leg_FL_1":   p("Leg_FL_1", rx= 16.0 + 3.0 * s, ry=-9.0),
-            "Leg_FL_2":   p("Leg_FL_2", rx= 28.0 + 3.5 * math.sin(tau - 0.4)),
-            "Leg_FL_3":   p("Leg_FL_3", rx= 18.0 + 3.0 * math.sin(tau - 0.7)),
-
-            "Leg_FR_1":   p("Leg_FR_1", rx= 16.0 + 3.0 * math.sin(tau + 0.35), ry= 9.0),
-            "Leg_FR_2":   p("Leg_FR_2", rx= 28.0 + 3.5 * math.sin(tau - 0.05)),
-            "Leg_FR_3":   p("Leg_FR_3", rx= 18.0 + 3.0 * math.sin(tau - 0.35)),
-
-            # Middle scythe legs suspended cleanly outward & bent (wide clearance from FL/BL!)
-            "Leg_ML_1":   p("Leg_ML_1", ry=-17.0 - 3.0 * math.sin(tau + 0.5), rz= 11.0 + 2.5 * c),
-            "Leg_ML_2":   p("Leg_ML_2", ry= 15.0 + 3.0 * math.sin(tau + 0.1)),
-            "Leg_ML_3":   p("Leg_ML_3", ry=  9.0 + 2.5 * math.sin(tau - 0.2)),
-
-            "Leg_MR_1":   p("Leg_MR_1", ry= 17.0 + 3.0 * math.sin(tau + 0.8), rz=-11.0 - 2.5 * math.cos(tau + 0.3)),
-            "Leg_MR_2":   p("Leg_MR_2", ry=-15.0 - 3.0 * math.sin(tau + 0.4)),
-            "Leg_MR_3":   p("Leg_MR_3", ry=-9.0 - 2.5 * math.sin(tau + 0.1)),
-
-            # Hind legs dynamically folded/tucked across knee & ankle (not straight rods!)
-            "Leg_BL_1":   p("Leg_BL_1", rx=  4.0 + 3.0 * math.sin(tau + 0.9), ry=-7.0),
-            "Leg_BL_2":   p("Leg_BL_2", rx= 36.0 + 3.5 * math.sin(tau + 0.5)),
-            "Leg_BL_3":   p("Leg_BL_3", rx= 25.0 + 3.0 * math.sin(tau + 0.2)),
-
-            "Leg_BR_1":   p("Leg_BR_1", rx=  4.0 + 3.0 * math.sin(tau + 1.25), ry= 7.0),
-            "Leg_BR_2":   p("Leg_BR_2", rx= 36.0 + 3.5 * math.sin(tau + 0.85)),
-            "Leg_BR_3":   p("Leg_BR_3", rx= 25.0 + 3.0 * math.sin(tau + 0.55)),
         }
+        ph0 = 0.5 * math.pi
+        for lk in LEG_GROUPS:
+            ph = tau - 2.0 * math.pi * METACHRONAL_T[lk] + ph0
+            sl = math.sin(ph)
+            lift = smooth_swing_lift(ph)
+            side = 1.0 if lk.endswith("L") else -1.0
+            if lk in ("FL", "FR"):
+                out[f"Leg_{lk}_1"] = p(f"Leg_{lk}_1", rx=16.0 - 11.0 * sl - 17.0 * lift, ry=-side * 9.0)
+                out[f"Leg_{lk}_2"] = p(f"Leg_{lk}_2", rx=24.0 + 20.0 * lift)
+                out[f"Leg_{lk}_3"] = p(f"Leg_{lk}_3", rx=16.0 + 18.0 * lift)
+            elif lk in ("ML", "MR"):
+                out[f"Leg_{lk}_1"] = p(f"Leg_{lk}_1", ry=-side * (10.0 + 16.0 * lift), rz=-side * (22.0 * sl))
+                out[f"Leg_{lk}_2"] = p(f"Leg_{lk}_2", ry=-side * (10.0 + 18.0 * lift))
+                out[f"Leg_{lk}_3"] = p(f"Leg_{lk}_3", ry= side * (16.0 + 24.0 * lift))
+            else:
+                out[f"Leg_{lk}_1"] = p(f"Leg_{lk}_1", rx= 6.0 - 11.0 * sl + 14.0 * lift, ry=-side * 7.0)
+                out[f"Leg_{lk}_2"] = p(f"Leg_{lk}_2", rx=22.0 - 24.0 * lift)
+                out[f"Leg_{lk}_3"] = p(f"Leg_{lk}_3", rx=14.0 - 22.0 * lift)
+        return out
 
     return {"Idle": pose_idle, "Run": pose_run, "Fly": pose_fly}
 

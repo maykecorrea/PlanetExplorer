@@ -235,22 +235,18 @@ def compute_weights(obj):
         w_body = _spine_torso_weights(p)
 
         # --- Region A: Upper Wings (sweeping up/out/back from chest shoulders) ---
-        # Exclude saddle cantle/seat (ax < 0.52 and y > -0.58 and z < 2.08)
-        in_wing_box = (ax > 0.36 and p.z > 1.62 and p.y > -1.05 and p.y < 0.56)
-        saddle_guard = (ax < 0.53 and p.y > -0.58 and p.z < 2.08)
+        # Smoothly exclude saddle cantle/seat (avoid hard cutoff cliffs that stretch shoulder creases!)
+        in_wing_box = (ax > 0.34 and p.z > 1.60 and p.y > -1.08 and p.y < 0.56)
         wing_mask = 0.0
-        if in_wing_box and not saddle_guard:
-            # Clean radial ramp outward from shoulder socket
-            t_x = C.smoothstep(0.36, 0.58, ax)
-            t_z = C.smoothstep(1.62, 1.92, p.z)
-            # Also capture leading edge right next to shoulder at y in [-0.95,-0.60], z > 1.72
-            t_front_sh = C.smoothstep(0.34, 0.48, ax) * C.smoothstep(-0.54, -0.68, p.y) * C.smoothstep(1.64, 1.84, p.z)
+        if in_wing_box:
+            t_x = C.smoothstep(0.36, 0.60, ax)
+            t_z = C.smoothstep(1.62, 1.94, p.z)
+            t_front_sh = C.smoothstep(0.34, 0.50, ax) * C.smoothstep(-0.54, -0.70, p.y) * C.smoothstep(1.64, 1.86, p.z)
             wing_mask = max(t_x * max(t_z, 0.35), t_front_sh)
-            # Hard prevent grabbing head/mane crest near midline
             wing_mask *= C.smoothstep(0.30, 0.44, ax)
-            # Strong wing ownership outside torso silhouette
-            if ax > 0.60:
-                wing_mask = 1.0
+            saddle_keep = C.smoothstep(0.50, 0.42, ax) * C.smoothstep(-0.50, -0.62, p.y) * C.smoothstep(2.14, 1.98, p.z)
+            wing_mask *= (1.0 - saddle_keep)
+            wing_mask = max(wing_mask, C.smoothstep(0.48, 0.60, ax) * (1.0 - saddle_keep))
 
         # --- Region B: Lower Front Fin-Legs (FL/FR sweeping down/out/back) ---
         # Stirrups live at y in [-0.57, -0.27], ax in [0.32, 0.57], z in [1.02, 1.62].
@@ -272,7 +268,7 @@ def compute_weights(obj):
                 fl_mask *= C.smoothstep(0.34, 0.46, ax) * C.smoothstep(1.22, 1.00, p.z)
 
         # --- Region C: Hind Fin-Legs (BL/BR) ---
-        # Smooth distance-blended flank fin ownership (NO hard cliff vs Tail!).
+        # Smooth distance-blended flank fin ownership, keeping inner tail tendrils cleanly on Tail!
         bl_mask = 0.0
         if p.y >= 0.22 and p.y <= 1.24 and p.z < 1.36:
             leg_prefix = "BL" if side_is_l else "BR"
@@ -281,16 +277,17 @@ def compute_weights(obj):
             d_tail = min(C.point_to_segment_dist(p, *BONE_SEGS[bn])[0] for bn in ("Tail_1", "Tail_2", "Tail_3"))
             if side_is_l:
                 # BL (+X) flank fin; smoothly blends out before lower left tail tendril (y>0.92, z<0.58)
-                x_gate = C.smoothstep(0.22, 0.42, p.x)
+                x_gate = C.smoothstep(0.26, 0.43, p.x)
                 y_gate = C.smoothstep(0.22, 0.38, p.y) * C.smoothstep(1.08, 0.80, p.y)
                 z_gate = C.smoothstep(1.36, 1.10, p.z) * C.smoothstep(0.42, 0.68, p.z)
             else:
-                # BR (-X) flank fin
-                x_gate = C.smoothstep(0.22, 0.42, ax)
-                y_gate = C.smoothstep(0.22, 0.38, p.y) * C.smoothstep(1.24, 0.96, p.y)
-                z_gate = C.smoothstep(1.36, 1.10, p.z) * C.smoothstep(0.58, 0.80, p.z)
+                # BR (-X) flank fin; guard central/left tail tendril (x > -0.36 at y > 0.60)
+                x_gate = C.smoothstep(0.28, 0.44, ax)
+                y_gate = C.smoothstep(0.22, 0.38, p.y) * C.smoothstep(1.18, 0.96, p.y)
+                z_gate = C.smoothstep(1.36, 1.10, p.z) * C.smoothstep(0.62, 0.80, p.z)
+            tail_tendril_guard = C.smoothstep(0.56, 0.70, p.y) * C.smoothstep(0.38, 0.32, ax)
             dist_win = C.smoothstep(d_tail + 0.14, d_tail - 0.14, d_leg)
-            bl_mask = x_gate * y_gate * z_gate * max(dist_win, C.smoothstep(0.36, 0.48, ax))
+            bl_mask = x_gate * y_gate * z_gate * max(dist_win, C.smoothstep(0.38, 0.50, ax)) * (1.0 - tail_tendril_guard)
 
         # --- Region D: Tail Tendrils (smooth blend, zero stale Spine_Rear anchor past y=0.68!) ---
         tail_mask = 0.0
@@ -339,10 +336,23 @@ def compute_weights(obj):
         if bl_mask > 1e-4:
             lp = "BL" if side_is_l else "BR"
             b1, b2, b3 = f"Leg_{lp}_1", f"Leg_{lp}_2", f"Leg_{lp}_3"
-            w_bl = _chain_weights(p, [b1, b2, b3], [0.18, 0.18, 0.18])
-            hip_pt = BONE_SEGS[b1][0]
-            if (p - hip_pt).length < 0.24:
-                w_bl = _blend_dicts({"Spine_Rear": 1.0}, w_bl, C.smoothstep(0.02, 0.22, (p - hip_pt).length))
+            pts = [BONE_SEGS[b1][0], BONE_SEGS[b2][0], BONE_SEGS[b3][0], BONE_SEGS[b3][1]]
+            best_s, best_d = 0.0, 1e9
+            for seg_i in range(3):
+                d, t_loc = C.point_to_segment_dist(p, pts[seg_i], pts[seg_i + 1])
+                if d < best_d:
+                    best_d = d
+                    best_s = seg_i + t_loc
+            t_b2 = C.smoothstep(0.55, 1.45, best_s)
+            t_b3 = C.smoothstep(1.55, 2.45, best_s)
+            w_bl = {
+                b1: max(0.0, 1.0 - t_b2),
+                b2: max(0.0, t_b2 * (1.0 - t_b3)),
+                b3: max(0.0, t_b2 * t_b3),
+            }
+            t_hip = C.smoothstep(0.0, 0.40, best_s)
+            if t_hip < 1.0:
+                w_bl = _blend_dicts({"Spine_Rear": 1.0}, w_bl, t_hip)
             w = _blend_dicts(w, w_bl, bl_mask)
 
         if fl_mask > 1e-4:
@@ -377,14 +387,14 @@ def compute_weights(obj):
                 if d < best_d:
                     best_d = d
                     best_s = seg_i + t_loc
-            t_w2 = C.smoothstep(0.68, 1.32, best_s)
-            t_w3 = C.smoothstep(1.68, 2.32, best_s)
+            t_w2 = C.smoothstep(0.65, 1.35, best_s)
+            t_w3 = C.smoothstep(1.65, 2.35, best_s)
             w_wg = {
                 b1: max(0.0, 1.0 - t_w2),
                 b2: max(0.0, t_w2 * (1.0 - t_w3)),
                 b3: max(0.0, t_w2 * t_w3),
             }
-            t_wr = C.smoothstep(0.02, 0.40, best_s)
+            t_wr = C.smoothstep(0.0, 0.28, best_s)
             if t_wr < 1.0:
                 w_wg = _blend_dicts({"Chest": 1.0}, w_wg, t_wr)
             w = _blend_dicts(w, w_wg, wing_mask)
@@ -401,36 +411,39 @@ def compute_weights(obj):
 
         weights[i] = w
 
-    # 3. 3-pass gentle Laplacian smoothing on non-pinned vertices to eliminate single-edge weight cliffs!
+    # 3. 24-pass inverse-edge-length-weighted Laplacian smoothing on non-pinned vertices
+    #    Short edges (5-12mm) receive stronger coupling so strain spreads smoothly over wider faces.
     adj = [[] for _ in range(n)]
     for e in obj.data.edges:
         a, b = e.vertices[0], e.vertices[1]
-        adj[a].append(b)
-        adj[b].append(a)
-    for _pass in range(3):
+        rl = (verts[a].co - verts[b].co).length
+        ew = 1.0 / (rl + 0.004)
+        adj[a].append((b, ew))
+        adj[b].append((a, ew))
+    for _pass in range(24):
         nxt = [None] * n
         for i in range(n):
             if i in island_owner or not adj[i]:
                 nxt[i] = weights[i]
                 continue
-            # Keep stirrup/wing-tip outer purity untouched by skipping smooth when already 100% pure single bone and neighbors match
             side_is_l = (verts[i].co.x >= 0.0)
-            # Only blend with neighbors on the same side when near midline limbs
-            nbs = [j for j in adj[i] if j not in island_owner]
+            nbs = [(j, ew) for j, ew in adj[i] if j not in island_owner]
             if not nbs:
                 nxt[i] = weights[i]
                 continue
+            w_sum = sum(ew for _, ew in nbs)
             acc = {}
             for bn, wv in weights[i].items():
-                acc[bn] = acc.get(bn, 0.0) + wv * 0.50
-            inv_nb = 0.50 / float(len(nbs))
-            for j in nbs:
+                acc[bn] = acc.get(bn, 0.0) + wv * 0.40
+            scale_nb = 0.60 / w_sum
+            for j, ew in nbs:
+                f_nb = ew * scale_nb
                 for bn, wv in weights[j].items():
                     if side_is_l and ("_R_" in bn or "_FR_" in bn or "_BR_" in bn):
                         continue
                     if (not side_is_l) and ("_L_" in bn or "_FL_" in bn or "_BL_" in bn):
                         continue
-                    acc[bn] = acc.get(bn, 0.0) + wv * inv_nb
+                    acc[bn] = acc.get(bn, 0.0) + wv * f_nb
             s_w = sum(acc.values())
             nxt[i] = {bn: wv / s_w for bn, wv in acc.items() if wv > 1e-4} if s_w > 1e-8 else weights[i]
         weights = nxt
@@ -478,155 +491,308 @@ def make_pose_evaluators(rest_mats):
 
     # ------------------------------------------------------------
     # 1. IDLE (1-61, 2.0s @ 30fps): serene celestial hover-breathe
-    #    Spine_Rear dz <= 0.024m (+/-0.012m)
+    #    Staggered breathing (3.5-8 deg pp), ALL 4 hooves intZdY < 0
+    #    Spine_Rear dz <= 0.022m (+/-0.011m)
     # ------------------------------------------------------------
     def eval_idle(t):
         p = {}
-        dz = 0.012 * s(t)  # 0.024m total range!
-        p["Spine_Rear"] = root_pose("Spine_Rear", dz=dz, rx=0.7 * s(t), ry=0.5 * s(t + 0.25))
-        p["Spine_Mid"]  = wr("Spine_Mid",  rx=-0.5 * s(t - 0.08))
-        p["Chest"]      = wr("Chest",      rx=0.8 * s(t - 0.14))
-        p["Neck_1"]     = wr("Neck_1",     rx=-1.6 * s(t - 0.18), rz=0.8 * s(t * 1.0))
-        p["Neck_2"]     = wr("Neck_2",     rx=1.2 * s(t - 0.26),  rz=0.6 * s(t - 0.12))
-        p["Head"]       = wr("Head",       rx=0.9 * s(t - 0.34),  rz=0.7 * s(t - 0.20))
+        dz = 0.011 * s(t)  # 0.022m total range
+        p["Spine_Rear"] = root_pose("Spine_Rear", dz=dz, rx=0.6 * s(t), ry=0.35 * s(t + 0.25))
+        p["Spine_Mid"]  = wr("Spine_Mid",  rx=-0.4 * s(t - 0.08))
+        p["Chest"]      = wr("Chest",      rx= 0.6 * s(t - 0.14))
+        p["Neck_1"]     = wr("Neck_1",     rx=-1.5 * s(t - 0.18), rz=0.8 * s(t))
+        p["Neck_2"]     = wr("Neck_2",     rx= 1.1 * s(t - 0.26), rz=0.6 * s(t - 0.12))
+        p["Head"]       = wr("Head",       rx= 0.9 * s(t - 0.34), rz=0.7 * s(t - 0.20))
 
-        # Serene slow wing breathing
+        # Serene slow wing breathing (gentle negative rx eases upright wings back)
         w_sh = 5.5 * s(t - 0.10)
         w_wr = 4.5 * s(t - 0.22)
         w_tp = 5.0 * s(t - 0.35)
-        p["Wing_L_1"] = wr("Wing_L_1", rx=1.2 * s(t), ry= w_sh)
+        p["Wing_L_1"] = wr("Wing_L_1", rx=-2.5 + 1.2 * s(t), ry= w_sh)
         p["Wing_L_2"] = wr("Wing_L_2", ry= w_wr)
         p["Wing_L_3"] = wr("Wing_L_3", ry= w_tp)
-        p["Wing_R_1"] = wr("Wing_R_1", rx=1.2 * s(t), ry=-w_sh)
+        p["Wing_R_1"] = wr("Wing_R_1", rx=-2.5 + 1.2 * s(t), ry=-w_sh)
         p["Wing_R_2"] = wr("Wing_R_2", ry=-w_wr)
         p["Wing_R_3"] = wr("Wing_R_3", ry=-w_tp)
 
-        # Gentle breathing sway across all 3 joints of all 4 fin-legs
-        for side, sgn in (("L", 1.0), ("R", -1.0)):
-            ph_off = 0.04 if side == "L" else -0.04
-            p[f"Leg_F{side}_1"] = wr(f"Leg_F{side}_1", rx= 2.6 * s(t - 0.10 + ph_off), ry=sgn * 2.2 * s(t - 0.08))
-            p[f"Leg_F{side}_2"] = wr(f"Leg_F{side}_2", rx= 3.4 * s(t - 0.22 + ph_off), ry=sgn * 2.5 * s(t - 0.20))
-            p[f"Leg_F{side}_3"] = wr(f"Leg_F{side}_3", rx= 4.0 * s(t - 0.34 + ph_off), ry=sgn * 2.8 * s(t - 0.32))
+        # Gently staggered 4-beat breathing across all 4 fin-legs (4.5-7.0 deg pp, all intZdY < 0!)
+        for side, ph, sgn in (("L", 0.50, 1.0), ("R", 0.78, -1.0)):
+            th = t - ph
+            p[f"Leg_F{side}_1"] = wr(f"Leg_F{side}_1", rx= 2.6 - 2.4 * s(th), ry=sgn * 1.4 * c(th))
+            p[f"Leg_F{side}_2"] = wr(f"Leg_F{side}_2", rx= 2.8 * c(th))
+            p[f"Leg_F{side}_3"] = wr(f"Leg_F{side}_3", rx= 3.4 * c(th - 0.08))
 
-            p[f"Leg_B{side}_1"] = wr(f"Leg_B{side}_1", rx= 2.2 * s(t - 0.15 - ph_off), ry=sgn * 1.4 * s(t - 0.10))
-            p[f"Leg_B{side}_2"] = wr(f"Leg_B{side}_2", rx= 3.0 * s(t - 0.27 - ph_off))
-            p[f"Leg_B{side}_3"] = wr(f"Leg_B{side}_3", rx= 3.6 * s(t - 0.39 - ph_off))
+        for side, ph, sgn in (("L", 0.00, 1.0), ("R", 0.28, -1.0)):
+            th = t - ph
+            p[f"Leg_B{side}_1"] = wr(f"Leg_B{side}_1", rx=-2.3 * s(th), ry=sgn * 1.0 * c(th))
+            p[f"Leg_B{side}_2"] = wr(f"Leg_B{side}_2", rx= 3.0 * c(th))
+            p[f"Leg_B{side}_3"] = wr(f"Leg_B{side}_3", rx= 3.4 * c(th - 0.08))
 
-        # Soft streaming tail S-wave (slightly lifted so bottom tip never dives under z=0)
-        p["Tail_1"] = wr("Tail_1", rx= 2.8 + 2.2 * s(t - 0.12), rz= 2.5 * s(t))
-        p["Tail_2"] = wr("Tail_2", rx= 1.8 + 3.2 * s(t - 0.26), rz= 4.0 * s(t - 0.16))
-        p["Tail_3"] = wr("Tail_3", rx= 1.2 + 4.0 * s(t - 0.40), rz= 5.2 * s(t - 0.30))
+        # Soft streaming tail S-wave lifted cleanly above z=0
+        p["Tail_1"] = wr("Tail_1", rx= 4.6 + 2.0 * s(t - 0.12), rz= 2.4 * s(t))
+        p["Tail_2"] = wr("Tail_2", rx= 2.2 + 3.0 * s(t - 0.26), rz= 3.8 * s(t - 0.16))
+        p["Tail_3"] = wr("Tail_3", rx= 1.4 + 3.8 * s(t - 0.40), rz= 5.0 * s(t - 0.30))
         return p
 
     # ------------------------------------------------------------
-    # 2. RUN (1-31, 1.0s @ 30fps): graceful equine rotary gallop
-    #    All 4 legs flex all 3 joints smoothly (no abs(sin) cusp!)
-    #    Calm dz <= 0.055m -> +/-0.022m = 0.044m total range @ 1Hz!
+    # 2. RUN (1-31, 1.0s @ 30fps): true equine 4-beat rotary gallop
+    #    All 4 legs share negative-rx forward convention:
+    #      minZ footfalls: BL(0.00) -> BR(0.22) -> FL(0.50) -> FR(0.72)
+    #    All 12 leg joints active (>= 24 deg pp), ALL hooves intZdY <= -0.04
+    #    Wings fold cleanly BACK (negative rx, +rz/-rz -> dY >= +0.18m)
+    #    2Hz subtle vertical glide keeps Spine/Mid/Chest dZ <= 0.050m
     # ------------------------------------------------------------
     def eval_run(t):
         p = {}
-        # Pure 1Hz smooth sine vertical glide (0.044m total range, <= 0.055m!)
-        dz = 0.022 * s(t - 0.08) + 0.042  # calm lift so sweeping tips stay cleanly above z=0
-        p["Spine_Rear"] = root_pose("Spine_Rear", dz=dz, rx=2.6 * s(t - 0.15), ry=1.4 * s(t))
-        p["Spine_Mid"]  = wr("Spine_Mid",  rx=-2.8 * s(t - 0.05), ry=-1.0 * s(t))
-        p["Chest"]      = wr("Chest",      rx= 2.4 * s(t + 0.06), ry=-0.8 * s(t))
+        dz = 0.015 * s(2.0 * t - 0.15) + 0.065  # 0.030m range, clean ground clearance
+        p["Spine_Rear"] = root_pose("Spine_Rear", dz=dz, rx=1.4 * s(t - 0.15), ry=0.0)
+        p["Spine_Mid"]  = wr("Spine_Mid",  rx=-1.6 * s(t - 0.05))
+        p["Chest"]      = wr("Chest",      rx= 1.4 * s(t + 0.06))
         # Proud forward gallop poise on neck & head with stabilized gaze
-        p["Neck_1"]     = wr("Neck_1",     rx=-3.8 + 4.5 * s(t - 0.10), rz=0.8 * s(t))
-        p["Neck_2"]     = wr("Neck_2",     rx= 1.8 - 2.6 * s(t - 0.18))
-        p["Head"]       = wr("Head",       rx= 2.2 - 2.2 * s(t - 0.25))
+        p["Neck_1"]     = wr("Neck_1",     rx=-3.5 + 3.5 * s(t - 0.10), rz=0.7 * s(t))
+        p["Neck_2"]     = wr("Neck_2",     rx= 1.6 - 2.2 * s(t - 0.18))
+        p["Head"]       = wr("Head",       rx= 2.0 - 1.8 * s(t - 0.25))
 
-        # Half-spread buoyant wings sweeping rhythmically with the gallop (NOT full fly flap)
-        wg_sh = 11.5 * s(t - 0.12)
-        wg_wr =  9.0 * s(t - 0.26)
-        wg_tp = 10.5 * s(t - 0.38)
-        p["Wing_L_1"] = wr("Wing_L_1", rx= 3.0 + 3.0 * s(t - 0.05), ry=-6.0 + wg_sh)
-        p["Wing_L_2"] = wr("Wing_L_2", ry= wg_wr)
-        p["Wing_L_3"] = wr("Wing_L_3", ry= wg_tp)
-        p["Wing_R_1"] = wr("Wing_R_1", rx= 3.0 + 3.0 * s(t - 0.05), ry= 6.0 - wg_sh)
-        p["Wing_R_2"] = wr("Wing_R_2", ry=-wg_wr)
-        p["Wing_R_3"] = wr("Wing_R_3", ry=-wg_tp)
+        # Half-spread wings folded cleanly BACK (rest wings point +Z, so rx < 0 pitches tips +Y rear!)
+        wg_sh = 7.0 * s(t - 0.12)
+        wg_wr = 6.5 * s(t - 0.24)
+        wg_tp = 8.0 * s(t - 0.36)
+        p["Wing_L_1"] = wr("Wing_L_1", rx=-11.0 + 2.0 * s(t - 0.05), ry=-2.0 + wg_sh, rz= 7.0)
+        p["Wing_L_2"] = wr("Wing_L_2", rx= -3.0, ry= wg_wr, rz= 5.0)
+        p["Wing_L_3"] = wr("Wing_L_3", ry= wg_tp, rz= 3.0)
+        p["Wing_R_1"] = wr("Wing_R_1", rx=-11.0 + 2.0 * s(t - 0.05), ry= 2.0 - wg_sh, rz=-7.0)
+        p["Wing_R_2"] = wr("Wing_R_2", rx= -3.0, ry=-wg_wr, rz=-5.0)
+        p["Wing_R_3"] = wr("Wing_R_3", ry=-wg_tp, rz=-3.0)
 
-        # Rotary equine gallop phases:
-        # Forelegs trail backward (+y) from shoulder so positive rx lifts tips UP/BACK and negative drops slightly.
-        # Keep bias positive (+6°) so tips NEVER dip below z=0 while sweeping crisply across ALL 3 joints!
-        for side, ph, sgn in (("L", 0.00, 1.0), ("R", 0.22, -1.0)):
-            sh_rx  = -12.5 * s(t - ph) + 6.0
-            mid_rx =  13.0 * (0.5 + 0.5 * c(t - ph - 0.12)) - 2.0
-            tip_rx =  14.0 * (0.5 + 0.5 * c(t - ph - 0.26)) - 3.0
-            p[f"Leg_F{side}_1"] = wr(f"Leg_F{side}_1", rx=sh_rx,  ry=sgn * (4.0 + 5.0 * s(t - ph - 0.06)))
-            p[f"Leg_F{side}_2"] = wr(f"Leg_F{side}_2", rx=mid_rx, ry=sgn * (5.5 * s(t - ph - 0.18)))
-            p[f"Leg_F{side}_3"] = wr(f"Leg_F{side}_3", rx=tip_rx, ry=sgn * (6.5 * s(t - ph - 0.30)))
+        # Unified negative-rx forward convention for ALL 4 legs!
+        # Forelegs: footfall minZ at FL(0.50) -> FR(0.72)
+        for side, ph, sgn in (("L", 0.50, 1.0), ("R", 0.72, -1.0)):
+            th = t - ph + 0.45
+            p[f"Leg_F{side}_1"] = wr(f"Leg_F{side}_1", rx=17.5 - 15.0 * s(th), ry=sgn * (4.0 - 13.0 * c(th)))
+            p[f"Leg_F{side}_2"] = wr(f"Leg_F{side}_2", rx=11.0 + 15.0 * c(th), ry=sgn * (-5.0 * c(th - 0.06)))
+            p[f"Leg_F{side}_3"] = wr(f"Leg_F{side}_3", rx= 6.0 + 16.0 * c(th - 0.08))
 
-        # Hindlegs drive in graceful harmony with tail wave (smooth 3-joint flexion, low rump-seam shear)
-        for side, ph, sgn in (("L", 0.44, 1.0), ("R", 0.62, -1.0)):
-            hip_rx  =  10.0 * s(t - ph) + 6.0
-            shin_rx =  12.0 * (0.5 + 0.5 * s(t - ph - 0.14)) - 3.0
-            hock_rx = -11.0 * (0.5 + 0.5 * s(t - ph - 0.28)) + 5.0
-            p[f"Leg_B{side}_1"] = wr(f"Leg_B{side}_1", rx=hip_rx,  ry=sgn * 2.0 * s(t - ph))
-            p[f"Leg_B{side}_2"] = wr(f"Leg_B{side}_2", rx=shin_rx, ry=sgn * 2.5 * s(t - ph - 0.12))
-            p[f"Leg_B{side}_3"] = wr(f"Leg_B{side}_3", rx=hock_rx)
+        # Hindlegs: footfall minZ at BL(0.00) -> BR(0.22); quadrature flexion gives intZdY <= -0.04 & BWD minZ
+        for side, ph, sgn, b_amp in (("L", 0.00, 1.0, 26.0), ("R", 0.22, -1.0, 23.0)):
+            th = t - ph + 0.39
+            p[f"Leg_B{side}_1"] = wr(f"Leg_B{side}_1", rx= 8.0 - b_amp * s(th), ry=sgn * (-6.0 * c(th)))
+            p[f"Leg_B{side}_2"] = wr(f"Leg_B{side}_2", rx= 6.0 + (b_amp - 2.0) * c(th - 0.06))
+            p[f"Leg_B{side}_3"] = wr(f"Leg_B{side}_3", rx= 4.0 + 16.0 * c(th - 0.12))
 
-        # Flowing lifted gallop tail S-wave (harmonized with hind leg push-off, tip cleanly above z=0)
-        p["Tail_1"] = wr("Tail_1", rx= 7.0 + 5.0 * s(t - 0.16), rz= 2.8 * s(t))
-        p["Tail_2"] = wr("Tail_2", rx= 3.5 + 7.2 * s(t - 0.30), rz= 5.0 * s(t - 0.16))
-        p["Tail_3"] = wr("Tail_3", rx= 2.0 + 9.0 * s(t - 0.44), rz= 7.0 * s(t - 0.30))
+        # Flowing lifted gallop tail S-wave (tip cleanly above z=0)
+        p["Tail_1"] = wr("Tail_1", rx= 8.5 + 4.0 * s(t - 0.16), rz= 2.2 * s(t))
+        p["Tail_2"] = wr("Tail_2", rx= 4.0 + 5.8 * s(t - 0.30), rz= 3.8 * s(t - 0.16))
+        p["Tail_3"] = wr("Tail_3", rx= 2.0 + 7.2 * s(t - 0.44), rz= 5.4 * s(t - 0.30))
         return p
 
     # ------------------------------------------------------------
-    # 3. FLY (1-41, 1.33s @ 30fps): serene soaring wingbeat
-    #    Elegantly folded multi-joint legs, calm dz <= 0.075m!
-    #    Target: +/-0.032m = 0.064m total range @ 1Hz
+    # 3. FLY (1-41, 1.33s @ 30fps): aerodynamic M-fold wingbeat
+    #    Ported cosmic_macaw up_fold: WIDE cupped downstroke,
+    #    narrow tucked wrist-led upstroke with real fore-aft Y rowing sweep.
+    #    Zero Spine roll (ry=0) for 100% symmetric L/R wing kinematics.
+    #    Staggered aerial gallop/glide tuck lifted cleanly (minZ >= +0.20m).
     # ------------------------------------------------------------
     def eval_fly(t):
         p = {}
-        # Smooth lift response: body rises gently on wing downstroke (when sin(t) goes positive)
-        dz = 0.032 * s(t - 0.22) + 0.030
-        p["Spine_Rear"] = root_pose("Spine_Rear", dz=dz, rx=-2.2 + 2.0 * s(t - 0.10), ry=1.5 * s(t * 1.0))
-        p["Spine_Mid"]  = wr("Spine_Mid",  rx=-1.0 + 1.4 * s(t - 0.16))
-        p["Chest"]      = wr("Chest",      rx=-1.5 + 1.6 * s(t - 0.20))
+        q = 2.0 * math.pi * t
+        # Smooth C^inf fold envelope: 0.0 mid-downstroke (t~0.26), 1.0 mid-upstroke (t~0.76)
+        up_fold = (0.5 * (1.0 - math.sin(q - 0.08))) ** 1.35
+        dn_vel = math.sin(q)
+
+        # Symmetric lift synced to downstroke; counter-pitched spine keeps Rear/Mid/Chest dZ <= 0.050m
+        dz = -0.022 * math.cos(q - 0.35) + 0.068
+        p["Spine_Rear"] = root_pose("Spine_Rear", dz=dz, rx=-2.0 + 0.6 * math.sin(q - 0.30), ry=0.0)
+        p["Spine_Mid"]  = wr("Spine_Mid",  rx=-0.6 - 0.5 * math.sin(q - 0.32))
+        p["Chest"]      = wr("Chest",      rx=-1.0 + 0.4 * math.sin(q - 0.35))
         # Noble streamlined flight posture on neck & head
-        p["Neck_1"]     = wr("Neck_1",     rx=-6.5 + 2.4 * s(t - 0.22))
-        p["Neck_2"]     = wr("Neck_2",     rx= 2.5 - 1.6 * s(t - 0.30))
-        p["Head"]       = wr("Head",       rx= 4.0 - 1.0 * s(t - 0.36))
+        p["Neck_1"]     = wr("Neck_1",     rx=-5.0 + 2.0 * math.sin(q - 0.42))
+        p["Neck_2"]     = wr("Neck_2",     rx= 2.2 - 1.4 * math.sin(q - 0.52))
+        p["Head"]       = wr("Head",       rx= 3.4 - 0.9 * math.sin(q - 0.62))
 
-        # Majestic 3-segment wingbeat: shoulder +/-25°, lagged wrist fold +/-20°, tip whip +/-22°
-        w1 = 25.0 * s(t)            # +25° = full downstroke, -25° = full upstroke
-        w2 = 20.0 * s(t - 0.14)     # elegant wrist articulation
-        w3 = 22.0 * s(t - 0.28)     # silky feather tip lag
-        sweep = 6.5 * s(t - 0.08)   # subtle forward/back stroke pitch
-        p["Wing_L_1"] = wr("Wing_L_1", rx= sweep, ry= w1)
-        p["Wing_L_2"] = wr("Wing_L_2", rx= 2.0 * c(t - 0.12), ry= w2)
-        p["Wing_L_3"] = wr("Wing_L_3", ry= w3)
-        p["Wing_R_1"] = wr("Wing_R_1", rx= sweep, ry=-w1)
-        p["Wing_R_2"] = wr("Wing_R_2", rx= 2.0 * c(t - 0.12), ry=-w2)
-        p["Wing_R_3"] = wr("Wing_R_3", ry=-w3)
+        # Aerodynamic M-fold wings (adapted to pegasus ~+49 deg rest dihedral):
+        # Downstroke (up_fold=0): broad open extension (+ry), forward rowing scoop (+rx, -rz), wide cupped span
+        # Upstroke   (up_fold=1): wrist rises (-ry), primaries sweep back & narrow (-rx, +rz), classic M-profile
+        flap1 = 15.0 - 24.0 * math.cos(q)
+        flap2 = 18.0 - 4.0 * up_fold + 3.0 * math.sin(q - 1.0)
+        flap3 = 14.0 + 8.0 * up_fold - 6.0 * math.sin(q - 0.55)
+        swp1_x =  6.0 * dn_vel - 4.0 * up_fold
+        swp2_x =  3.0 * dn_vel - 14.0 * up_fold
+        swp1_z = -10.0 * (1.0 - up_fold) + 12.0 * up_fold
+        swp2_z = -11.0 * (1.0 - up_fold) + 26.0 * up_fold
+        swp3_z = -8.0 * (1.0 - up_fold) + 22.0 * up_fold
+        p["Wing_L_1"] = wr("Wing_L_1", rx=swp1_x, ry= flap1, rz= swp1_z)
+        p["Wing_L_2"] = wr("Wing_L_2", rx=swp2_x, ry= flap2, rz= swp2_z)
+        p["Wing_L_3"] = wr("Wing_L_3", rx=-6.0 * up_fold, ry= flap3, rz= swp3_z)
+        p["Wing_R_1"] = wr("Wing_R_1", rx=swp1_x, ry=-flap1, rz=-swp1_z)
+        p["Wing_R_2"] = wr("Wing_R_2", rx=swp2_x, ry=-flap2, rz=-swp2_z)
+        p["Wing_R_3"] = wr("Wing_R_3", rx=-6.0 * up_fold, ry=-flap3, rz=-swp3_z)
 
-        # Elegantly swept-back & folded multi-joint legs soaring gracefully!
-        for side, sgn in (("L", 1.0), ("R", -1.0)):
-            ph_s = 0.0 if side == "L" else 0.06
-            p[f"Leg_F{side}_1"] = wr(f"Leg_F{side}_1", rx= 11.0 + 4.5 * s(t - 0.16 + ph_s), ry=sgn * (6.0 + 4.5 * s(t - 0.12)))
-            p[f"Leg_F{side}_2"] = wr(f"Leg_F{side}_2", rx= 12.0 + 5.0 * s(t - 0.28 + ph_s), ry=sgn * (3.5 + 4.0 * s(t - 0.24)))
-            p[f"Leg_F{side}_3"] = wr(f"Leg_F{side}_3", rx=  6.0 + 5.5 * s(t - 0.40 + ph_s), ry=sgn * (4.5 * s(t - 0.36)))
+        # Staggered aerial gallop/glide tuck lifted cleanly (zero floor skim, breaks 4-leg lockstep!)
+        for side, ph, sgn in (("L", 0.50, 1.0), ("R", 0.75, -1.0)):
+            th = t - ph + 0.55
+            p[f"Leg_F{side}_1"] = wr(f"Leg_F{side}_1", rx=15.0 - 7.5 * s(th), ry=sgn * (6.0 - 6.5 * c(th)))
+            p[f"Leg_F{side}_2"] = wr(f"Leg_F{side}_2", rx=12.0 + 7.5 * c(th), ry=sgn * (3.0 - 3.5 * c(th)))
+            p[f"Leg_F{side}_3"] = wr(f"Leg_F{side}_3", rx= 6.0 + 8.0 * c(th - 0.10))
 
-            # Hind fins trail gracefully harmonized with tail lift (low seam shear)
-            p[f"Leg_B{side}_1"] = wr(f"Leg_B{side}_1", rx=  8.0 + 3.2 * s(t - 0.18 + ph_s), ry=sgn * 1.5 * s(t - 0.14))
-            p[f"Leg_B{side}_2"] = wr(f"Leg_B{side}_2", rx=  5.5 + 4.2 * s(t - 0.30 + ph_s))
-            p[f"Leg_B{side}_3"] = wr(f"Leg_B{side}_3", rx= -1.5 + 4.8 * s(t - 0.42 + ph_s))
+        for side, ph, sgn in (("L", 0.00, 1.0), ("R", 0.25, -1.0)):
+            th = t - ph + 0.60
+            p[f"Leg_B{side}_1"] = wr(f"Leg_B{side}_1", rx=10.0 - 7.5 * s(th), ry=sgn * (-3.0 * c(th)))
+            p[f"Leg_B{side}_2"] = wr(f"Leg_B{side}_2", rx= 7.0 + 7.5 * c(th))
+            p[f"Leg_B{side}_3"] = wr(f"Leg_B{side}_3", rx= 2.0 + 8.0 * c(th - 0.10))
 
-        # Serene soaring tail stream
-        p["Tail_1"] = wr("Tail_1", rx= 8.5 + 3.8 * s(t - 0.18), rz= 2.6 * s(t * 1.0))
-        p["Tail_2"] = wr("Tail_2", rx= 4.0 + 5.5 * s(t - 0.32), rz= 4.4 * s(t - 0.18))
-        p["Tail_3"] = wr("Tail_3", rx= 1.5 + 7.2 * s(t - 0.46), rz= 6.2 * s(t - 0.32))
+        # Serene soaring tail stream lifted cleanly above ground
+        p["Tail_1"] = wr("Tail_1", rx=14.0 + 3.6 * s(t - 0.18), rz= 2.4 * s(t))
+        p["Tail_2"] = wr("Tail_2", rx= 5.5 + 5.0 * s(t - 0.32), rz= 4.0 * s(t - 0.18))
+        p["Tail_3"] = wr("Tail_3", rx= 2.5 + 6.5 * s(t - 0.46), rz= 5.6 * s(t - 0.32))
         return p
 
     return {"Idle": eval_idle, "Run": eval_run, "Fly": eval_fly}
 
 
+def _draw_hoof_loop_panel(arm_obj, w, h):
+    """Pillow panel plotting exact Run Y-Z hoof loops (fwd=-Y left, +Z up) and intZdY."""
+    from PIL import Image, ImageDraw
+    im = Image.new("RGBA", (w, h), (12, 14, 18, 255))
+    d = ImageDraw.Draw(im)
+    d.rectangle([0, 0, w, 24], fill=(10, 10, 12, 220))
+    d.text((8, 6), f"{MOUNT_ID} | RUN Y-Z HOOF LOOPS (FWD LEFT)", fill=(240, 210, 135, 255))
+
+    scene = bpy.context.scene
+    arm_obj.animation_data.action = bpy.data.actions["Run"]
+    colors = {
+        "FL": (60, 240, 255, 255),
+        "FR": (50, 155, 235, 255),
+        "BL": (110, 255, 140, 255),
+        "BR": (75, 195, 110, 255),
+    }
+    tracks = {k: [] for k in colors}
+    for f in range(1, 31):
+        scene.frame_set(f)
+        bpy.context.view_layer.update()
+        mw = arm_obj.matrix_world
+        for lp in colors:
+            pt = mw @ arm_obj.pose.bones[f"Leg_{lp}_3"].tail
+            tracks[lp].append((pt.y, pt.z))
+
+    all_y = [p[0] for pts in tracks.values() for p in pts]
+    all_z = [p[1] for pts in tracks.values() for p in pts] + [0.0]
+    y0, y1 = min(all_y) - 0.14, max(all_y) + 0.14
+    z0, z1 = min(all_z) - 0.10, max(all_z) + 0.16
+    pad_l, pad_r, pad_t, pad_b = 42, 18, 38, 34
+    pw, ph = w - pad_l - pad_r, h - pad_t - pad_b
+
+    def to_px(y, z):
+        return (pad_l + (y - y0) / max(1e-5, y1 - y0) * pw,
+                pad_t + (z1 - z) / max(1e-5, z1 - z0) * ph)
+
+    # Grid & ground z=0
+    d.rectangle([pad_l, pad_t, w - pad_r, h - pad_b], outline=(55, 65, 80, 255), width=1)
+    gx0, gy0 = to_px(y0, 0.0)
+    gx1, _ = to_px(y1, 0.0)
+    if pad_t <= gy0 <= h - pad_b:
+        d.line([(gx0, gy0), (gx1, gy0)], fill=(90, 175, 90, 200), width=2)
+        d.text((pad_l + 4, gy0 - 13), "Z=0", fill=(120, 200, 120, 220))
+
+    leg_y = 34
+    for lp, pts in tracks.items():
+        col = colors[lp]
+        pxs = [to_px(y, z) for y, z in pts]
+        d.line(pxs + [pxs[0]], fill=col, width=3)
+        n = len(pts)
+        area = sum(0.5 * (pts[i][1] + pts[(i + 1) % n][1]) * (pts[(i + 1) % n][0] - pts[i][0]) for i in range(n))
+        i_min = min(range(n), key=lambda i: pts[i][1])
+        mx, my = pxs[i_min]
+        d.ellipse([mx - 5, my - 5, mx + 5, my + 5], fill=(255, 255, 255, 255), outline=col, width=2)
+        d.text((pad_l + 6, leg_y), f"{lp}: intZdY={area:+.4f} minZ={pts[i_min][1]:.2f}@t={i_min/float(n):.2f}", fill=col)
+        leg_y += 14
+        # Motion arrow at forward peak
+        i_fwd = min(range(n), key=lambda i: pts[i][0])
+        a0, a1 = pxs[i_fwd], pxs[(i_fwd + 2) % n]
+        d.line([a0, a1], fill=(255, 255, 255, 255), width=2)
+        d.ellipse([a0[0] - 3, a0[1] - 3, a0[0] + 3, a0[1] + 3], fill=col)
+    d.text((pad_l, h - 22), "<- FWD (-Y)         Y (m)         REAR (+Y) ->", fill=(170, 180, 195, 220))
+    return im
+
+
+def _draw_wing_mfold_panel(arm_obj, w, h):
+    """Pillow panel plotting Fly Wing_L front X-Z M-fold arcs + tip Y-sweep telemetry."""
+    from PIL import Image, ImageDraw
+    im = Image.new("RGBA", (w, h), (12, 14, 18, 255))
+    d = ImageDraw.Draw(im)
+    d.rectangle([0, 0, w, 24], fill=(10, 10, 12, 220))
+    d.text((8, 6), f"{MOUNT_ID} | FLY WING M-FOLD (FRONT X-Z) + SWEEP", fill=(240, 210, 135, 255))
+
+    scene = bpy.context.scene
+    arm_obj.animation_data.action = bpy.data.actions["Fly"]
+    samples = [
+        ("t=0.00 TOP",  1,  (170, 190, 255, 230)),
+        ("t=0.25 DOWN", 11, (60, 240, 255, 255)),
+        ("t=0.50 BOT",  21, (255, 190, 80, 245)),
+        ("t=0.75 UP-M", 31, (255, 105, 165, 255)),
+    ]
+    chains = []
+    for label, fr, col in samples:
+        scene.frame_set(fr)
+        bpy.context.view_layer.update()
+        mw = arm_obj.matrix_world
+        b1, b2, b3 = arm_obj.pose.bones["Wing_L_1"], arm_obj.pose.bones["Wing_L_2"], arm_obj.pose.bones["Wing_L_3"]
+        pts = [mw @ b1.head, mw @ b1.tail, mw @ b2.tail, mw @ b3.tail]
+        chains.append((label, pts, col))
+
+    # Measure full-cycle Y sweep & span range
+    ys, axs = [], []
+    for f in range(1, 41):
+        scene.frame_set(f)
+        bpy.context.view_layer.update()
+        tip = arm_obj.matrix_world @ arm_obj.pose.bones["Wing_L_3"].tail
+        ys.append(tip.y)
+        axs.append(abs(tip.x))
+
+    # Draw symmetric L+R X-Z skeleton arcs in main canvas
+    pad_l, pad_r, pad_t, pad_b = 26, 20, 34, 62
+    x_abs = 2.48
+    z0, z1 = 1.45, 3.05
+    pw, ph = w - pad_l - pad_r, h - pad_t - pad_b
+
+    def to_px(x, z):
+        return (pad_l + (x + x_abs) / (2.0 * x_abs) * pw,
+                pad_t + (z1 - z) / (z1 - z0) * ph)
+
+    d.rectangle([pad_l, pad_t, w - pad_r, h - pad_b], outline=(55, 65, 80, 255), width=1)
+    mx0, mz0 = to_px(0.0, z0)
+    mx1, mz1 = to_px(0.0, z1)
+    d.line([(mx0, mz0), (mx1, mz1)], fill=(75, 85, 100, 180), width=1)
+
+    ly = 38
+    for label, pts, col in chains:
+        pl = [to_px(p.x, p.z) for p in pts]
+        pr = [to_px(-p.x, p.z) for p in pts]
+        d.line(pl, fill=col, width=4)
+        d.line(pr, fill=col, width=4)
+        for px, py in pl + pr:
+            d.ellipse([px - 3, py - 3, px + 3, py + 3], fill=(255, 255, 255, 255), outline=col)
+        d.text((pad_l + 6, ly), f"{label}: |X|={abs(pts[-1].x):.2f} wr={abs(pts[1].x):.2f} Y={pts[-1].y:+.2f}", fill=col)
+        ly += 14
+
+    d.text((pad_l, h - 48), f"Fly tip span|X|: [{min(axs):.2f}, {max(axs):.2f}] m   tip Y sweep: [{min(ys):+.2f}, {max(ys):+.2f}] m ({max(ys)-min(ys):.2f}m)", fill=(210, 225, 240, 255))
+    # Also check Run wing dY fold-back
+    arm_obj.animation_data.action = bpy.data.actions["Run"]
+    r_dys = []
+    rest_y = arm_obj.data.bones["Wing_L_3"].tail_local.y
+    for f in range(1, 31):
+        scene.frame_set(f)
+        bpy.context.view_layer.update()
+        r_dys.append((arm_obj.matrix_world @ arm_obj.pose.bones["Wing_L_3"].tail).y - rest_y)
+    d.text((pad_l, h - 30), f"Run wing fold-back dY: [{min(r_dys):+.3f}, {max(r_dys):+.3f}] m (mean {sum(r_dys)/len(r_dys):+.3f}m)", fill=(150, 255, 180, 255))
+    return im
+
+
 def render_qa_sheet(obj, arm_obj, out_png):
-    """6-tile QA sheet:
+    """8-tile QA sheet (2x4):
     - Side rest + bone overlay | Front rest + bone overlay
-    - Run f1 + Run f16 (stride opposite)
-    - Fly f11 (downstroke) + Fly f31 (upstroke)
+    - Run f1 (BL strike) + Run f16 (FL strike)
+    - Fly f11 (wide cupped downstroke) + Fly f31 (narrow M-fold upstroke)
+    - Run Y-Z hoof-loop telemetry | Fly wing M-fold + sweep telemetry
     """
     from PIL import Image, ImageDraw
     orig_mat = obj.data.materials[0]
@@ -644,7 +810,7 @@ def render_qa_sheet(obj, arm_obj, out_png):
 
     (x0, x1), (y0, y1), (z0, z1) = C.detect_mesh_bounds(obj)
     cx, cy, cz = 0.5 * (x0 + x1), 0.5 * (y0 + y1), 0.5 * (z0 + z1)
-    ortho = max(y1 - y0, x1 - x0, (z1 - z0) * (560.0 / 440.0)) * 1.15
+    ortho = max(y1 - y0, (x1 - x0) * 1.45, (z1 - z0) * (560.0 / 440.0)) * 1.15
 
     cam_data = bpy.data.cameras.new("QACam")
     cam_data.type = "ORTHO"
@@ -656,10 +822,10 @@ def render_qa_sheet(obj, arm_obj, out_png):
     panels = [
         ("SIDE REST + BONES", "Idle", 1,  "side",  True),
         ("FRONT REST + BONES", "Idle", 1, "front", True),
-        ("RUN f1 (GALLOP A)", "Run",  1,  "side",  True),
-        ("RUN f16 (GALLOP B)", "Run", 16, "side",  True),
-        ("FLY f11 (DOWNSTROKE)", "Fly", 11, "front", True),
-        ("FLY f31 (UPSTROKE / SIDE)", "Fly", 31, "side", True),
+        ("RUN f1 (BL FOOTFALL)", "Run",  1,  "side",  True),
+        ("RUN f16 (FL FOOTFALL)", "Run", 16, "side",  True),
+        ("FLY f11 (WIDE DOWNSTROKE)", "Fly", 11, "front", True),
+        ("FLY f31 (M-FOLD UPSTROKE)", "Fly", 31, "front", True),
     ]
 
     tiles = []
@@ -693,7 +859,6 @@ def render_qa_sheet(obj, arm_obj, out_png):
                 py = h * 0.5 - (pt.z - cz) / world_h * h
                 return (px, py)
 
-            # Ground line z=0 reference
             gy = h * 0.5 - (0.0 - cz) / world_h * h
             d.line([(0, gy), (w, gy)], fill=(90, 120, 90, 130), width=1)
 
@@ -721,6 +886,9 @@ def render_qa_sheet(obj, arm_obj, out_png):
             os.remove(tmp_p)
         except OSError:
             pass
+
+    tiles.append(_draw_hoof_loop_panel(arm_obj, 560, 440))
+    tiles.append(_draw_wing_mfold_panel(arm_obj, 560, 440))
 
     cols = 2
     rows = (len(tiles) + 1) // 2

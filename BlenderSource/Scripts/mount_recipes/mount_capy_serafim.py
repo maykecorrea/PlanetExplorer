@@ -234,28 +234,32 @@ def compute_weights(obj, arm_obj, bone_specs):
             dl3, _ = C.point_to_segment_dist(p, *seg_map[lb3])
             dmin = min(dl1, dl2, dl3)
 
-            # Continuous height mask (1.0 everywhere below z=0.52, fades gently into belly/shoulder)
-            low_leg = C.smoothstep(0.70, 0.48, p.z)
+            # Continuous height mask (1.0 everywhere below z=0.46, fades smoothly across 28cm into belly/shoulder)
+            low_leg = C.smoothstep(0.74, 0.46, p.z)
             if quad.startswith("F"):
-                # Front legs: exclude breastplate (y < -0.92) & rear mid-belly (y > -0.02) ONLY on upper shoulder!
-                ymask = C.smoothstep(-0.96, -0.76, p.y) * C.smoothstep(0.14, -0.26, p.y)
-                zmask = C.smoothstep(1.30, 1.00, p.z)
-                xmask = C.smoothstep(0.10, 0.30, ax)
-                prox  = C.smoothstep(0.48, 0.22, dmin)
-                # Everything below belly line (z < 0.50) on front half is 100% leg — NEVER fade at toes y=-0.79!
-                leg_mask = max(low_leg * C.smoothstep(0.16, -0.10, p.y),
+                # Front legs: exclude breastplate (y < -0.92) & mid-belly (y > -0.02) on upper shoulder!
+                ymask = C.smoothstep(-0.96, -0.76, p.y) * C.smoothstep(-0.02, -0.26, p.y)
+                zmask = C.smoothstep(1.30, 0.96, p.z)
+                xmask = C.smoothstep(0.18, 0.44, ax)
+                prox  = C.smoothstep(0.56, 0.18, dmin)
+                # Everything below belly line (z < 0.46) on front half (y < -0.24) is 100% leg!
+                leg_mask = max(low_leg * C.smoothstep(-0.02, -0.24, p.y),
                                ymask * zmask * xmask * prox)
             else:
-                # Hind legs: rear hock (y > 1.05, z < 0.72) is pure leg even at |x|=0.18!
+                # Hind legs: rear hock is pure leg, faded widely across the inner rump/thigh crease
                 ymask = C.smoothstep(0.36, 0.60, p.y)
-                zmask = C.smoothstep(1.26, 0.96, p.z)
-                xmask = C.smoothstep(0.10, 0.30, ax)
-                prox  = C.smoothstep(0.48, 0.22, dmin)
-                hock_protrude = C.smoothstep(0.90, 1.12, p.y) * C.smoothstep(0.78, 0.56, p.z)
+                zmask = C.smoothstep(1.26, 0.92, p.z)
+                xmask = C.smoothstep(0.18, 0.44, ax)
+                prox  = C.smoothstep(0.56, 0.18, dmin)
+                hock_protrude = (
+                    C.smoothstep(0.90, 1.12, p.y)
+                    * C.smoothstep(0.76, 0.46, p.z)
+                    * C.smoothstep(0.20, 0.44, ax)
+                )
                 leg_mask = max(low_leg * ymask, hock_protrude, ymask * zmask * xmask * prox)
 
             # Segment selection within the leg: smooth armor-hinge blending (prevents sharp tearing)
-            sigma_seg = 0.12
+            sigma_seg = 0.18
             wl1 = gauss(dl1, sigma_seg)
             wl2 = gauss(dl2, sigma_seg)
             wl3 = gauss(dl3, sigma_seg)
@@ -263,10 +267,11 @@ def compute_weights(obj, arm_obj, bone_specs):
             # Smooth height transition guards so toes never grab thigh and belly crease stays on _1!
             if quad.startswith("F"):
                 # Keep upper armpit/belly transition on Leg_F*_1 (avoid direct Leg_F*_2 <-> Spine shear!)
-                if p.z > 0.44:
-                    elbow_fade = C.smoothstep(0.74, 0.44, p.z)
-                    wl2 *= max(elbow_fade, C.smoothstep(0.28, 0.46, ax) * C.smoothstep(0.84, 0.66, p.z))
-                    wl3 *= C.smoothstep(0.48, 0.30, p.z)
+                if p.z > 0.40:
+                    elbow_fade = C.smoothstep(0.74, 0.40, p.z)
+                    wl2 *= max(elbow_fade, C.smoothstep(0.30, 0.48, ax) * C.smoothstep(0.84, 0.66, p.z))
+                    wl2 *= C.smoothstep(0.18, 0.34, ax) if p.z > 0.56 else 1.0
+                    wl3 *= C.smoothstep(0.44, 0.26, p.z)
                 if p.z < 0.14:
                     wl1 *= 0.0
                     wl2 *= C.smoothstep(0.10, 0.20, p.z)
@@ -276,8 +281,9 @@ def compute_weights(obj, arm_obj, bone_specs):
                 # Knee at z=0.70, Hock at z=0.42..0.44
                 if p.z > 0.48:
                     knee_fade = C.smoothstep(0.78, 0.48, p.z)
-                    wl2 *= max(knee_fade, C.smoothstep(0.28, 0.44, ax) * C.smoothstep(0.86, 0.68, p.z))
-                    wl3 *= C.smoothstep(0.54, 0.38, p.z)
+                    wl2 *= max(knee_fade, C.smoothstep(0.30, 0.48, ax) * C.smoothstep(0.86, 0.68, p.z))
+                    wl2 *= C.smoothstep(0.20, 0.36, ax) if p.z > 0.52 else 1.0
+                    wl3 *= C.smoothstep(0.50, 0.34, p.z)
                 if p.z < 0.32:
                     wl1 *= 0.0
                     wl2 *= C.smoothstep(0.26, 0.40, p.z)
@@ -312,7 +318,7 @@ def compute_weights(obj, arm_obj, bone_specs):
         if a in adj and b in adj:
             adj[a].append(b)
             adj[b].append(a)
-    for _ in range(7):
+    for _ in range(28):
         new_w = {}
         for i in main_island:
             nbrs = adj[i]
@@ -378,117 +384,198 @@ def smooth_swing(phase_rad):
     return s * s * (3.0 - 2.0 * s)
 
 
+def _wrap_deg(a_rad):
+    return (math.degrees(a_rad) + 180.0) % 360.0 - 180.0
+
+
+def _solve_2bone_yz(hip_yz, target_yz, l1, l2, bend_sgn, rest_a1, rest_a2):
+    """Analytic 2-bone IK in world (Y, Z) plane; returns world delta (rx1_deg, rx2_deg)."""
+    dy = target_yz[0] - hip_yz[0]
+    dz = target_yz[1] - hip_yz[1]
+    d = math.hypot(dy, dz)
+    max_r = (l1 + l2) * 0.990
+    min_r = abs(l1 - l2) + 0.06
+    d = max(min_r, min(max_r, d))
+    base_ang = math.atan2(dz, dy)
+    cos_a = max(-1.0, min(1.0, (l1 * l1 + d * d - l2 * l2) / (2.0 * l1 * d)))
+    alpha = math.acos(cos_a)
+    c1, c2 = base_ang + alpha, base_ang - alpha
+    ang1 = c1 if bend_sgn * math.cos(c1) >= bend_sgn * math.cos(c2) else c2
+    ey = hip_yz[0] + l1 * math.cos(ang1)
+    ez = hip_yz[1] + l1 * math.sin(ang1)
+    ang2 = math.atan2(
+        hip_yz[1] + d * math.sin(base_ang) - ez,
+        hip_yz[0] + d * math.cos(base_ang) - ey,
+    )
+    return _wrap_deg(ang1 - rest_a1), _wrap_deg(ang2 - rest_a2)
+
+
 def bake_all_clips(arm_obj):
     wrot, wloc = make_world_rot_helper(arm_obj)
     TWO_PI = 2.0 * math.pi
 
-    # 1) IDLE (1..61, 2.0s @ 30fps): serene breathing, subtle head look, calm wing flutter, planted paws
+    bones = arm_obj.data.bones
+    rest_head = {b.name: b.head_local.copy() for b in bones}
+    rest_tail = {b.name: b.tail_local.copy() for b in bones}
+
+    leg_rest = {}
+    for leg in ("FL", "FR", "BL", "BR"):
+        h1, t1 = rest_head[f"Leg_{leg}_1"], rest_tail[f"Leg_{leg}_1"]
+        h2, t2 = rest_head[f"Leg_{leg}_2"], rest_tail[f"Leg_{leg}_2"]
+        h3 = rest_head[f"Leg_{leg}_3"]
+        v1 = t1 - h1
+        v2 = t2 - h2
+        leg_rest[leg] = {
+            "l1": math.hypot(v1.y, v1.z),
+            "l2": math.hypot(v2.y, v2.z),
+            "a1": math.atan2(v1.z, v1.y),
+            "a2": math.atan2(v2.z, v2.y),
+            "bend": 1.0 if leg.startswith("F") else -1.0,
+            "ankle": h3.copy(),
+        }
+
+    def solve_ik_leg(leg, par_name, par_rot_m, par_head_w, target_yz, paw_world_rx_deg):
+        hr = rest_head[f"Leg_{leg}_1"]
+        hip_w = par_head_w + par_rot_m @ (hr - rest_head[par_name])
+        lr = leg_rest[leg]
+        w_rx1, w_rx2 = _solve_2bone_yz(
+            (hip_w.y, hip_w.z), target_yz, lr["l1"], lr["l2"], lr["bend"], lr["a1"], lr["a2"]
+        )
+        par_rx = math.degrees(math.atan2(par_rot_m[2][1], par_rot_m[2][2]))
+        return (
+            (None, wrot(f"Leg_{leg}_1", w_rx1 - par_rx, 0.0, 0.0)),
+            (None, wrot(f"Leg_{leg}_2", w_rx2 - w_rx1, 0.0, 0.0)),
+            (None, wrot(f"Leg_{leg}_3", paw_world_rx_deg - w_rx2, 0.0, 0.0)),
+        )
+
+    def core_fk(dz, sp_xyz, ch_xyz, ru_xyz):
+        r_sp = C.rot_xyz_deg(*sp_xyz).to_matrix()
+        h_sp = rest_head["Spine"] + Vector((0.0, 0.0, dz))
+        r_ch = r_sp @ C.rot_xyz_deg(*ch_xyz).to_matrix()
+        h_ch = h_sp + r_sp @ (rest_head["Chest"] - rest_head["Spine"])
+        r_ru = r_sp @ C.rot_xyz_deg(*ru_xyz).to_matrix()
+        h_ru = h_sp + r_sp @ (rest_head["Rump"] - rest_head["Spine"])
+        return {"Chest": (r_ch, h_ch), "Rump": (r_ru, h_ru)}
+
+    # 1) IDLE (1..61, 2.0s @ 30fps): serene breathing, subtle head look, symmetric wing flutter,
+    #    and alive staggered 3.2-4.2 deg pp leg weight-shift with grounded soles (minZ >= -0.015m).
     def eval_idle(t):
         th = TWO_PI * t
         s1 = math.sin(th)
         c1 = math.cos(th)
-        dz = 0.008 * s1  # 0.016m total calm breathing heave
+        dz = 0.002 + 0.005 * s1  # [-0.003, +0.007], body_dz = 0.010m
         pose = {
-            "Spine":    (wloc("Spine", 0.0, 0.0, dz), wrot("Spine", 0.6 * s1, 0.3 * math.sin(th - 0.6), 0.0)),
-            "Chest":    (None, wrot("Chest", -0.8 * math.sin(th - 0.35), 0.0, 0.5 * s1)),
-            "Neck":     (None, wrot("Neck", -1.2 * math.sin(th - 0.5), 0.0, 1.4 * c1)),
-            "Head":     (None, wrot("Head",  1.5 * math.sin(th - 0.8), 0.6 * s1, 2.4 * math.sin(th + 0.4))),
-            "Rump":     (None, wrot("Rump", -0.7 * math.sin(th - 0.3), 0.0, -0.4 * s1)),
-            "Wing_L_1": (None, wrot("Wing_L_1", 0.6 * s1,  3.6 * math.sin(th - 0.2), -1.2 * s1)),
-            "Wing_L_2": (None, wrot("Wing_L_2", 0.8 * c1,  5.2 * math.sin(th - 0.8), -1.0 * c1)),
-            "Wing_R_1": (None, wrot("Wing_R_1", 0.6 * s1, -3.6 * math.sin(th - 0.2),  1.2 * s1)),
-            "Wing_R_2": (None, wrot("Wing_R_2", 0.8 * c1, -5.2 * math.sin(th - 0.8),  1.0 * c1)),
+            "Spine":    (wloc("Spine", 0.0, 0.0, dz), wrot("Spine", 0.4 * s1, 0.0, 0.0)),
+            "Chest":    (None, wrot("Chest", -0.5 * math.sin(th - 0.35), 0.0, 0.4 * s1)),
+            "Neck":     (None, wrot("Neck", -1.0 * math.sin(th - 0.5), 0.0, 1.4 * c1)),
+            "Head":     (None, wrot("Head",  1.4 * math.sin(th - 0.8), 0.4 * s1, 2.2 * math.sin(th + 0.4))),
+            "Rump":     (None, wrot("Rump", -0.4 * math.sin(th - 0.3), 0.0, -0.4 * s1)),
+            "Wing_L_1": (None, wrot("Wing_L_1", 0.6 * s1,  5.0 * math.sin(th - 0.2),  2.0 - 1.2 * s1)),
+            "Wing_L_2": (None, wrot("Wing_L_2", 0.8 * c1,  6.5 * math.sin(th - 0.8),  1.5 - 1.0 * c1)),
+            "Wing_R_1": (None, wrot("Wing_R_1", 0.6 * s1, -5.0 * math.sin(th - 0.2), -2.0 + 1.2 * s1)),
+            "Wing_R_2": (None, wrot("Wing_R_2", 0.8 * c1, -6.5 * math.sin(th - 0.8), -1.5 + 1.0 * c1)),
         }
+        for leg, phi in (("FL", 0.00), ("BR", 0.25), ("FR", 0.50), ("BL", 0.75)):
+            sp = math.sin(TWO_PI * (t + phi))
+            if leg.startswith("F"):
+                pose[f"Leg_{leg}_1"] = (None, wrot(f"Leg_{leg}_1", -1.2 + 2.0 * sp, 0.0, 0.0))
+                pose[f"Leg_{leg}_2"] = (None, wrot(f"Leg_{leg}_2",  2.2 - 2.2 * sp, 0.0, 0.0))
+                pose[f"Leg_{leg}_3"] = (None, wrot(f"Leg_{leg}_3", -1.6 + 1.8 * sp, 0.0, 0.0))
+            else:
+                pose[f"Leg_{leg}_1"] = (None, wrot(f"Leg_{leg}_1", -1.0 + 2.0 * sp, 0.0, 0.0))
+                pose[f"Leg_{leg}_2"] = (None, wrot(f"Leg_{leg}_2",  2.0 - 2.2 * sp, 0.0, 0.0))
+                pose[f"Leg_{leg}_3"] = (None, wrot(f"Leg_{leg}_3", -2.0 + 1.8 * sp, 0.0, 0.0))
         return pose
 
-    # 2) RUN (1..31, 1.0s @ 30fps): smooth cheerful diagonal trot (FL+BR vs FR+BL)
-    #    ZERO abs(sin) cusps! Pure smooth harmonics; Spine worldZ Δ = 0.036m (<= 0.045m).
+    # 2) RUN (1..31, 1.0s @ 30fps): crisp staggered 4-beat canter (BL -> BR -> FL -> FR)
+    #    with analytic 2-bone IK keeping flat grounded soles, strong forward paw loops (intZdY << -0.045),
+    #    and lively tucked 22-28 deg wing pump swept cleanly back (dY > 0).
     def eval_run(t):
         th = TWO_PI * t
-        # Gentle 2x footfall heave peaking right at mid-swing passing (t=0.25, 0.75 -> sin(2θ-π/2)=+1)
-        dz = 0.028 + 0.018 * (-math.cos(2.0 * th))  # range [0.010, 0.046], Δ = 0.036m!
+        dz = -0.040 + 0.014 * math.sin(th - 0.5) + 0.005 * math.sin(2.0 * th + 0.2)
+        sp_xyz = (2.0 * math.cos(th - 0.4) + 0.8 * math.sin(2.0 * th), 0.0, 0.5 * math.cos(th))
+        ch_xyz = (-1.2 * math.cos(th - 0.1), 0.0, -0.7 * math.cos(th))
+        ru_xyz = ( 1.4 * math.cos(th - 0.7), 0.0,  0.7 * math.cos(th))
         pose = {
-            "Spine": (
-                wloc("Spine", 0.0, 0.0, dz),
-                wrot("Spine", 2.0 * math.sin(2.0 * th + 0.3), 1.5 * math.sin(th), 0.8 * math.cos(th)),
-            ),
-            "Chest": (None, wrot("Chest", -1.4 * math.sin(2.0 * th + 0.1), -0.8 * math.sin(th), -1.6 * math.cos(th))),
-            "Rump":  (None, wrot("Rump",   1.6 * math.sin(2.0 * th - 0.3),  0.8 * math.sin(th),  1.6 * math.cos(th))),
-            "Neck":  (None, wrot("Neck",  -2.6 * math.sin(2.0 * th - 0.1),  0.0,  1.2 * math.cos(th))),
-            "Head":  (None, wrot("Head",  -2.4 * math.sin(2.0 * th - 0.5),  0.5 * math.sin(th),  0.8 * math.sin(th))),
-
-            # Cheerful buoyant wing flutter synchronized to the trot stride
-            "Wing_L_1": (None, wrot("Wing_L_1", 1.5 * math.sin(2.0 * th),  6.0 + 7.0 * math.sin(2.0 * th - 0.4), -2.0 * math.cos(2.0 * th))),
-            "Wing_L_2": (None, wrot("Wing_L_2", 1.5 * math.cos(2.0 * th),  3.5 + 8.5 * math.sin(2.0 * th - 1.0), -1.5 * math.sin(2.0 * th))),
-            "Wing_R_1": (None, wrot("Wing_R_1", 1.5 * math.sin(2.0 * th), -6.0 - 7.0 * math.sin(2.0 * th - 0.4),  2.0 * math.cos(2.0 * th))),
-            "Wing_R_2": (None, wrot("Wing_R_2", 1.5 * math.cos(2.0 * th), -3.5 - 8.5 * math.sin(2.0 * th - 1.0),  1.5 * math.sin(2.0 * th))),
+            "Spine": (wloc("Spine", 0.0, 0.0, dz), wrot("Spine", *sp_xyz)),
+            "Chest": (None, wrot("Chest", *ch_xyz)),
+            "Rump":  (None, wrot("Rump", *ru_xyz)),
+            "Neck":  (None, wrot("Neck", -2.4 * math.cos(th - 0.3), 0.0, 0.9 * math.cos(th))),
+            "Head":  (None, wrot("Head", -2.0 * math.cos(th - 0.6), 0.4 * math.sin(th), 0.7 * math.sin(th))),
+            "Wing_L_1": (None, wrot("Wing_L_1", -6.0 + 2.5 * math.sin(th - 0.3),  5.0 + 11.8 * math.sin(th - 0.2),   7.0 + 2.5 * math.cos(th))),
+            "Wing_L_2": (None, wrot("Wing_L_2", -3.5 + 2.0 * math.cos(th - 0.7),  3.0 + 12.8 * math.sin(th - 0.85),  5.0 + 2.0 * math.sin(th - 0.5))),
+            "Wing_R_1": (None, wrot("Wing_R_1", -6.0 + 2.5 * math.sin(th - 0.3), -5.0 - 11.8 * math.sin(th - 0.2),  -7.0 - 2.5 * math.cos(th))),
+            "Wing_R_2": (None, wrot("Wing_R_2", -3.5 + 2.0 * math.cos(th - 0.7), -3.0 - 12.8 * math.sin(th - 0.85), -5.0 - 2.0 * math.sin(th - 0.5))),
         }
-
-        # Diagonal trot phases: (FL + BR) = 0.0, (FR + BL) = 0.5
-        for side, phi in (("FL", 0.0), ("FR", 0.5)):
-            p = TWO_PI * (t + phi)
-            bend = smooth_swing(p)
-            # Natural dorsiflexion during swing (-18° wrist) keeps long flat toes cleanly above z=0!
-            sh_rx = -22.0 * math.cos(p) - 14.0 * bend
-            el_rx = 46.0 * bend + 3.0 * (0.5 + 0.5 * math.cos(p))
-            wr_rx = -18.0 * bend + 6.0 * (0.5 - 0.5 * math.cos(p))
-            pose[f"Leg_{side}_1"] = (None, wrot(f"Leg_{side}_1", sh_rx, 0.0, 0.0))
-            pose[f"Leg_{side}_2"] = (None, wrot(f"Leg_{side}_2", el_rx, 0.0, 0.0))
-            pose[f"Leg_{side}_3"] = (None, wrot(f"Leg_{side}_3", wr_rx, 0.0, 0.0))
-
-        for side, phi in (("BL", 0.5), ("BR", 0.0)):
-            p = TWO_PI * (t + phi)
-            bend = smooth_swing(p)
-            hip_rx  = -22.0 * math.cos(p) - 5.0 * bend
-            knee_rx = 34.0 * bend - 5.0 * (0.5 - 0.5 * math.cos(p))
-            hock_rx = -32.0 * bend + 14.0 * (0.5 - 0.5 * math.cos(p)) - 4.0 * (0.5 + 0.5 * math.cos(p))
-            pose[f"Leg_{side}_1"] = (None, wrot(f"Leg_{side}_1", hip_rx,  0.0, 0.0))
-            pose[f"Leg_{side}_2"] = (None, wrot(f"Leg_{side}_2", knee_rx, 0.0, 0.0))
-            pose[f"Leg_{side}_3"] = (None, wrot(f"Leg_{side}_3", hock_rx, 0.0, 0.0))
-
+        core = core_fk(dz, sp_xyz, ch_xyz, ru_xyz)
+        for leg, t0, par in (("BL", 0.00, "Rump"), ("BR", 0.23, "Rump"), ("FL", 0.50, "Chest"), ("FR", 0.73, "Chest")):
+            p = TWO_PI * (t - t0)
+            lift_env = smooth_swing(p + 0.5 * math.pi)
+            lift_env = lift_env * lift_env
+            lr = leg_rest[leg]
+            if leg.startswith("F"):
+                yc = lr["ankle"].y - 0.02
+                zg = lr["ankle"].z - 0.026
+                y_amp = 0.24
+                z_lift = 0.145
+                paw_rx = (2.5 * math.sin(p) - 2.0) * (1.0 - lift_env) - 19.0 * lift_env
+            else:
+                yc = lr["ankle"].y - (0.12 if leg == "BL" else 0.06)
+                zg = lr["ankle"].z - (0.012 if leg == "BL" else 0.010)
+                y_amp = 0.21
+                z_lift = 0.130
+                paw_rx = (2.5 * math.sin(p) - 3.0) * (1.0 - lift_env) - 14.0 * lift_env
+            p_rot, p_head = core[par]
+            l1, l2, l3 = solve_ik_leg(leg, par, p_rot, p_head, (yc + y_amp * math.sin(p), zg + z_lift * lift_env), paw_rx)
+            pose[f"Leg_{leg}_1"] = l1
+            pose[f"Leg_{leg}_2"] = l2
+            pose[f"Leg_{leg}_3"] = l3
         return pose
 
-    # 3) FLY (1..41, 1.333s @ 30fps): graceful seraphim winged glide with tucked bent legs
-    #    Spine worldZ Δ = 0.056m (<= 0.065m). Smooth majestic wingbeat with wrist lag.
+    # 3) FLY (1..41, 1.333s @ 30fps): graceful seraphim winged glide with symmetric wings
+    #    and a staggered 4-beat aerial swimming wave lifted cleanly (mesh minZ >= +0.12m).
     def eval_fly(t):
         th = TWO_PI * t
-        dz = 0.028 * math.sin(th - 0.55)  # Δ = 0.056m <= 0.065m
-        flap1 = 12.0 + 22.0 * math.sin(th)            # [-10°, +34°] noble soaring dihedral
-        flap2 =  8.0 + 20.0 * math.sin(th - 0.80)     # smooth wrist/feather phase lag
-        sweep1 = -6.5 * math.cos(th)
+        dz = 0.025 * math.sin(th - 0.55)  # body_dz = 0.050m <= 0.062m
+        sp_xyz = (-3.0 + 1.6 * math.sin(th), 0.0, 0.0)
+        ch_xyz = (1.2 * math.sin(th - 0.3), 0.0, 0.0)
+        ru_xyz = (1.8 + 1.2 * math.sin(th - 0.7), 0.0, 0.0)
+        flap1 = 12.0 + 22.0 * math.sin(th)
+        flap2 =  8.0 + 20.0 * math.sin(th - 0.80)
+        sweep1 = 4.0 + 6.0 * (0.5 - 0.5 * math.cos(th))
         pitch2 = -5.0 * math.cos(th - 0.80)
-
         pose = {
-            "Spine": (
-                wloc("Spine", 0.0, 0.0, dz),
-                wrot("Spine", -3.2 + 1.8 * math.sin(th), 1.3 * math.sin(th), 0.0),
-            ),
-            "Chest": (None, wrot("Chest", 1.2 * math.sin(th - 0.3), -0.5 * math.sin(th), 0.0)),
-            "Neck":  (None, wrot("Neck",  2.2 + 1.4 * math.sin(th - 0.5), 0.0, 0.0)),
-            "Head":  (None, wrot("Head",  1.6 - 1.0 * math.sin(th - 0.4), 0.4 * math.cos(th), 0.0)),
-            "Rump":  (None, wrot("Rump",  1.8 + 1.2 * math.sin(th - 0.7), 0.0, 0.0)),
-
-            "Wing_L_1": (None, wrot("Wing_L_1", -3.0 * math.sin(th),  flap1,  sweep1)),
-            "Wing_L_2": (None, wrot("Wing_L_2",  pitch2,              flap2, -4.0 * math.cos(th - 0.80))),
-            "Wing_R_1": (None, wrot("Wing_R_1", -3.0 * math.sin(th), -flap1, -sweep1)),
-            "Wing_R_2": (None, wrot("Wing_R_2",  pitch2,             -flap2,  4.0 * math.cos(th - 0.80))),
+            "Spine":    (wloc("Spine", 0.0, 0.0, dz), wrot("Spine", *sp_xyz)),
+            "Chest":    (None, wrot("Chest", *ch_xyz)),
+            "Neck":     (None, wrot("Neck",  2.2 + 1.4 * math.sin(th - 0.5), 0.0, 0.0)),
+            "Head":     (None, wrot("Head",  1.6 - 1.0 * math.sin(th - 0.4), 0.0, 0.0)),
+            "Rump":     (None, wrot("Rump", *ru_xyz)),
+            "Wing_L_1": (None, wrot("Wing_L_1", -3.0 * math.sin(th) - 2.0,  flap1,  sweep1)),
+            "Wing_L_2": (None, wrot("Wing_L_2",  pitch2 - 2.0,             flap2,  4.0 + 4.0 * (0.5 - 0.5 * math.cos(th - 0.8)))),
+            "Wing_R_1": (None, wrot("Wing_R_1", -3.0 * math.sin(th) - 2.0, -flap1, -sweep1)),
+            "Wing_R_2": (None, wrot("Wing_R_2",  pitch2 - 2.0,            -flap2, -4.0 - 4.0 * (0.5 - 0.5 * math.cos(th - 0.8)))),
         }
-
-        # Tucked bent legs with gentle aerodynamic breathing sway across ALL 3 joints
-        for side, sgn in (("FL", 0.0), ("FR", 0.2)):
-            sw = math.sin(th - 0.4 - sgn)
-            sw2 = math.sin(th - 0.8 - sgn)
-            pose[f"Leg_{side}_1"] = (None, wrot(f"Leg_{side}_1", 24.0 + 3.0 * sw,  0.0, 0.0))
-            pose[f"Leg_{side}_2"] = (None, wrot(f"Leg_{side}_2", 42.0 + 3.0 * sw2, 0.0, 0.0))
-            pose[f"Leg_{side}_3"] = (None, wrot(f"Leg_{side}_3", 20.0 + 2.5 * sw2, 0.0, 0.0))
-
-        for side, sgn in (("BL", 0.0), ("BR", 0.2)):
-            sw = math.sin(th - 0.6 - sgn)
-            sw2 = math.sin(th - 1.0 - sgn)
-            pose[f"Leg_{side}_1"] = (None, wrot(f"Leg_{side}_1",  20.0 + 3.0 * sw,  0.0, 0.0))
-            pose[f"Leg_{side}_2"] = (None, wrot(f"Leg_{side}_2",  26.0 + 2.5 * sw2, 0.0, 0.0))
-            pose[f"Leg_{side}_3"] = (None, wrot(f"Leg_{side}_3", -16.0 + 2.5 * sw2, 0.0, 0.0))
-
+        core = core_fk(dz, sp_xyz, ch_xyz, ru_xyz)
+        for leg, t0, par in (("BL", 0.00, "Rump"), ("BR", 0.25, "Rump"), ("FL", 0.50, "Chest"), ("FR", 0.75, "Chest")):
+            p = TWO_PI * (t - t0)
+            lr = leg_rest[leg]
+            if leg.startswith("F"):
+                yc = lr["ankle"].y + 0.14
+                zc = lr["ankle"].z + 0.19
+                y_off =  0.13 * math.sin(p)
+                z_off = -0.070 * math.cos(p)
+                paw_rx = -16.0 - 8.0 * (-math.cos(p))
+            else:
+                yc = lr["ankle"].y - 0.04
+                zc = lr["ankle"].z + 0.16
+                y_off =  0.105 * math.sin(p)
+                z_off = -0.055 * math.cos(p)
+                paw_rx = -10.0 - 8.0 * (-math.cos(p))
+            p_rot, p_head = core[par]
+            l1, l2, l3 = solve_ik_leg(leg, par, p_rot, p_head, (yc + y_off, zc + z_off), paw_rx)
+            pose[f"Leg_{leg}_1"] = l1
+            pose[f"Leg_{leg}_2"] = l2
+            pose[f"Leg_{leg}_3"] = l3
         return pose
 
     C.bake_action(arm_obj, "Idle", 1, 61, eval_idle)

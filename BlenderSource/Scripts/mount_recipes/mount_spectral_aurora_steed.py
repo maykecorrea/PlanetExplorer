@@ -315,10 +315,10 @@ def build_animations(arm_obj):
     def eval_idle(t):
         ph = 2.0 * math.pi * t
         pose = {}
-        # Serene calm float: pure 1Hz sine, total dz = 0.020m (<= 0.025m)
-        dz = 0.010 * math.sin(ph)
-        pose["Spine"] = (loc_w("Spine", dz=dz), q_w("Spine", rx_deg=0.7 * math.sin(ph - 0.3), ry_deg=0.6 * math.sin(ph)))
-        pose["Chest"] = (None, q_w("Chest", rx_deg=1.0 * math.sin(ph - 0.6), rz_deg=0.5 * math.sin(ph - 0.5)))
+        # Serene calm float: 2Hz vertical pulse (one per foreleg beat) + steady pitch so FL/FR stay symmetric; total dz = 0.020m (<= 0.025m)
+        dz = 0.010 * math.sin(2.0 * ph)
+        pose["Spine"] = (loc_w("Spine", dz=dz), q_w("Spine", rx_deg=0.0, ry_deg=0.6 * math.sin(ph)))
+        pose["Chest"] = (None, q_w("Chest", rx_deg=0.0, rz_deg=0.5 * math.sin(ph - 0.5)))
         pose["Neck_1"] = (None, q_w("Neck_1", rx_deg=-1.8 * math.sin(ph - 0.9), rz_deg=2.0 * math.sin(ph)))
         pose["Neck_2"] = (None, q_w("Neck_2", rx_deg=1.6 * math.sin(ph - 1.2), rz_deg=2.2 * math.sin(ph - 0.4)))
         pose["Head"] = (None, q_w("Head", rx_deg=2.4 * math.sin(ph - 1.5), rz_deg=3.0 * math.sin(ph - 0.8), ry_deg=1.2 * math.sin(ph)))
@@ -350,12 +350,11 @@ def build_animations(arm_obj):
     def eval_run(t):
         ph = 2.0 * math.pi * t
         pose = {}
-        # Serene calm hover-gallop float: pure 1.0Hz sine (zero 2Hz pogo!), total dz = 0.030m (<= 0.04m)
-        # Keep Spine/Chest pitch steady (no 1Hz bias) so FL and FR stay 100% symmetric!
-        dz = 0.015 * math.sin(ph)
+        # Serene calm hover-gallop float: 2Hz vertical bob & pitch pulse (one per foreleg beat) so FL/FR stay symmetric; total dz = 0.030m (<= 0.04m)
+        dz = 0.015 * math.sin(2.0 * ph)
         pose["Spine"] = (
             loc_w("Spine", dz=dz),
-            q_w("Spine", rx_deg=-1.0, ry_deg=1.3 * math.sin(ph), rz_deg=0.7 * math.cos(ph)),
+            q_w("Spine", rx_deg=-1.0 - 0.4 * math.sin(2.0 * ph), ry_deg=1.3 * math.sin(ph), rz_deg=0.7 * math.cos(ph)),
         )
         pose["Chest"] = (
             None,
@@ -396,8 +395,8 @@ def build_animations(arm_obj):
     def eval_fly(t):
         ph = 2.0 * math.pi * t
         pose = {}
-        # Serene soaring float: pure 1.0Hz sine, total dz = 0.044m (<= 0.055m)
-        dz = 0.022 * math.sin(ph)
+        # Serene soaring float: 2Hz vertical pulse (one per foreleg beat) so FL/FR stay symmetric; total dz = 0.044m (<= 0.045m)
+        dz = 0.022 * math.sin(2.0 * ph)
         pose["Spine"] = (
             loc_w("Spine", dz=dz),
             q_w("Spine", rx_deg=-2.2, ry_deg=1.8 * math.sin(ph), rz_deg=0.8 * math.cos(ph)),

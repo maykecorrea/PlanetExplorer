@@ -340,8 +340,8 @@ def bake_all_clips(arm_obj):
         s2 = math.sin(2.0 * ph - 0.6)
 
         pose = {}
-        # Calm breathing dz <= 0.018m peak-to-peak
-        dz = 0.009 * s1
+        # Calm breathing dz <= 0.016m pp; slight +0.008m center keeps sculpted BR hoof (rest Z=0.000) clear during flex
+        dz = 0.008 + 0.008 * s1
         pose["Spine_Rear"] = (loc_w("Spine_Rear", 0.0, 0.0, dz), q_xyz("Spine_Rear", rx_deg=0.6 * s1, ry_deg=0.4 * c1))
         pose["Spine_Mid"]  = (None, q_xyz("Spine_Mid",  rx_deg=-0.8 * s1))
         pose["Chest"]      = (None, q_xyz("Chest",      rx_deg=-1.0 * s1 + 0.3 * s2))
@@ -351,76 +351,98 @@ def bake_all_clips(arm_obj):
         pose["Tail_1"]     = (None, q_xyz("Tail_1",     rx_deg=3.5 * math.sin(ph - 0.3), rz_deg=5.0 * math.sin(ph + 0.5)))
         pose["Tail_2"]     = (None, q_xyz("Tail_2",     rx_deg=4.5 * math.sin(ph - 0.9), rz_deg=6.5 * math.sin(ph - 0.2)))
 
-        # Subtle alive micro-flex in ALL 24 leg bones keeping hooves calmly grounded
+        # Alive weight-shifting micro-flex (3.2-4.6 deg pp across all 24 leg bones) keeping hooves calmly grounded
         for lk, phase in [("FL", 0.0), ("FR", 0.5), ("ML", 0.35), ("MR", 0.85), ("BL", 0.15), ("BR", 0.65)]:
             p = math.sin(ph + phase * TWO_PI)
-            pose[f"Leg_{lk}_1"] = (None, q_xyz(f"Leg_{lk}_1", rx_deg=0.8 * p))
-            pose[f"Leg_{lk}_2"] = (None, q_xyz(f"Leg_{lk}_2", rx_deg=-1.1 * p))
-            pose[f"Leg_{lk}_3"] = (None, q_xyz(f"Leg_{lk}_3", rx_deg=0.8 * p))
-            pose[f"Leg_{lk}_4"] = (None, q_xyz(f"Leg_{lk}_4", rx_deg=-0.5 * p))
+            pose[f"Leg_{lk}_1"] = (None, q_xyz(f"Leg_{lk}_1", rx_deg=1.8 * p))
+            pose[f"Leg_{lk}_2"] = (None, q_xyz(f"Leg_{lk}_2", rx_deg=-2.3 * p))
+            pose[f"Leg_{lk}_3"] = (None, q_xyz(f"Leg_{lk}_3", rx_deg=1.9 * p))
+            pose[f"Leg_{lk}_4"] = (None, q_xyz(f"Leg_{lk}_4", rx_deg=-1.6 * p))
         return pose
 
-    # Helper for fore/mid 4-segment articulated cervid stride (ZERO max(0,...) locking!)
-    def fore_leg_angles(ph, reach_amp, elbow_amp, knee_tuck, pastern_amp, base_s1=0.0, base_s2=0.0, base_s3=0.0, base_s4=0.0):
+    # Helper for fore 4-segment articulated cervid stride (ZERO max(0,...) locking!)
+    def fore_leg_angles(ph, reach_amp, elbow_amp, knee_tuck, pastern_amp, base_s1=0.0, base_s2=0.0, base_s3=0.0, base_s4=0.0, knee_bias=0.28, knee_c=0.14):
         # ph=0: forward reach (-Y); ph=pi/2: mid-stance; ph=pi: push-off (+Y); ph=3pi/2: high mid-swing tuck!
         s = math.sin(ph)
         c = math.cos(ph)
         s2 = math.sin(2.0 * ph)
         c2 = math.cos(2.0 * ph)
         # Shoulder/upper: smooth forward/back swing + slight double-harmonic dwell
-        a1 = base_s1 - reach_amp * c + 2.0 * s2
+        a1 = base_s1 - reach_amp * c + 1.6 * s2
         # Elbow/forearm: lifts high forward (-) during mid-swing (s=-1), cushions softly (+) during stance (s=+1)
-        a2 = base_s2 + elbow_amp * s - 4.0 * c + 2.2 * c2
-        # Carpus/knee: crisp backward tuck (+) during swing lift (s=-1), extends cleanly during push-off (c=-1)
-        a3 = base_s3 + 0.34 * knee_tuck - 0.56 * knee_tuck * s + 0.22 * knee_tuck * c - 3.5 * c2
+        a2 = base_s2 + elbow_amp * s - 2.5 * c + 1.5 * c2
+        # Carpus/knee: crisp backward tuck (+) during swing lift (s=-1), extends cleanly during stance/push-off
+        a3 = base_s3 + knee_bias * knee_tuck - 0.54 * knee_tuck * s + knee_c * knee_tuck * c - 2.2 * c2
         # Pastern/hoof: curls back (+) in swing, dorsiflexes (-) on plant, snaps (+) on push-off
-        a4 = base_s4 + 0.20 * pastern_amp - 0.85 * pastern_amp * s - 0.35 * pastern_amp * c + 2.8 * s2
+        a4 = base_s4 + 0.16 * pastern_amp - 0.78 * pastern_amp * s - 0.22 * pastern_amp * c + 2.0 * s2
+        return a1, a2, a3, a4
+
+    # Helper for middle 4-segment articulated leg: reduced static knee bias + level-hoof dorsiflexion
+    # so the sculpted forward-extended middle hooves lift crisply without dragging their toes.
+    def mid_leg_angles(ph, reach_amp, elbow_amp, knee_tuck, pastern_amp, base_s1=1.5, base_s2=0.5, base_s3=6.5, base_s4=0.0, knee_bias=0.20, knee_c=-0.04):
+        s = math.sin(ph)
+        c = math.cos(ph)
+        s2 = math.sin(2.0 * ph)
+        c2 = math.cos(2.0 * ph)
+        a1 = base_s1 - reach_amp * c + 1.4 * s2
+        a2 = base_s2 + elbow_amp * s - 2.0 * c + 1.2 * c2
+        a3 = base_s3 + knee_bias * knee_tuck - 0.56 * knee_tuck * s + knee_c * knee_tuck * c - 2.0 * c2
+        a4 = base_s4 - 0.56 * (a1 + a2 + a3) + 0.22 * pastern_amp * (1.0 - s) - 2.5 * c
         return a1, a2, a3, a4
 
     # Helper for hind 4-segment articulated cervid stride (stifle + backward-pointing hock!)
-    def hind_leg_angles(ph, hip_amp, stifle_amp, hock_tuck, pastern_amp, base_s1=0.0, base_s2=0.0, base_s3=0.0, base_s4=0.0):
+    def hind_leg_angles(ph, hip_amp, stifle_amp, hock_tuck, pastern_amp, base_s1=0.0, base_s2=0.0, base_s3=0.0, base_s4=0.0, hock_bias=0.28):
         s = math.sin(ph)
         c = math.cos(ph)
         s2 = math.sin(2.0 * ph)
         c2 = math.cos(2.0 * ph)
         # Hip: swings forward (-Y) at ph=0, drives backward (+Y) at ph=pi
-        a1 = base_s1 - hip_amp * c + 2.2 * s2
+        a1 = base_s1 - hip_amp * c + 1.8 * s2
         # Stifle/tibia: flexes backward (+) in swing (s=-1), extends smoothly in stance
-        a2 = base_s2 - stifle_amp * s + 4.0 * c - 2.5 * c2
+        a2 = base_s2 - stifle_amp * s + 3.0 * c - 2.0 * c2
         # Hock/cannon: snaps sharply FORWARD (-) beneath hock during swing tuck (s=-1), extends back on push-off
-        a3 = base_s3 - 0.34 * hock_tuck + 0.56 * hock_tuck * s + 0.16 * hock_tuck * c + 3.0 * c2
+        a3 = base_s3 - hock_bias * hock_tuck + 0.54 * hock_tuck * s + 0.16 * hock_tuck * c + 2.5 * c2
         # Fetlock/hoof: curls back (+) in swing, springs smoothly on landing & push-off
-        a4 = base_s4 + 0.18 * pastern_amp - 0.85 * pastern_amp * s + 0.35 * pastern_amp * c - 2.5 * s2
+        a4 = base_s4 + 0.16 * pastern_amp - 0.78 * pastern_amp * s + 0.25 * pastern_amp * c - 2.0 * s2
         return a1, a2, a3, a4
 
-    # --- RUN (1..31, 30fps = 1.0s graceful hexapod-cervid bounding tripod stride) ---
-    # Alternating tripods with wide FL<->ML daylight separation:
-    #   Tripod A (0.00): FL + MR + BL
-    #   Tripod B (0.50): FR + ML + BR
+    # True staggered 6-beat metachronal wave (sign convention: t_reach = (1 - offset) % 1)
+    # Real-time reach order: BL(0.00) -> ML(0.17) -> FL(0.33) -> BR(0.50) -> MR(0.67) -> FR(0.83)
+    WAVE_OFFSETS = {
+        "BL": 0.0,
+        "ML": 5.0 / 6.0,
+        "FL": 4.0 / 6.0,
+        "BR": 0.5,
+        "MR": 2.0 / 6.0,
+        "FR": 1.0 / 6.0,
+    }
+
+    # --- RUN (1..31, 30fps = 1.0s graceful hexapod-cervid 6-beat metachronal wave stride) ---
     def eval_run(t):
         ph = TWO_PI * t
         pose = {}
-        # Calm dz <= 0.045m peak-to-peak across Spine_Rear/Spine_Mid/Chest (strictly <= 0.060m!)
-        # Slight +0.022m pelvis lift prevents forward-angled FL/FR and hind BR hooves from plunging below Z=0.
-        dz = 0.022 + 0.015 * math.sin(2.0 * ph - 0.4)
+        # 2*ph bob & spine pitch match the half-cycle L/R symmetry of the 6-beat wave (dz <= 0.028m pp!).
+        # Mild -0.005m crouch lowers sculpted ML/MR (+7.4cm rest) closer to Z=0 while keeping FL/FR/BL/BR >= -0.012m.
+        dz = -0.005 + 0.014 * math.sin(2.0 * ph - 0.4)
         pose["Spine_Rear"] = (loc_w("Spine_Rear", 0.0, 0.0, dz),
-                              q_xyz("Spine_Rear", rx_deg=1.1 * math.sin(ph - 0.2), ry_deg=1.3 * math.sin(ph + 0.3), rz_deg=1.0 * math.cos(ph)))
-        pose["Spine_Mid"]  = (None, q_xyz("Spine_Mid",  rx_deg=-1.1 * math.sin(ph + 0.1), rz_deg=-1.2 * math.cos(ph)))
-        pose["Chest"]      = (None, q_xyz("Chest",      rx_deg=-1.6 * math.sin(ph + 0.4), ry_deg=-1.0 * math.sin(ph + 0.3)))
-        # Counter-stabilize heavy mushroom crown so it glides nobly forward
-        pose["Neck_1"]     = (None, q_xyz("Neck_1",     rx_deg=2.6 * math.sin(ph + 0.1) + 2.0, rz_deg=-0.7 * math.cos(ph)))
-        pose["Neck_2"]     = (None, q_xyz("Neck_2",     rx_deg=1.8 * math.sin(ph - 0.4), ry_deg=0.6 * math.sin(ph + 0.2)))
-        pose["Head"]       = (None, q_xyz("Head",       rx_deg=-2.2 * math.sin(ph - 0.6) - 1.8, ry_deg=-0.7 * math.sin(ph + 0.2)))
+                              q_xyz("Spine_Rear", rx_deg=0.9 * math.sin(2.0 * ph - 0.3), ry_deg=0.12 * math.sin(ph + 0.3), rz_deg=0.3 * math.cos(ph)))
+        pose["Spine_Mid"]  = (None, q_xyz("Spine_Mid",  rx_deg=-1.0 * math.sin(2.0 * ph + 0.1), rz_deg=-0.45 * math.cos(ph)))
+        pose["Chest"]      = (None, q_xyz("Chest",      rx_deg=-1.1 * math.sin(2.0 * ph + 0.4), ry_deg=-0.12 * math.sin(ph + 0.3)))
+        # Counter-stabilize heavy mushroom crown in 2*ph so it glides nobly level (<1 deg world pitch pp)
+        pose["Neck_1"]     = (None, q_xyz("Neck_1",     rx_deg=1.4 * math.sin(2.0 * ph + 0.2) + 1.5, rz_deg=-0.25 * math.cos(ph)))
+        pose["Neck_2"]     = (None, q_xyz("Neck_2",     rx_deg=0.8 * math.sin(2.0 * ph - 0.3), ry_deg=0.12 * math.sin(ph + 0.2)))
+        pose["Head"]       = (None, q_xyz("Head",       rx_deg=-1.1 * math.sin(2.0 * ph - 0.4) - 1.5, ry_deg=-0.12 * math.sin(ph + 0.2)))
         pose["Tail_1"]     = (None, q_xyz("Tail_1",     rx_deg=8.0 * math.sin(2.0 * ph - 0.8) - 3.5, rz_deg=5.0 * math.sin(ph + 0.4)))
         pose["Tail_2"]     = (None, q_xyz("Tail_2",     rx_deg=11.0 * math.sin(2.0 * ph - 1.6), rz_deg=7.0 * math.sin(ph - 0.3)))
 
+        # Subtle sculpted-mesh compensation on FR (+2.0 deg s3) and BR (rest Z=0.000 vs BL=0.044) keeps all hooves level
         run_legs = {
-            "FL": fore_leg_angles(ph + TWO_PI * 0.00, reach_amp=12.5, elbow_amp=10.5, knee_tuck=34.0, pastern_amp=15.0, base_s1=-6.0, base_s2=-1.0, base_s3=6.0,  base_s4=5.0),
-            "FR": fore_leg_angles(ph + TWO_PI * 0.50, reach_amp=12.5, elbow_amp=10.5, knee_tuck=34.0, pastern_amp=15.0, base_s1=-6.0, base_s2=-1.0, base_s3=6.0,  base_s4=5.0),
-            "ML": fore_leg_angles(ph + TWO_PI * 0.53, reach_amp=12.0, elbow_amp=11.0, knee_tuck=32.0, pastern_amp=15.0, base_s1=7.0,  base_s2=1.0),
-            "MR": fore_leg_angles(ph + TWO_PI * 0.03, reach_amp=12.0, elbow_amp=11.0, knee_tuck=32.0, pastern_amp=15.0, base_s1=7.0,  base_s2=1.0),
-            "BL": hind_leg_angles(ph + TWO_PI * 0.05, hip_amp=15.5,   stifle_amp=12.5, hock_tuck=34.0, pastern_amp=15.0, base_s1=2.0,  base_s3=-7.0, base_s4=6.0),
-            "BR": hind_leg_angles(ph + TWO_PI * 0.55, hip_amp=15.5,   stifle_amp=12.5, hock_tuck=34.0, pastern_amp=15.0, base_s1=2.0,  base_s3=-7.0, base_s4=6.0),
+            "FL": fore_leg_angles(ph + TWO_PI * WAVE_OFFSETS["FL"], reach_amp=12.5, elbow_amp=13.5, knee_tuck=42.0, pastern_amp=15.0, base_s1=-14.0, base_s2=1.5, base_s3=11.5,  base_s4=4.0, knee_bias=0.28, knee_c=0.14),
+            "FR": fore_leg_angles(ph + TWO_PI * WAVE_OFFSETS["FR"], reach_amp=12.5, elbow_amp=13.5, knee_tuck=42.0, pastern_amp=15.0, base_s1=-14.0, base_s2=2.0, base_s3=13.5,  base_s4=4.0, knee_bias=0.28, knee_c=0.14),
+            "ML": mid_leg_angles( ph + TWO_PI * WAVE_OFFSETS["ML"], reach_amp=15.0, elbow_amp=14.0, knee_tuck=62.0, pastern_amp=14.0, base_s1=1.5,   base_s2=0.5, base_s3=6.5,   base_s4=0.0, knee_bias=0.20, knee_c=-0.04),
+            "MR": mid_leg_angles( ph + TWO_PI * WAVE_OFFSETS["MR"], reach_amp=15.0, elbow_amp=14.0, knee_tuck=62.0, pastern_amp=14.0, base_s1=1.5,   base_s2=0.5, base_s3=6.5,   base_s4=0.0, knee_bias=0.20, knee_c=-0.04),
+            "BL": hind_leg_angles(ph + TWO_PI * WAVE_OFFSETS["BL"], hip_amp=15.0,   stifle_amp=15.5, hock_tuck=42.0, pastern_amp=17.0, base_s1=3.0,  base_s2=3.0, base_s3=-10.0, base_s4=6.0, hock_bias=0.30),
+            "BR": hind_leg_angles(ph + TWO_PI * WAVE_OFFSETS["BR"], hip_amp=15.0,   stifle_amp=15.5, hock_tuck=42.0, pastern_amp=17.0, base_s1=3.0,  base_s2=9.5, base_s3=-20.5, base_s4=9.0, hock_bias=0.30),
         }
         for lk, (a1, a2, a3, a4) in run_legs.items():
             pose[f"Leg_{lk}_1"] = (None, q_xyz(f"Leg_{lk}_1", rx_deg=a1))
@@ -429,30 +451,30 @@ def bake_all_clips(arm_obj):
             pose[f"Leg_{lk}_4"] = (None, q_xyz(f"Leg_{lk}_4", rx_deg=a4))
         return pose
 
-    # --- FLY (1..41, 30fps = 1.33s soaring mid-air bounding gallop) ---
+    # --- FLY (1..41, 30fps = 1.33s soaring staggered 6-beat air-stride) ---
     def eval_fly(t):
         ph = TWO_PI * t
         pose = {}
-        # Serene soaring drift dz <= 0.051m peak-to-peak across spine, lifted +0.056m so trailing hind hooves stay clear of Z=0
-        dz = 0.056 + 0.020 * math.sin(ph - 0.3)
+        # 2*ph soaring bob & damped spine pitch keep L/R pairs symmetric and head crown serene (<1 deg pp)
+        dz = 0.098 + 0.018 * math.sin(2.0 * ph - 0.3)
         pose["Spine_Rear"] = (loc_w("Spine_Rear", 0.0, 0.0, dz),
-                              q_xyz("Spine_Rear", rx_deg=-2.0 + 1.8 * math.sin(ph - 0.2), ry_deg=1.6 * math.sin(ph + 0.5)))
-        pose["Spine_Mid"]  = (None, q_xyz("Spine_Mid",  rx_deg=-1.5 + 1.6 * math.sin(ph + 0.2)))
-        pose["Chest"]      = (None, q_xyz("Chest",      rx_deg=-2.0 + 1.6 * math.sin(ph + 0.5), ry_deg=-1.1 * math.sin(ph + 0.5)))
-        pose["Neck_1"]     = (None, q_xyz("Neck_1",     rx_deg=4.0 + 2.0 * math.sin(ph - 0.1)))
-        pose["Neck_2"]     = (None, q_xyz("Neck_2",     rx_deg=2.6 + 1.6 * math.sin(ph - 0.5)))
-        pose["Head"]       = (None, q_xyz("Head",       rx_deg=-4.5 - 1.8 * math.sin(ph - 0.9), ry_deg=-0.9 * math.sin(ph + 0.3)))
-        pose["Tail_1"]     = (None, q_xyz("Tail_1",     rx_deg=-5.0 + 10.0 * math.sin(ph - 0.6), rz_deg=5.0 * math.sin(ph + 0.3)))
-        pose["Tail_2"]     = (None, q_xyz("Tail_2",     rx_deg=12.0 * math.sin(ph - 1.3), rz_deg=7.5 * math.sin(ph - 0.4)))
+                              q_xyz("Spine_Rear", rx_deg=-1.5 + 0.9 * math.sin(2.0 * ph - 0.3), ry_deg=0.12 * math.sin(ph + 0.4), rz_deg=0.25 * math.cos(ph)))
+        pose["Spine_Mid"]  = (None, q_xyz("Spine_Mid",  rx_deg=-1.0 - 1.0 * math.sin(2.0 * ph + 0.1), rz_deg=-0.35 * math.cos(ph)))
+        pose["Chest"]      = (None, q_xyz("Chest",      rx_deg=-1.5 - 1.0 * math.sin(2.0 * ph + 0.4), ry_deg=-0.12 * math.sin(ph + 0.4)))
+        pose["Neck_1"]     = (None, q_xyz("Neck_1",     rx_deg=2.5 + 1.2 * math.sin(2.0 * ph + 0.2), rz_deg=-0.25 * math.cos(ph)))
+        pose["Neck_2"]     = (None, q_xyz("Neck_2",     rx_deg=1.8 + 0.7 * math.sin(2.0 * ph - 0.3), ry_deg=0.12 * math.sin(ph + 0.2)))
+        pose["Head"]       = (None, q_xyz("Head",       rx_deg=-2.5 - 0.9 * math.sin(2.0 * ph - 0.5), ry_deg=-0.12 * math.sin(ph + 0.2)))
+        pose["Tail_1"]     = (None, q_xyz("Tail_1",     rx_deg=-4.5 + 8.5 * math.sin(2.0 * ph - 0.7), rz_deg=4.5 * math.sin(ph + 0.3)))
+        pose["Tail_2"]     = (None, q_xyz("Tail_2",     rx_deg=11.0 * math.sin(2.0 * ph - 1.5), rz_deg=6.5 * math.sin(ph - 0.4)))
 
-        # Soaring bounding arcs: proud forward FL/FR, elegantly swept-back ML/MR & trailing BL/BR (NO pretzel overlap!)
+        # Soaring staggered 6-beat metachronal swimming/gallop arcs clear above Z=+0.08m
         fly_legs = {
-            "FL": fore_leg_angles(ph + TWO_PI * 0.00, reach_amp=16.0, elbow_amp=14.0, knee_tuck=38.0, pastern_amp=18.0, base_s1=-2.0, base_s2=-2.0, base_s3=4.0, base_s4=4.0),
-            "FR": fore_leg_angles(ph + TWO_PI * 0.48, reach_amp=16.0, elbow_amp=14.0, knee_tuck=38.0, pastern_amp=18.0, base_s1=0.0,  base_s2=-2.0, base_s3=4.0, base_s4=4.0),
-            "ML": fore_leg_angles(ph + TWO_PI * 0.52, reach_amp=13.0, elbow_amp=12.0, knee_tuck=34.0, pastern_amp=16.0, base_s1=10.0, base_s2=3.0,  base_s3=4.0, base_s4=6.0),
-            "MR": fore_leg_angles(ph + TWO_PI * 0.04, reach_amp=13.0, elbow_amp=12.0, knee_tuck=34.0, pastern_amp=16.0, base_s1=10.0, base_s2=3.0,  base_s3=4.0, base_s4=6.0),
-            "BL": hind_leg_angles(ph + TWO_PI * 0.08, hip_amp=17.0,   stifle_amp=14.0, hock_tuck=36.0, pastern_amp=16.0, base_s1=8.0,  base_s2=2.0,  base_s3=-7.0, base_s4=8.0),
-            "BR": hind_leg_angles(ph + TWO_PI * 0.56, hip_amp=17.0,   stifle_amp=14.0, hock_tuck=36.0, pastern_amp=16.0, base_s1=8.0,  base_s2=2.0,  base_s3=-7.0, base_s4=8.0),
+            "FL": fore_leg_angles(ph + TWO_PI * WAVE_OFFSETS["FL"], reach_amp=14.5, elbow_amp=15.0, knee_tuck=44.0, pastern_amp=17.0, base_s1=-7.5, base_s2=0.0, base_s3=6.5,   base_s4=4.0, knee_bias=0.28, knee_c=0.14),
+            "FR": fore_leg_angles(ph + TWO_PI * WAVE_OFFSETS["FR"], reach_amp=14.5, elbow_amp=15.0, knee_tuck=44.0, pastern_amp=17.0, base_s1=-7.5, base_s2=0.0, base_s3=6.5,   base_s4=4.0, knee_bias=0.28, knee_c=0.14),
+            "ML": mid_leg_angles( ph + TWO_PI * WAVE_OFFSETS["ML"], reach_amp=16.0, elbow_amp=15.0, knee_tuck=64.0, pastern_amp=15.0, base_s1=1.5,  base_s2=0.5, base_s3=6.5,   base_s4=0.0, knee_bias=0.20, knee_c=-0.04),
+            "MR": mid_leg_angles( ph + TWO_PI * WAVE_OFFSETS["MR"], reach_amp=16.0, elbow_amp=15.0, knee_tuck=64.0, pastern_amp=15.0, base_s1=1.5,  base_s2=0.5, base_s3=6.5,   base_s4=0.0, knee_bias=0.20, knee_c=-0.04),
+            "BL": hind_leg_angles(ph + TWO_PI * WAVE_OFFSETS["BL"], hip_amp=16.5,   stifle_amp=16.0, hock_tuck=44.0, pastern_amp=18.0, base_s1=5.0,  base_s2=1.0, base_s3=-8.0,  base_s4=6.0, hock_bias=0.28),
+            "BR": hind_leg_angles(ph + TWO_PI * WAVE_OFFSETS["BR"], hip_amp=16.5,   stifle_amp=16.0, hock_tuck=44.0, pastern_amp=18.0, base_s1=5.0,  base_s2=5.5, base_s3=-14.0, base_s4=9.0, hock_bias=0.28),
         }
         for lk, (a1, a2, a3, a4) in fly_legs.items():
             pose[f"Leg_{lk}_1"] = (None, q_xyz(f"Leg_{lk}_1", rx_deg=a1))
