@@ -33,8 +33,8 @@ namespace PlanetDiscover.Presentation.VaelMora
         private static bool Resolve()
         {
             string[] args = null; string env = null;
-            try { args = System.Environment.GetCommandLineArgs(); } catch { }
-            try { env = System.Environment.GetEnvironmentVariable(VaelMoraFeatureRules.EnvVar); } catch { }
+            try { args = System.Environment.GetCommandLineArgs(); } catch (Exception ex) { Debug.LogWarning("[VaelMora] GetCommandLineArgs: " + ex.GetType().Name + ": " + ex.Message); }
+            try { env = System.Environment.GetEnvironmentVariable(VaelMoraFeatureRules.EnvVar); } catch (Exception ex) { Debug.LogWarning("[VaelMora] GetEnvironmentVariable: " + ex.GetType().Name + ": " + ex.Message); }
             return VaelMoraFeatureRules.Resolve(Application.isEditor, args, env);
         }
 
@@ -55,7 +55,7 @@ namespace PlanetDiscover.Presentation.VaelMora
         private static void BootFlagLaunch()
         {
             string[] args = null;
-            try { args = System.Environment.GetCommandLineArgs(); } catch { }
+            try { args = System.Environment.GetCommandLineArgs(); } catch (Exception ex) { Debug.LogWarning("[VaelMora] BootFlagLaunch GetCommandLineArgs: " + ex.GetType().Name + ": " + ex.Message); }
             if (VaelMoraFeatureRules.HasFlag(args)) TryLaunch();
         }
     }

@@ -792,7 +792,7 @@ namespace PlanetDiscover.Backend
 
                 string path = GetPath(slotName);
                 DateTime writeUtc = DateTime.MinValue;
-                try { writeUtc = File.GetLastWriteTimeUtc(path); } catch { }
+                try { writeUtc = File.GetLastWriteTimeUtc(path); } catch (Exception ex) { Debug.LogWarning("[SaveRepository] " + ex.GetType().Name + " reading mtime for " + slotName + ": " + ex.Message); }
 
                 if (string.IsNullOrWhiteSpace(summary.SavedAtIso))
                     summary.SavedAtIso = writeUtc.ToString("O", CultureInfo.InvariantCulture);

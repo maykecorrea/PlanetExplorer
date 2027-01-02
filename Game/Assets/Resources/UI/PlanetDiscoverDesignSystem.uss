@@ -658,7 +658,7 @@ Scroller .unity-repeat-button,
 .pd-divider-subtle {
     height: 1px;
     width: 100%;
-    background-color: rgba(92, 128, 176, 0.16);
+    background-color: rgba(160, 160, 160, 0.16);
     margin-top: 8px;
     margin-bottom: 10px;
 }
@@ -1059,7 +1059,7 @@ Scroller .unity-repeat-button,
     width: 20px;
     height: 5px;
     border-radius: 999px;
-    background-color: rgba(74, 98, 138, 0.45);
+    background-color: rgba(120, 120, 120, 0.35);
     margin-left: 4px;
 }
 

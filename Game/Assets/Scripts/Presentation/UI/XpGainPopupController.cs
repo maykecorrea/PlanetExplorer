@@ -296,6 +296,8 @@ namespace PlanetDiscover.Presentation.UI
         private static float _suppressUntilUnscaled = -10f;
         private static float _lastBatchTime = -10f;
         private static CombatUnitState _lastBatchUnit;
+        private static Font _cachedCjkFont;
+        private static Font _cachedArabicFont;
 
         private VisualElement _host;
         private VisualElement _attachedRoot;
@@ -326,6 +328,7 @@ namespace PlanetDiscover.Presentation.UI
         private float _lastAnchorY;
         private float _nextHostProbeTime;
         private bool _levelUpClassApplied;
+        private GameLanguage? _lastAppliedTypographyLang;
 
         public static XpGainPopupController Instance => _instance;
 
@@ -541,6 +544,9 @@ namespace PlanetDiscover.Presentation.UI
 
         private void RefreshLabels()
         {
+            GameLanguage lang = GameSettingsManager.CurrentLanguage;
+            ApplyTypographyForLanguage(lang);
+
             if (_amountLbl != null)
                 _amountLbl.text = XpGainPopupRules.FormatXpAmount(_state.TotalXp);
             if (_unitLbl != null)
@@ -578,7 +584,7 @@ namespace PlanetDiscover.Presentation.UI
             {
                 if (_state.LeveledUp)
                 {
-                    _levelUpTag.text = ResolveLevelUpTag(GameSettingsManager.CurrentLanguage);
+                    _levelUpTag.text = ResolveLevelUpTag(lang);
                     _levelUpTag.style.display = DisplayStyle.Flex;
                 }
                 else
@@ -842,6 +848,7 @@ namespace PlanetDiscover.Presentation.UI
             _badge.Add(_row);
             _badge.Add(_metaRow);
             _host.Add(_badge);
+            ApplyTypographyForLanguage(GameSettingsManager.CurrentLanguage);
         }
 
         private static void ConfigureOverlayElement(VisualElement el)
@@ -858,6 +865,82 @@ namespace PlanetDiscover.Presentation.UI
             if (tex != null) return tex;
             Sprite sprite = Resources.Load<Sprite>(resourcePath);
             return sprite != null ? sprite.texture : null;
+        }
+
+        private void ApplyTypographyForLanguage(GameLanguage lang)
+        {
+            if (_host == null) return;
+            if (_lastAppliedTypographyLang.HasValue && _lastAppliedTypographyLang.Value == lang)
+                return;
+            _lastAppliedTypographyLang = lang;
+
+            bool needsFallback = lang == GameLanguage.CH || lang == GameLanguage.AR;
+            bool isArabic = lang == GameLanguage.AR;
+            Font fallbackFont = needsFallback ? GetOrCreateOsFallbackFont(lang) : null;
+
+            ApplyTypographyToLabel(_amountLbl, needsFallback, isArabic, fallbackFont);
+            ApplyTypographyToLabel(_unitLbl, needsFallback, isArabic, fallbackFont);
+            ApplyTypographyToLabel(_jpChip, needsFallback, isArabic, fallbackFont);
+            ApplyTypographyToLabel(_streakChip, needsFallback, isArabic, fallbackFont);
+            ApplyTypographyToLabel(_levelUpTag, needsFallback, isArabic, fallbackFont);
+        }
+
+        private static void ApplyTypographyToLabel(Label lbl, bool needsFallback, bool isArabic, Font fallbackFont)
+        {
+            if (lbl == null) return;
+            lbl.userData = PreLocalizedText.Marker;
+            if (needsFallback)
+            {
+                if (fallbackFont != null)
+                {
+                    lbl.style.unityFontDefinition = new StyleFontDefinition(FontDefinition.FromFont(fallbackFont));
+                    lbl.style.unityFont = new StyleFont(fallbackFont);
+                }
+                else
+                {
+                    lbl.style.unityFontDefinition = new StyleFontDefinition(StyleKeyword.Null);
+                    lbl.style.unityFont = new StyleFont(StyleKeyword.Null);
+                }
+                lbl.style.letterSpacing = isArabic ? 0f : 0.4f;
+            }
+            else
+            {
+                lbl.style.unityFontDefinition = new StyleFontDefinition(StyleKeyword.Null);
+                lbl.style.unityFont = new StyleFont(StyleKeyword.Null);
+                lbl.style.letterSpacing = new StyleLength(StyleKeyword.Null);
+            }
+        }
+
+        private static Font GetOrCreateOsFallbackFont(GameLanguage lang)
+        {
+            if (lang == GameLanguage.CH)
+            {
+                if (_cachedCjkFont == null)
+                    _cachedCjkFont = TryCreateOsFont(new[] { "Microsoft YaHei", "Noto Sans CJK SC", "PingFang SC", "SimHei", "WenQuanYi Zen Hei", "Segoe UI", "Arial" });
+                return _cachedCjkFont;
+            }
+            if (lang == GameLanguage.AR)
+            {
+                if (_cachedArabicFont == null)
+                    _cachedArabicFont = TryCreateOsFont(new[] { "Segoe UI", "Tahoma", "Arial", "Noto Sans Arabic", "DejaVu Sans" });
+                return _cachedArabicFont;
+            }
+            return null;
+        }
+
+        private static Font TryCreateOsFont(string[] candidates)
+        {
+            try
+            {
+                Font font = Font.CreateDynamicFontFromOSFont(candidates, 16);
+                if (font != null)
+                    return font;
+            }
+            catch
+            {
+                // Sem fonte de sistema disponivel (ex.: runner headless); StyleKeyword.Null faz fallback.
+            }
+            return null;
         }
 
         private static string ResolveLevelUpTag(GameLanguage lang)

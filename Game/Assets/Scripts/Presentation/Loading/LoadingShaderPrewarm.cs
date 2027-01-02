@@ -65,7 +65,7 @@ namespace PlanetDiscover.Presentation.Loading
                 foreach (var pt in passes)
                 {
                     try { if (svc.Add(new ShaderVariantCollection.ShaderVariant(sh, pt))) variants++; }
-                    catch (System.ArgumentException) { } // a variante não existe para esse tipo de passe
+                    catch (System.ArgumentException) { /* a variante não existe para esse tipo de passe */ }
                 }
             }
             if (svc.variantCount > 0)

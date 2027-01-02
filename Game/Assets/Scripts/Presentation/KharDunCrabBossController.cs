@@ -7,8 +7,8 @@ namespace PlanetDiscover.Presentation
 {
     /// <summary>
     /// Controlador 3D Runtime do BOSS ÚNICO da 1ª Fase ("Colosso Caranguejo Cósmico das Espadas"):
-    /// - Reproduz todas as 10 animações embutidas no FBX original (`boss_colosso_caranguejo_cosmico.fbx`):
-    ///   Idle, Walk, Run, Attack1, Attack2 (STUN!), Attack3, Charge, HitReact, Death e Special (`Swim Run`).
+    /// - Reproduz os 6 clipes limpos embutidos em `boss_colosso_caranguejo_cosmico.fbx`
+    ///   (idle, walk, attack, skill, hit, death @ 30fps), mapeados via `CrabBossCombatBrain.GetAnimationClipName`.
     /// - Gravidade real e aterramento contínuo por raycast no piso 3D real + ossos dos pés (LateUpdate),
     ///   garantindo que o Boss NUNCA ande no céu, NUNCA pise no vazio e NUNCA morra flutuando.
     /// - Iluminação e brilho cósmico natural nível AAA (luz de contorno ametista + brilho frontal estelar

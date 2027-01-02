@@ -557,7 +557,7 @@
 }
 
 .shipmenu-backdrop .shipmenu-status-dot--online  { background-color: rgb(62, 246, 188); }
-.shipmenu-backdrop .shipmenu-status-dot--offline { background-color: rgb(120, 140, 166); }
+.shipmenu-backdrop .shipmenu-status-dot--offline { background-color: rgb(136, 136, 136); }
 
 .shipmenu-backdrop .shipmenu-status-txt {
     font-size: 8px;

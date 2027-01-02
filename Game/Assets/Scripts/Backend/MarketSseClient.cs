@@ -779,8 +779,8 @@ namespace PlanetDiscover.Backend
 
             if (_activeRequest != null)
             {
-                try { _activeRequest.Abort(); } catch { }
-                try { _activeRequest.Dispose(); } catch { }
+                try { _activeRequest.Abort(); } catch { /* best-effort abort on SSE teardown/reconnect */ }
+                try { _activeRequest.Dispose(); } catch { /* best-effort dispose on SSE teardown/reconnect */ }
                 _activeRequest = null;
             }
 

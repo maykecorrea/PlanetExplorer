@@ -720,7 +720,7 @@
     border-radius: 5px;
     margin-right: 10px;
     flex-shrink: 0;
-    background-color: rgb(92, 114, 138);
+    background-color: rgb(110, 110, 110);
 }
 
 .pd-clantab-online-dot--on {
