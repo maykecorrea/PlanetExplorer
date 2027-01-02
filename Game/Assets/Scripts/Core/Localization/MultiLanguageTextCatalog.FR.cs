@@ -1580,7 +1580,13 @@ namespace PlanetDiscover.Core
             ["ALERTA: COMBUSTÍVEL DE DOBRA BAIXO · COLAPSO IMINENTE"] = "ALERTE : CARBURANT DE DISTORSION FAIBLE · EFFONDREMENT IMMINENT",
             ["TEMPESTADE TÉRMICA"] = "TEMPÊTE THERMIQUE",
             ["TEMPESTADE MAGNÉTICA"] = "TEMPÊTE MAGNÉTIQUE",
-            ["LIMITE ATMOSFÉRICO"] = "LIMITE ATMOSPHÉRIQUE"
+            ["LIMITE ATMOSFÉRICO"] = "LIMITE ATMOSPHÉRIQUE",
+
+            // Phase 1 Khar-Dûn : Saut de la Foi (Valerius Korr)
+            ["Execute o Salto da Fé [F] na borda do Pico de Valerius Korr para descer ao vale e seguir até a Entrada da Caverna."] = "Effectuez le Saut de la Foi [F] au bord du Pic de Valerius Korr pour descendre dans la vallée et rejoindre l'Entrée de la Grotte.",
+            ["SALTO DA FÉ"] = "SAUT DE LA FOI",
+            ["Missão atualizada: Execute o Salto da Fé [F] na borda do penhasco!"] = "Mission mise à jour : Effectuez le Saut de la Foi [F] au bord de la falaise !",
+            ["Salto da Fé concluído! Agora siga até a Entrada da Caverna com Valerius Korr!"] = "Saut de la Foi accompli ! Dirigez-vous maintenant vers l'Entrée de la Grotte avec Valerius Korr !"
         };
 
         private static readonly RegexRule[] TemplatesFr =

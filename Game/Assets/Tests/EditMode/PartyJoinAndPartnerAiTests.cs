@@ -64,7 +64,11 @@ namespace PlanetDiscover.Tests.EditMode
             Assert.IsTrue(prog.ValeriusKorrRecruited);
             Assert.IsTrue(prog.CenarioBCaveUnlocked);
             Assert.IsTrue(prog.ValeriusEncounterDialogueSeen);
+            Assert.AreEqual(Chapter01TrilogyProgressState.ValeriusLeapOfFaithObjectiveText, prog.ActiveObjectiveText);
+            Assert.IsTrue(prog.NeedsValeriusLeapOfFaith);
+            Assert.IsTrue(prog.CompleteValeriusLeapOfFaith());
             Assert.AreEqual(Chapter01TrilogyProgressState.ValeriusNextObjectiveText, prog.ActiveObjectiveText);
+            Assert.IsFalse(prog.NeedsValeriusLeapOfFaith);
 
             Assert.IsTrue(flow.CloseJoinModal());
             Assert.AreEqual(PartyJoinStage.Following, flow.Stage);

@@ -424,7 +424,7 @@ namespace PlanetDiscover.Presentation.Party
                 SlotLabel = PartyCompanionLore.SlotLabel(p, PartyCompanionIds.ValeriusKorr),
                 LoreLine = lore,
                 LoreFromStoryData = fromData,
-                NextObjective = p != null && !string.IsNullOrEmpty(p.ActiveObjectiveText) ? p.ActiveObjectiveText : Chapter01TrilogyProgressState.ValeriusNextObjectiveText
+                NextObjective = p != null && !string.IsNullOrEmpty(p.ActiveObjectiveText) ? p.ActiveObjectiveText : Chapter01TrilogyProgressState.ValeriusLeapOfFaithObjectiveText
             };
         }
 
@@ -711,7 +711,12 @@ namespace PlanetDiscover.Presentation.Party
             if (!Tutorial.IsActive) { TutorialOverlay.Hide(); return; }
             int before = Tutorial.Step;
             bool finished = Tutorial.Next(Progress);
-            if (finished) { TutorialOverlay.Hide(); return; }
+            if (finished)
+            {
+                TutorialOverlay.Hide();
+                Scene?.NotifyPartyTutorialClosedForMissionGuide();
+                return;
+            }
             // passo 2 é o do painel: abre sozinho se o jogador só clicou em Próximo
             if (before == 1 && (AiPanel == null || !AiPanel.IsOpen)) OpenAiPanel();
             // saindo do passo 3 (Modos da IA) para o passo 4 (Ficha [I]): fecha o painel da IA para liberar a tela e [I]
@@ -723,6 +728,7 @@ namespace PlanetDiscover.Presentation.Party
         {
             Tutorial.Skip(Progress);
             TutorialOverlay?.Hide();
+            Scene?.NotifyPartyTutorialClosedForMissionGuide();
         }
 
         // ======================================================================================

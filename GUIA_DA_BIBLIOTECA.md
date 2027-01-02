@@ -1544,3 +1544,15 @@ Pasta: `Game/Assets/Scripts/Core/` e `Core/Story/`
 | :--- | :--- |
 | `Game/Assets/Scripts/Core/Farming/FarmMenuAvailabilityRules.cs` (`+ .meta`) | Regra pura Core que restringe o menu/compartimento Fazenda exclusivamente ao Modo Base/Fazenda colonizado (`FarmAndExplore`, `!IsInChapter01KharDun`, `IsActivePlanetConquered` / `PlanetConquestStage.Conquered`, cena `"PlanetDiscover"`, `!isSquadBattleActive`, `isPlanetSurfaceVisible`). |
 | `Game/Assets/Tests/EditMode/FarmMenuAvailabilityRulesTests.cs` (`+ .meta`) | Suíte EditMode puro-Core validando todos os modos, estágios de conquista, cenas e guardas de UI em `SplitCharacterModalPanel*`. |
+
+### Etapa Pós-Korr: Guia do Salto da Fé -> Entrada da Caverna (2027-01-02)
+
+| Arquivo | Papel |
+| :--- | :--- |
+| `Game/Assets/Scripts/Core/Story/Chapter01TrilogyProgressState.cs` | Estado persistido `ValeriusLeapOfFaithCompleted`, objetivo `ValeriusLeapOfFaithObjectiveText`, propriedade `NeedsValeriusLeapOfFaith` e método idempotente `CompleteValeriusLeapOfFaith()`. `RecruitValeriusKorrAtEastGate()` aponta para o Salto da Fé antes da caverna; `EnterCenarioB()` e `ReconcileChronologicalState()` marcam o salto como concluído em saves avançados (Cenário B/C/`Phase1Completed`). |
+| `Game/Assets/Scripts/Presentation/LeapOfFaithController.cs` | `LeapOfFaithPerchInteractable` expõe `SetMissionHighlight(bool)` / `IsMissionHighlightActive` reforçando o pulso dourado do selo de águia e a intensidade das lanternas enquanto o Salto da Fé é o objetivo ativo. |
+| `Game/Assets/Scripts/Presentation/KharDunHudMinimap.cs` | `TryResolveMissionTarget` direciona o pino do Cenário A para `LeapPerch_ValeriusEdge` (`"SALTO DA FÉ"`, fallback `"Socket_Personagem_Leste"`) enquanto `NeedsValeriusLeapOfFaith`, passando depois para `Socket_CaveEntrance_Arch` (`"ENTRADA DA CAVERNA"`); `TryResolveLiveMissionWorldTarget` consulta `_ctrl.LeapOfFaithPerchTransform` (fallback `LeapOfFaithRules.DefaultPerchX/Z`). |
+| `Game/Assets/Scripts/Presentation/KharDunSceneRuntimeController.cs` | Expõe `LeapOfFaithPerchTransform` e `NotifyPartyTutorialClosedForMissionGuide()`, destaca o poleiro e adia o boost neon da caverna em `SyncSceneVisualsWithProgress()` enquanto `needsLeap`, e chama `CompleteValeriusLeapOfFaith()` no `onComplete` de `StartValeriusLeapOfFaith()`. |
+| `Game/Assets/Scripts/Presentation/Party/PartyCompanionDirector.cs` | Fallback de `NextObjective` em `BuildJoinContent()` aponta para `ValeriusLeapOfFaithObjectiveText`; `OnTutorialNext()` (ao concluir) e `OnTutorialSkip()` chamam `Scene?.NotifyPartyTutorialClosedForMissionGuide()`. |
+| `Game/Assets/Tests/EditMode/{PartyJoinAndPartnerAiTests,CaveEntranceAndMissionMinimapTests,LeapOfFaithRulesTests}.cs` | Cobertura EditMode da sequência completa do Cenário A (`VALERIUS KORR` -> `SALTO DA FÉ` -> `ENTRADA DA CAVERNA`), regras puro-Core (`NeedsValeriusLeapOfFaith`, idempotência, `EnterCenarioB`, `ReconcileChronologicalState`), contratos de código e trava Zero-Emoji. |
+

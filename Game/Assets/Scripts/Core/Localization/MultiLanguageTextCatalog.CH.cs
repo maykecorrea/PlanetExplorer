@@ -1412,7 +1412,13 @@ namespace PlanetDiscover.Core
             ["-18% todo Dano, +15% Reflexão Geral, +20% Res. Elemental e imune Knockback."] = "-18% 所受全部伤害，+15% 全伤害反射，+20% 元素抗性，并免疫击退。",
             ["Fúria da Armada: +22% Dano Físico, +18% Vel. Ataque, +18% Vel. Movimento e +10% Eco Duplo."] = "舰队之怒：+22% 物理伤害、+18% 攻击速度、+18% 移动速度与 +10% 双重回响。",
             ["Fúria da Armada"] = "舰队之怒",
-            ["+22% Dano Físico, +18% Vel. Ataque, +18% Vel. Movimento e +10% Eco Duplo."] = "+22% 物理伤害、+18% 攻击速度、+18% 移动速度与 +10% 双重回响。"
+            ["+22% Dano Físico, +18% Vel. Ataque, +18% Vel. Movimento e +10% Eco Duplo."] = "+22% 物理伤害、+18% 攻击速度、+18% 移动速度与 +10% 双重回响。",
+
+            // 第一章卡杜恩：信仰之跃（瓦莱里乌斯·科尔）
+            ["Execute o Salto da Fé [F] na borda do Pico de Valerius Korr para descer ao vale e seguir até a Entrada da Caverna."] = "在瓦莱里乌斯·科尔之巅边缘执行信仰之跃 [F]，跃入山谷并前往洞穴入口。",
+            ["SALTO DA FÉ"] = "信仰之跃",
+            ["Missão atualizada: Execute o Salto da Fé [F] na borda do penhasco!"] = "任务已更新：在悬崖边缘执行信仰之跃 [F]！",
+            ["Salto da Fé concluído! Agora siga até a Entrada da Caverna com Valerius Korr!"] = "信仰之跃已完成！现在与瓦莱里乌斯·科尔一同前往洞穴入口！"
         };
 
         private static readonly RegexRule[] TemplatesCh =

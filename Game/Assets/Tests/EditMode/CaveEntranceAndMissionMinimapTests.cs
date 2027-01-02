@@ -93,7 +93,7 @@ namespace PlanetDiscover.Tests.EditMode
         [Test]
         public void MissionTargetResolver_CoversEveryStageAcrossCenariosA_B_And_C()
         {
-            // Cenário A: antes e depois de recrutar Valerius
+            // Cenário A: Valerius Korr -> Salto da Fé -> Entrada da Caverna
             var progA = new Chapter01TrilogyProgressState();
             Assert.IsTrue(KharDunMinimapSceneSource.TryResolveMissionTarget(
                 KharDunSceneKind.CenarioA_CrateraDaNave, progA, null, out string p, out _, out string lbl));
@@ -103,6 +103,13 @@ namespace PlanetDiscover.Tests.EditMode
             progA.RecruitValeriusKorrAtEastGate();
             Assert.IsTrue(KharDunMinimapSceneSource.TryResolveMissionTarget(
                 KharDunSceneKind.CenarioA_CrateraDaNave, progA, null, out p, out string fb, out lbl));
+            Assert.AreEqual("LeapPerch_ValeriusEdge", p);
+            Assert.AreEqual("Socket_Personagem_Leste", fb);
+            Assert.AreEqual("SALTO DA FÉ", lbl);
+
+            Assert.IsTrue(progA.CompleteValeriusLeapOfFaith());
+            Assert.IsTrue(KharDunMinimapSceneSource.TryResolveMissionTarget(
+                KharDunSceneKind.CenarioA_CrateraDaNave, progA, null, out p, out fb, out lbl));
             Assert.AreEqual("Socket_CaveEntrance_Arch", p);
             Assert.AreEqual("Trigger_ToCenarioB", fb);
             Assert.AreEqual("ENTRADA DA CAVERNA", lbl);

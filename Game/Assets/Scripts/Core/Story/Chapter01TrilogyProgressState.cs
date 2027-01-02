@@ -17,6 +17,7 @@ namespace PlanetDiscover.Core.Story
     {
         public Chapter01MapId ActiveMap = Chapter01MapId.Map1_KharDunSurface;
         public bool ValeriusKorrRecruited;
+        public bool ValeriusLeapOfFaithCompleted;
         public bool CenarioBCaveUnlocked;
 
         // Cenário B — Enigma dos 4 Pilares, Ponte de Cristal e Portal Oculto
@@ -106,7 +107,18 @@ namespace PlanetDiscover.Core.Story
             ValeriusKorrRecruited = true;
             CenarioBCaveUnlocked = true;
             // A notícia "entrou no grupo (1º Parceiro)" agora é o modal de entrada na party; aqui fica só o objetivo.
-            ActiveObjectiveText = ValeriusNextObjectiveText;
+            ActiveObjectiveText = ValeriusLeapOfFaithCompleted ? ValeriusNextObjectiveText : ValeriusLeapOfFaithObjectiveText;
+        }
+
+        public bool CompleteValeriusLeapOfFaith()
+        {
+            bool firstTime = !ValeriusLeapOfFaithCompleted;
+            ValeriusLeapOfFaithCompleted = true;
+            if (!CenarioBCaveUnlocked && (ValeriusKorrRecruited || IsPartyMember(PartyCompanionIds.ValeriusKorr)))
+                CenarioBCaveUnlocked = true;
+            if (!Phase1Completed && ActiveMap == Chapter01MapId.Map1_KharDunSurface)
+                ActiveObjectiveText = ValeriusNextObjectiveText;
+            return firstTime;
         }
 
         public bool EnterCenarioB()
@@ -115,6 +127,7 @@ namespace PlanetDiscover.Core.Story
                 CenarioBCaveUnlocked = true;
             if (!CenarioBCaveUnlocked) return false;
             ActiveMap = Chapter01MapId.Map2_KharDunCavern;
+            ValeriusLeapOfFaithCompleted = true;
             ActiveObjectiveText = "Cenário B: Leia a Placa 'SÍMBOLOS DOS PILARES' — ative na ordem para desbloquear o caminho (Ponte de Cristal).";
             return true;
         }
@@ -378,7 +391,21 @@ namespace PlanetDiscover.Core.Story
         public const string DefaultCrateraObjectiveText =
             "Explore a Cratera da Nave, fortaleça-se nos 3 caminhos (Lv. 1–5) e encontre Valerius Korr na Entrada da Caverna a Leste.";
 
+        public const string ValeriusLeapOfFaithObjectiveText =
+            "Execute o Salto da Fé [F] na borda do Pico de Valerius Korr para descer ao vale e seguir até a Entrada da Caverna.";
+
         public const string ValeriusNextObjectiveText = "Atravesse a Entrada da Caverna com Valerius Korr até o Cenário B (Lv. 3–5).";
+
+        public bool NeedsValeriusLeapOfFaith =>
+            (ValeriusKorrRecruited || IsPartyMember(PartyCompanionIds.ValeriusKorr))
+            && !ValeriusLeapOfFaithCompleted
+            && !Phase1Completed
+            && ActiveMap == Chapter01MapId.Map1_KharDunSurface
+            && !CenarioBTabletRead
+            && !CenarioBPillarPuzzleSolved
+            && !CenarioBCrystalBridgeMaterialized
+            && !CenarioBFloatingCrystalCollected
+            && !CenarioBHiddenPortalActive;
 
         public const string CenarioBTabletObjectiveText =
             "Cenário B: Leia a Placa 'SÍMBOLOS DOS PILARES' — ative na ordem para desbloquear o caminho (Ponte de Cristal).";
@@ -409,6 +436,7 @@ namespace PlanetDiscover.Core.Story
             {
                 Phase1Completed = true;
                 ValeriusKorrRecruited = true;
+                ValeriusLeapOfFaithCompleted = true;
                 CenarioBCaveUnlocked = true;
                 CenarioBCrystalBridgeMaterialized = true;
                 CenarioBFloatingCrystalCollected = true;
@@ -425,6 +453,7 @@ namespace PlanetDiscover.Core.Story
                 CenarioBCrystalBridgeMaterialized = true;
                 CenarioBPillarPuzzleSolved = true;
                 CenarioBCaveUnlocked = true;
+                ValeriusLeapOfFaithCompleted = true;
                 ValeriusKorrRecruited = true;
             }
             else if (CenarioBHiddenPortalActive || CenarioBFloatingCrystalCollected)
@@ -434,16 +463,24 @@ namespace PlanetDiscover.Core.Story
                 CenarioBCrystalBridgeMaterialized = true;
                 CenarioBPillarPuzzleSolved = true;
                 CenarioBCaveUnlocked = true;
+                ValeriusLeapOfFaithCompleted = true;
             }
             else if (CenarioBCrystalBridgeMaterialized || CenarioBPillarPuzzleSolved)
             {
                 CenarioBCrystalBridgeMaterialized = true;
                 CenarioBPillarPuzzleSolved = true;
                 CenarioBCaveUnlocked = true;
+                ValeriusLeapOfFaithCompleted = true;
             }
             else if (ActiveMap == Chapter01MapId.Map2_KharDunCavern)
             {
                 CenarioBCaveUnlocked = true;
+                ValeriusLeapOfFaithCompleted = true;
+            }
+
+            if (CenarioBTabletRead)
+            {
+                ValeriusLeapOfFaithCompleted = true;
             }
 
             if (ValeriusKorrRecruited || IsPartyMember(PartyCompanionIds.ValeriusKorr))
@@ -486,7 +523,9 @@ namespace PlanetDiscover.Core.Story
             }
             else if (ValeriusKorrRecruited || CenarioBCaveUnlocked)
             {
-                ActiveObjectiveText = ValeriusNextObjectiveText;
+                ActiveObjectiveText = NeedsValeriusLeapOfFaith
+                    ? ValeriusLeapOfFaithObjectiveText
+                    : ValeriusNextObjectiveText;
             }
             else if (string.IsNullOrWhiteSpace(ActiveObjectiveText))
             {

@@ -26,6 +26,11 @@ namespace PlanetDiscover.Presentation
 
         private float _animClock;
         private MaterialPropertyBlock _mpb;
+        private bool _missionHighlightActive;
+
+        public bool IsMissionHighlightActive => _missionHighlightActive;
+
+        public void SetMissionHighlight(bool active) => _missionHighlightActive = active;
 
         private void Awake()
         {
@@ -49,15 +54,23 @@ namespace PlanetDiscover.Presentation
             if (RuneDecalRenderer != null)
             {
                 if (_mpb == null) _mpb = new MaterialPropertyBlock();
-                float p = 0.62f + 0.24f * Mathf.Sin(_animClock * 2.4f);
-                var c = new Color(1.0f, 0.86f, 0.48f, 0.68f * p);
+                float freq = _missionHighlightActive ? 4.8f : 2.4f;
+                float pulseBase = _missionHighlightActive ? 0.80f : 0.62f;
+                float pulseAmp = _missionHighlightActive ? 0.20f : 0.24f;
+                float alphaBoost = _missionHighlightActive ? 1.0f : 0.68f;
+                float p = pulseBase + pulseAmp * Mathf.Sin(_animClock * freq);
+                var c = _missionHighlightActive
+                    ? new Color(1.0f, 0.90f, 0.52f, Mathf.Clamp01(alphaBoost * p))
+                    : new Color(1.0f, 0.86f, 0.48f, alphaBoost * p);
                 _mpb.SetColor("_BaseColor", c);
                 _mpb.SetColor("_Color", c);
                 RuneDecalRenderer.SetPropertyBlock(_mpb);
             }
 
             // Respiração suave nas lanternas da borda
-            float lMul = 1.45f + 0.35f * Mathf.Sin(_animClock * 3.1f + 0.4f);
+            float lanternScale = _missionHighlightActive ? 1.7f : 1.0f;
+            float lanternFreq = _missionHighlightActive ? 4.8f : 3.1f;
+            float lMul = (1.45f + 0.35f * Mathf.Sin(_animClock * lanternFreq + 0.4f)) * lanternScale;
             if (LeftLanternLight != null) LeftLanternLight.intensity = lMul;
             if (RightLanternLight != null) RightLanternLight.intensity = lMul * 0.96f;
         }
