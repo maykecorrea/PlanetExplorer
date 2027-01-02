@@ -1,0 +1,6 @@
+path=Game/Assets/Scripts/Presentation/UI/GameplayTutorialOverlay.cs
+agent=pulsar
+task=garantir-cada-tutorial-aparecer-apenas
+branch=agent/pulsar/garantir-cada-tutorial-aparecer-apenas
+since=2027-01-02T13:48:17Z
+expires=1798926497
