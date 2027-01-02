@@ -13,9 +13,10 @@ namespace PlanetDiscover.Presentation
     /// </summary>
     public static class CombatLineOfSightAndDetour
     {
-        private static readonly RaycastHit[] RayHits = new RaycastHit[32];
+        private static readonly RaycastHit[] RayHits = new RaycastHit[96];
         private static readonly float[] DetourAnglesDeg = { 0f, 28f, -28f, 56f, -56f, 84f, -84f, 112f, -112f, 140f, -140f };
         private static readonly float[] SmartDetourAnglesDeg = { 0f, 28f, -28f, 56f, -56f, 84f, -84f, 112f, -112f, 140f, -140f, 180f };
+        private static readonly float[] EscapeDetourAnglesDeg = { 0f, 35f, -35f, 70f, -70f };
         private static readonly List<DetourRayProbe> SmartDetourProbeScratch = new List<DetourRayProbe>(12);
         private static readonly Transform[] Ignore3Buffer = new Transform[3];
         private const float MaxForgivenArenaRimHeightMeters = 1.45f;
@@ -232,9 +233,10 @@ namespace PlanetDiscover.Presentation
                 for (int i = 0; i < count; i++)
                 {
                     var hit = RayHits[i];
-                    if (hit.distance <= 0.0001f) continue;
                     if (!IsBlockingWorldObstacle(hit, ignoreRootA, ignoreRootB)) continue;
-                    float hitFrac = Mathf.Clamp01((startTrim + hit.distance) / totalDist);
+                    float hitFrac = hit.distance <= 0.0001f
+                        ? Mathf.Clamp01(startTrim / totalDist)
+                        : Mathf.Clamp01((startTrim + hit.distance) / totalDist);
                     float localGroundY = Mathf.Lerp(fromFeet.y, toFeet.y, hitFrac);
                     if (hit.collider.bounds.max.y <= localGroundY + 0.65f) continue;
                     return false;
@@ -389,7 +391,9 @@ namespace PlanetDiscover.Presentation
                 ignoreRootB,
                 endpointTrim,
                 maxForgivenArenaRimTopY);
-            hitPoint = blocked ? closestHit.point : endWorld;
+            hitPoint = blocked
+                ? (closestHit.distance <= 0.0001f ? startWorld : closestHit.point)
+                : endWorld;
             return blocked;
         }
 
@@ -429,7 +433,6 @@ namespace PlanetDiscover.Presentation
             for (int i = 0; i < count; i++)
             {
                 var hit = RayHits[i];
-                if (hit.distance <= 0.0001f) continue;
                 if (!IsBlockingWorldObstacle(hit, ignoreRootA, ignoreRootB))
                     continue;
                 if (maxForgivenArenaRimTopY > float.NegativeInfinity && IsLowForgivenArenaRim(hit, maxForgivenArenaRimTopY))
@@ -446,7 +449,8 @@ namespace PlanetDiscover.Presentation
 
         /// <summary>
         /// Verifica se um passo horizontal de corpo (caminhada, knockback ou dash) está livre de colisores sólidos de parede/raiz.
-        /// Testa em duas alturas (baixa ~0,62-0,65 m e média ~0,95 m) para ignorar degraus abaixo de 0,60 m sem deixar passar rochas, pilares ou paredes acima de 0,62 m.
+        /// Testa em duas alturas (baixa ~0,62-0,65 m e média ~0,95 m) com raios central e laterais (±0,75 * bodyRadius)
+        /// para ignorar degraus abaixo de 0,60 m sem deixar ombros ou flancos atravessarem pilares, quinas ou paredes.
         /// </summary>
         public static bool HasClearBodyStep(
             Vector3 fromFeet,
@@ -455,25 +459,73 @@ namespace PlanetDiscover.Presentation
             float bodyRadius = 0.35f,
             float probeHeight = 0.85f)
         {
+            return HasClearBodyStepCore(fromFeet, toFeet, ignoreRoot, null, bodyRadius, probeHeight);
+        }
+
+        private static bool HasClearBodyStepCore(
+            Vector3 fromFeet,
+            Vector3 toFeet,
+            Transform ignoreRootA,
+            Transform ignoreRootB,
+            float bodyRadius,
+            float probeHeight)
+        {
+            if (!IsFinite(fromFeet) || !IsFinite(toFeet) || !IsFinite(bodyRadius) || !IsFinite(probeHeight))
+                return false;
+
             Vector3 delta = toFeet - fromFeet;
             delta.y = 0f;
             float dist = delta.magnitude;
             if (dist < 0.01f) return true;
+
             Vector3 dir = delta / dist;
-            float stepLen = dist + bodyRadius;
+            float safeRadius = Mathf.Max(0f, bodyRadius);
+            float stepLen = dist + safeRadius;
+            float sideOffset = safeRadius * 0.75f;
+            float sideStepLen = dist + safeRadius * 0.66f;
+            Vector3 right = new Vector3(-dir.z, 0f, dir.x);
 
             float lowHeight = Mathf.Max(0.62f, Mathf.Min(0.65f, probeHeight));
-            Vector3 aLow = fromFeet + Vector3.up * lowHeight;
-            Vector3 bLow = aLow + dir * stepLen;
-            if (SegmentHitsWorldObstacle(aLow, bLow, out _, ignoreRoot, null, endpointTrim: 0.02f))
+            if (!IsBodyWidthClearAtHeight(fromFeet, dir, right, lowHeight, stepLen, sideOffset, sideStepLen, safeRadius, ignoreRootA, ignoreRootB))
                 return false;
 
             float midHeight = Mathf.Max(0.95f, probeHeight);
             if (Mathf.Abs(midHeight - lowHeight) > 0.05f)
             {
-                Vector3 aMid = fromFeet + Vector3.up * midHeight;
-                Vector3 bMid = aMid + dir * stepLen;
-                if (SegmentHitsWorldObstacle(aMid, bMid, out _, ignoreRoot, null, endpointTrim: 0.02f))
+                if (!IsBodyWidthClearAtHeight(fromFeet, dir, right, midHeight, stepLen, sideOffset, sideStepLen, safeRadius, ignoreRootA, ignoreRootB))
+                    return false;
+            }
+
+            return true;
+        }
+
+        private static bool IsBodyWidthClearAtHeight(
+            Vector3 fromFeet,
+            Vector3 dir,
+            Vector3 right,
+            float height,
+            float centerStepLen,
+            float sideOffset,
+            float sideStepLen,
+            float safeRadius,
+            Transform ignoreRootA,
+            Transform ignoreRootB)
+        {
+            Vector3 aCenter = fromFeet + Vector3.up * height;
+            Vector3 bCenter = aCenter + dir * centerStepLen;
+            if (SegmentHitsWorldObstacle(aCenter, bCenter, out _, ignoreRootA, ignoreRootB, endpointTrim: 0.02f))
+                return false;
+
+            if (safeRadius >= 0.08f && sideOffset > 0.02f)
+            {
+                Vector3 aLeft = aCenter - right * sideOffset;
+                Vector3 bLeft = aLeft + dir * sideStepLen;
+                if (SegmentHitsWorldObstacle(aLeft, bLeft, out _, ignoreRootA, ignoreRootB, endpointTrim: 0.02f))
+                    return false;
+
+                Vector3 aRight = aCenter + right * sideOffset;
+                Vector3 bRight = aRight + dir * sideStepLen;
+                if (SegmentHitsWorldObstacle(aRight, bRight, out _, ignoreRootA, ignoreRootB, endpointTrim: 0.02f))
                     return false;
             }
 
@@ -493,24 +545,28 @@ namespace PlanetDiscover.Presentation
             Transform ignoreRootA = null,
             Transform ignoreRootB = null)
         {
+            if (!IsFinite(originFeet) || !IsFinite(targetPos) || !IsFinite(lookaheadMeters))
+                return Vector3.zero;
+
             Vector3 flat = targetPos - originFeet;
             flat.y = 0f;
             float dist = flat.magnitude;
             if (dist < 0.01f) return Vector3.zero;
             Vector3 baseDir = flat / dist;
             if (preferredSide == 0) preferredSide = 1;
+            else preferredSide = preferredSide >= 0 ? 1 : -1;
 
             float probeDist = Mathf.Min(Mathf.Max(1.0f, lookaheadMeters), Mathf.Max(0.8f, dist));
             for (int i = 0; i < DetourAnglesDeg.Length; i++)
             {
                 float rawAng = DetourAnglesDeg[i];
                 float ang = rawAng * preferredSide;
-                Vector3 candDir = i == 0 ? baseDir : (Quaternion.Euler(0f, ang, 0f) * baseDir);
+                Vector3 candDir = i == 0 ? baseDir : RotateXZ(baseDir, ang);
                 Vector3 probeEnd = originFeet + candDir * probeDist;
 
                 if (isPointBlocked != null && isPointBlocked(probeEnd))
                     continue;
-                if (!HasClearBodyStep(originFeet, probeEnd, ignoreRootA, bodyRadius: 0.32f, probeHeight: 0.85f))
+                if (!HasClearBodyStepCore(originFeet, probeEnd, ignoreRootA, ignoreRootB, bodyRadius: 0.32f, probeHeight: 0.85f))
                     continue;
 
                 if (i > 0)
@@ -518,9 +574,24 @@ namespace PlanetDiscover.Presentation
                 return candDir.normalized;
             }
 
-            // Fallback: desliza tangencialmente pelo lado preferido para destravar encostado na raiz
-            Vector3 tangent = Vector3.Cross(Vector3.up, baseDir) * preferredSide;
-            return tangent.sqrMagnitude > 0.001f ? tangent.normalized : baseDir;
+            // Fallback: valida deslize tangencial (lado preferido e depois oposto) em vez de empurrar contra a parede
+            float fallbackDist = Mathf.Min(probeDist, 0.85f);
+            for (int s = 0; s < 2; s++)
+            {
+                int side = s == 0 ? preferredSide : -preferredSide;
+                Vector3 tangent = Vector3.Cross(Vector3.up, baseDir) * side;
+                if (tangent.sqrMagnitude <= 0.001f) continue;
+                Vector3 tangDir = tangent.normalized;
+                Vector3 tangEnd = originFeet + tangDir * fallbackDist;
+                if (isPointBlocked != null && isPointBlocked(tangEnd))
+                    continue;
+                if (!HasClearBodyStepCore(originFeet, tangEnd, ignoreRootA, ignoreRootB, bodyRadius: 0.32f, probeHeight: 0.85f))
+                    continue;
+                preferredSide = side;
+                return tangDir;
+            }
+
+            return Vector3.zero;
         }
 
         /// <summary>
@@ -654,22 +725,7 @@ namespace PlanetDiscover.Presentation
                 {
                     float rawAng = SmartDetourAnglesDeg[i];
                     float ang = rawAng * preferredSide;
-
-                    Vector3 candDir;
-                    if (ang == 0f)
-                    {
-                        candDir = baseDir;
-                    }
-                    else
-                    {
-                        float rad = ang * Mathf.Deg2Rad;
-                        float cos = Mathf.Cos(rad);
-                        float sin = Mathf.Sin(rad);
-                        candDir = new Vector3(
-                            baseDir.x * cos + baseDir.z * sin,
-                            0f,
-                            -baseDir.x * sin + baseDir.z * cos).normalized;
-                    }
+                    Vector3 candDir = ang == 0f ? baseDir : RotateXZ(baseDir, ang);
 
                     float rayDist = ang == 0f ? straightLookahead : sideLookahead;
                     Vector3 probeEnd = originFeet + candDir * rayDist;
@@ -745,9 +801,30 @@ namespace PlanetDiscover.Presentation
                 if (newPreferredSide != 0)
                     preferredSide = newPreferredSide >= 0 ? 1 : -1;
 
-                Vector3 chosen = new Vector3(bestDirX, 0f, bestDirZ);
-                if ((foundClear || chosen.sqrMagnitude > 1e-4f) && chosen.sqrMagnitude > 1e-6f)
-                    return chosen.normalized;
+                if (foundClear)
+                {
+                    Vector3 chosen = new Vector3(bestDirX, 0f, bestDirZ);
+                    if (chosen.sqrMagnitude > 1e-6f)
+                        return chosen.normalized;
+                }
+
+                if (hasEscapeDir && escapeDir.sqrMagnitude > 1e-6f)
+                    return escapeDir.normalized;
+
+                Vector3 fallbackChosen = new Vector3(bestDirX, 0f, bestDirZ);
+                if (fallbackChosen.sqrMagnitude > 1e-6f)
+                {
+                    float bestClear = 0f;
+                    for (int i = 0; i < SmartDetourProbeScratch.Count; i++)
+                    {
+                        DetourRayProbe p = SmartDetourProbeScratch[i];
+                        float dot = p.DirX * fallbackChosen.x + p.DirZ * fallbackChosen.z;
+                        if (dot > 0.99f && p.ClearFraction01 > bestClear)
+                            bestClear = p.ClearFraction01;
+                    }
+                    if (bestClear > 0.10f)
+                        return fallbackChosen.normalized;
+                }
             }
             finally
             {
@@ -757,26 +834,211 @@ namespace PlanetDiscover.Presentation
             if (hasEscapeDir && escapeDir.sqrMagnitude > 1e-6f)
                 return escapeDir.normalized;
 
-            Vector3 tangent = Vector3.Cross(Vector3.up, baseDir) * preferredSide;
-            return tangent.sqrMagnitude > 0.001f ? tangent.normalized : baseDir;
+            float tangDist = Mathf.Min(sideLookahead, 0.85f);
+            for (int s = 0; s < 2; s++)
+            {
+                int side = s == 0 ? preferredSide : -preferredSide;
+                Vector3 tangent = Vector3.Cross(Vector3.up, baseDir) * side;
+                if (tangent.sqrMagnitude <= 0.001f) continue;
+                Vector3 tangDir = tangent.normalized;
+                Vector3 tangEnd = originFeet + tangDir * tangDist;
+                if (isPointBlockedOnGrid != null && isPointBlockedOnGrid(tangEnd))
+                    continue;
+                if (!HasClearBodyStepForRadius(originFeet, tangEnd, originGroundY, r, h, maxStepUp, ignore))
+                    continue;
+                preferredSide = side;
+                return tangDir;
+            }
+            return Vector3.zero;
         }
 
+        /// <summary>
+        /// Motor reutilizável (Zero-GC) de desvio físico e de piso para diretores e controladores de combate:
+        /// escapa de sobreposições existentes, testa leque angular [0, ±28, ±56, ±84, ±112, ±140, 180]
+        /// ordenado por <paramref name="preferredDetourSide"/> (com histerese para evitar oscilação),
+        /// e faz nova tentativa com meio passo antes de desistir.
+        /// </summary>
+        public static bool TryComputeObstacleAvoidanceStep(
+            Vector3 fromFeet,
+            Vector3 desiredDirXZ,
+            float stepDist,
+            float bodyRadius,
+            float bodyHeight,
+            float maxStepUp,
+            ref int preferredDetourSide,
+            Func<float, float, bool> isWalkableXZ,
+            Func<float, float, float> sampleFloorY,
+            out Vector3 outFeet,
+            out Vector3 outDirXZ,
+            params Transform[] ignore)
+        {
+            outFeet = fromFeet;
+            outDirXZ = Vector3.zero;
+
+            if (!IsFinite(fromFeet) || !IsFinite(desiredDirXZ)
+                || !IsFinite(stepDist) || stepDist <= 0.0001f
+                || !IsFinite(bodyRadius) || !IsFinite(bodyHeight) || !IsFinite(maxStepUp))
+                return false;
+
+            Vector3 baseDir = new Vector3(desiredDirXZ.x, 0f, desiredDirXZ.z);
+            float dirSq = baseDir.sqrMagnitude;
+            if (dirSq <= 1e-6f)
+                return false;
+            baseDir /= Mathf.Sqrt(dirSq);
+
+            float r = Mathf.Max(0.20f, bodyRadius);
+            float h = Mathf.Max(0.9f, bodyHeight);
+            float stepUp = Mathf.Max(0.25f, maxStepUp);
+            int prefSide = preferredDetourSide >= 0 ? 1 : -1;
+
+            bool originOverlapping = CharacterCollisionSweep.IsBlockedAt(
+                fromFeet, fromFeet.y, r, h, stepUp, ignore);
+            if (originOverlapping
+                && CharacterCollisionSweep.TryGetOverlapEscapeDirectionXZ(
+                    fromFeet, fromFeet.y, out Vector3 escDir, r, h, stepUp, ignore)
+                && IsFinite(escDir))
+            {
+                escDir.y = 0f;
+                float escSq = escDir.sqrMagnitude;
+                if (escSq > 1e-6f)
+                {
+                    escDir /= Mathf.Sqrt(escSq);
+                    for (int pass = 0; pass < 2; pass++)
+                    {
+                        float d = pass == 0 ? stepDist : stepDist * 0.5f;
+                        if (d <= 0.0001f) break;
+                        for (int i = 0; i < EscapeDetourAnglesDeg.Length; i++)
+                        {
+                            float ang = EscapeDetourAnglesDeg[i] * prefSide;
+                            Vector3 candDir = i == 0 ? escDir : RotateXZ(escDir, ang);
+                            if (TryAvoidanceCandidate(
+                                    fromFeet, candDir, d, r, h, stepUp,
+                                    allowOverlapEscape: true, isWalkableXZ, sampleFloorY, ignore, out Vector3 candFeet))
+                            {
+                                outFeet = candFeet;
+                                outDirXZ = candDir;
+                                return true;
+                            }
+                        }
+                    }
+                }
+            }
+
+            for (int pass = 0; pass < 2; pass++)
+            {
+                float d = pass == 0 ? stepDist : stepDist * 0.5f;
+                if (d <= 0.0001f) break;
+                for (int i = 0; i < SmartDetourAnglesDeg.Length; i++)
+                {
+                    float rawAng = SmartDetourAnglesDeg[i];
+                    float ang = rawAng * prefSide;
+                    Vector3 candDir = rawAng == 0f ? baseDir : RotateXZ(baseDir, ang);
+                    if (TryAvoidanceCandidate(
+                            fromFeet, candDir, d, r, h, stepUp,
+                            allowOverlapEscape: originOverlapping, isWalkableXZ, sampleFloorY, ignore, out Vector3 candFeet))
+                    {
+                        if (rawAng != 0f)
+                            preferredDetourSide = ang > 0f ? 1 : -1;
+                        outFeet = candFeet;
+                        outDirXZ = candDir;
+                        return true;
+                    }
+                }
+            }
+
+            return false;
+        }
+
+        private static bool TryAvoidanceCandidate(
+            Vector3 fromFeet,
+            Vector3 dirXZ,
+            float dist,
+            float r,
+            float h,
+            float stepUp,
+            bool allowOverlapEscape,
+            Func<float, float, bool> isWalkableXZ,
+            Func<float, float, float> sampleFloorY,
+            Transform[] ignore,
+            out Vector3 candFeet)
+        {
+            candFeet = fromFeet;
+            float cx = fromFeet.x + dirXZ.x * dist;
+            float cz = fromFeet.z + dirXZ.z * dist;
+            if (!IsFinite(cx) || !IsFinite(cz))
+                return false;
+
+            if (isWalkableXZ != null && !isWalkableXZ(cx, cz))
+                return false;
+
+            float cy = sampleFloorY != null ? sampleFloorY(cx, cz) : fromFeet.y;
+            if (!IsFinite(cy))
+                return false;
+
+            float dy = cy - fromFeet.y;
+            if (dy > stepUp + 0.05f || dy < -(stepUp + 0.60f))
+                return false;
+
+            candFeet = new Vector3(cx, cy, cz);
+
+            float sweepGroundY = allowOverlapEscape
+                ? fromFeet.y
+                : (Mathf.Abs(dy) <= 0.08f
+                    ? cy
+                    : (dy > 0f ? fromFeet.y : (fromFeet.y + cy) * 0.5f));
+
+            if (!HasClearBodyStepForRadius(fromFeet, candFeet, sweepGroundY, r, h, stepUp, ignore))
+                return false;
+
+            if (allowOverlapEscape)
+            {
+                if (dy < -0.08f
+                    && CharacterCollisionSweep.IsBlockedAt(candFeet, cy, r, h, stepUp, ignore)
+                    && CharacterCollisionSweep.IsMoveBlockedBySolid(fromFeet, candFeet, cy, r, h, stepUp, ignore))
+                    return false;
+            }
+            else if (CharacterCollisionSweep.IsBlockedAt(candFeet, cy, r, h, stepUp, ignore))
+            {
+                return false;
+            }
+
+            return true;
+        }
+
+        private static Vector3 RotateXZ(Vector3 dirXZ, float angleDeg)
+        {
+            float rad = angleDeg * Mathf.Deg2Rad;
+            float cos = Mathf.Cos(rad);
+            float sin = Mathf.Sin(rad);
+            Vector3 rotated = new Vector3(
+                dirXZ.x * cos + dirXZ.z * sin,
+                0f,
+                -dirXZ.x * sin + dirXZ.z * cos);
+            float magSq = rotated.sqrMagnitude;
+            return magSq > 1e-8f ? rotated / Mathf.Sqrt(magSq) : dirXZ;
+        }
+
+        private static bool IsFinite(float v) =>
+            !float.IsNaN(v) && !float.IsInfinity(v);
+
         private static bool IsFinite(Vector3 v) =>
-            !float.IsNaN(v.x) && !float.IsNaN(v.y) && !float.IsNaN(v.z) &&
-            !float.IsInfinity(v.x) && !float.IsInfinity(v.y) && !float.IsInfinity(v.z);
+            IsFinite(v.x) && IsFinite(v.y) && IsFinite(v.z);
 
         private static bool IsBlockingWorldObstacle(RaycastHit hit, Transform ignoreRootA, Transform ignoreRootB)
         {
             var col = hit.collider;
             if (col == null || col.isTrigger) return false;
             if (col is TerrainCollider) return false;
-
-            // Pisos planos, plataformas, pontes e rampas caminháveis (normal apontando para cima) nunca bloqueiam LoS horizontal
-            if (hit.normal.y > 0.72f) return false;
+            if (SolidWorldPropColliders.IsWalkableGroundCollider(col)) return false;
 
             Transform tr = col.transform;
             if (ignoreRootA != null && (tr == ignoreRootA || tr.IsChildOf(ignoreRootA))) return false;
             if (ignoreRootB != null && (tr == ignoreRootB || tr.IsChildOf(ignoreRootB))) return false;
+
+            // Pisos planos, plataformas, pontes e rampas caminháveis (normal apontando para cima) nunca bloqueiam LoS horizontal,
+            // exceto quando o collider é um obstáculo sólido de prop (ex.: altares/degraus drive_prop_16).
+            if (hit.normal.y > 0.72f && !CharacterCollisionSweep.IsSolidPropObstacleForGrounding(col))
+                return false;
 
             if (IsActorOrNonObstacleTransform(tr, col)) return false;
             return true;
@@ -789,7 +1051,7 @@ namespace PlanetDiscover.Presentation
             if (tr.GetComponentInParent<CharacterController>() != null) return true;
 
             int obstacleLayer = SolidWorldPropColliders.ObstacleLayerIndex;
-            if (obstacleLayer > 0 && tr.gameObject.layer == obstacleLayer)
+            if (obstacleLayer > 0 && IsOnLayerWithinParentDepth(tr, obstacleLayer, maxParentLevels: 2))
                 return false;
 
             if (col != null && SolidWorldPropColliders.IsWalkableGroundCollider(col))
@@ -804,6 +1066,17 @@ namespace PlanetDiscover.Presentation
                     return true;
             }
 
+            return false;
+        }
+
+        private static bool IsOnLayerWithinParentDepth(Transform tr, int layer, int maxParentLevels)
+        {
+            Transform cur = tr;
+            for (int depth = 0; cur != null && depth <= maxParentLevels; depth++, cur = cur.parent)
+            {
+                if (cur.gameObject.layer == layer)
+                    return true;
+            }
             return false;
         }
 
@@ -842,9 +1115,18 @@ namespace PlanetDiscover.Presentation
                 && b.max.y <= maxGroundY + MaxForgivenArenaRimHeightMeters;
         }
 
+        private static bool IsSolidProceduralStructureName(string n)
+        {
+            return n.StartsWith("PROC_labirinto_parede", StringComparison.OrdinalIgnoreCase)
+                || n.StartsWith("PROC_bau", StringComparison.OrdinalIgnoreCase)
+                || n.StartsWith("PROC_abismo_", StringComparison.OrdinalIgnoreCase)
+                || n.StartsWith("PROC_labirinto_ancora", StringComparison.OrdinalIgnoreCase);
+        }
+
         private static bool IsActorOrFxName(string n)
         {
             if (string.IsNullOrEmpty(n)) return false;
+            if (IsSolidProceduralStructureName(n)) return false;
             return n.StartsWith("Mob_", StringComparison.OrdinalIgnoreCase)
                 || n.StartsWith("Enemy_", StringComparison.OrdinalIgnoreCase)
                 || n.StartsWith("Monster_", StringComparison.OrdinalIgnoreCase)

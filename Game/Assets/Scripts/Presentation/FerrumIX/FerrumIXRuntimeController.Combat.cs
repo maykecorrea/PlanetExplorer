@@ -122,6 +122,15 @@ namespace PlanetDiscover.Presentation.FerrumIX
         private string _lastEnemyClickId = "";
         private Transform _overheadBarsParent;
         private readonly System.Random _combatRng = new System.Random(3009);
+        private readonly Dictionary<Transform, int> _enemyDetourSides = new Dictionary<Transform, int>();
+        private readonly List<Transform> _staleDetourKeysScratch = new List<Transform>();
+        private readonly Transform[] _enemyMoveIgnoreScratch = new Transform[3];
+        private readonly Transform[] _enemySeparationIgnoreScratch = new Transform[16];
+        private Vector3 _activeEnemyFromPos;
+        private Vector3 _activeEnemyHomePos;
+        private float _activeEnemyMaxLeashSq;
+        private Func<float, float, bool> _enemyIsWalkableFn;
+        private Func<float, float, float> _enemySampleFloorFn;
 
         private UnifiedWorldCombatService EnsureCombatService()
             => _combatService ?? (_combatService = new UnifiedWorldCombatService(this, 3009));
@@ -164,6 +173,7 @@ namespace PlanetDiscover.Presentation.FerrumIX
             _selectedPlanetaryEnemy = null;
             _selectedDriveBossId = "";
             _selectedDriveMonsterId = "";
+            _enemyDetourSides.Clear();
             ClearHeroAndSquadStatuses();
             for (int i = 0; i < _enemies.Count; i++)
             {
@@ -766,6 +776,12 @@ namespace PlanetDiscover.Presentation.FerrumIX
             }
 
             Vector3 heroPos = _heroActor.position;
+            if (_enemyDetourSides.Count > _enemies.Count + 8)
+                PruneStaleEnemyDetourSides();
+            if (_enemyIsWalkableFn == null)
+                _enemyIsWalkableFn = IsActiveEnemyWalkableXZ;
+            if (_enemySampleFloorFn == null)
+                _enemySampleFloorFn = SampleActiveEnemyFloorY;
 
             for (int i = 0; i < _enemies.Count; i++)
             {
@@ -780,6 +796,7 @@ namespace PlanetDiscover.Presentation.FerrumIX
                         if (e.DeathHideTimer <= 0f)
                         {
                             e.DeathHideTimer = -1f;
+                            _enemyDetourSides.Remove(e.Root);
                             e.Root.gameObject.SetActive(false);
                         }
                     }
@@ -792,6 +809,7 @@ namespace PlanetDiscover.Presentation.FerrumIX
                             e.DeathHideTimer = -1f;
                             e.Hp = e.MaxHp;
                             e.Statuses.Clear();
+                            _enemyDetourSides.Remove(e.Root);
                             e.Root.position = e.HomePos;
                             if (e.HitCollider != null) e.HitCollider.enabled = true;
                             e.Root.gameObject.SetActive(true);
@@ -891,11 +909,11 @@ namespace PlanetDiscover.Presentation.FerrumIX
 
                 if (distToHero <= aggroRadius)
                 {
-                    if (toHero.sqrMagnitude > 0.01f)
-                        e.Root.rotation = Quaternion.Slerp(e.Root.rotation, Quaternion.LookRotation(toHero.normalized, Vector3.up), 8f * dt);
-
                     bool isRanged = e.Spec.SpeciesId == FerrumIXIds.SmogDroneSpeciesId || e.Spec.SpeciesId == FerrumIXIds.RailTrooperSpeciesId;
                     float desiredRange = isRanged ? 11.5f : (e.Spec.IsFinalBoss ? 3.8f : 3.0f);
+                    float bodyRadius = ResolveEnemyBodyRadius(e);
+                    const float bodyHeight = 1.8f;
+                    const float maxStepUp = 0.65f;
 
                     e.Animator?.SetCombatAlert(true);
                     bool moved = false;
@@ -903,17 +921,63 @@ namespace PlanetDiscover.Presentation.FerrumIX
                     if (distToHero > desiredRange)
                     {
                         float spd = e.Spec.IsFinalBoss ? 4.1f : (e.Spec.IsMiniBoss ? 3.8f : 4.7f);
-                        Vector3 next = ePos + toHero.normalized * (spd * dt);
-                        float ny = FerrumIXWorldData.SampleWalkableFloorY(next.x, next.z, out bool ok);
-                        if (ok && Vector3.Distance(next, e.HomePos) <= aggroRadius + 16f)
+                        Vector3 desiredDir = distToHero > 0.0001f ? toHero / distToHero : Vector3.zero;
+                        int preferredSide = 0;
+                        _enemyDetourSides.TryGetValue(e.Root, out preferredSide);
+
+                        _activeEnemyFromPos = ePos;
+                        _activeEnemyHomePos = e.HomePos;
+                        float maxLeash = aggroRadius + 16f;
+                        _activeEnemyMaxLeashSq = maxLeash * maxLeash;
+
+                        _enemyMoveIgnoreScratch[0] = e.Root;
+                        _enemyMoveIgnoreScratch[1] = _heroActor;
+                        _enemyMoveIgnoreScratch[2] = _danteFollowActor;
+
+                        if (desiredDir.sqrMagnitude > 0.0001f
+                            && CombatLineOfSightAndDetour.TryComputeObstacleAvoidanceStep(
+                                ePos,
+                                desiredDir,
+                                spd * dt,
+                                bodyRadius,
+                                bodyHeight,
+                                maxStepUp,
+                                ref preferredSide,
+                                _enemyIsWalkableFn,
+                                _enemySampleFloorFn,
+                                out Vector3 outFeet,
+                                out Vector3 outDirXZ,
+                                _enemyMoveIgnoreScratch)
+                            && IsFiniteVec3(outFeet))
                         {
-                            e.Root.position = new Vector3(next.x, ny, next.z);
-                            moved = true;
-                            moveSpd = spd;
+                            _enemyDetourSides[e.Root] = preferredSide;
+                            float stepDx = outFeet.x - ePos.x;
+                            float stepDz = outFeet.z - ePos.z;
+                            e.Root.position = outFeet;
+                            if (stepDx * stepDx + stepDz * stepDz > 1e-6f)
+                            {
+                                moved = true;
+                                moveSpd = spd;
+                            }
+
+                            Vector3 faceDir = new Vector3(outDirXZ.x, 0f, outDirXZ.z);
+                            if (faceDir.sqrMagnitude > 0.0001f)
+                                e.Root.rotation = Quaternion.Slerp(e.Root.rotation, Quaternion.LookRotation(faceDir.normalized, Vector3.up), 10f * dt);
+                            else if (toHero.sqrMagnitude > 0.01f)
+                                e.Root.rotation = Quaternion.Slerp(e.Root.rotation, Quaternion.LookRotation(toHero.normalized, Vector3.up), 8f * dt);
+                        }
+                        else
+                        {
+                            _enemyDetourSides[e.Root] = preferredSide;
+                            if (toHero.sqrMagnitude > 0.01f)
+                                e.Root.rotation = Quaternion.Slerp(e.Root.rotation, Quaternion.LookRotation(toHero.normalized, Vector3.up), 8f * dt);
                         }
                     }
                     else
                     {
+                        if (toHero.sqrMagnitude > 0.01f)
+                            e.Root.rotation = Quaternion.Slerp(e.Root.rotation, Quaternion.LookRotation(toHero.normalized, Vector3.up), 8f * dt);
+
                         e.AttackCooldown -= dt;
                         e.SkillCooldown -= dt;
 
@@ -930,6 +994,8 @@ namespace PlanetDiscover.Presentation.FerrumIX
                             ApplyDamageToHero(dmg, null);
                         }
                     }
+
+                    ApplyEnemySiblingSeparation(e, bodyRadius, bodyHeight, maxStepUp, aggroRadius, dt);
                     e.Animator?.SetMoving(moved, moveSpd);
                 }
                 else
@@ -938,6 +1004,150 @@ namespace PlanetDiscover.Presentation.FerrumIX
                     e.Animator?.SetMoving(false, 0f);
                 }
             }
+        }
+
+        private static bool IsFiniteVec3(Vector3 v)
+            => !float.IsNaN(v.x) && !float.IsInfinity(v.x)
+            && !float.IsNaN(v.y) && !float.IsInfinity(v.y)
+            && !float.IsNaN(v.z) && !float.IsInfinity(v.z);
+
+        private static float ResolveEnemyBodyRadius(FerrumEnemyRuntime e)
+        {
+            if (e == null || e.Spec == null) return 0.48f;
+            float raw = e.Spec.IsFinalBoss ? 1.40f : (e.Spec.IsMiniBoss ? 0.95f : 0.48f);
+            return Mathf.Clamp(raw, 0.38f, 1.4f);
+        }
+
+        private bool IsActiveEnemyWalkableXZ(float x, float z)
+        {
+            if (float.IsNaN(x) || float.IsInfinity(x) || float.IsNaN(z) || float.IsInfinity(z))
+                return false;
+            if (_progress != null && !_progress.RefineryGateOpened && FerrumIXWorldData.IsCrossingBlastGate(_activeEnemyFromPos.x, _activeEnemyFromPos.z, x, z))
+                return false;
+            float fy = FerrumIXWorldData.SampleWalkableFloorY(x, z, out bool ok);
+            if (!ok || float.IsNaN(fy) || float.IsInfinity(fy))
+                return false;
+            if (Mathf.Abs(fy - _activeEnemyFromPos.y) > 2.8f)
+                return false;
+            float dx = x - _activeEnemyHomePos.x;
+            float dy = fy - _activeEnemyHomePos.y;
+            float dz = z - _activeEnemyHomePos.z;
+            float nextHomeDistSq = dx * dx + dy * dy + dz * dz;
+            if (nextHomeDistSq <= _activeEnemyMaxLeashSq)
+                return true;
+            float curHomeDistSq = (_activeEnemyFromPos - _activeEnemyHomePos).sqrMagnitude;
+            return nextHomeDistSq < curHomeDistSq;
+        }
+
+        private float SampleActiveEnemyFloorY(float x, float z)
+        {
+            if (float.IsNaN(x) || float.IsInfinity(x) || float.IsNaN(z) || float.IsInfinity(z))
+                return _activeEnemyFromPos.y;
+            float fy = FerrumIXWorldData.SampleWalkableFloorY(x, z, out bool ok);
+            return ok && !float.IsNaN(fy) && !float.IsInfinity(fy) ? fy : _activeEnemyFromPos.y;
+        }
+
+        private void ApplyEnemySiblingSeparation(FerrumEnemyRuntime self, float selfRadius, float bodyHeight, float maxStepUp, float aggroRadius, float dt)
+        {
+            if (self == null || self.Root == null || dt <= 0f) return;
+            Vector3 curPos = self.Root.position;
+            float pushX = 0f;
+            float pushZ = 0f;
+            int overlapCount = 0;
+
+            _enemySeparationIgnoreScratch[0] = self.Root;
+            _enemySeparationIgnoreScratch[1] = _heroActor;
+            _enemySeparationIgnoreScratch[2] = _danteFollowActor;
+            int ignoreIdx = 3;
+            for (int k = 3; k < _enemySeparationIgnoreScratch.Length; k++)
+                _enemySeparationIgnoreScratch[k] = null;
+
+            for (int j = 0; j < _enemies.Count; j++)
+            {
+                var other = _enemies[j];
+                if (other == null || other == self || !other.Alive || other.Root == null || !other.Root.gameObject.activeInHierarchy)
+                    continue;
+                Vector3 otherPos = other.Root.position;
+                if (Mathf.Abs(otherPos.y - curPos.y) > 2.4f)
+                    continue;
+                float otherRadius = ResolveEnemyBodyRadius(other);
+                float minDist = selfRadius + otherRadius;
+                float dx = curPos.x - otherPos.x;
+                float dz = curPos.z - otherPos.z;
+                float distSq = dx * dx + dz * dz;
+                if (distSq >= minDist * minDist)
+                    continue;
+
+                // Ignora apenas irmãos já sobrepostos para não auto-bloquear a separação pelos seus HitColliders.
+                if (ignoreIdx < _enemySeparationIgnoreScratch.Length)
+                    _enemySeparationIgnoreScratch[ignoreIdx++] = other.Root;
+
+                float dist = Mathf.Sqrt(distSq);
+                float dirX;
+                float dirZ;
+                if (dist > 0.001f)
+                {
+                    dirX = dx / dist;
+                    dirZ = dz / dist;
+                }
+                else
+                {
+                    int selfId = Unity67IdCompat.LegacyInstanceId(self.Root);
+                    int otherId = Unity67IdCompat.LegacyInstanceId(other.Root);
+                    float angle = ((selfId ^ otherId) & 15) * (Mathf.PI * 2f / 16f);
+                    float sign = selfId < otherId ? -1f : 1f;
+                    dirX = Mathf.Cos(angle) * sign;
+                    dirZ = Mathf.Sin(angle) * sign;
+                }
+
+                float overlap = minDist - dist;
+                pushX += dirX * overlap;
+                pushZ += dirZ * overlap;
+                overlapCount++;
+            }
+
+            if (overlapCount <= 0) return;
+
+            float pushMag = Mathf.Sqrt(pushX * pushX + pushZ * pushZ);
+            if (pushMag <= 0.001f) return;
+
+            float maxPush = Mathf.Min(pushMag * 0.5f, 2.2f * dt);
+            float candX = curPos.x + (pushX / pushMag) * maxPush;
+            float candZ = curPos.z + (pushZ / pushMag) * maxPush;
+
+            if (_progress != null && !_progress.RefineryGateOpened && FerrumIXWorldData.IsCrossingBlastGate(curPos.x, curPos.z, candX, candZ))
+                return;
+
+            float fy = FerrumIXWorldData.SampleWalkableFloorY(candX, candZ, out bool ok);
+            if (!ok || float.IsNaN(fy) || float.IsInfinity(fy) || Mathf.Abs(fy - curPos.y) > 2.8f)
+                return;
+
+            float maxLeash = aggroRadius + 16f;
+            float curHomeDistSq = (curPos - self.HomePos).sqrMagnitude;
+            float candDx = candX - self.HomePos.x;
+            float candDy = fy - self.HomePos.y;
+            float candDz = candZ - self.HomePos.z;
+            float candHomeDistSq = candDx * candDx + candDy * candDy + candDz * candDz;
+            if (candHomeDistSq > maxLeash * maxLeash && candHomeDistSq > curHomeDistSq)
+                return;
+
+            Vector3 candPos = new Vector3(candX, fy, candZ);
+            if (CharacterCollisionSweep.IsBlockedAt(candPos, fy, selfRadius, bodyHeight, maxStepUp, _enemySeparationIgnoreScratch))
+                return;
+
+            self.Root.position = candPos;
+        }
+
+        private void PruneStaleEnemyDetourSides()
+        {
+            _staleDetourKeysScratch.Clear();
+            foreach (var kv in _enemyDetourSides)
+            {
+                if (kv.Key == null)
+                    _staleDetourKeysScratch.Add(kv.Key);
+            }
+            for (int i = 0; i < _staleDetourKeysScratch.Count; i++)
+                _enemyDetourSides.Remove(_staleDetourKeysScratch[i]);
         }
 
         private void StartEnemyTelegraphedSkill(FerrumEnemyRuntime e)

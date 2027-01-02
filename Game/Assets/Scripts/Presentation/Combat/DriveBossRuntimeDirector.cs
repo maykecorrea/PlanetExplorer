@@ -50,6 +50,16 @@ namespace PlanetDiscover.Presentation.Combat
         private const float MultiBossCircleRadiusMany = 24.0f;
         private const int MaxDebuffPills = 6;
         private const int MaxEmergencePoolSize = 4;
+        private const float BossAvoidanceMinRadius = 0.85f;
+        private const float BossAvoidanceMaxRadius = 2.2f;
+        private const float BossAvoidanceHeight = 2.8f;
+        private const float BossMaxStepUp = 0.70f;
+        private const float BossOverlapEscapeStepMeters = 0.55f;
+        private const int BossOverlapEscapeMaxIterations = 8;
+        private const float BossClearSpawnRingStepMeters = 1.6f;
+        private const int BossClearSpawnRingCount = 4;
+        private const int BossClearSpawnAnglesPerRing = 8;
+        private const float BossMaxPlacementFloorDelta = 2.5f;
 
         private static readonly int BaseColorId = Shader.PropertyToID("_BaseColor");
         private static readonly int ColorId = Shader.PropertyToID("_Color");
@@ -192,6 +202,16 @@ namespace PlanetDiscover.Presentation.Combat
         private readonly HashSet<string> _loggedMissingPrefabs =
             new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         private readonly List<EmergenceVfxSlot> _emergencePool = new List<EmergenceVfxSlot>(MaxEmergencePoolSize);
+        private readonly Dictionary<Transform, int> _bossDetourSides = new Dictionary<Transform, int>();
+        private readonly Transform[] _bossIgnoreScratch = new Transform[2];
+        private readonly Transform[] _bossSpawnIgnoreScratch = new Transform[1];
+        private Func<float, float, float> _sampleFloorYForAvoidanceFn;
+        private Func<float, float, bool> _isWalkableForAvoidanceFn;
+        private BossRuntime _activeAvoidanceBoss;
+        private Vector3 _activeAvoidanceFromPos;
+        private float _activeAvoidanceRadius;
+        private Transform _cachedHeroRoot;
+        private float _nextHeroRootSearchTime;
         private readonly List<ActiveDebuffEntry> _activeDebuffs = new List<ActiveDebuffEntry>(MaxDebuffPills);
         private readonly List<DriveBossDebuffState> _debuffSnapshot = new List<DriveBossDebuffState>(MaxDebuffPills);
         private readonly SafePocketZone[] _singleSafePocketBuffer = new SafePocketZone[1];
@@ -554,6 +574,8 @@ namespace PlanetDiscover.Presentation.Combat
             if (getHeroPos != null) _getHeroPos = getHeroPos;
             if (applyHeroDamage != null) _applyHeroDamage = applyHeroDamage;
             if (getHeroHp01 != null) _getHeroHp01 = getHeroHp01;
+            _cachedHeroRoot = null;
+            _nextHeroRootSearchTime = 0f;
             ApplyCustomAnchorOverrides(customAnchorOverrides);
         }
 
@@ -870,6 +892,8 @@ namespace PlanetDiscover.Presentation.Combat
             _applyHeroDamage = applyHeroDamage;
             _getHeroHp01 = getHeroHp01;
             _mpb = new MaterialPropertyBlock();
+            _sampleFloorYForAvoidanceFn = SampleFloorYForAvoidance;
+            _isWalkableForAvoidanceFn = IsWalkableForAvoidance;
 
             _customAnchorOverrides.Clear();
             ApplyCustomAnchorOverrides(customAnchorOverrides);
@@ -988,6 +1012,8 @@ namespace PlanetDiscover.Presentation.Combat
             Color secondary = ParseHexColor(def.SecondaryHex, new Color(0.36f, 0.78f, 0.96f));
             float scaleMeters = Mathf.Clamp(def.ScaleMeters > 0.5f ? def.ScaleMeters : 3.2f, 1.2f, 20f);
             float hitRadius = Mathf.Clamp(scaleMeters * 0.42f, 0.9f, 4.0f);
+            float avoidRadius = Mathf.Clamp(hitRadius, BossAvoidanceMinRadius, BossAvoidanceMaxRadius);
+            anchorPos = ResolveClearBossPosition(anchorPos, self: null, avoidRadius, selfRoot: null);
 
             var rootGo = new GameObject($"DB_Boss_{def.BossId}");
             rootGo.transform.SetParent(_bossesRoot, worldPositionStays: false);
@@ -1261,15 +1287,15 @@ namespace PlanetDiscover.Presentation.Combat
                 }
 
                 // Movimento de perseguicao ate a distancia preferida do chefe.
-                FaceTowardsHorizontal(boss.Root, heroPos, dt * 6.5f);
                 if (distToHero > boss.PreferredRange)
                 {
                     float speedMult = boss.IsEnraged ? 1.28f : (boss.PhaseNumber >= 3 ? 1.14f : 1.0f);
-                    MoveBossTowards(boss, heroPos, boss.BaseMoveSpeed * speedMult, dt);
-                    boss.AnimDriver?.SetMoving(true);
+                    bool moved = MoveBossTowards(boss, heroPos, boss.BaseMoveSpeed * speedMult, dt);
+                    boss.AnimDriver?.SetMoving(moved);
                 }
                 else
                 {
+                    FaceTowardsHorizontal(boss.Root, heroPos, dt * 6.5f);
                     boss.AnimDriver?.SetMoving(false);
                 }
 
@@ -1455,8 +1481,12 @@ namespace PlanetDiscover.Presentation.Combat
                 float dist = HorizontalDistance(boss.Root.position, boss.AnchorPos);
                 if (dist <= 1.0f)
                 {
-                    boss.Root.position = SampleGroundSafe(boss.AnchorPos);
+                    float avoidRadius = GetBossAvoidanceRadius(boss);
+                    Vector3 clearAnchor = ResolveClearBossPosition(boss.AnchorPos, boss, avoidRadius, boss.Root);
+                    boss.AnchorPos = clearAnchor;
+                    boss.Root.position = clearAnchor;
                     boss.ReturningToAnchor = false;
+                    _bossDetourSides.Remove(boss.Root);
                     boss.AnimDriver?.SetMoving(false);
 
                     // Restauracao limpa apos retornar ao ancora pela coleira.
@@ -1478,8 +1508,8 @@ namespace PlanetDiscover.Presentation.Combat
                 }
                 else
                 {
-                    MoveBossTowards(boss, boss.AnchorPos, boss.BaseMoveSpeed * 1.25f, dt);
-                    boss.AnimDriver?.SetMoving(true);
+                    bool moved = MoveBossTowards(boss, boss.AnchorPos, boss.BaseMoveSpeed * 1.25f, dt);
+                    boss.AnimDriver?.SetMoving(moved);
                 }
                 return;
             }
@@ -1534,9 +1564,13 @@ namespace PlanetDiscover.Presentation.Combat
                 case DriveBossDeliveryKind.GapCloseStrike:
                     Vector3 dashEnd = heroPos - forward * Mathf.Max(1.6f, boss.HitRadius * 0.9f);
                     dashEnd = ClampToLeashRadius(dashEnd, boss.AnchorPos, leashRange * 0.95f);
-                    boss.CastTargetPos = SampleGroundSafe(dashEnd);
+                    Vector3 groundedDashEnd = SampleGroundSafe(dashEnd);
+                    boss.CastTargetPos = TryResolveClearGapCloseLanding(
+                        boss, groundedDashEnd, heroPos, leashRange * 0.95f, out Vector3 clearDashEnd)
+                        ? clearDashEnd
+                        : bossPos;
                     boss.CastRadius = GapCloseRadiusMeters;
-                    boss.CastLength = HorizontalDistance(bossPos, dashEnd);
+                    boss.CastLength = HorizontalDistance(bossPos, boss.CastTargetPos);
                     break;
                 case DriveBossDeliveryKind.FrontalCone:
                     boss.CastTargetPos = bossPos;
@@ -1657,9 +1691,18 @@ namespace PlanetDiscover.Presentation.Combat
             if (skill.DeliveryKind == DriveBossDeliveryKind.GapCloseStrike)
             {
                 float leashRange = GetLeashRange(boss, GetAggroRange(boss));
-                Vector3 clampedLanding = ClampToLeashRadius(castTargetPos, boss.AnchorPos, leashRange * 0.95f);
-                castTargetPos = SampleGroundSafe(clampedLanding);
-                boss.Root.position = castTargetPos;
+                float maxLeashRadius = leashRange * 0.95f;
+                Vector3 clampedLanding = ClampToLeashRadius(castTargetPos, boss.AnchorPos, maxLeashRadius);
+                Vector3 groundedLanding = SampleGroundSafe(clampedLanding);
+                if (TryResolveClearGapCloseLanding(boss, groundedLanding, heroPos, maxLeashRadius, out Vector3 safeLanding))
+                {
+                    boss.Root.position = safeLanding;
+                    castTargetPos = safeLanding;
+                }
+                else
+                {
+                    castTargetPos = boss.Root.position;
+                }
                 castOriginPos = boss.Root.position;
             }
 
@@ -1950,10 +1993,13 @@ namespace PlanetDiscover.Presentation.Combat
             CancelActiveCast(boss);
 
             Vector3 groundedAnchor = SampleGroundSafe(boss.AnchorPos);
+            float avoidRadius = GetBossAvoidanceRadius(boss);
+            groundedAnchor = ResolveClearBossPosition(groundedAnchor, boss, avoidRadius, boss.Root);
             boss.AnchorPos = groundedAnchor;
             boss.Root.position = groundedAnchor;
             boss.Root.rotation = Quaternion.identity;
             boss.Root.gameObject.SetActive(true);
+            _bossDetourSides.Remove(boss.Root);
 
             boss.Alive = true;
             boss.IsDying = false;
@@ -2843,19 +2889,88 @@ namespace PlanetDiscover.Presentation.Combat
                 _uiOverlay.EnsureMounted(null);
         }
 
-        private void MoveBossTowards(BossRuntime boss, Vector3 destination, float speed, float dt)
+        private bool MoveBossTowards(BossRuntime boss, Vector3 destination, float speed, float dt)
         {
-            if (boss.Root == null) return;
+            if (boss == null || boss.Root == null) return false;
+            if (!IsFiniteVec3(destination) || !IsFiniteFloat(speed) || !IsFiniteFloat(dt) || speed <= 0f || dt <= 0f)
+                return false;
+
             Vector3 current = boss.Root.position;
+            if (!IsFiniteVec3(current)) return false;
+
             Vector3 delta = destination - current;
             delta.y = 0f;
             float dist = delta.magnitude;
-            if (dist < 0.001f) return;
+            if (!IsFiniteFloat(dist) || dist < 0.001f) return false;
 
-            float step = Mathf.Min(dist, Mathf.Max(0f, speed) * dt);
-            Vector3 next = current + (delta / dist) * step;
-            boss.Root.position = SampleGroundSafe(next);
-            FaceTowardsHorizontal(boss.Root, destination, dt * 8.0f);
+            float step = Mathf.Min(dist, speed * dt);
+            if (!IsFiniteFloat(step) || step <= 0.0001f) return false;
+
+            Vector3 desiredDir = delta / dist;
+            float bodyRadius = GetBossAvoidanceRadius(boss);
+            _bossDetourSides.TryGetValue(boss.Root, out int preferredSide);
+
+            if (_sampleFloorYForAvoidanceFn == null)
+                _sampleFloorYForAvoidanceFn = SampleFloorYForAvoidance;
+            if (_isWalkableForAvoidanceFn == null)
+                _isWalkableForAvoidanceFn = IsWalkableForAvoidance;
+
+            bool ok;
+            Vector3 outFeet;
+            Vector3 outDirXZ;
+            try
+            {
+                _activeAvoidanceBoss = boss;
+                _activeAvoidanceFromPos = current;
+                _activeAvoidanceRadius = bodyRadius;
+                _bossIgnoreScratch[0] = boss.Root;
+                _bossIgnoreScratch[1] = GetHeroRootCached();
+
+                ok = CombatLineOfSightAndDetour.TryComputeObstacleAvoidanceStep(
+                    current,
+                    desiredDir,
+                    step,
+                    bodyRadius,
+                    BossAvoidanceHeight,
+                    BossMaxStepUp,
+                    ref preferredSide,
+                    _isWalkableForAvoidanceFn,
+                    _sampleFloorYForAvoidanceFn,
+                    out outFeet,
+                    out outDirXZ,
+                    _bossIgnoreScratch);
+            }
+            finally
+            {
+                _activeAvoidanceBoss = null;
+                _activeAvoidanceFromPos = Vector3.zero;
+                _activeAvoidanceRadius = 0f;
+                _bossIgnoreScratch[0] = null;
+                _bossIgnoreScratch[1] = null;
+            }
+
+            _bossDetourSides[boss.Root] = preferredSide;
+
+            if (ok && IsFiniteVec3(outFeet))
+            {
+                float dy = outFeet.y - current.y;
+                if (dy <= BossMaxStepUp + 0.05f && dy >= -(BossMaxStepUp + 0.60f))
+                {
+                    boss.Root.position = outFeet;
+                    Vector3 faceDir = new Vector3(outDirXZ.x, 0f, outDirXZ.z);
+                    if (faceDir.sqrMagnitude > 0.0004f)
+                        FaceDirectionHorizontal(boss.Root, faceDir.normalized, dt * 8.0f);
+                    else
+                        FaceTowardsHorizontal(boss.Root, destination, dt * 8.0f);
+
+                    float dx = outFeet.x - current.x;
+                    float dz = outFeet.z - current.z;
+                    return (dx * dx + dz * dz) > 1e-6f;
+                }
+            }
+
+            FaceTowardsHorizontal(boss.Root, destination, dt * 6.5f);
+            return false;
         }
 
         private static void FaceTowardsHorizontal(Transform t, Vector3 targetPos, float slerpFactor)
@@ -2866,6 +2981,383 @@ namespace PlanetDiscover.Presentation.Combat
             if (dir.sqrMagnitude < 0.0004f) return;
             Quaternion goal = Quaternion.LookRotation(dir.normalized, Vector3.up);
             t.rotation = Quaternion.Slerp(t.rotation, goal, Mathf.Clamp01(slerpFactor));
+        }
+
+        private static void FaceDirectionHorizontal(Transform t, Vector3 dirXZ, float slerpFactor)
+        {
+            if (t == null) return;
+            dirXZ.y = 0f;
+            if (dirXZ.sqrMagnitude < 0.0004f) return;
+            Quaternion goal = Quaternion.LookRotation(dirXZ.normalized, Vector3.up);
+            t.rotation = Quaternion.Slerp(t.rotation, goal, Mathf.Clamp01(slerpFactor));
+        }
+
+        private static float GetBossAvoidanceRadius(BossRuntime boss)
+        {
+            float r = boss != null ? boss.HitRadius : 1.1f;
+            return Mathf.Clamp(r, BossAvoidanceMinRadius, BossAvoidanceMaxRadius);
+        }
+
+        private Transform GetHeroRootCached()
+        {
+            if (_cachedHeroRoot != null)
+                return _cachedHeroRoot;
+
+            if (Time.unscaledTime >= _nextHeroRootSearchTime)
+            {
+                _nextHeroRootSearchTime = Time.unscaledTime + 1.0f;
+                HeroAnimationController heroAnim = FindFirstObjectByType<HeroAnimationController>();
+                if (heroAnim != null)
+                {
+                    CharacterController cc = heroAnim.GetComponentInParent<CharacterController>();
+                    _cachedHeroRoot = cc != null ? cc.transform : heroAnim.transform;
+                }
+            }
+
+            return _cachedHeroRoot;
+        }
+
+        private float SampleFloorYForAvoidance(float x, float z)
+        {
+            if (!IsFiniteFloat(x) || !IsFiniteFloat(z))
+                return float.NaN;
+            if (_groundSampler == null)
+                return _activeAvoidanceFromPos.y;
+
+            Vector3 sampled = _groundSampler(new Vector3(x, _activeAvoidanceFromPos.y, z));
+            return IsFiniteVec3(sampled) ? sampled.y : float.NaN;
+        }
+
+        private bool IsWalkableForAvoidance(float x, float z)
+        {
+            if (!IsFiniteFloat(x) || !IsFiniteFloat(z))
+                return false;
+
+            return !WouldStackOnOtherBoss(
+                _activeAvoidanceBoss,
+                _activeAvoidanceFromPos,
+                new Vector3(x, _activeAvoidanceFromPos.y, z),
+                _activeAvoidanceRadius);
+        }
+
+        private bool WouldStackOnOtherBoss(BossRuntime self, Vector3 fromPos, Vector3 candidatePos, float selfRadius)
+        {
+            for (int i = 0; i < _bosses.Count; i++)
+            {
+                BossRuntime other = _bosses[i];
+                if (other == null || ReferenceEquals(other, self) || other.Root == null)
+                    continue;
+                if (!other.Alive || other.IsDying || other.IsRespawning)
+                    continue;
+
+                Vector3 otherPos = other.Root.position;
+                float minSep = selfRadius + GetBossAvoidanceRadius(other);
+                float candDist = HorizontalDistance(candidatePos, otherPos);
+                if (candDist >= minSep)
+                    continue;
+
+                // Se ja estiver sobreposto a outro chefe, permite apenas passos que aumentem a separacao.
+                float curDist = HorizontalDistance(fromPos, otherPos);
+                if (curDist < minSep && candDist > curDist + 0.001f)
+                    continue;
+
+                return true;
+            }
+            return false;
+        }
+
+        private bool IsOverlappingAnyOtherBoss(BossRuntime self, Vector3 candidatePos, float selfRadius)
+        {
+            for (int i = 0; i < _bosses.Count; i++)
+            {
+                BossRuntime other = _bosses[i];
+                if (other == null || ReferenceEquals(other, self) || other.Root == null)
+                    continue;
+                if (!other.Alive || other.IsDying || other.IsRespawning)
+                    continue;
+
+                float minSep = selfRadius + GetBossAvoidanceRadius(other);
+                if (HorizontalDistance(candidatePos, other.Root.position) < minSep)
+                    return true;
+            }
+            return false;
+        }
+
+        private Vector3 ComputeOtherBossEscapeDirXZ(BossRuntime self, Vector3 pos, float selfRadius)
+        {
+            Vector3 sum = Vector3.zero;
+            for (int i = 0; i < _bosses.Count; i++)
+            {
+                BossRuntime other = _bosses[i];
+                if (other == null || ReferenceEquals(other, self) || other.Root == null)
+                    continue;
+                if (!other.Alive || other.IsDying || other.IsRespawning)
+                    continue;
+
+                Vector3 otherPos = other.Root.position;
+                float minSep = selfRadius + GetBossAvoidanceRadius(other);
+                float dx = pos.x - otherPos.x;
+                float dz = pos.z - otherPos.z;
+                float distSq = dx * dx + dz * dz;
+                if (distSq >= minSep * minSep)
+                    continue;
+
+                if (distSq > 1e-6f)
+                {
+                    float dist = Mathf.Sqrt(distSq);
+                    float pen = minSep - dist;
+                    sum += new Vector3(dx / dist, 0f, dz / dist) * Mathf.Max(0.1f, pen);
+                }
+                else
+                {
+                    float ang = (i + 1) * 1.15f;
+                    sum += new Vector3(Mathf.Sin(ang), 0f, Mathf.Cos(ang));
+                }
+            }
+
+            return sum.sqrMagnitude > 1e-6f ? sum.normalized : Vector3.zero;
+        }
+
+        private bool IsClearBossPosition(BossRuntime self, Vector3 candidate, float bodyRadius, Transform[] ignore)
+        {
+            if (!IsFiniteVec3(candidate))
+                return false;
+            if (CharacterCollisionSweep.IsBlockedAt(candidate, candidate.y, bodyRadius, BossAvoidanceHeight, BossMaxStepUp, ignore))
+                return false;
+            return !IsOverlappingAnyOtherBoss(self, candidate, bodyRadius);
+        }
+
+        private Vector3 ResolveClearBossPosition(Vector3 rawPos, BossRuntime self, float bodyRadius, Transform selfRoot)
+        {
+            Vector3 grounded = SampleGroundSafe(rawPos);
+            if (!IsFiniteVec3(grounded))
+                return rawPos;
+
+            try
+            {
+                _bossSpawnIgnoreScratch[0] = selfRoot;
+                if (IsClearBossPosition(self, grounded, bodyRadius, _bossSpawnIgnoreScratch))
+                    return grounded;
+
+                Vector3 cur = grounded;
+                for (int step = 0; step < BossOverlapEscapeMaxIterations; step++)
+                {
+                    bool hasEsc = CharacterCollisionSweep.TryGetOverlapEscapeDirectionXZ(
+                        cur, cur.y, out Vector3 escDir, bodyRadius, BossAvoidanceHeight, BossMaxStepUp, _bossSpawnIgnoreScratch);
+                    if (!hasEsc || !IsFiniteVec3(escDir) || escDir.sqrMagnitude <= 1e-6f)
+                        escDir = ComputeOtherBossEscapeDirXZ(self, cur, bodyRadius);
+
+                    escDir.y = 0f;
+                    if (!IsFiniteVec3(escDir) || escDir.sqrMagnitude <= 1e-6f)
+                        break;
+                    escDir.Normalize();
+
+                    Vector3 next = SampleGroundSafe(cur + escDir * BossOverlapEscapeStepMeters);
+                    if (!IsFiniteVec3(next) || Mathf.Abs(next.y - grounded.y) > BossMaxPlacementFloorDelta)
+                        break;
+                    if (HorizontalDistance(cur, next) < 0.05f)
+                        break;
+
+                    cur = next;
+                    if (IsClearBossPosition(self, cur, bodyRadius, _bossSpawnIgnoreScratch))
+                        return cur;
+                }
+
+                if (TryProbeClearRing(
+                        self,
+                        grounded,
+                        grounded.y,
+                        BossClearSpawnRingStepMeters,
+                        BossClearSpawnRingCount,
+                        BossClearSpawnRingStepMeters,
+                        BossClearSpawnAnglesPerRing,
+                        baseAngleRad: 0f,
+                        maxLeashRadius: -1f,
+                        bodyRadius: bodyRadius,
+                        ignore: _bossSpawnIgnoreScratch,
+                        out Vector3 ringPos))
+                {
+                    return ringPos;
+                }
+
+                return grounded;
+            }
+            finally
+            {
+                _bossSpawnIgnoreScratch[0] = null;
+            }
+        }
+
+        private bool TryResolveClearGapCloseLanding(
+            BossRuntime boss,
+            Vector3 preferredLanding,
+            Vector3 heroPos,
+            float maxLeashRadius,
+            out Vector3 safeLanding)
+        {
+            safeLanding = boss != null && boss.Root != null ? boss.Root.position : preferredLanding;
+            if (boss == null || boss.Root == null)
+                return false;
+
+            float bodyRadius = GetBossAvoidanceRadius(boss);
+            try
+            {
+                _bossIgnoreScratch[0] = boss.Root;
+                _bossIgnoreScratch[1] = GetHeroRootCached();
+
+                Vector3 clampedPreferred = SampleGroundSafe(ClampToLeashRadius(preferredLanding, boss.AnchorPos, maxLeashRadius));
+                if (IsFiniteVec3(clampedPreferred)
+                    && IsClearBossPosition(boss, clampedPreferred, bodyRadius, _bossIgnoreScratch))
+                {
+                    safeLanding = clampedPreferred;
+                    return true;
+                }
+
+                if (IsFiniteVec3(clampedPreferred))
+                {
+                    Vector3 cur = clampedPreferred;
+                    for (int step = 0; step < BossOverlapEscapeMaxIterations; step++)
+                    {
+                        bool hasEsc = CharacterCollisionSweep.TryGetOverlapEscapeDirectionXZ(
+                            cur, cur.y, out Vector3 escDir, bodyRadius, BossAvoidanceHeight, BossMaxStepUp, _bossIgnoreScratch);
+                        if (!hasEsc || !IsFiniteVec3(escDir) || escDir.sqrMagnitude <= 1e-6f)
+                            escDir = ComputeOtherBossEscapeDirXZ(boss, cur, bodyRadius);
+
+                        escDir.y = 0f;
+                        if (!IsFiniteVec3(escDir) || escDir.sqrMagnitude <= 1e-6f)
+                            break;
+                        escDir.Normalize();
+
+                        Vector3 nextRaw = ClampToLeashRadius(
+                            cur + escDir * BossOverlapEscapeStepMeters,
+                            boss.AnchorPos,
+                            maxLeashRadius);
+                        Vector3 next = SampleGroundSafe(nextRaw);
+                        if (!IsFiniteVec3(next) || Mathf.Abs(next.y - clampedPreferred.y) > BossMaxPlacementFloorDelta)
+                            break;
+                        if (HorizontalDistance(cur, next) < 0.05f)
+                            break;
+
+                        cur = next;
+                        if (IsClearBossPosition(boss, cur, bodyRadius, _bossIgnoreScratch))
+                        {
+                            safeLanding = cur;
+                            return true;
+                        }
+                    }
+                }
+
+                if (IsFiniteVec3(heroPos))
+                {
+                    Vector3 baseDir = IsFiniteVec3(clampedPreferred) ? (clampedPreferred - heroPos) : (boss.Root.position - heroPos);
+                    baseDir.y = 0f;
+                    float baseAngle = baseDir.sqrMagnitude > 1e-4f
+                        ? Mathf.Atan2(baseDir.x, baseDir.z)
+                        : 0f;
+                    float startRing = Mathf.Max(1.6f, bodyRadius + 0.75f);
+                    if (TryProbeClearRing(
+                            boss,
+                            heroPos,
+                            heroPos.y,
+                            startRing,
+                            ringCount: 3,
+                            ringStep: 1.4f,
+                            anglesPerRing: BossClearSpawnAnglesPerRing,
+                            baseAngleRad: baseAngle,
+                            maxLeashRadius: maxLeashRadius,
+                            bodyRadius: bodyRadius,
+                            ignore: _bossIgnoreScratch,
+                            out Vector3 heroRingPos))
+                    {
+                        safeLanding = heroRingPos;
+                        return true;
+                    }
+                }
+
+                if (IsFiniteVec3(clampedPreferred)
+                    && TryProbeClearRing(
+                        boss,
+                        clampedPreferred,
+                        clampedPreferred.y,
+                        startRadius: 1.2f,
+                        ringCount: 2,
+                        ringStep: 1.2f,
+                        anglesPerRing: BossClearSpawnAnglesPerRing,
+                        baseAngleRad: 0f,
+                        maxLeashRadius: maxLeashRadius,
+                        bodyRadius: bodyRadius,
+                        ignore: _bossIgnoreScratch,
+                        out Vector3 landingRingPos))
+                {
+                    safeLanding = landingRingPos;
+                    return true;
+                }
+
+                return false;
+            }
+            finally
+            {
+                _bossIgnoreScratch[0] = null;
+                _bossIgnoreScratch[1] = null;
+            }
+        }
+
+        private bool TryProbeClearRing(
+            BossRuntime self,
+            Vector3 center,
+            float referenceY,
+            float startRadius,
+            int ringCount,
+            float ringStep,
+            int anglesPerRing,
+            float baseAngleRad,
+            float maxLeashRadius,
+            float bodyRadius,
+            Transform[] ignore,
+            out Vector3 clearPos)
+        {
+            clearPos = center;
+            if (anglesPerRing <= 0 || ringCount <= 0)
+                return false;
+
+            float angleDelta = (Mathf.PI * 2f) / anglesPerRing;
+            for (int ring = 0; ring < ringCount; ring++)
+            {
+                float r = startRadius + ring * ringStep;
+                for (int k = 0; k < anglesPerRing; k++)
+                {
+                    int signedStep = k == 0 ? 0 : ((k & 1) == 1 ? (k + 1) / 2 : -(k / 2));
+                    float ang = baseAngleRad + signedStep * angleDelta;
+                    Vector3 rawCand = new Vector3(
+                        center.x + Mathf.Sin(ang) * r,
+                        referenceY,
+                        center.z + Mathf.Cos(ang) * r);
+                    if (self != null && maxLeashRadius >= 0f)
+                        rawCand = ClampToLeashRadius(rawCand, self.AnchorPos, maxLeashRadius);
+
+                    Vector3 cand = SampleGroundSafe(rawCand);
+                    if (!IsFiniteVec3(cand) || Mathf.Abs(cand.y - referenceY) > BossMaxPlacementFloorDelta)
+                        continue;
+
+                    if (IsClearBossPosition(self, cand, bodyRadius, ignore))
+                    {
+                        clearPos = cand;
+                        return true;
+                    }
+                }
+            }
+
+            return false;
+        }
+
+        private static bool IsFiniteFloat(float value)
+        {
+            return !float.IsNaN(value) && !float.IsInfinity(value);
+        }
+
+        private static bool IsFiniteVec3(Vector3 value)
+        {
+            return IsFiniteFloat(value.x) && IsFiniteFloat(value.y) && IsFiniteFloat(value.z);
         }
 
         private Vector3 SampleGroundSafe(Vector3 rawPos)
@@ -3330,6 +3822,15 @@ namespace PlanetDiscover.Presentation.Combat
             }
             _bosses.Clear();
             _bossById.Clear();
+            _bossDetourSides.Clear();
+            _bossIgnoreScratch[0] = null;
+            _bossIgnoreScratch[1] = null;
+            _bossSpawnIgnoreScratch[0] = null;
+            _activeAvoidanceBoss = null;
+            _cachedHeroRoot = null;
+            _nextHeroRootSearchTime = 0f;
+            _sampleFloorYForAvoidanceFn = null;
+            _isWalkableForAvoidanceFn = null;
             _customAnchorOverrides.Clear();
             _faltandoBossIds.Clear();
             _miniBossIds.Clear();

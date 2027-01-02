@@ -75,6 +75,17 @@ namespace PlanetDiscover.Presentation.VaelMora
         public const float MobVisualSpawnRadius = 96f;
         public const float MobVisualHideRadius = 116f;
         private const int MaxLazyMobVisualsPerFrame = 8;
+        private const float DroneHoverHeight = 2.5f;
+
+        private Transform _activeDroneTransform;
+        private float _activeDroneFromY;
+        private bool _activeDroneBlockHazards;
+        private bool _hasDroneFloorCache;
+        private float _droneFloorCacheX;
+        private float _droneFloorCacheZ;
+        private float _droneFloorCacheY;
+        private System.Func<float, float, bool> _droneAvoidWalkableFn;
+        private System.Func<float, float, float> _droneAvoidSampleFloorFn;
 
         private static int ResolveSpawnDepthBonus(VaelMoraMobSpawn sp)
         {
@@ -429,36 +440,75 @@ namespace PlanetDiscover.Presentation.VaelMora
                     if (m.Label != null && !hideLegacyLabels && !m.Label.gameObject.activeSelf) m.Label.gameObject.SetActive(true);
                 }
 
-                // Ejeção de segurança: se um mob de superfície nasceu ou foi empurrado para dentro de uma raiz/obstáculo, reposiciona imediatamente fora!
-                if (!IsCavernArachnidMob(m.Kind) && m.Kind != VaelMoraMobKind.DroneOrdemCrepuscular)
+                // Ejeção de segurança: se um mob nasceu ou foi empurrado para dentro de uma raiz/obstáculo/parede sólida, reposiciona imediatamente fora!
+                if (!m.IsLeaping && m.DashT <= 0f)
                 {
-                    var mp2 = new VmVec2(mp.x, mp.z);
-                    if (VaelMoraMobObstacles.TryEjectFromObstacles(mp2, m.Body, out var ejected))
+                    if (IsCavernArachnidMob(m.Kind))
                     {
-                        float egy = ProbeGround(new Vector3(ejected.X, mp.y + 1.5f, ejected.Z), out bool ef);
-                        if (ef)
+                        if (TryEjectCavernArachnidIfBlocked(m, mp, out var ejectedCavern))
                         {
-                            mp = new Vector3(ejected.X, egy, ejected.Z);
+                            mp = ejectedCavern;
                             m.T.position = mp;
+                            m.Path = null;
+                        }
+                    }
+                    else if (m.Kind != VaelMoraMobKind.DroneOrdemCrepuscular)
+                    {
+                        var mp2 = new VmVec2(mp.x, mp.z);
+                        bool ejectedApplied = false;
+                        if (VaelMoraMobObstacles.TryEjectFromObstacles(mp2, m.Body, out var ejected))
+                        {
+                            float egy = ProbeMobWalkableGround(m.T, new Vector3(ejected.X, mp.y + 1.5f, ejected.Z), out bool ef);
+                            var ePos = new Vector3(ejected.X, egy, ejected.Z);
+                            if (ef && IsFiniteValue(egy) && !IsMobCapsuleBlockedAt(m, ePos, egy, GetMobCollisionRadius(m)))
+                            {
+                                mp = ePos;
+                                m.T.position = mp;
+                                m.Path = null;
+                                ejectedApplied = true;
+                            }
+                        }
+                        if (!ejectedApplied && TryEjectMobFromSolidOverlap(m, mp, 0.65f, out var ejectedPhys))
+                        {
+                            mp = ejectedPhys;
+                            m.T.position = mp;
+                            m.Path = null;
                         }
                     }
                 }
 
-                // Knockback físico suave (validado contra terreno, raízes e paredes sólidas!)
+                // Knockback físico suave (validado contra terreno, raízes, altar e paredes sólidas!)
                 if (m.Knockback.sqrMagnitude > 0.0001f)
                 {
                     Vector3 push = m.Knockback * Mathf.Min(1f, dt * 10f);
                     m.Knockback -= push;
                     Vector3 np = mp + push;
                     var np2 = new VmVec2(np.x, np.z);
-                    float gy = ProbeGround(np, out bool gf);
-                    bool obstacleBlocked = !IsCavernArachnidMob(m.Kind) && VaelMoraMobObstacles.Blocked(np2, m.Body);
-                    bool wallBlocked = !CombatLineOfSightAndDetour.HasClearBodyStep(mp, np, m.T, Mathf.Clamp(m.Body * 0.5f, 0.25f, 0.7f));
-                    if (gf && gy - mp.y < 1f && !obstacleBlocked && !wallBlocked && !VaelMoraLayout.IsAcidWater(np2) && !VaelMoraLayout.IsChasm(np2))
+                    bool isCavern = IsCavernArachnidMob(m.Kind);
+                    bool isDrone = m.Kind == VaelMoraMobKind.DroneOrdemCrepuscular;
+                    float gy = ProbeMobWalkableGround(m.T, np, out bool gf);
+                    float targetY = isDrone ? gy + DroneHoverHeight : gy;
+                    Vector3 sweepTo = new Vector3(np.x, targetY, np.z);
+                    float colR = GetMobCollisionRadius(m);
+                    float bodyH = isDrone ? MobHeight(m.Kind) : MobNavBodyHeight;
+                    var selfIgnore = RefreshMobSelfIgnore(m.T);
+                    float sweepGroundY = targetY >= mp.y ? mp.y : (mp.y + targetY) * 0.5f;
+                    bool obstacleBlocked = isCavern
+                        ? IsCavernMobBlocked(np2, m.Body)
+                        : VaelMoraMobObstacles.Blocked(np2, m.Body);
+                    bool startedPhysOverlap = isDrone
+                        ? CharacterCollisionSweep.IsBlockedAt(mp, mp.y, colR, bodyH, MobNavMaxStepUp, selfIgnore)
+                        : IsMobCapsuleBlockedAt(m, mp, mp.y, colR);
+                    bool clearLine = CombatLineOfSightAndDetour.HasClearBodyStep(mp, sweepTo, m.T, Mathf.Clamp(m.Body * 0.5f, 0.25f, 0.7f));
+                    bool sweepBlocked = CharacterCollisionSweep.IsMoveBlockedBySolid(mp, sweepTo, sweepGroundY, colR, bodyH, MobNavMaxStepUp, selfIgnore);
+                    bool destBlocked = !startedPhysOverlap && (isDrone
+                        ? CharacterCollisionSweep.IsBlockedAt(sweepTo, targetY, colR, bodyH, MobNavMaxStepUp, selfIgnore)
+                        : IsMobCapsuleBlockedAt(m, sweepTo, targetY, colR));
+                    bool wallBlocked = !clearLine || sweepBlocked || destBlocked;
+                    if (gf && IsFiniteValue(gy) && targetY - mp.y < 1f && !obstacleBlocked && !wallBlocked && !VaelMoraLayout.IsAcidWater(np2) && !VaelMoraLayout.IsChasm(np2))
                     {
-                        np.y = gy;
-                        m.T.position = np;
-                        mp = np;
+                        m.T.position = sweepTo;
+                        mp = sweepTo;
                     }
                     else m.Knockback = Vector3.zero;
                 }
@@ -564,10 +614,7 @@ namespace PlanetDiscover.Presentation.VaelMora
                             var step = to.sqrMagnitude > 0.0001f ? to.normalized * (m.Def.MoveSpeed * mobDt) : Vector3.zero;
                             if (m.Kind == VaelMoraMobKind.DroneOrdemCrepuscular)
                             {
-                                var np = mp + step;
-                                float gy = ProbeGround(np, out bool f);
-                                if (f && gy - mp.y < 1f && CombatLineOfSightAndDetour.HasClearBodyStep(mp, np, m.T))
-                                { np.y = gy + 2.5f; m.T.position = np; }
+                                TryStepDrone(m, mp, step, blockHazards: false);
                             }
                             else
                             {
@@ -591,16 +638,18 @@ namespace PlanetDiscover.Presentation.VaelMora
                             {
                                 if (m.Kind == VaelMoraMobKind.DroneOrdemCrepuscular)
                                 {
-                                    var np = mp + circleStep;
-                                    float gy = ProbeGround(np, out bool f);
-                                    if (f && gy - mp.y < 1f && !VaelMoraLayout.IsAcidWater(new VmVec2(np.x, np.z)) && !VaelMoraLayout.IsChasm(new VmVec2(np.x, np.z)) && CombatLineOfSightAndDetour.HasClearBodyStep(mp, np, m.T))
-                                    { np.y = gy + 2.5f; m.T.position = np; }
+                                    if (!TryStepDrone(m, mp, circleStep, blockHazards: true))
+                                        m.FlankDir = -m.FlankDir;
                                 }
                                 else
                                 {
                                     StepMob(m, mp, circleStep, feet, steer: true);
                                 }
                             }
+                        }
+                        else if (m.Kind == VaelMoraMobKind.DroneOrdemCrepuscular)
+                        {
+                            m.Detouring = false;
                         }
                     }
                     // ataque corpo a corpo telegrafado (bloqueado se houver parede/raiz entre o mob e o herói!)
@@ -643,6 +692,140 @@ namespace PlanetDiscover.Presentation.VaelMora
             TickCavernHazards(dt, feet);
             TickMobDeaths(dt);
             TickCompanionsCombatAi(dt, feet);
+        }
+
+        private bool TryEjectCavernArachnidIfBlocked(SurfaceMob m, Vector3 mp, out Vector3 escapedPos)
+        {
+            escapedPos = mp;
+            if (m == null || m.T == null || !IsFiniteVec3(mp)) return false;
+            var pos2 = new VmVec2(mp.x, mp.z);
+            float r = GetMobCollisionRadius(m);
+            bool physOverlap = IsMobCapsuleBlockedAt(m, mp, mp.y, r);
+            bool coreOverlap = IsCavernMobBlocked(pos2, m.Body) && !VaelMoraLayout.IsAcidWater(pos2);
+            if (!physOverlap && !coreOverlap) return false;
+            if (TryEjectMobFromSolidOverlap(m, mp, 0.65f, out escapedPos)) return true;
+            return TryEjectMobFromSolidOverlap(m, mp, 0.35f, out escapedPos);
+        }
+
+        private bool IsActiveDroneWalkableXZ(float x, float z)
+        {
+            if (_activeDroneTransform == null || !IsFiniteValue(x) || !IsFiniteValue(z)) return false;
+            var p2 = new VmVec2(x, z);
+            if (_activeDroneBlockHazards && (VaelMoraLayout.IsAcidWater(p2) || VaelMoraLayout.IsChasm(p2)))
+                return false;
+            float gy = ProbeMobWalkableGround(_activeDroneTransform, new Vector3(x, _activeDroneFromY - DroneHoverHeight, z), out bool gf);
+            if (!gf || !IsFiniteValue(gy)) return false;
+            float hoverY = gy + DroneHoverHeight;
+            if (hoverY - _activeDroneFromY > MobNavMaxStepUp + 0.05f || hoverY - _activeDroneFromY < -(MobNavMaxStepUp + 0.60f))
+                return false;
+            _hasDroneFloorCache = true;
+            _droneFloorCacheX = x;
+            _droneFloorCacheZ = z;
+            _droneFloorCacheY = hoverY;
+            return true;
+        }
+
+        private float SampleActiveDroneFloorY(float x, float z)
+        {
+            if (_hasDroneFloorCache
+                && Mathf.Abs(x - _droneFloorCacheX) <= 1e-4f
+                && Mathf.Abs(z - _droneFloorCacheZ) <= 1e-4f)
+            {
+                return _droneFloorCacheY;
+            }
+            if (_activeDroneTransform == null || !IsFiniteValue(x) || !IsFiniteValue(z)) return _activeDroneFromY;
+            float gy = ProbeMobWalkableGround(_activeDroneTransform, new Vector3(x, _activeDroneFromY - DroneHoverHeight, z), out bool gf);
+            return (gf && IsFiniteValue(gy)) ? gy + DroneHoverHeight : _activeDroneFromY;
+        }
+
+        private bool TryStepDrone(SurfaceMob m, Vector3 mp, Vector3 stepXZ, bool blockHazards)
+        {
+            if (m == null || m.T == null || !IsFiniteVec3(mp) || !IsFiniteVec3(stepXZ))
+                return false;
+            Vector3 flatStep = Flat(stepXZ);
+            float stepLen = flatStep.magnitude;
+            if (stepLen <= 0.0001f)
+                return false;
+
+            float droneH = MobHeight(m.Kind);
+            float colR = GetMobCollisionRadius(m);
+            var selfIgnore = RefreshMobSelfIgnore(m.T);
+            Vector3 desiredDir = flatStep / stepLen;
+
+            Vector3 np = mp + flatStep;
+            var np2 = new VmVec2(np.x, np.z);
+            bool hazardOk = !blockHazards || (!VaelMoraLayout.IsAcidWater(np2) && !VaelMoraLayout.IsChasm(np2));
+            float gy = ProbeMobWalkableGround(m.T, new Vector3(np.x, np.y - DroneHoverHeight, np.z), out bool f);
+            if (hazardOk && f && IsFiniteValue(gy))
+            {
+                float hoverY = gy + DroneHoverHeight;
+                if (hoverY - mp.y < 1f)
+                {
+                    Vector3 hoverTarget = new Vector3(np.x, hoverY, np.z);
+                    float sweepGroundY = hoverY >= mp.y ? mp.y : (mp.y + hoverY) * 0.5f;
+                    bool clearLine = CombatLineOfSightAndDetour.HasClearBodyStep(mp, hoverTarget, m.T, Mathf.Clamp(colR * 0.8f, 0.25f, 0.65f));
+                    bool moveClear = !CharacterCollisionSweep.IsMoveBlockedBySolid(mp, hoverTarget, sweepGroundY, colR, droneH, MobNavMaxStepUp, selfIgnore);
+                    if (clearLine && moveClear)
+                    {
+                        m.T.position = hoverTarget;
+                        m.Detouring = false;
+                        m.MoveDir = desiredDir;
+                        ClearMobStuck(m.T);
+                        return true;
+                    }
+                }
+            }
+
+            if (_droneAvoidWalkableFn == null) _droneAvoidWalkableFn = IsActiveDroneWalkableXZ;
+            if (_droneAvoidSampleFloorFn == null) _droneAvoidSampleFloorFn = SampleActiveDroneFloorY;
+
+            int side = m.SteerSide != 0 ? m.SteerSide : ((Unity67IdCompat.LegacyInstanceId(m.T) & 1) == 0 ? 1 : -1);
+            _activeDroneTransform = m.T;
+            _activeDroneFromY = mp.y;
+            _activeDroneBlockHazards = blockHazards;
+            _hasDroneFloorCache = false;
+
+            bool avoided;
+            Vector3 candPos;
+            Vector3 candDir;
+            try
+            {
+                avoided = CombatLineOfSightAndDetour.TryComputeObstacleAvoidanceStep(
+                    mp,
+                    desiredDir,
+                    stepLen,
+                    colR,
+                    droneH,
+                    MobNavMaxStepUp,
+                    ref side,
+                    _droneAvoidWalkableFn,
+                    _droneAvoidSampleFloorFn,
+                    out candPos,
+                    out candDir,
+                    selfIgnore);
+            }
+            finally
+            {
+                _activeDroneTransform = null;
+                _hasDroneFloorCache = false;
+            }
+
+            m.SteerSide = side >= 0 ? 1 : -1;
+            if (avoided && IsFiniteVec3(candPos))
+            {
+                m.T.position = candPos;
+                m.Detouring = true;
+                m.MoveDir = candDir.sqrMagnitude > 1e-6f ? candDir : desiredDir;
+                if (Vector3.Distance(Flat(candPos), Flat(mp)) < stepLen * 0.2f)
+                    RegisterMobStuckAndFlipIfNeeded(m);
+                else
+                    ClearMobStuck(m.T);
+                return true;
+            }
+
+            m.Detouring = true;
+            RegisterMobStuckAndFlipIfNeeded(m);
+            return false;
         }
 
         private bool TickSurfaceMobStatuses(SurfaceMob m, float dt)

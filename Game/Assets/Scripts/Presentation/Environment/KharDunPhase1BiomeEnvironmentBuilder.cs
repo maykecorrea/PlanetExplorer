@@ -1697,7 +1697,7 @@ namespace PlanetDiscover.Presentation.Environment
             DriveProp(oasisTrim, 14, "Oasis_Plantas_B", 28.8f, 6.2f, 140f, 2.2f, 0.08f);
             DriveProp(oasisTrim, 14, "Oasis_Plantas_C", 21.5f, 11.2f, 260f, 2.6f, 0.08f);
             DriveProp(oasisTrim, 2,  "Oasis_Entrada", 18.6f, 10.2f, 0f, 3.4f, 0.08f, true, true);
-            DriveProp(oasisTrim, 2,  "Oasis_Norte", 29.6f, 4.2f, 40f, 3.3f, 0.08f, true, true);
+            DriveProp(oasisTrim, 2,  "Oasis_Norte", 30.2f, 4.0f, 40f, 3.3f, 0.08f, true, true);
 
             // -----------------------------------------------------------------
             // 3. JARDIM HOSTIL (21, 18) — Canteiros densos de flora alienigena viva (caminho jogavel livre!)
@@ -1712,7 +1712,7 @@ namespace PlanetDiscover.Presentation.Environment
             // Fonte central com pedras musgosas, lajes rentes ao chao e juncos exuberantes
             DriveProp(jardim, 15, "Jardim_FonteCentral", 21.0f, 18.0f, 15f, 3.8f, 0.14f);
             DriveProp(jardim, 5,  "Jardim_FontePedra_A", 19.6f, 17.0f, 40f, 2.3f, 0.18f);
-            DriveProp(jardim, 5,  "Jardim_FontePedra_B", 22.5f, 18.9f, 210f, 2.2f, 0.18f);
+            DriveProp(jardim, 5,  "Jardim_FontePedra_B", 22.0f, 19.3f, 210f, 2.2f, 0.18f);
             DriveSlabFlush(jardim, 10, "Jardim_Laje_S",  21.0f, 19.8f, 10f, 2.8f, 0.09f);
             DriveSlabFlush(jardim, 11, "Jardim_Laje_N",  21.0f, 16.2f, 95f, 2.6f, 0.09f);
             PlaceGrounded(jardim, "reeds_juncos_01", "Jardim_Reed_1", 19.4f, 18.4f,  25f, Vector3.one * 1.55f, sink: 0.06f, isFoliage: true);
@@ -1736,7 +1736,7 @@ namespace PlanetDiscover.Presentation.Environment
             // Palmeiras vivas emoldurando o jardim (ZERO arvores secas ou de copa rala!)
             PlaceGrounded(jardim, "palm_touceira",            "Jardim_Palm_NW", 16.4f, 14.6f,  40f, Vector3.one * 0.95f, sink: 0.10f, isPalm: true);
             PlaceGrounded(jardim, "palm_tamareira_jovem",     "Jardim_Palm_NE", 25.4f, 15.2f, 170f, Vector3.one * 0.90f, sink: 0.10f, isPalm: true);
-            PlaceGrounded(jardim, "palm_touceira",            "Jardim_Palm_SE", 25.2f, 21.4f, 260f, Vector3.one * 0.92f, sink: 0.10f, isPalm: true);
+            PlaceGrounded(jardim, "palm_touceira",            "Jardim_Palm_SE", 25.6f, 22.1f, 260f, Vector3.one * 0.92f, sink: 0.10f, isPalm: true);
             PlaceGrounded(jardim, "palm_tamareira_jovem",     "Jardim_Palm_SW", 16.4f, 21.8f, 315f, Vector3.one * 0.88f, sink: 0.10f, isPalm: true);
             PlaceGrounded(jardim, "palm_tamareira_inclinada", "Jardim_Palm_N",  21.5f, 13.6f, 120f, Vector3.one * 0.80f, sink: 0.10f, isPalm: true);
             PlaceGrounded(jardim, "palm_touceira",            "Jardim_Palm_W",  15.6f, 18.6f,  55f, Vector3.one * 0.94f, sink: 0.10f, isPalm: true);
@@ -1778,7 +1778,7 @@ namespace PlanetDiscover.Presentation.Environment
             PlaceCliffSafe(esporos, "cliff_namaqualand_02", "Esporos_Cliff_E",  28.2f, 34.0f, 228f, new Vector3(1.50f, 1.35f, 1.45f), sink: 1.0f);
 
             DriveProp(esporos, 15, "Esporos_PocoCentral", 22.8f, 36.8f, 25f, 4.2f, 0.14f);
-            DriveProp(esporos, 14, "Esporos_PocoRaiz_1",  21.3f, 36.4f,  30f, 3.2f, 0.10f);
+            DriveProp(esporos, 14, "Esporos_PocoRaiz_1",  21.9f, 35.7f,  30f, 3.2f, 0.10f);
             DriveProp(esporos, 14, "Esporos_PocoRaiz_2",  24.3f, 37.1f, 195f, 3.1f, 0.10f);
             DriveProp(esporos, 14, "Esporos_PocoRaiz_3",  22.9f, 38.3f, 110f, 2.9f, 0.10f);
             PlaceGrounded(esporos, "reeds_juncos_01", "Esporos_Reed_1", 21.7f, 37.6f,  40f, Vector3.one * 1.35f, sink: 0.06f, isFoliage: true);
@@ -1790,7 +1790,7 @@ namespace PlanetDiscover.Presentation.Environment
                 (24.8f, 31.8f, 145f, 6.4f, 4.2f, 2.4f),
                 (16.6f, 38.2f, 275f, 7.2f, 4.6f, 2.7f),
                 (25.2f, 38.0f, 195f, 6.5f, 4.3f, 2.5f),
-                (21.2f, 30.8f,  65f, 6.0f, 4.0f, 2.3f),
+                (22.4f, 30.4f,  65f, 6.0f, 4.0f, 2.3f),
                 (15.6f, 35.2f, 330f, 5.8f, 3.8f, 2.2f),
             };
             for (int i = 0; i < shroomGroves.Length; i++)
@@ -1808,7 +1808,7 @@ namespace PlanetDiscover.Presentation.Environment
             }
             DriveProp(esporos, 2, "Esporos_Lanterna_N", 19.2f, 31.8f,  20f, 3.5f, 0.08f, true, true);
             DriveProp(esporos, 2, "Esporos_Lanterna_L", 25.0f, 35.2f, 260f, 3.5f, 0.08f, true, true);
-            DriveProp(esporos, 2, "Esporos_Lanterna_S", 20.4f, 38.6f, 160f, 3.5f, 0.08f, true, true);
+            DriveProp(esporos, 2, "Esporos_Lanterna_S", 20.8f, 39.2f, 160f, 3.5f, 0.08f, true, true);
 
             // -----------------------------------------------------------------
             // 5. PINACULOS DE CRISTAL (35, 21) — Formacoes monumentais em anel + chao com lajes rentes e pedras
@@ -1820,7 +1820,7 @@ namespace PlanetDiscover.Presentation.Environment
             PlaceCliffSafe(pinaculos, "cliff_namaqualand_01", "Pinaculos_Cliff_E",  43.8f, 19.2f, 225f, new Vector3(1.60f, 1.45f, 1.50f), sink: 1.1f);
 
             // Altar cerimonial hexagonal + piso de lajes rentes ao chao + pedras agrupadas
-            DriveProp(pinaculos, 16, "Pinaculos_AltarCentral", 35.0f, 20.8f,   0f, 5.2f, 0.14f);
+            DriveProp(pinaculos, 16, "Pinaculos_AltarCentral", 35.0f, 18.8f,   0f, 5.2f, 0.14f);
             DriveSlabFlush(pinaculos, 10, "Pinaculos_Laje_O",  32.8f, 21.0f,  15f, 3.2f, 0.10f);
             DriveSlabFlush(pinaculos, 11, "Pinaculos_Laje_L",  37.2f, 21.0f, 105f, 3.2f, 0.10f);
             DriveSlabFlush(pinaculos, 11, "Pinaculos_Laje_N",  35.0f, 18.8f,  45f, 3.0f, 0.10f);
@@ -1871,13 +1871,13 @@ namespace PlanetDiscover.Presentation.Environment
             BuildStonePatio(ruinas, "Ruinas_Passarela_S",   rcx, rcy + 2.35f, 5.2f, 5.6f, 0f, 0.13f, 0.55f);
 
             // Santuario central: altar cerimonial + bacia sagrada + reliquia
-            DriveProp(ruinas, 16, "Ruinas_AltarCentral", rcx,        rcy - 2.4f,   0f, 4.8f, 0.12f);
+            DriveProp(ruinas, 16, "Ruinas_AltarCentral", rcx,        rcy - 0.6f,   0f, 4.8f, 0.12f);
             DriveProp(ruinas, 15, "Ruinas_BaciaSagrada", rcx + 4.8f, rcy + 1.2f,  15f, 3.8f, 0.16f);
             DriveProp(ruinas, 5,  "Ruinas_BaciaPedra",   rcx + 5.7f, rcy + 0.2f, 120f, 2.2f, 0.18f);
             PlaceByHeight(ruinas, "ruin_vm_serpent_altar", "Ruinas_Reliquia_W", rcx - 3.6f, rcy + 1.2f, 35f, 2.4f, sink: 0.14f);
 
             // Paredes de serpente em ferradura (aprovadas)
-            PlaceByHeight(ruinas, "ruin_vm_serpent_wall_arch",     "Ruinas_ArcoNorte",   rcx,        rcy - 4.3f,   0f, 6.2f, sink: 0.35f);
+            PlaceByHeight(ruinas, "ruin_vm_serpent_wall_arch",     "Ruinas_ArcoNorte",   rcx - 0.5f, rcy - 6.6f,   0f, 6.2f, sink: 0.35f);
             PlaceByHeight(ruinas, "ruin_vm_serpent_wall_tall",     "Ruinas_MuroNW",      rcx - 3.4f, rcy - 4.0f,  18f, 5.6f, sink: 0.35f);
             PlaceByHeight(ruinas, "ruin_vm_serpent_wall_tall",     "Ruinas_MuroNE",      rcx + 3.4f, rcy - 4.0f, -18f, 5.6f, sink: 0.35f);
             PlaceByHeight(ruinas, "ruin_vm_serpent_wall_corner",   "Ruinas_CantoNW",     rcx - 5.2f, rcy - 2.4f,  70f, 5.0f, sink: 0.35f);
@@ -1910,7 +1910,7 @@ namespace PlanetDiscover.Presentation.Environment
             DriveProp(ruinas, 2, "Ruinas_Lanterna_O",  rcx - 2.6f, rcy + 3.6f,  35f, 3.5f, 0.08f, true, true);
             DriveProp(ruinas, 2, "Ruinas_Lanterna_L",  rcx + 2.8f, rcy + 3.6f, 215f, 3.5f, 0.08f, true, true);
             DriveProp(ruinas, 2, "Ruinas_Lanterna_NO", rcx - 2.6f, rcy - 2.8f,  15f, 3.5f, 0.08f, true, true);
-            DriveProp(ruinas, 2, "Ruinas_Lanterna_NL", rcx + 2.8f, rcy - 2.8f, 185f, 3.5f, 0.08f, true, true);
+            DriveProp(ruinas, 2, "Ruinas_Lanterna_NL", rcx + 2.8f, rcy - 0.6f, 185f, 3.5f, 0.08f, true, true);
 
             // -----------------------------------------------------------------
             // 7. BASTIAO QUEBRADO (39, 37) — Portao de pedra quebrado + torres quadradas empilhadas (ZERO drive_prop_01 / ZERO tubos lisos!)

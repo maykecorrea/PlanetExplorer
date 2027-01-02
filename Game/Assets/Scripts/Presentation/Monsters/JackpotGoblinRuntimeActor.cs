@@ -33,16 +33,27 @@ namespace PlanetDiscover.Presentation.Monsters
         private const float MaxStepUp = JackpotGoblinRules.MaxStepUpMeters;
         private const float MaxStepHeightDelta = 1.25f;
         private const float IdleLookAtHeroRangeMeters = 12.0f;
+        private const float StuckDetourThresholdSeconds = 0.25f;
+        private const float StuckDetourFlipIntervalSeconds = 0.45f;
+        private const float StuckEscapePortalThresholdSeconds = 1.6f;
+        private const float StuckPortalRepositionCooldownSeconds = 4.0f;
 
         private static readonly float[] PortalCandidateAnglesDeg =
         {
-            0f, 35f, -35f, 70f, -70f, 110f, -110f, 150f, -150f, 180f
+            0f, 30f, -30f, 60f, -60f, 90f, -90f, 120f, -120f, 150f, -150f, 180f
         };
 
         private static readonly float[] SlideFallbackAnglesDeg =
         {
-            55f, -55f, 90f, -90f, 125f, -125f
+            55f, -55f, 90f, -90f, 125f, -125f, 155f, -155f, 180f
         };
+
+        private static readonly float[] DepenetrationAnglesDeg =
+        {
+            0f, 30f, -30f, 60f, -60f, 90f, -90f
+        };
+
+        private static readonly RaycastHit[] RayHitsBuffer = new RaycastHit[32];
 
         // Chave = Scene (struct comparável por handle em 6.3 e 6.7); não usa scene.handle (SceneHandle no 6.7 não converte para int).
         private static readonly Dictionary<Scene, JackpotGoblinRuntimeActor> ActiveByScene =
@@ -132,6 +143,11 @@ namespace PlanetDiscover.Presentation.Monsters
         private static int _spawnSeq;
         private Func<Vector3, bool> _forbiddenZoneCheck;
         private Transform[] _allyTransforms;
+        private Transform[] _ignoreTransforms = Array.Empty<Transform>();
+        private float _stuckSeconds;
+        private float _nextDetourFlipAt = StuckDetourThresholdSeconds;
+        private int _detourSide = 1;
+        private float _portalRepositionCooldown;
         private bool _urgentNotified;
         private bool _aggroed;
         private Light _beaconLight;
@@ -198,6 +214,11 @@ namespace PlanetDiscover.Presentation.Monsters
             _navCanMove = navCanMove;
             _forbiddenZoneCheck = forbiddenZoneCheck;
             _allyTransforms = allyTransforms;
+            _ignoreTransforms = Array.Empty<Transform>();
+            _stuckSeconds = 0f;
+            _nextDetourFlipAt = StuckDetourThresholdSeconds;
+            _portalRepositionCooldown = 0f;
+            _detourSide = (seq & 1) == 0 ? 1 : -1;
             _toastCallback = toastCallback;
             _isEnglish = isEnglish;
             RemainingSeconds = JackpotGoblinRules.DurationSeconds;
@@ -207,6 +228,12 @@ namespace PlanetDiscover.Presentation.Monsters
 
             float groundY = SampleGround(landingPos, landingPos.y);
             _landingPos = new Vector3(landingPos.x, groundY, landingPos.z);
+            transform.position = _landingPos;
+            if (TryDepenetrateFromSolidOverlap(_landingPos, 0.25f, out Vector3 cleanLanding, out _, out _))
+            {
+                _landingPos = cleanLanding;
+                transform.position = _landingPos;
+            }
 
             Vector3 toHero = heroTransform != null ? (heroTransform.position - _landingPos) : Vector3.forward;
             toHero.y = 0f;
@@ -554,6 +581,7 @@ namespace PlanetDiscover.Presentation.Monsters
             if (_hitFlashTimer > 0f) _hitFlashTimer = Mathf.Max(0f, _hitFlashTimer - dt);
             if (_stumbleTimer > 0f) _stumbleTimer = Mathf.Max(0f, _stumbleTimer - dt);
             if (_hitAnimTimer > 0f) _hitAnimTimer = Mathf.Max(0f, _hitAnimTimer - dt);
+            if (_portalRepositionCooldown > 0f) _portalRepositionCooldown = Mathf.Max(0f, _portalRepositionCooldown - dt);
 
             switch (Phase)
             {
@@ -599,6 +627,11 @@ namespace PlanetDiscover.Presentation.Monsters
             if (t >= 1f)
             {
                 transform.position = _landingPos;
+                if (TryDepenetrateFromSolidOverlap(_landingPos, dt, out Vector3 landedPos, out _, out _))
+                {
+                    _landingPos = landedPos;
+                    transform.position = landedPos;
+                }
                 if (_visualPivot != null)
                 {
                     _visualPivot.localPosition = Vector3.zero;
@@ -690,6 +723,9 @@ namespace PlanetDiscover.Presentation.Monsters
                 Phase = JackpotGoblinPhase.Fleeing;
                 _phaseClock = 0f;
                 _aggroed = true;
+                _stuckSeconds = 0f;
+                _nextDetourFlipAt = StuckDetourThresholdSeconds;
+                _portalRepositionCooldown = 0f;
                 RemainingSeconds = JackpotGoblinRules.DurationSeconds;
                 _urgentNotified = false;
 
@@ -781,6 +817,30 @@ namespace PlanetDiscover.Presentation.Monsters
         private void TickFleeing(float dt)
         {
             Vector3 pos = transform.position;
+            float movedDist = 0f;
+            bool stillOverlapping = false;
+            bool depenetrated = false;
+
+            if (TryDepenetrateFromSolidOverlap(pos, dt, out Vector3 escapedPos, out float escapedDist, out bool fullyCleared))
+            {
+                Vector3 escDir = escapedPos - pos;
+                escDir.y = 0f;
+                pos = escapedPos;
+                transform.position = pos;
+                movedDist += escapedDist;
+                depenetrated = true;
+                stillOverlapping = !fullyCleared;
+                if (escDir.sqrMagnitude > 1e-6f)
+                    _fleeDir = Vector3.Slerp(_fleeDir, escDir.normalized, Mathf.Clamp01(dt * 14f));
+            }
+            else
+            {
+                float curGroundY = SampleGround(pos, pos.y);
+                if (IsFinite(curGroundY) &&
+                    CharacterCollisionSweep.IsBlockedAt(pos, curGroundY, BodyRadius, BodyHeight, MaxStepUp, GetIgnoreTransforms()))
+                    stillOverlapping = true;
+            }
+
             Vector3 threatPos = ResolveNearestThreatPosition(pos);
 
             var best = JackpotGoblinRules.ChooseBestFleeDirection(
@@ -800,18 +860,69 @@ namespace PlanetDiscover.Presentation.Monsters
 
             float targetSpeed = JackpotGoblinRules.FleeSpeedMetersPerSecond * (_stumbleTimer > 0f ? 0.55f : 1.0f);
             float stepDist = targetSpeed * dt;
-            float movedDist = 0f;
+            float slideMovedDist = 0f;
+            bool moved = false;
 
-            if (TryMoveSolidWithSlide(pos, _fleeDir * stepDist, out Vector3 resolved, out movedDist))
+            if (TryMoveSolidWithSlide(pos, _fleeDir * stepDist, out Vector3 resolved, out slideMovedDist))
             {
                 transform.position = resolved;
-                if (movedDist > 0.001f && movedDist < stepDist * 0.6f)
+                movedDist += slideMovedDist;
+                moved = true;
+                if (slideMovedDist > 0.001f && slideMovedDist < stepDist * 0.6f)
                 {
                     Vector3 slideDir = resolved - pos;
                     slideDir.y = 0f;
                     if (slideDir.sqrMagnitude > 1e-6f)
                         _fleeDir = Vector3.Slerp(_fleeDir, slideDir.normalized, Mathf.Clamp01(dt * 14f));
                 }
+            }
+
+            if (moved && !stillOverlapping && slideMovedDist >= stepDist * 0.25f)
+            {
+                _stuckSeconds = 0f;
+                _nextDetourFlipAt = StuckDetourThresholdSeconds;
+            }
+            else if (!moved || stillOverlapping || slideMovedDist < stepDist * 0.15f)
+            {
+                _stuckSeconds += dt;
+                if (_stuckSeconds >= StuckDetourThresholdSeconds)
+                {
+                    if (_stuckSeconds >= _nextDetourFlipAt)
+                    {
+                        _detourSide = _detourSide >= 0 ? -1 : 1;
+                        _nextDetourFlipAt = _stuckSeconds + StuckDetourFlipIntervalSeconds;
+                    }
+
+                    if (!moved && TryRecoverStuckDetourStep(pos, _fleeDir, stepDist, out Vector3 detourPos, out float detourDist, out Vector3 detourDir))
+                    {
+                        transform.position = detourPos;
+                        movedDist += detourDist;
+                        moved = true;
+                        if (detourDir.sqrMagnitude > 1e-6f)
+                            _fleeDir = detourDir;
+                        if (!stillOverlapping && detourDist >= stepDist * 0.5f)
+                            _stuckSeconds = Mathf.Max(0f, _stuckSeconds - dt * 1.2f);
+                    }
+                }
+
+                if (_stuckSeconds >= StuckEscapePortalThresholdSeconds && _portalRepositionCooldown <= 0f)
+                {
+                    if (TryTriggerStuckPortalReposition(transform.position, threatPos))
+                    {
+                        movedDist = Mathf.Max(movedDist, stepDist);
+                        _stuckSeconds = 0f;
+                        _nextDetourFlipAt = StuckDetourThresholdSeconds;
+                        _portalRepositionCooldown = StuckPortalRepositionCooldownSeconds;
+                    }
+                    else
+                    {
+                        _portalRepositionCooldown = 2.0f;
+                    }
+                }
+            }
+            else if (depenetrated)
+            {
+                _stuckSeconds = Mathf.Max(0f, _stuckSeconds - dt);
             }
 
             if (_fleeDir.sqrMagnitude > 0.001f)
@@ -867,7 +978,7 @@ namespace PlanetDiscover.Presentation.Monsters
             if (_navCanMove != null && !_navCanMove(origin, probe)) return false;
             Vector3 rayA = origin + Vector3.up * 0.85f;
             Vector3 rayB = new Vector3(x, origin.y + 0.85f, z);
-            if (CombatLineOfSightAndDetour.SegmentHitsWorldObstacle(rayA, rayB, out _, transform, _heroTransform, endpointTrim: 0.02f))
+            if (SegmentHitsWorldObstacle(rayA, rayB, endpointTrim: 0.02f))
                 return false;
             return true;
         }
@@ -908,7 +1019,7 @@ namespace PlanetDiscover.Presentation.Monsters
             float altLen = desiredDist * 0.85f;
             for (int i = 0; i < SlideFallbackAnglesDeg.Length; i++)
             {
-                Vector3 rotDir = Quaternion.Euler(0f, SlideFallbackAnglesDeg[i], 0f) * dir;
+                Vector3 rotDir = Quaternion.Euler(0f, SlideFallbackAnglesDeg[i] * _detourSide, 0f) * dir;
                 if (TryEvaluateSolidStep(from, rotDir * altLen, out resolved, out movedDist))
                     return true;
             }
@@ -916,15 +1027,171 @@ namespace PlanetDiscover.Presentation.Monsters
             return false;
         }
 
-        private bool TryEvaluateSolidStep(Vector3 from, Vector3 stepDelta, out Vector3 resolved, out float movedDist)
+        private bool TryRecoverStuckDetourStep(
+            Vector3 from,
+            Vector3 forwardDir,
+            float desiredDist,
+            out Vector3 resolved,
+            out float movedDist,
+            out Vector3 chosenDir)
+        {
+            resolved = from;
+            movedDist = 0f;
+            chosenDir = forwardDir;
+            Vector3 baseDir = forwardDir;
+            baseDir.y = 0f;
+            if (!IsFiniteVec3(baseDir) || baseDir.sqrMagnitude < 1e-5f) baseDir = Vector3.forward;
+            baseDir.Normalize();
+            if (desiredDist <= 1e-5f) return false;
+
+            float[] stepScales = { 0.85f, 0.50f };
+            for (int s = 0; s < stepScales.Length; s++)
+            {
+                float altLen = Mathf.Max(0.05f, desiredDist * stepScales[s]);
+                for (int i = 0; i < SlideFallbackAnglesDeg.Length; i++)
+                {
+                    Vector3 rotDir = Quaternion.Euler(0f, SlideFallbackAnglesDeg[i] * _detourSide, 0f) * baseDir;
+                    rotDir.y = 0f;
+                    if (rotDir.sqrMagnitude < 1e-6f) continue;
+                    rotDir.Normalize();
+                    if (TryEvaluateSolidStep(from, rotDir * altLen, out resolved, out movedDist, useExtendedRay: false))
+                    {
+                        chosenDir = rotDir;
+                        return true;
+                    }
+                }
+            }
+
+            return false;
+        }
+
+        private bool TryDepenetrateFromSolidOverlap(
+            Vector3 pos,
+            float dt,
+            out Vector3 escapedPos,
+            out float escapedDist,
+            out bool fullyCleared)
+        {
+            escapedPos = pos;
+            escapedDist = 0f;
+            fullyCleared = true;
+            if (!IsFiniteVec3(pos)) return false;
+
+            float groundY = SampleGround(pos, pos.y);
+            if (!IsFinite(groundY)) return false;
+
+            Transform[] ignore = GetIgnoreTransforms();
+            if (!CharacterCollisionSweep.IsBlockedAt(pos, groundY, BodyRadius, BodyHeight, MaxStepUp, ignore))
+                return false;
+
+            fullyCleared = false;
+            if (!CharacterCollisionSweep.TryGetOverlapEscapeDirectionXZ(
+                pos, groundY, out Vector3 escapeDir, BodyRadius, BodyHeight, MaxStepUp, ignore))
+                return false;
+
+            escapeDir.y = 0f;
+            if (!IsFiniteVec3(escapeDir) || escapeDir.sqrMagnitude < 1e-6f) return false;
+            escapeDir.Normalize();
+
+            float framePush = Mathf.Clamp(JackpotGoblinRules.FleeSpeedMetersPerSecond * Mathf.Max(0.016f, dt), 0.20f, 0.65f);
+            float[] fullExitDists = { framePush, BodyRadius * 0.85f, BodyRadius * 1.25f, BodyRadius * 1.85f };
+
+            // Pass 1: busca saída completa livre de qualquer sobreposição sólida.
+            for (int dIdx = 0; dIdx < fullExitDists.Length; dIdx++)
+            {
+                float dist = fullExitDists[dIdx];
+                for (int i = 0; i < DepenetrationAnglesDeg.Length; i++)
+                {
+                    Vector3 dir = Quaternion.Euler(0f, DepenetrationAnglesDeg[i] * _detourSide, 0f) * escapeDir;
+                    Vector3 cand = new Vector3(pos.x + dir.x * dist, pos.y, pos.z + dir.z * dist);
+                    if (!IsFiniteVec3(cand)) continue;
+                    if (_forbiddenZoneCheck != null && _forbiddenZoneCheck(cand) && !_forbiddenZoneCheck(pos)) continue;
+                    if (!IsWalkableXZ(cand.x, pos.y, cand.z)) continue;
+                    float cgy = SampleGround(cand, pos.y);
+                    if (!IsFinite(cgy) || Mathf.Abs(cgy - pos.y) > MaxStepHeightDelta) continue;
+                    cand.y = cgy;
+                    if (_navCanMove != null && !_navCanMove(pos, cand)) continue;
+                    float sweepGroundY = Mathf.Min(pos.y, cgy);
+                    if (CharacterCollisionSweep.IsMoveBlockedBySolid(pos, cand, sweepGroundY, BodyRadius, BodyHeight, MaxStepUp, ignore))
+                        continue;
+                    if (CharacterCollisionSweep.IsBlockedAt(cand, cgy, BodyRadius, BodyHeight, MaxStepUp, ignore))
+                        continue;
+
+                    escapedPos = cand;
+                    escapedDist = new Vector2(cand.x - pos.x, cand.z - pos.z).magnitude;
+                    fullyCleared = true;
+                    return true;
+                }
+            }
+
+            // Pass 2: se não coube saída total em 1 passo, aceita progresso que reduza a penetração sem entrar em novo sólido.
+            float partialDist = Mathf.Clamp(JackpotGoblinRules.FleeSpeedMetersPerSecond * Mathf.Max(0.016f, dt), 0.15f, 0.45f);
+            for (int i = 0; i < DepenetrationAnglesDeg.Length; i++)
+            {
+                Vector3 dir = Quaternion.Euler(0f, DepenetrationAnglesDeg[i] * _detourSide, 0f) * escapeDir;
+                Vector3 cand = new Vector3(pos.x + dir.x * partialDist, pos.y, pos.z + dir.z * partialDist);
+                if (!IsFiniteVec3(cand)) continue;
+                if (_forbiddenZoneCheck != null && _forbiddenZoneCheck(cand) && !_forbiddenZoneCheck(pos)) continue;
+                if (!IsWalkableXZ(cand.x, pos.y, cand.z)) continue;
+                float cgy = SampleGround(cand, pos.y);
+                if (!IsFinite(cgy) || Mathf.Abs(cgy - pos.y) > MaxStepHeightDelta) continue;
+                cand.y = cgy;
+                if (_navCanMove != null && !_navCanMove(pos, cand)) continue;
+                float sweepGroundY = Mathf.Min(pos.y, cgy);
+                if (CharacterCollisionSweep.IsMoveBlockedBySolid(pos, cand, sweepGroundY, BodyRadius, BodyHeight, MaxStepUp, ignore))
+                    continue;
+
+                escapedPos = cand;
+                escapedDist = new Vector2(cand.x - pos.x, cand.z - pos.z).magnitude;
+                fullyCleared = false;
+                return true;
+            }
+
+            return false;
+        }
+
+        private bool TryTriggerStuckPortalReposition(Vector3 pos, Vector3 threatPos)
+        {
+            Vector3 away = pos - threatPos;
+            away.y = 0f;
+            if (!IsFiniteVec3(away) || away.sqrMagnitude < 0.001f)
+                away = _fleeDir.sqrMagnitude > 0.001f ? _fleeDir : Vector3.forward;
+            away.y = 0f;
+            if (away.sqrMagnitude < 0.001f) away = Vector3.forward;
+            away.Normalize();
+
+            Vector3 dest = FindSafePortalPoint(pos, away, 4.6f, out Vector3 portalDir, out bool foundClear, avoidHeroAndAllies: true);
+            if (!foundClear) return false;
+
+            float dx = dest.x - pos.x;
+            float dz = dest.z - pos.z;
+            if (dx * dx + dz * dz < 0.25f) return false;
+
+            Vector3 arrivalDir = dest - threatPos;
+            arrivalDir.y = 0f;
+            if (!IsFiniteVec3(arrivalDir) || arrivalDir.sqrMagnitude < 0.001f)
+                arrivalDir = portalDir.sqrMagnitude > 0.001f ? portalDir : away;
+            arrivalDir.Normalize();
+
+            GoldenJackpotPortalVfx.Spawn(pos, Quaternion.LookRotation(away, Vector3.up), holdSeconds: 0.90f, scale: 1.08f);
+            GoldenJackpotPortalVfx.Spawn(dest, Quaternion.LookRotation(arrivalDir, Vector3.up), holdSeconds: 0.95f, scale: 1.08f);
+            SfxBus.RaiseChestOpened(dest, super: false);
+
+            transform.position = dest;
+            _fleeDir = arrivalDir;
+            transform.rotation = Quaternion.LookRotation(_fleeDir, Vector3.up);
+            return true;
+        }
+
+        private bool TryEvaluateSolidStep(Vector3 from, Vector3 stepDelta, out Vector3 resolved, out float movedDist, bool useExtendedRay = true)
         {
             resolved = from;
             movedDist = 0f;
             Vector3 to = new Vector3(from.x + stepDelta.x, from.y, from.z + stepDelta.z);
-            if (!CanStepBetween(from, to, checkHeroBody: true))
+            if (!CanStepBetween(from, to, checkHeroBody: true, useExtendedRay: useExtendedRay))
                 return false;
             float gy = SampleGround(to, from.y);
-            if (Mathf.Abs(gy - from.y) > MaxStepHeightDelta)
+            if (!IsFinite(gy) || Mathf.Abs(gy - from.y) > MaxStepHeightDelta)
                 return false;
             to.y = gy;
             resolved = to;
@@ -934,24 +1201,26 @@ namespace PlanetDiscover.Presentation.Monsters
 
         private bool CanOccupyWorldPoint(Vector3 pos, float fallbackY)
         {
+            if (!IsFiniteVec3(pos) || !IsFinite(fallbackY)) return false;
             if (_forbiddenZoneCheck != null && _forbiddenZoneCheck(pos)) return false;
-            if (!IsWalkableXZ(pos.x, pos.z)) return false;
+            if (!IsWalkableXZ(pos.x, fallbackY, pos.z)) return false;
             float gy = SampleGround(pos, fallbackY);
-            if (Mathf.Abs(gy - fallbackY) > MaxStepHeightDelta) return false;
-            return !CharacterCollisionSweep.IsBlockedAt(pos, gy, BodyRadius, BodyHeight, MaxStepUp, transform, _heroTransform);
+            if (!IsFinite(gy) || Mathf.Abs(gy - fallbackY) > MaxStepHeightDelta) return false;
+            return !CharacterCollisionSweep.IsBlockedAt(pos, gy, BodyRadius, BodyHeight, MaxStepUp, GetIgnoreTransforms());
         }
 
-        private bool CanStepBetween(Vector3 from, Vector3 to, bool checkHeroBody)
+        private bool CanStepBetween(Vector3 from, Vector3 to, bool checkHeroBody, bool useExtendedRay = true)
         {
+            if (!IsFiniteVec3(from) || !IsFiniteVec3(to)) return false;
             if (_forbiddenZoneCheck != null && _forbiddenZoneCheck(to) && !_forbiddenZoneCheck(from))
                 return false;
             if (_navCanMove != null && !_navCanMove(from, to)) return false;
-            if (!IsWalkableXZ(to.x, to.z)) return false;
+            if (!IsWalkableXZ(to.x, from.y, to.z)) return false;
             float gy = SampleGround(to, from.y);
-            if (Mathf.Abs(gy - from.y) > MaxStepHeightDelta) return false;
+            if (!IsFinite(gy) || Mathf.Abs(gy - from.y) > MaxStepHeightDelta) return false;
 
             float sweepGroundY = Mathf.Min(from.y, gy);
-            if (CharacterCollisionSweep.IsMoveBlockedBySolid(from, to, sweepGroundY, BodyRadius, BodyHeight, MaxStepUp, transform, _heroTransform))
+            if (CharacterCollisionSweep.IsMoveBlockedBySolid(from, to, sweepGroundY, BodyRadius, BodyHeight, MaxStepUp, GetIgnoreTransforms()))
                 return false;
 
             Vector3 flat = to - from;
@@ -961,8 +1230,9 @@ namespace PlanetDiscover.Presentation.Monsters
             {
                 Vector3 dir = flat / dist;
                 Vector3 rayA = from + Vector3.up * 0.85f;
-                Vector3 rayB = rayA + dir * (dist + BodyRadius);
-                if (CombatLineOfSightAndDetour.SegmentHitsWorldObstacle(rayA, rayB, out _, transform, _heroTransform, endpointTrim: 0.02f))
+                float rayExtra = useExtendedRay ? BodyRadius : 0.08f;
+                Vector3 rayB = rayA + dir * (dist + rayExtra);
+                if (SegmentHitsWorldObstacle(rayA, rayB, endpointTrim: 0.02f))
                     return false;
             }
 
@@ -972,40 +1242,190 @@ namespace PlanetDiscover.Presentation.Monsters
             return true;
         }
 
+        private Transform[] GetIgnoreTransforms()
+        {
+            int allyCount = _allyTransforms != null ? _allyTransforms.Length : 0;
+            int needed = 2 + allyCount;
+            if (_ignoreTransforms == null || _ignoreTransforms.Length != needed)
+                _ignoreTransforms = new Transform[needed];
+            _ignoreTransforms[0] = transform;
+            _ignoreTransforms[1] = _heroTransform;
+            for (int i = 0; i < allyCount; i++)
+                _ignoreTransforms[2 + i] = _allyTransforms[i];
+            return _ignoreTransforms;
+        }
+
+        private bool SegmentHitsWorldObstacle(Vector3 startWorld, Vector3 endWorld, float endpointTrim = 0.02f)
+        {
+            if (!IsFiniteVec3(startWorld) || !IsFiniteVec3(endWorld))
+                return true;
+
+            Vector3 delta = endWorld - startWorld;
+            float dist = delta.magnitude;
+            if (dist <= Mathf.Max(0.05f, endpointTrim * 2f + 0.05f))
+                return false;
+
+            Vector3 dir = delta / dist;
+            Vector3 rayStart = startWorld + dir * endpointTrim;
+            float rayDist = dist - endpointTrim * 2f;
+            if (rayDist <= 0.05f)
+                return false;
+
+            Transform[] ignore = GetIgnoreTransforms();
+            int count = Physics.RaycastNonAlloc(
+                rayStart,
+                dir,
+                RayHitsBuffer,
+                rayDist,
+                CharacterCollisionSweep.ObstacleLayerMask,
+                QueryTriggerInteraction.Ignore);
+
+            int obstacleLayer = SolidWorldPropColliders.ObstacleLayerIndex;
+            for (int i = 0; i < count; i++)
+            {
+                RaycastHit hit = RayHitsBuffer[i];
+                Collider col = hit.collider;
+                if (col == null || !col.enabled || col.isTrigger) continue;
+                if (col is TerrainCollider) continue;
+                if (hit.normal.y > 0.72f) continue;
+
+                Transform tr = col.transform;
+                if (CharacterCollisionSweep.ShouldIgnore(tr, ignore)) continue;
+                if (tr.GetComponentInParent<HeroAnimationController>() != null) continue;
+                if (tr.GetComponentInParent<CharacterController>() != null) continue;
+
+                bool onObstacleLayer = obstacleLayer > 0 && tr.gameObject.layer == obstacleLayer;
+                if (!onObstacleLayer)
+                {
+                    if (SolidWorldPropColliders.IsWalkableGroundCollider(col)) continue;
+                    if (IsGroundWaterOrActorName(tr)) continue;
+                }
+                return true;
+            }
+
+            return false;
+        }
+
+        private static bool IsGroundWaterOrActorName(Transform tr)
+        {
+            string n = tr.name;
+            if (!string.IsNullOrEmpty(n) && (
+                n.IndexOf("Ground", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                n.IndexOf("Terrain", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                n.IndexOf("FloorCollider", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                n.IndexOf("Acid_River", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                n.IndexOf("Water", StringComparison.OrdinalIgnoreCase) >= 0))
+                return true;
+
+            for (Transform cur = tr; cur != null; cur = cur.parent)
+            {
+                string cn = cur.name;
+                if (string.IsNullOrEmpty(cn)) continue;
+                if (cn.StartsWith("Mob_", StringComparison.OrdinalIgnoreCase)
+                    || cn.StartsWith("Enemy_", StringComparison.OrdinalIgnoreCase)
+                    || cn.StartsWith("Monster_", StringComparison.OrdinalIgnoreCase)
+                    || cn.StartsWith("Boss_", StringComparison.OrdinalIgnoreCase)
+                    || cn.StartsWith("StrategicMiniBoss_", StringComparison.OrdinalIgnoreCase)
+                    || cn.StartsWith("PROC_", StringComparison.OrdinalIgnoreCase)
+                    || cn.StartsWith("Serpent_Colossus", StringComparison.OrdinalIgnoreCase)
+                    || cn.StartsWith("PH_GuardiaoDoCristal", StringComparison.OrdinalIgnoreCase)
+                    || cn.StartsWith("PH_Soldado", StringComparison.OrdinalIgnoreCase)
+                    || cn.StartsWith("Soldado_Lanceiro_", StringComparison.OrdinalIgnoreCase)
+                    || cn.StartsWith("Soldado_Mago_", StringComparison.OrdinalIgnoreCase)
+                    || cn.StartsWith("Pet_", StringComparison.OrdinalIgnoreCase)
+                    || cn.StartsWith("FX_", StringComparison.OrdinalIgnoreCase)
+                    || cn.StartsWith("WorldLoot", StringComparison.OrdinalIgnoreCase)
+                    || cn.StartsWith("Hero", StringComparison.OrdinalIgnoreCase)
+                    || (cn.StartsWith("Valerius", StringComparison.OrdinalIgnoreCase)
+                        && !cn.StartsWith("ValeriusPeak", StringComparison.OrdinalIgnoreCase))
+                    || cn.StartsWith("Aurelia", StringComparison.OrdinalIgnoreCase))
+                    return true;
+            }
+            return false;
+        }
+
+        private static bool IsFinite(float value) => !float.IsNaN(value) && !float.IsInfinity(value);
+
+        private static bool IsFiniteVec3(Vector3 v) => IsFinite(v.x) && IsFinite(v.y) && IsFinite(v.z);
+
         private Vector3 FindSafePortalPoint(Vector3 origin, Vector3 preferredDir, float desiredDist, out Vector3 chosenDir)
         {
+            return FindSafePortalPoint(origin, preferredDir, desiredDist, out chosenDir, out _, avoidHeroAndAllies: false);
+        }
+
+        private Vector3 FindSafePortalPoint(
+            Vector3 origin,
+            Vector3 preferredDir,
+            float desiredDist,
+            out Vector3 chosenDir,
+            out bool foundClear,
+            bool avoidHeroAndAllies)
+        {
+            foundClear = false;
             Vector3 baseDir = preferredDir;
             baseDir.y = 0f;
-            if (baseDir.sqrMagnitude < 0.001f) baseDir = Vector3.forward;
+            if (!IsFiniteVec3(baseDir) || baseDir.sqrMagnitude < 0.001f) baseDir = Vector3.forward;
             baseDir.Normalize();
             chosenDir = baseDir;
 
-            float[] dists = { desiredDist, Mathf.Min(desiredDist, 1.4f) };
-            for (int dIdx = 0; dIdx < dists.Length; dIdx++)
+            if (!IsFiniteVec3(origin))
             {
-                float dist = dists[dIdx];
-                for (int i = 0; i < PortalCandidateAnglesDeg.Length; i++)
-                {
-                    Vector3 dir = Quaternion.Euler(0f, PortalCandidateAnglesDeg[i], 0f) * baseDir;
-                    Vector3 cand = origin + dir * dist;
-                    if (_forbiddenZoneCheck != null && _forbiddenZoneCheck(cand)) continue;
-                    if (!IsWalkableXZ(cand.x, cand.z)) continue;
-                    float py = SampleGround(cand, origin.y);
-                    if (Mathf.Abs(py - origin.y) > 1.8f) continue;
-                    cand.y = py;
-                    if (_navCanMove != null && !_navCanMove(origin, cand)) continue;
-                    if (CharacterCollisionSweep.IsBlockedAt(cand, py, BodyRadius, BodyHeight, MaxStepUp, transform, _heroTransform))
-                        continue;
-                    if (!CharacterCollisionSweep.TrySweep(
-                        origin, cand, Mathf.Min(origin.y, py), out _,
-                        BodyRadius, BodyHeight, MaxStepUp, CharacterCollisionSweep.DefaultSkinMeters, transform, _heroTransform))
-                        continue;
+                Debug.LogWarning("[JackpotGoblinRuntimeActor] FindSafePortalPoint received non-finite origin.");
+                return Vector3.zero;
+            }
 
-                    chosenDir = dir;
-                    return cand;
+            Transform[] ignore = GetIgnoreTransforms();
+            float clampedDesired = Mathf.Max(0.8f, desiredDist);
+            float shortDist = Mathf.Min(clampedDesired, 1.4f);
+            float[] dists =
+            {
+                clampedDesired,
+                shortDist,
+                clampedDesired + 1.5f,
+                clampedDesired + 3.2f,
+                clampedDesired + 5.2f,
+                clampedDesired + 7.5f
+            };
+
+            // Pass 1 exige varredura de cápsula livre; Pass 2 cobre origem sobreposta mantendo destino 100% livre.
+            for (int pass = 0; pass < 2; pass++)
+            {
+                bool requireSweep = pass == 0;
+                for (int dIdx = 0; dIdx < dists.Length; dIdx++)
+                {
+                    float dist = dists[dIdx];
+                    if (dIdx == 1 && Mathf.Abs(dist - dists[0]) < 0.05f) continue;
+
+                    for (int i = 0; i < PortalCandidateAnglesDeg.Length; i++)
+                    {
+                        Vector3 dir = Quaternion.Euler(0f, PortalCandidateAnglesDeg[i] * _detourSide, 0f) * baseDir;
+                        Vector3 cand = origin + dir * dist;
+                        if (!IsFiniteVec3(cand)) continue;
+                        if (_forbiddenZoneCheck != null && _forbiddenZoneCheck(cand)) continue;
+                        if (!IsWalkableXZ(cand.x, origin.y, cand.z)) continue;
+                        float py = SampleGround(cand, origin.y);
+                        if (!IsFinite(py) || Mathf.Abs(py - origin.y) > 1.8f) continue;
+                        cand.y = py;
+                        if (_navCanMove != null && !_navCanMove(origin, cand)) continue;
+                        if (avoidHeroAndAllies && IsBlockedByAllyBody(cand, cand, checkPointOnly: true)) continue;
+                        if (CharacterCollisionSweep.IsBlockedAt(cand, py, BodyRadius, BodyHeight, MaxStepUp, ignore))
+                            continue;
+                        if (requireSweep && !CharacterCollisionSweep.TrySweep(
+                            origin, cand, Mathf.Min(origin.y, py), out _,
+                            BodyRadius, BodyHeight, MaxStepUp, CharacterCollisionSweep.DefaultSkinMeters, ignore))
+                            continue;
+
+                        chosenDir = dir;
+                        foundClear = true;
+                        return cand;
+                    }
                 }
             }
 
+            if (avoidHeroAndAllies)
+                return FindSafePortalPoint(origin, preferredDir, desiredDist, out chosenDir, out foundClear, avoidHeroAndAllies: false);
+
+            Debug.LogWarning($"[JackpotGoblinRuntimeActor] FindSafePortalPoint found zero clear spots around {origin} (desiredDist={desiredDist:F2}); falling back to origin.");
             return origin;
         }
 
@@ -1196,10 +1616,11 @@ namespace PlanetDiscover.Presentation.Monsters
                 _walkableCheck);
         }
 
-        private bool IsWalkableXZ(float x, float z)
+        private bool IsWalkableXZ(float x, float y, float z)
         {
+            if (!IsFinite(x) || !IsFinite(y) || !IsFinite(z)) return false;
             if (_walkableCheck == null) return true;
-            return _walkableCheck(new Vector3(x, transform.position.y, z));
+            return _walkableCheck(new Vector3(x, y, z));
         }
 
         private float SampleGround(Vector3 pos, float fallbackY)

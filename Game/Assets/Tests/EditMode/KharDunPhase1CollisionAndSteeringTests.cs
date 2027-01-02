@@ -9,7 +9,8 @@ namespace PlanetDiscover.Tests.EditMode
 {
     /// <summary>
     /// Pure-Core EditMode tests covering Khar-Dun Phase 1 navigation, crowd steering,
-    /// non-zero grid origins, oasis dry-tile anchor math, mini-boss hit radii, and >64-body pinning.
+    /// non-zero grid origins, oasis dry-tile anchor math, mini-boss hit radii, >64-body pinning,
+    /// swept segment anti-tunneling, altar alcove escape, and NaN/Infinity body isolation.
     /// </summary>
     public sealed class KharDunPhase1CollisionAndSteeringTests
     {
@@ -385,6 +386,251 @@ namespace PlanetDiscover.Tests.EditMode
             float sep75_76_pass2 = Distance(bodies[75], dx[75], dz[75], bodies[76], dx[76], dz[76]);
             Assert.GreaterOrEqual(sep75_76_pass2, bodies[75].Radius + bodies[76].Radius - 1e-3f,
                 "100% of separation must transfer to movable actor 76 when actor 75 is pinned.");
+        }
+
+        [Test]
+        public void CharacterBodyConflictRules_SegmentPenetratesBody_BlocksTunnelingAndAllowsExit()
+        {
+            var obstacle = new SolidBodyCircle(0f, 0f, CharacterBodyConflictRules.DefaultEnemyBodyRadius, movable: false, weight: 0f);
+            float moverRadius = CharacterBodyConflictRules.HeroBodyRadius;
+            // Combined radius = 0.44 + 0.45 + 0.004 = 0.894m
+
+            // Fast step / dash straight across the 0.45m obstacle must be blocked even though both endpoints are far outside.
+            Assert.IsTrue(
+                CharacterBodyConflictRules.SegmentPenetratesBody(-3.0f, 0f, 3.0f, 0f, obstacle, moverRadius),
+                "Straight fast segment across a 0.45m obstacle must be flagged as penetrating to prevent tunneling.");
+            Assert.IsFalse(
+                CharacterBodyConflictRules.StepPenetratesBody(-3.0f, 0f, 3.0f, 0f, obstacle.X, obstacle.Z, moverRadius + obstacle.Radius),
+                "Endpoint-only check misses fast tunneling, proving swept segment validation is required.");
+
+            // Diagonal and grazing chords inside combined radius must be blocked.
+            Assert.IsTrue(
+                CharacterBodyConflictRules.SegmentPenetratesBody(-2.0f, -2.0f, 2.0f, 2.0f, obstacle, moverRadius),
+                "Diagonal fast segment through obstacle must be blocked.");
+            Assert.IsTrue(
+                CharacterBodyConflictRules.SegmentPenetratesBody(-3.0f, 0.70f, 3.0f, 0.70f, obstacle, moverRadius),
+                "Grazing chord passing inside combined radius (0.70m < 0.894m) must be blocked.");
+
+            // Clear chord passing outside combined radius and safe approach outside radius must pass.
+            Assert.IsFalse(
+                CharacterBodyConflictRules.SegmentPenetratesBody(-3.0f, 0.95f, 3.0f, 0.95f, obstacle, moverRadius),
+                "Chord staying outside combined radius (0.95m >= 0.894m) must be allowed.");
+            Assert.IsFalse(
+                CharacterBodyConflictRules.SegmentPenetratesBody(-3.0f, 0f, -1.5f, 0f, obstacle, moverRadius),
+                "Approach stopping outside combined radius must be allowed.");
+
+            // Already overlapping: moving strictly outward (both partial and full exit) must be allowed.
+            Assert.IsFalse(
+                CharacterBodyConflictRules.SegmentPenetratesBody(-0.40f, 0f, -1.20f, 0f, obstacle, moverRadius),
+                "Full outward exit from overlap must be allowed.");
+            Assert.IsFalse(
+                CharacterBodyConflictRules.SegmentPenetratesBody(-0.40f, 0f, -0.70f, 0f, obstacle, moverRadius),
+                "Partial outward exit increasing radial distance must be allowed.");
+
+            // Already overlapping: sinking deeper or crossing through the obstacle center to exit must be blocked.
+            Assert.IsTrue(
+                CharacterBodyConflictRules.SegmentPenetratesBody(-0.60f, 0f, -0.25f, 0f, obstacle, moverRadius),
+                "Moving deeper into an existing overlap must be blocked.");
+            Assert.IsTrue(
+                CharacterBodyConflictRules.SegmentPenetratesBody(-0.40f, 0f, 0.80f, 0f, obstacle, moverRadius),
+                "Exiting an overlap by tunneling through the obstacle center must be blocked.");
+
+            // Non-finite inputs must fail closed.
+            Assert.IsTrue(
+                CharacterBodyConflictRules.SegmentPenetratesBody(float.NaN, 0f, 1.0f, 0f, obstacle, moverRadius),
+                "NaN mover coordinate must fail closed.");
+            Assert.IsTrue(
+                CharacterBodyConflictRules.SegmentPenetratesBody(-2.0f, 0f, float.PositiveInfinity, 0f, obstacle, moverRadius),
+                "Infinite destination coordinate must fail closed.");
+            var corruptObstacle = new SolidBodyCircle(float.NaN, 0f, 0.45f, movable: false, weight: 0f);
+            Assert.IsTrue(
+                CharacterBodyConflictRules.SegmentPenetratesBody(-2.0f, 0f, 2.0f, 0f, corruptObstacle, moverRadius),
+                "NaN obstacle coordinate must fail closed.");
+        }
+
+        [Test]
+        public void KharDunCenarioA_TryFindBestEscapePointWorld_EscapesAltarAlcoveWithoutCrossingWalls()
+        {
+            var gridA = KharDunCenarioAGridData.Build();
+            var navA = new WalkGridNavGraph(
+                KharDunCenarioAGridData.Width,
+                KharDunCenarioAGridData.Height,
+                KharDunCenarioAGridData.TileSizeMeters,
+                KharDunCenarioAGridData.HeightStepMeters,
+                (x, y) => gridA.Walkable[x, y],
+                (x, y) => gridA.ElevationSteps[x, y]);
+
+            // Pinaculos de Cristal plateau centered around (35, 21) where Pinaculos_AltarCentral sits north of the center.
+            const int pocketX = 35;
+            const int pocketY = 20;
+            Assert.IsTrue(navA.IsWalkable(pocketX, pocketY), "Alcove center tile (35,20) must be walkable in Cenario A.");
+            Assert.IsTrue(navA.IsWalkable(pocketX, pocketY + 1), "South exit mouth (35,21) must be walkable in Cenario A.");
+            Assert.AreEqual(KharDunBiomeZone.CrystalSpires, gridA.Biomes[pocketX, pocketY]);
+
+            // Surround (35,20) with a 3-sided altar/pedestal alcove (north, west, east + north corner flanks).
+            int[,] alcoveWalls =
+            {
+                { 34, 19 }, { 35, 19 }, { 36, 19 },
+                { 34, 20 },             { 36, 20 }
+            };
+            for (int i = 0; i < alcoveWalls.GetLength(0); i++)
+            {
+                navA.SetPropBlocked(alcoveWalls[i, 0], alcoveWalls[i, 1], true);
+            }
+
+            bool IsAltarWall(float wx, float wz)
+            {
+                if (!navA.WorldToCell(wx, wz, out int cx, out int cy))
+                    return true;
+                for (int i = 0; i < alcoveWalls.GetLength(0); i++)
+                {
+                    if (cx == alcoveWalls[i, 0] && cy == alcoveWalls[i, 1])
+                        return true;
+                }
+                return false;
+            }
+
+            float startX = navA.CellCenterX(pocketX);
+            float startZ = navA.CellCenterZ(pocketY);
+            // Goal sits directly north behind the solid altar wall (worst-case chase direction).
+            float goalX = navA.CellCenterX(pocketX);
+            float goalZ = navA.CellCenterZ(17);
+
+            Assert.IsTrue(
+                EnemyCrowdSteering.TryFindBestEscapePointWorld(
+                    navA,
+                    startX,
+                    startZ,
+                    CharacterBodyConflictRules.HeroBodyRadius,
+                    IsAltarWall,
+                    goalX,
+                    goalZ,
+                    out float escX,
+                    out float escZ),
+                "Agent inside 3-sided Cenario A altar alcove must find a valid escape tile.");
+
+            Assert.IsTrue(IsFinite(escX) && IsFinite(escZ), "Escape coordinates must be finite.");
+            Assert.IsTrue(navA.WorldToCell(escX, escZ, out int ex, out int ey) && navA.IsWalkable(ex, ey),
+                "Escape point must lie on a walkable, unblocked Cenario A tile.");
+            Assert.IsFalse(IsAltarWall(escX, escZ), "Escape point must not land inside an altar wall.");
+            Assert.IsFalse(IsAltarWall((startX + escX) * 0.5f, (startZ + escZ) * 0.5f),
+                "Midpoint of escape segment must not cross an altar wall.");
+            Assert.IsTrue(
+                EnemyCrowdSteering.HasWorldLineOfSight(navA, startX, startZ, escX, escZ, 0f),
+                "Escape path must have clear grid line of sight without stepping through solid walls.");
+            Assert.GreaterOrEqual(ey, pocketY + 1,
+                "Escape from a north/west/east enclosed alcove must exit south through the open mouth (gy >= 21).");
+            Assert.Less(escZ, startZ,
+                "South escape in WalkGridNavGraph coordinates must move toward smaller world Z.");
+
+            // Also verify synthetic non-zero-origin 3-sided pocket with tight corner flanking blocks.
+            var pocket = BuildAsciiGrid(
+                -48f, -16f,
+                "11111",
+                "10001",
+                "10101",
+                "11111",
+                "11111");
+            float synStartX = pocket.CellCenterX(2);
+            float synStartZ = pocket.CellCenterZ(2);
+            float synGoalX = pocket.CellCenterX(2);
+            float synGoalZ = pocket.CellCenterZ(0);
+
+            Assert.IsTrue(
+                EnemyCrowdSteering.TryFindBestEscapePointWorld(
+                    pocket,
+                    synStartX,
+                    synStartZ,
+                    CharacterBodyConflictRules.DefaultEnemyBodyRadius,
+                    null,
+                    synGoalX,
+                    synGoalZ,
+                    out float synEscX,
+                    out float synEscZ),
+                "Synthetic negative-origin alcove must resolve a valid escape point.");
+            Assert.IsTrue(pocket.WorldToCell(synEscX, synEscZ, out int sex, out int sey) && pocket.IsWalkable(sex, sey));
+            Assert.IsTrue(EnemyCrowdSteering.HasWorldLineOfSight(pocket, synStartX, synStartZ, synEscX, synEscZ, 0f));
+            Assert.GreaterOrEqual(sey, 3, "Synthetic alcove escape must leave through the south opening (gy >= 3).");
+        }
+
+        [Test]
+        public void CharacterBodyConflictRules_ComputeMutualSeparationPass_IsolatesNaNAndInfinityBodies()
+        {
+            var corruptWeightNaN = new SolidBodyCircle(20.0f, 0f, CharacterBodyConflictRules.HeroBodyRadius, movable: true, weight: 1.0f);
+            corruptWeightNaN.Weight = float.NaN;
+            var corruptWeightInf = new SolidBodyCircle(40.0f, 0f, CharacterBodyConflictRules.HeroBodyRadius, movable: true, weight: 1.0f);
+            corruptWeightInf.Weight = float.PositiveInfinity;
+
+            var bodies = new List<SolidBodyCircle>
+            {
+                // Corrupt entries sitting right on top of healthy neighbors at (0, 0).
+                new SolidBodyCircle(float.NaN, 0f, 0.45f, movable: true, weight: 1.0f),
+                new SolidBodyCircle(0f, float.PositiveInfinity, 0.45f, movable: true, weight: 1.0f),
+                new SolidBodyCircle(0f, 0f, float.NaN, movable: true, weight: 1.0f),
+                new SolidBodyCircle(0f, 0f, float.PositiveInfinity, movable: true, weight: 1.0f),
+                new SolidBodyCircle(float.NegativeInfinity, float.NaN, 0.45f, movable: false, weight: 0f),
+
+                // Healthy overlapping movable pair right at (0, 0).
+                new SolidBodyCircle(0f, 0f, CharacterBodyConflictRules.HeroBodyRadius, movable: true, weight: 1.0f),
+                new SolidBodyCircle(0.10f, 0f, CharacterBodyConflictRules.DefaultEnemyBodyRadius, movable: true, weight: 1.0f),
+
+                // Healthy pair where movable body has mutated NaN weight vs pinned NPC.
+                corruptWeightNaN,
+                new SolidBodyCircle(20.12f, 0f, CharacterBodyConflictRules.NpcBodyRadius, movable: false, weight: 0f),
+
+                // Healthy movable pair where one body has mutated +Infinity weight.
+                corruptWeightInf,
+                new SolidBodyCircle(40.15f, 0f, CharacterBodyConflictRules.CompanionBodyRadius, movable: true, weight: 1.0f)
+            };
+
+            var dx = new float[bodies.Count];
+            var dz = new float[bodies.Count];
+
+            Assert.IsTrue(
+                CharacterBodyConflictRules.ComputeMutualSeparationPass(bodies, dx, dz, maxPushPerActor: 1.5f, iterations: 4),
+                "Healthy overlapping pairs must still separate when corrupt NaN/Infinity entries are present.");
+
+            for (int i = 0; i < bodies.Count; i++)
+            {
+                Assert.IsTrue(IsFinite(dx[i]) && IsFinite(dz[i]), $"Separation delta at index {i} must remain finite.");
+            }
+
+            // Corrupt entries must remain untouched at zero delta.
+            for (int i = 0; i < 5; i++)
+            {
+                Assert.AreEqual(0f, dx[i], 1e-6f, $"Corrupt entry {i} must produce zero X delta.");
+                Assert.AreEqual(0f, dz[i], 1e-6f, $"Corrupt entry {i} must produce zero Z delta.");
+            }
+
+            // Healthy pair at (0, 0) must achieve full separation without NaN pollution.
+            float sep5_6 = Distance(bodies[5], dx[5], dz[5], bodies[6], dx[6], dz[6]);
+            Assert.GreaterOrEqual(sep5_6, bodies[5].Radius + bodies[6].Radius - 1e-3f,
+                "Healthy overlapping pair (5, 6) must separate cleanly despite corrupt entries at origin.");
+
+            // Pinned NPC at index 8 stays stationary; NaN-weight movable actor 7 absorbs 100% separation cleanly.
+            Assert.AreEqual(0f, dx[8], 1e-6f, "Pinned NPC at index 8 must stay stationary.");
+            Assert.AreEqual(0f, dz[8], 1e-6f, "Pinned NPC at index 8 must stay stationary.");
+            float sep7_8 = Distance(bodies[7], dx[7], dz[7], bodies[8], dx[8], dz[8]);
+            Assert.GreaterOrEqual(sep7_8, bodies[7].Radius + bodies[8].Radius - 1e-3f,
+                "Movable actor with corrupted NaN weight must still separate cleanly from pinned NPC.");
+
+            // +Infinity-weight movable pair (9, 10) must separate cleanly with finite deltas.
+            float sep9_10 = Distance(bodies[9], dx[9], dz[9], bodies[10], dx[10], dz[10]);
+            Assert.GreaterOrEqual(sep9_10, bodies[9].Radius + bodies[10].Radius - 1e-3f,
+                "Movable pair with mutated +Infinity weight must separate cleanly with finite deltas.");
+
+            // Non-finite maxPushPerActor must fall back safely without corrupting healthy outputs.
+            Assert.IsTrue(
+                CharacterBodyConflictRules.ComputeMutualSeparationPass(bodies, dx, dz, maxPushPerActor: float.NaN, iterations: 4));
+            for (int i = 0; i < bodies.Count; i++)
+            {
+                Assert.IsTrue(IsFinite(dx[i]) && IsFinite(dz[i]),
+                    $"Delta at index {i} must remain finite when maxPushPerActor is NaN.");
+            }
+            Assert.GreaterOrEqual(
+                Distance(bodies[5], dx[5], dz[5], bodies[6], dx[6], dz[6]),
+                bodies[5].Radius + bodies[6].Radius - 1e-3f,
+                "Healthy pair must still separate when maxPushPerActor is NaN.");
         }
 
         private static float Distance(SolidBodyCircle a, float adx, float adz, SolidBodyCircle b, float bdx, float bdz)

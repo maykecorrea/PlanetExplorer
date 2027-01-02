@@ -1097,11 +1097,12 @@ namespace PlanetDiscover.Presentation
             float minAcceptable = Mathf.Min(safeFallback, stepAnchorY) - 1.6f;
             float maxAcceptable = stepAnchorY + safeMaxStep;
             float rayLen = Mathf.Max(12f, rayStartY - minAcceptable + 1f);
-            if (!IsFinite(rayStartY) || !IsFinite(rayLen) || rayLen <= 0f)
+            if (!IsFinite(stepAnchorY) || !IsFinite(rayStartY) || !IsFinite(minAcceptable)
+                || !IsFinite(maxAcceptable) || !IsFinite(rayLen) || rayLen <= 0f)
                 return safeFallback;
 
             Vector3 origin = new Vector3(worldPos.x, rayStartY, worldPos.z);
-            var hits = Physics.RaycastAll(origin, Vector3.down, rayLen, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore);
+            var hits = Physics.RaycastAll(origin, Vector3.down, rayLen, CharacterCollisionSweep.ObstacleLayerMask, QueryTriggerInteraction.Ignore);
             if (hits == null || hits.Length == 0)
                 return safeFallback;
 
@@ -1111,8 +1112,10 @@ namespace PlanetDiscover.Presentation
             for (int i = 0; i < hits.Length; i++)
             {
                 var col = hits[i].collider;
-                if (col == null || col.isTrigger) continue;
+                if (col == null || !col.enabled || col.isTrigger) continue;
+                if (CharacterCollisionSweep.IsSolidPropObstacleForGrounding(col)) continue;
                 Transform tr = col.transform;
+                if (tr == null) continue;
                 if (ignoreRootA != null && (tr == ignoreRootA || tr.IsChildOf(ignoreRootA))) continue;
                 if (ignoreRootB != null && (tr == ignoreRootB || tr.IsChildOf(ignoreRootB))) continue;
 
@@ -1132,7 +1135,7 @@ namespace PlanetDiscover.Presentation
                 }
             }
 
-            return found ? bestY : safeFallback;
+            return found && IsFinite(bestY) ? bestY : safeFallback;
         }
 
         /// <summary>
@@ -1147,7 +1150,7 @@ namespace PlanetDiscover.Presentation
             out Vector3 nextPos,
             out float gridGroundY)
         {
-            nextPos = currentPos;
+            nextPos = IsFiniteVec3(currentPos) ? currentPos : Vector3.zero;
             gridGroundY = IsFinite(currentPos.y) ? currentPos.y : 0f;
 
             if (!IsFiniteVec3(currentPos) || !IsFiniteVec3(desiredDelta))
@@ -1155,14 +1158,17 @@ namespace PlanetDiscover.Presentation
 
             if (isWalkable == null)
             {
-                nextPos = currentPos + desiredDelta;
-                gridGroundY = nextPos.y;
+                Vector3 unbounded = currentPos + desiredDelta;
+                if (!IsFiniteVec3(unbounded))
+                    return false;
+                nextPos = unbounded;
+                gridGroundY = unbounded.y;
                 return true;
             }
 
             // 1. Passo completo (dx, dz)
             Vector3 full = currentPos + desiredDelta;
-            if (isWalkable(full, out float yFull) && IsFinite(yFull))
+            if (IsFiniteVec3(full) && isWalkable(full, out float yFull) && IsFinite(yFull))
             {
                 nextPos = full;
                 gridGroundY = yFull;
@@ -1172,11 +1178,13 @@ namespace PlanetDiscover.Presentation
             // 2. Slide apenas no eixo dominante e depois no secundário
             bool tryX = Mathf.Abs(desiredDelta.x) > 0.0001f;
             bool tryZ = Mathf.Abs(desiredDelta.z) > 0.0001f;
+            bool triedX = false;
 
             if (tryX && (!tryZ || Mathf.Abs(desiredDelta.x) >= Mathf.Abs(desiredDelta.z)))
             {
+                triedX = true;
                 Vector3 slideX = currentPos + new Vector3(desiredDelta.x, 0f, 0f);
-                if (isWalkable(slideX, out float yX) && IsFinite(yX))
+                if (IsFiniteVec3(slideX) && isWalkable(slideX, out float yX) && IsFinite(yX))
                 {
                     nextPos = slideX;
                     gridGroundY = yX;
@@ -1187,7 +1195,7 @@ namespace PlanetDiscover.Presentation
             if (tryZ)
             {
                 Vector3 slideZ = currentPos + new Vector3(0f, 0f, desiredDelta.z);
-                if (isWalkable(slideZ, out float yZ) && IsFinite(yZ))
+                if (IsFiniteVec3(slideZ) && isWalkable(slideZ, out float yZ) && IsFinite(yZ))
                 {
                     nextPos = slideZ;
                     gridGroundY = yZ;
@@ -1195,10 +1203,10 @@ namespace PlanetDiscover.Presentation
                 }
             }
 
-            if (tryX)
+            if (tryX && !triedX)
             {
                 Vector3 slideX = currentPos + new Vector3(desiredDelta.x, 0f, 0f);
-                if (isWalkable(slideX, out float yX) && IsFinite(yX))
+                if (IsFiniteVec3(slideX) && isWalkable(slideX, out float yX) && IsFinite(yX))
                 {
                     nextPos = slideX;
                     gridGroundY = yX;
@@ -1218,7 +1226,7 @@ namespace PlanetDiscover.Presentation
                     float rx = (desiredDelta.x * cosA - desiredDelta.z * sinA) * cosA;
                     float rz = (desiredDelta.x * sinA + desiredDelta.z * cosA) * cosA;
                     Vector3 sidestep = currentPos + new Vector3(rx, desiredDelta.y, rz);
-                    if (isWalkable(sidestep, out float ySide) && IsFinite(ySide))
+                    if (IsFiniteVec3(sidestep) && isWalkable(sidestep, out float ySide) && IsFinite(ySide))
                     {
                         nextPos = sidestep;
                         gridGroundY = ySide;

@@ -39,6 +39,10 @@ namespace PlanetDiscover.Presentation.Combat
         private const float MaxCombatLineYDelta = 3.5f;
         private const float ReflectDamageRatio = 0.25f;
         private const int MaxSkillsPerMonster = 6;
+        private const float ObstacleCheckMaxRangeMeters = 85.0f;
+        private const float ObstacleCheckMaxRangeSq = ObstacleCheckMaxRangeMeters * ObstacleCheckMaxRangeMeters;
+        private const float MaxObstacleAvoidStepMeters = 2.5f;
+        private const int SpawnOverlapMaxAttempts = 6;
 
         private static readonly float ConeBreathCosHalfAngle = Mathf.Cos(ConeBreathHalfAngleDeg * Mathf.Deg2Rad);
         private static Mesh _coneTelegraphMesh;
@@ -94,6 +98,11 @@ namespace PlanetDiscover.Presentation.Combat
             public Transform ModelRoot;
             public PlanetaryMonsterAnimationDriver AnimDriver;
             public PlanetaryMotionAgent Agent;
+            public float PrevX;
+            public float PrevY;
+            public float PrevZ;
+            public float PrevFloorY;
+            public int PreferredDetourSide;
             public Color PrimaryColor;
             public Color SecondaryColor;
             public readonly List<ActiveStatusEffect> Statuses = new List<ActiveStatusEffect>(4);
@@ -142,6 +151,14 @@ namespace PlanetDiscover.Presentation.Combat
         private readonly List<PlanetaryMotionAgent> _motionAgents = new List<PlanetaryMotionAgent>(36);
         private readonly List<ActiveDebuffEntry> _activeDebuffs = new List<ActiveDebuffEntry>(6);
         private readonly List<PlanetaryMonsterSkillUxOverlay.PlanetaryDebuffPillData> _debuffSnapshot = new List<PlanetaryMonsterSkillUxOverlay.PlanetaryDebuffPillData>(6);
+        private readonly Transform[] _ignoreScratch = new Transform[2];
+
+        private Func<float, float, bool> _avoidanceWalkableFn;
+        private Func<float, float, float> _avoidanceSampleFloorFn;
+        private float _activeAvoidFromX;
+        private float _activeAvoidFromZ;
+        private float _activeAvoidFromFloorY;
+        private bool _activeAvoidRespectKeepOuts;
 
         private PlanetaryMonsterSkillUxOverlay _uiOverlay;
         private BossPositionalUltimateVfxController _positionalUltVfx;
@@ -194,6 +211,7 @@ namespace PlanetDiscover.Presentation.Combat
             _motionAgents.Clear();
             _activeDebuffs.Clear();
             _debuffSnapshot.Clear();
+            Physics.SyncTransforms();
 
             var spawnRecords = PlanetaryMonsterMovementRules.GenerateInitialMapSpawns(
                 mapId,
@@ -385,7 +403,32 @@ namespace PlanetDiscover.Presentation.Combat
             for (int i = 0; i < _instances.Count; i++)
             {
                 var inst = _instances[i];
-                if (inst == null || !inst.Alive) continue;
+                if (inst == null || !inst.Alive || inst.Agent == null) continue;
+
+                var a = inst.Agent;
+                bool isGroundedPrev = inst.Species != null && inst.Species.LocomotionMode == PlanetaryMonsterLocomotionMode.Grounded;
+                float fallbackX = IsFinite(inst.HomePos.x) ? inst.HomePos.x : (inst.Root != null && IsFinite(inst.Root.position.x) ? inst.Root.position.x : 0f);
+                float fallbackY = IsFinite(inst.HomePos.y) ? inst.HomePos.y : (inst.Root != null && IsFinite(inst.Root.position.y) ? inst.Root.position.y : 0f);
+                float fallbackZ = IsFinite(inst.HomePos.z) ? inst.HomePos.z : (inst.Root != null && IsFinite(inst.Root.position.z) ? inst.Root.position.z : 0f);
+
+                if (!IsFinite(a.X) || !IsFinite(a.Z) || !IsFinite(a.FloorY))
+                {
+                    a.X = fallbackX;
+                    a.Z = fallbackZ;
+                    a.FloorY = fallbackY;
+                    a.Y = isGroundedPrev ? fallbackY : fallbackY + Mathf.Max(0f, a.HoverHeight);
+                    a.Vx = 0f;
+                    a.Vz = 0f;
+                }
+                else if (!IsFinite(a.Y))
+                {
+                    a.Y = isGroundedPrev ? a.FloorY : a.FloorY + Mathf.Max(0f, a.HoverHeight);
+                }
+
+                inst.PrevX = a.X;
+                inst.PrevY = a.Y;
+                inst.PrevZ = a.Z;
+                inst.PrevFloorY = a.FloorY;
 
                 PlanetaryMonsterMovementRules.StepPlanetaryLocomotion(
                     _motionAgents,
@@ -412,16 +455,23 @@ namespace PlanetDiscover.Presentation.Combat
             // Impede que um segundo monstro inicie telegrafo no mesmo frame em que outro encerrou/cancelou.
             bool telegraphSlotOccupiedThisFrame = activeTelegraphIndex >= 0;
 
-            // 3. Sincroniza Transform, executa IA de ataque/skills e anima clipes
+            // 3. Colisao fisica contra props 3D, sincroniza Transform, executa IA de ataque/skills e anima clipes
             for (int i = 0; i < _instances.Count; i++)
             {
                 var inst = _instances[i];
-                if (inst == null || !inst.Alive || inst.Root == null) continue;
+                if (inst == null || !inst.Alive || inst.Root == null || inst.Agent == null) continue;
 
                 var a = inst.Agent;
                 bool isGrounded = inst.Species.LocomotionMode == PlanetaryMonsterLocomotionMode.Grounded;
+                EnforcePhysicsObstacleCollision(inst, i, dt, heroPos, heroTransform, isGrounded);
+
+                if (!IsFinite(a.YawRad)) a.YawRad = 0f;
+                if (!IsFinite(a.RollDeg)) a.RollDeg = 0f;
+                if (!IsFinite(a.Vx) || !IsFinite(a.Vz)) { a.Vx = 0f; a.Vz = 0f; }
+
                 float worldY = isGrounded ? a.FloorY : a.Y;
-                inst.Root.position = new Vector3(a.X, worldY, a.Z);
+                if (IsFinite(a.X) && IsFinite(worldY) && IsFinite(a.Z))
+                    inst.Root.position = new Vector3(a.X, worldY, a.Z);
 
                 if (inst.CastingSkillIndex >= 0)
                 {
@@ -653,6 +703,12 @@ namespace PlanetDiscover.Presentation.Combat
             _motionAgents.Clear();
             _activeDebuffs.Clear();
             _debuffSnapshot.Clear();
+            _ignoreScratch[0] = null;
+            _ignoreScratch[1] = null;
+            _activeAvoidFromX = 0f;
+            _activeAvoidFromZ = 0f;
+            _activeAvoidFromFloorY = 0f;
+            _activeAvoidRespectKeepOuts = false;
 
             HideAndDisposeOverlay();
             DisposePositionalUltVfx();
@@ -757,9 +813,25 @@ namespace PlanetDiscover.Presentation.Combat
             var rootGo = new GameObject($"PM_{species.SpeciesId}_{rec.InstanceIndex:00}");
             rootGo.transform.SetParent(_rosterRoot, false);
             bool isGrounded = species.LocomotionMode == PlanetaryMonsterLocomotionMode.Grounded;
-            float spawnY = isGrounded ? rec.FloorY : rec.Y;
-            Quaternion spawnRot = Quaternion.Euler(0f, rec.YawRad * Mathf.Rad2Deg, 0f);
-            rootGo.transform.position = new Vector3(rec.X, spawnY, rec.Z);
+            float spawnX = IsFinite(rec.X) ? rec.X : 0f;
+            float spawnZ = IsFinite(rec.Z) ? rec.Z : 0f;
+            float spawnFloorY = IsFinite(rec.FloorY) ? rec.FloorY : 0f;
+            float origRecFloorY = spawnFloorY;
+            float rawRecY = IsFinite(rec.Y) ? rec.Y : spawnFloorY;
+            ResolveSpawnOverlap(
+                species,
+                isGrounded,
+                heroTransform: _combatHost != null ? _combatHost.HeroTransform : null,
+                ignoreSelf: rootGo.transform,
+                ref spawnX,
+                ref spawnFloorY,
+                ref spawnZ,
+                respectKeepOuts: true);
+            float spawnY = isGrounded ? spawnFloorY : rawRecY + (spawnFloorY - origRecFloorY);
+            if (!IsFinite(spawnY)) spawnY = spawnFloorY;
+            float spawnYawRad = IsFinite(rec.YawRad) ? rec.YawRad : 0f;
+            Quaternion spawnRot = Quaternion.Euler(0f, spawnYawRad * Mathf.Rad2Deg, 0f);
+            rootGo.transform.position = new Vector3(spawnX, spawnY, spawnZ);
             rootGo.transform.rotation = Quaternion.identity;
 
             Transform modelRoot = BuildVisualModel(species, rootGo.transform, primary, secondary, normalize: false);
@@ -797,7 +869,7 @@ namespace PlanetDiscover.Presentation.Combat
 
             PlanetaryMonsterVfxFactory.SpawnEmergenceRing(
                 _rosterRoot,
-                new Vector3(rec.X, rec.FloorY, rec.Z),
+                new Vector3(spawnX, spawnFloorY, spawnZ),
                 Mathf.Max(1.8f, species.HitRadiusMeters * 1.55f),
                 primary);
 
@@ -808,16 +880,16 @@ namespace PlanetDiscover.Presentation.Combat
 
             var agent = new PlanetaryMotionAgent
             {
-                X = rec.X,
+                X = spawnX,
                 Y = spawnY,
-                Z = rec.Z,
-                FloorY = rec.FloorY,
-                YawRad = rec.YawRad,
+                Z = spawnZ,
+                FloorY = spawnFloorY,
+                YawRad = spawnYawRad,
                 RollDeg = 0f,
-                AnchorX = rec.AnchorX,
-                AnchorZ = rec.AnchorZ,
-                WanderTargetX = rec.X,
-                WanderTargetZ = rec.Z,
+                AnchorX = IsFinite(rec.AnchorX) ? rec.AnchorX : spawnX,
+                AnchorZ = IsFinite(rec.AnchorZ) ? rec.AnchorZ : spawnZ,
+                WanderTargetX = spawnX,
+                WanderTargetZ = spawnZ,
                 WanderTimerSec = 1.5f + NextFloat01() * 4.0f,
                 IdlePauseSec = NextFloat01() * 1.8f,
                 SeparationRadius = Mathf.Max(2.0f, species.SeparationRadiusMeters),
@@ -846,11 +918,16 @@ namespace PlanetDiscover.Presentation.Combat
                 Alive = true,
                 PhaseOffset = globalIndex * 0.73f,
                 AttackCooldown = 0.8f + NextFloat01() * 0.9f,
-                HomePos = new Vector3(rec.X, spawnY, rec.Z),
+                HomePos = new Vector3(spawnX, spawnY, spawnZ),
                 Root = rootGo.transform,
                 ModelRoot = modelRoot,
                 AnimDriver = driver,
                 Agent = agent,
+                PrevX = spawnX,
+                PrevY = spawnY,
+                PrevZ = spawnZ,
+                PrevFloorY = spawnFloorY,
+                PreferredDetourSide = (globalIndex & 1) == 0 ? 1 : -1,
                 PrimaryColor = primary,
                 SecondaryColor = secondary
             };
@@ -1560,7 +1637,22 @@ namespace PlanetDiscover.Presentation.Combat
                 inst.SkillCooldowns[s] = 1.5f + s * 2.0f;
 
             bool isGrounded = inst.Species.LocomotionMode == PlanetaryMonsterLocomotionMode.Grounded;
-            float spawnY = isGrounded ? outFloorY : outY;
+            if (!IsFinite(outX)) outX = IsFinite(inst.HomePos.x) ? inst.HomePos.x : 0f;
+            if (!IsFinite(outZ)) outZ = IsFinite(inst.HomePos.z) ? inst.HomePos.z : 0f;
+            if (!IsFinite(outFloorY)) outFloorY = IsFinite(inst.HomePos.y) ? inst.HomePos.y : 0f;
+            if (!IsFinite(outY)) outY = isGrounded ? outFloorY : outFloorY + Mathf.Max(0f, inst.Species.HoverHeightMeters);
+            float origOutFloorY = outFloorY;
+            ResolveSpawnOverlap(
+                inst.Species,
+                isGrounded,
+                heroTransform: _combatHost != null ? _combatHost.HeroTransform : null,
+                ignoreSelf: inst.Root,
+                ref outX,
+                ref outFloorY,
+                ref outZ,
+                respectKeepOuts: true);
+            float spawnY = isGrounded ? outFloorY : outY + (outFloorY - origOutFloorY);
+            if (!IsFinite(spawnY)) spawnY = outFloorY;
             float spawnYawRad = NextFloat01() * Mathf.PI * 2f;
             inst.HomePos = new Vector3(outX, spawnY, outZ);
             inst.Agent.X = outX;
@@ -1578,10 +1670,16 @@ namespace PlanetDiscover.Presentation.Combat
             inst.Agent.Alive = true;
             inst.Agent.Casting = false;
             inst.Agent.Defending = false;
+            inst.PrevX = outX;
+            inst.PrevY = spawnY;
+            inst.PrevZ = outZ;
+            inst.PrevFloorY = outFloorY;
+            inst.PreferredDetourSide = (inst.InstanceIndex & 1) == 0 ? 1 : -1;
 
             if (inst.Root != null)
             {
-                inst.Root.position = inst.HomePos;
+                if (IsFinite(inst.HomePos.x) && IsFinite(inst.HomePos.y) && IsFinite(inst.HomePos.z))
+                    inst.Root.position = inst.HomePos;
                 inst.Root.rotation = Quaternion.Euler(0f, spawnYawRad * Mathf.Rad2Deg, 0f);
                 inst.Root.gameObject.SetActive(true);
             }
@@ -1609,17 +1707,53 @@ namespace PlanetDiscover.Presentation.Combat
             int skillCount = GetSkillCount(inst.Species);
             for (int s = 0; s < skillCount; s++)
                 inst.SkillCooldowns[s] = 1.5f + s * 1.8f;
+
+            bool isGrounded = inst.Species == null || inst.Species.LocomotionMode == PlanetaryMonsterLocomotionMode.Grounded;
+            float resetX = IsFinite(inst.HomePos.x) ? inst.HomePos.x : 0f;
+            float resetY = IsFinite(inst.HomePos.y) ? inst.HomePos.y : 0f;
+            float resetZ = IsFinite(inst.HomePos.z) ? inst.HomePos.z : 0f;
+            float resetFloorY = isGrounded
+                ? resetY
+                : resetY - (inst.Species != null ? Mathf.Max(0f, inst.Species.HoverHeightMeters) : 0f);
+            if (_sampleFloor != null)
+            {
+                float sampledY = _sampleFloor(resetX, resetZ, out bool floorOk);
+                if (floorOk && IsFinite(sampledY))
+                    resetFloorY = sampledY;
+            }
+            float origResetFloorY = resetFloorY;
+            ResolveSpawnOverlap(
+                inst.Species,
+                isGrounded,
+                heroTransform: _combatHost != null ? _combatHost.HeroTransform : null,
+                ignoreSelf: inst.Root,
+                ref resetX,
+                ref resetFloorY,
+                ref resetZ,
+                respectKeepOuts: true);
+            if (isGrounded)
+                resetY = resetFloorY;
+            else
+                resetY += resetFloorY - origResetFloorY;
+            if (!IsFinite(resetY)) resetY = resetFloorY;
+
+            inst.HomePos = new Vector3(resetX, resetY, resetZ);
             if (inst.Agent != null)
             {
-                inst.Agent.X = inst.HomePos.x;
-                inst.Agent.Y = inst.HomePos.y;
-                inst.Agent.Z = inst.HomePos.z;
+                inst.Agent.X = resetX;
+                inst.Agent.Y = resetY;
+                inst.Agent.Z = resetZ;
+                inst.Agent.FloorY = resetFloorY;
                 inst.Agent.Vx = 0f;
                 inst.Agent.Vz = 0f;
                 inst.Agent.Casting = false;
                 inst.Agent.Defending = false;
             }
-            if (inst.Root != null)
+            inst.PrevX = resetX;
+            inst.PrevY = resetY;
+            inst.PrevZ = resetZ;
+            inst.PrevFloorY = resetFloorY;
+            if (inst.Root != null && IsFinite(resetX) && IsFinite(resetY) && IsFinite(resetZ))
                 inst.Root.position = inst.HomePos;
             inst.AnimDriver?.ResetAfterRespawn();
         }
@@ -2151,6 +2285,391 @@ namespace PlanetDiscover.Presentation.Combat
                 return false;
 
             return CombatLineOfSightAndDetour.HasCombatLineOfSight(fromPos, toPos, ignoreA, ignoreB);
+        }
+
+        private void EnforcePhysicsObstacleCollision(
+            PlanetaryMonsterInstance inst,
+            int instanceIndex,
+            float dt,
+            Vector3 heroPos,
+            Transform heroTransform,
+            bool isGrounded)
+        {
+            var a = inst.Agent;
+            if (a == null) return;
+
+            float prevX = IsFinite(inst.PrevX) ? inst.PrevX : (IsFinite(inst.HomePos.x) ? inst.HomePos.x : 0f);
+            float prevZ = IsFinite(inst.PrevZ) ? inst.PrevZ : (IsFinite(inst.HomePos.z) ? inst.HomePos.z : 0f);
+            float prevFloorY = IsFinite(inst.PrevFloorY) ? inst.PrevFloorY : (IsFinite(inst.HomePos.y) ? inst.HomePos.y : 0f);
+            float hoverOffset = isGrounded
+                ? 0f
+                : (IsFinite(a.Y) && IsFinite(a.FloorY)
+                    ? a.Y - a.FloorY
+                    : (IsFinite(inst.PrevY) ? inst.PrevY - prevFloorY : Mathf.Max(0f, a.HoverHeight)));
+            if (!IsFinite(hoverOffset))
+                hoverOffset = Mathf.Max(0f, a.HoverHeight);
+
+            if (!IsFinite(a.X) || !IsFinite(a.Z) || !IsFinite(a.FloorY))
+            {
+                a.X = prevX;
+                a.Z = prevZ;
+                a.FloorY = prevFloorY;
+                a.Y = isGrounded ? prevFloorY : prevFloorY + hoverOffset;
+                a.Vx = 0f;
+                a.Vz = 0f;
+                return;
+            }
+
+            if (!IsFinite(a.Y))
+                a.Y = isGrounded ? a.FloorY : a.FloorY + hoverOffset;
+
+            if (!IsFinite(a.Vx) || !IsFinite(a.Vz))
+            {
+                a.Vx = 0f;
+                a.Vz = 0f;
+            }
+
+            // Throttling por distancia: monstros muito longe do heroi pulam sweeps caros de Fisica.
+            float heroDx = a.X - heroPos.x;
+            float heroDz = a.Z - heroPos.z;
+            if (heroDx * heroDx + heroDz * heroDz > ObstacleCheckMaxRangeSq)
+                return;
+
+            if (_avoidanceWalkableFn == null) _avoidanceWalkableFn = IsWalkableAvoidanceCandidate;
+            if (_avoidanceSampleFloorFn == null) _avoidanceSampleFloorFn = SampleAvoidanceFloorY;
+
+            float bodyRadius = ResolveBodyRadius(inst.Species);
+            float bodyHeight = ResolveBodyHeight(inst.Species);
+            float maxStepUp = ResolveMaxStepUp(inst.Species, isGrounded);
+
+            Vector3 prevFeet = new Vector3(prevX, prevFloorY, prevZ);
+            Vector3 desiredFeet = new Vector3(a.X, a.FloorY, a.Z);
+            float dx = a.X - prevX;
+            float dz = a.Z - prevZ;
+            float stepDist = Mathf.Sqrt(dx * dx + dz * dz);
+
+            // Ignora _rosterRoot inteiro para nao colidir com CapsuleColliders de clique de outros monstros nem VFX.
+            _ignoreScratch[0] = _rosterRoot != null ? _rosterRoot : inst.Root;
+            _ignoreScratch[1] = heroTransform;
+            try
+            {
+                if (stepDist <= 1e-4f)
+                {
+                    if (CharacterCollisionSweep.IsBlockedAt(prevFeet, prevFloorY, bodyRadius, bodyHeight, maxStepUp, _ignoreScratch))
+                    {
+                        TryResolveStationaryOverlap(
+                            inst, instanceIndex, prevFeet, dt, bodyRadius, bodyHeight, maxStepUp, isGrounded, hoverOffset);
+                    }
+                    return;
+                }
+
+                float sweepGroundY = Mathf.Abs(a.FloorY - prevFloorY) <= 0.08f
+                    ? a.FloorY
+                    : (a.FloorY > prevFloorY ? prevFloorY : (prevFloorY + a.FloorY) * 0.5f);
+
+                bool blocked = CharacterCollisionSweep.IsMoveBlockedBySolid(
+                    prevFeet, desiredFeet, sweepGroundY, bodyRadius, bodyHeight, maxStepUp, _ignoreScratch);
+
+                if (!blocked && CharacterCollisionSweep.IsBlockedAt(
+                        desiredFeet, a.FloorY, bodyRadius, bodyHeight, maxStepUp, _ignoreScratch))
+                {
+                    // Se a origem ja estava sobreposta e IsMoveBlockedBySolid liberou o passo, permite o escape.
+                    if (!CharacterCollisionSweep.IsBlockedAt(
+                            prevFeet, prevFloorY, bodyRadius, bodyHeight, maxStepUp, _ignoreScratch))
+                    {
+                        blocked = true;
+                    }
+                }
+
+                if (!blocked)
+                    return;
+
+                int prefSide = inst.PreferredDetourSide != 0
+                    ? inst.PreferredDetourSide
+                    : ((instanceIndex & 1) == 0 ? 1 : -1);
+                Vector3 desiredDirXZ = new Vector3(dx / stepDist, 0f, dz / stepDist);
+                float clampedStep = Mathf.Min(stepDist, MaxObstacleAvoidStepMeters);
+
+                _activeAvoidFromX = prevX;
+                _activeAvoidFromZ = prevZ;
+                _activeAvoidFromFloorY = prevFloorY;
+                _activeAvoidRespectKeepOuts = !inst.InCombat;
+
+                bool avoided = CombatLineOfSightAndDetour.TryComputeObstacleAvoidanceStep(
+                    prevFeet,
+                    desiredDirXZ,
+                    clampedStep,
+                    bodyRadius,
+                    bodyHeight,
+                    maxStepUp,
+                    ref prefSide,
+                    _avoidanceWalkableFn,
+                    _avoidanceSampleFloorFn,
+                    out Vector3 outFeet,
+                    out Vector3 outDirXZ,
+                    _ignoreScratch);
+
+                inst.PreferredDetourSide = prefSide >= 0 ? 1 : -1;
+
+                if (avoided && IsFinite(outFeet.x) && IsFinite(outFeet.y) && IsFinite(outFeet.z))
+                {
+                    a.X = outFeet.x;
+                    a.Z = outFeet.z;
+                    a.FloorY = outFeet.y;
+                    a.Y = isGrounded ? outFeet.y : outFeet.y + hoverOffset;
+
+                    float speed = Mathf.Sqrt(a.Vx * a.Vx + a.Vz * a.Vz);
+                    if (speed > 0.05f && outDirXZ.sqrMagnitude > 1e-4f
+                        && IsFinite(outDirXZ.x) && IsFinite(outDirXZ.z))
+                    {
+                        Vector3 dirNorm = new Vector3(outDirXZ.x, 0f, outDirXZ.z).normalized;
+                        float steerSpeed = Mathf.Min(speed * 0.85f, Mathf.Max(0.5f, a.MoveSpeed));
+                        a.Vx = dirNorm.x * steerSpeed;
+                        a.Vz = dirNorm.z * steerSpeed;
+                        if (!a.Casting && inst.CastingSkillIndex < 0 && !a.Defending)
+                            a.YawRad = Mathf.Atan2(dirNorm.x, dirNorm.z);
+                    }
+                }
+                else
+                {
+                    a.X = prevX;
+                    a.Z = prevZ;
+                    a.FloorY = prevFloorY;
+                    a.Y = isGrounded ? prevFloorY : prevFloorY + hoverOffset;
+                    a.Vx *= 0.25f;
+                    a.Vz *= 0.25f;
+                    if (a.Vx * a.Vx + a.Vz * a.Vz < 0.0025f)
+                    {
+                        a.Vx = 0f;
+                        a.Vz = 0f;
+                    }
+                }
+
+                if (instanceIndex >= 0 && instanceIndex < _motionAgents.Count && !ReferenceEquals(_motionAgents[instanceIndex], a))
+                    _motionAgents[instanceIndex] = a;
+            }
+            finally
+            {
+                _ignoreScratch[0] = null;
+                _ignoreScratch[1] = null;
+                _activeAvoidFromX = 0f;
+                _activeAvoidFromZ = 0f;
+                _activeAvoidFromFloorY = 0f;
+                _activeAvoidRespectKeepOuts = false;
+            }
+        }
+
+        private void TryResolveStationaryOverlap(
+            PlanetaryMonsterInstance inst,
+            int instanceIndex,
+            Vector3 prevFeet,
+            float dt,
+            float bodyRadius,
+            float bodyHeight,
+            float maxStepUp,
+            bool isGrounded,
+            float hoverOffset)
+        {
+            if (dt <= 0f) return;
+            var a = inst.Agent;
+            if (!CharacterCollisionSweep.TryGetOverlapEscapeDirectionXZ(
+                    prevFeet, prevFeet.y, out Vector3 escDir, bodyRadius, bodyHeight, maxStepUp, _ignoreScratch))
+                return;
+
+            if (!IsFinite(escDir.x) || !IsFinite(escDir.z)) return;
+            escDir.y = 0f;
+            float escSq = escDir.sqrMagnitude;
+            if (escSq <= 1e-6f) return;
+            escDir /= Mathf.Sqrt(escSq);
+
+            float escapeDist = Mathf.Clamp(Mathf.Max(0.15f, a.MoveSpeed * dt), 0.15f, 0.85f);
+            int prefSide = inst.PreferredDetourSide != 0
+                ? inst.PreferredDetourSide
+                : ((instanceIndex & 1) == 0 ? 1 : -1);
+
+            _activeAvoidFromX = prevFeet.x;
+            _activeAvoidFromZ = prevFeet.z;
+            _activeAvoidFromFloorY = prevFeet.y;
+            _activeAvoidRespectKeepOuts = !inst.InCombat;
+
+            bool escaped = CombatLineOfSightAndDetour.TryComputeObstacleAvoidanceStep(
+                prevFeet,
+                escDir,
+                escapeDist,
+                bodyRadius,
+                bodyHeight,
+                maxStepUp,
+                ref prefSide,
+                _avoidanceWalkableFn,
+                _avoidanceSampleFloorFn,
+                out Vector3 outFeet,
+                out _,
+                _ignoreScratch);
+
+            inst.PreferredDetourSide = prefSide >= 0 ? 1 : -1;
+            if (escaped && IsFinite(outFeet.x) && IsFinite(outFeet.y) && IsFinite(outFeet.z))
+            {
+                a.X = outFeet.x;
+                a.Z = outFeet.z;
+                a.FloorY = outFeet.y;
+                a.Y = isGrounded ? outFeet.y : outFeet.y + hoverOffset;
+                if (instanceIndex >= 0 && instanceIndex < _motionAgents.Count && !ReferenceEquals(_motionAgents[instanceIndex], a))
+                    _motionAgents[instanceIndex] = a;
+            }
+        }
+
+        private void ResolveSpawnOverlap(
+            PlanetaryMonsterSpeciesDef species,
+            bool isGrounded,
+            Transform heroTransform,
+            Transform ignoreSelf,
+            ref float x,
+            ref float floorY,
+            ref float z,
+            bool respectKeepOuts)
+        {
+            if (species == null || !IsFinite(x) || !IsFinite(floorY) || !IsFinite(z))
+                return;
+
+            if (_avoidanceWalkableFn == null) _avoidanceWalkableFn = IsWalkableAvoidanceCandidate;
+            if (_avoidanceSampleFloorFn == null) _avoidanceSampleFloorFn = SampleAvoidanceFloorY;
+
+            float bodyRadius = ResolveBodyRadius(species);
+            float bodyHeight = ResolveBodyHeight(species);
+            float maxStepUp = ResolveMaxStepUp(species, isGrounded);
+            float stepDist = Mathf.Clamp(bodyRadius * 1.15f, 0.65f, 1.35f);
+            int prefSide = (species.SpeciesId != null && (species.SpeciesId.Length & 1) == 0) ? 1 : -1;
+
+            _ignoreScratch[0] = _rosterRoot != null ? _rosterRoot : ignoreSelf;
+            _ignoreScratch[1] = heroTransform;
+            try
+            {
+                for (int attempt = 0; attempt < SpawnOverlapMaxAttempts; attempt++)
+                {
+                    Vector3 curFeet = new Vector3(x, floorY, z);
+                    if (!CharacterCollisionSweep.IsBlockedAt(curFeet, floorY, bodyRadius, bodyHeight, maxStepUp, _ignoreScratch))
+                        break;
+
+                    if (!CharacterCollisionSweep.TryGetOverlapEscapeDirectionXZ(
+                            curFeet, floorY, out Vector3 escDir, bodyRadius, bodyHeight, maxStepUp, _ignoreScratch))
+                        break;
+
+                    if (!IsFinite(escDir.x) || !IsFinite(escDir.z))
+                        break;
+                    escDir.y = 0f;
+                    float escSq = escDir.sqrMagnitude;
+                    if (escSq <= 1e-6f)
+                        break;
+                    escDir /= Mathf.Sqrt(escSq);
+
+                    _activeAvoidFromX = x;
+                    _activeAvoidFromZ = z;
+                    _activeAvoidFromFloorY = floorY;
+                    _activeAvoidRespectKeepOuts = respectKeepOuts;
+
+                    bool nudged = CombatLineOfSightAndDetour.TryComputeObstacleAvoidanceStep(
+                        curFeet,
+                        escDir,
+                        stepDist,
+                        bodyRadius,
+                        bodyHeight,
+                        maxStepUp,
+                        ref prefSide,
+                        _avoidanceWalkableFn,
+                        _avoidanceSampleFloorFn,
+                        out Vector3 outFeet,
+                        out _,
+                        _ignoreScratch);
+
+                    if (!nudged || !IsFinite(outFeet.x) || !IsFinite(outFeet.y) || !IsFinite(outFeet.z))
+                        break;
+
+                    x = outFeet.x;
+                    floorY = outFeet.y;
+                    z = outFeet.z;
+                }
+            }
+            finally
+            {
+                _ignoreScratch[0] = null;
+                _ignoreScratch[1] = null;
+                _activeAvoidFromX = 0f;
+                _activeAvoidFromZ = 0f;
+                _activeAvoidFromFloorY = 0f;
+                _activeAvoidRespectKeepOuts = false;
+            }
+        }
+
+        private bool IsWalkableAvoidanceCandidate(float x, float z)
+        {
+            if (!IsFinite(x) || !IsFinite(z))
+                return false;
+
+            if (_isGateBlocked != null && _isGateBlocked(_activeAvoidFromX, _activeAvoidFromZ, x, z))
+                return false;
+
+            if (_activeAvoidRespectKeepOuts && _keepOuts != null)
+            {
+                for (int k = 0; k < _keepOuts.Count; k++)
+                {
+                    var zone = _keepOuts[k];
+                    if (!IsFinite(zone.X) || !IsFinite(zone.Z) || !IsFinite(zone.Radius) || zone.Radius < 0f)
+                        continue;
+
+                    float coreR = zone.Radius + PlanetaryMonsterMovementRules.KeepOutClearanceMargin;
+                    float coreRSq = coreR * coreR;
+                    float ndx = x - zone.X;
+                    float ndz = z - zone.Z;
+                    float nSq = ndx * ndx + ndz * ndz;
+                    if (nSq < coreRSq)
+                    {
+                        float odx = _activeAvoidFromX - zone.X;
+                        float odz = _activeAvoidFromZ - zone.Z;
+                        float oSq = odx * odx + odz * odz;
+                        if (oSq >= coreRSq || nSq < oSq)
+                            return false;
+                    }
+                }
+            }
+
+            if (_sampleFloor == null)
+                return true;
+
+            float fy = _sampleFloor(x, z, out bool walkable);
+            return walkable && IsFinite(fy);
+        }
+
+        private float SampleAvoidanceFloorY(float x, float z)
+        {
+            if (_sampleFloor == null)
+                return _activeAvoidFromFloorY;
+
+            float fy = _sampleFloor(x, z, out bool walkable);
+            return walkable && IsFinite(fy) ? fy : float.NaN;
+        }
+
+        private static float ResolveBodyRadius(PlanetaryMonsterSpeciesDef species)
+        {
+            float scale = species != null ? species.ScaleMeters : 2.4f;
+            return Mathf.Clamp(scale * 0.25f, 0.45f, 1.15f);
+        }
+
+        private static float ResolveBodyHeight(PlanetaryMonsterSpeciesDef species)
+        {
+            float scale = species != null ? species.ScaleMeters : 2.4f;
+            return Mathf.Clamp(scale, 1.6f, 2.8f);
+        }
+
+        private static float ResolveMaxStepUp(PlanetaryMonsterSpeciesDef species, bool isGrounded)
+        {
+            if (isGrounded || species == null)
+                return CharacterCollisionSweep.DefaultMaxStepUpMeters;
+            return CharacterCollisionSweep.DefaultMaxStepUpMeters + Mathf.Clamp(species.HoverHeightMeters, 0f, 1.0f);
+        }
+
+        private static bool IsFinite(float value)
+        {
+            return !float.IsNaN(value) && !float.IsInfinity(value);
         }
 
         private static float HorizontalDistance(Vector3 a, Vector3 b)

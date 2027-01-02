@@ -87,6 +87,15 @@ namespace PlanetDiscover.Presentation.FrontierPlanets
         private const float GuardianAttackIntervalSec = 3.2f;
         private const float GuardianMeleeTelegraphSec = 0.90f;
         private const float GuardianPulseTelegraphSec = 1.20f;
+        private const float GuardianMoveSpeedMetersPerSec = 3.6f;
+        private const float GuardianPatrolMaxSpeedMetersPerSec = 4.6f;
+        private const float GuardianBodyRadiusMeters = 1.25f;
+        private const float GuardianBodyHeightMeters = 3.2f;
+        private const float GuardianMaxStepUpMeters = 0.75f;
+        private const float GuardianBoundaryMarginMeters = 2.5f;
+        private const float GuardianHeroMinSeparationMeters = GuardianBodyRadiusMeters + CharacterCollisionSweep.DefaultRadius + 0.16f;
+        private const float GuardianSeparationSpeedMetersPerSec = 6.0f;
+        private const float GuardianStuckFlipSec = 0.6f;
         private const float OutOfCombatRegenDelaySec = 4.5f;
         private const float RecoveryInvulnSec = 2.6f;
 
@@ -247,6 +256,18 @@ namespace PlanetDiscover.Presentation.FrontierPlanets
         private int _guardianAtk = 20;
         private bool _guardianEngagedAnnounced;
         private Vector3 _guardianLocalPos;
+        private Transform _terrainTransform;
+        private readonly Transform[] _guardianIgnoreScratch = new Transform[3];
+        private Func<float, float, bool> _guardianIsWalkableFn;
+        private Func<float, float, float> _guardianSampleFloorFn;
+        private Transform _guardianActiveParent;
+        private float _guardianActiveWorldRefY;
+        private float _guardianActiveMaxRadius;
+        private float _guardianActiveCurRadiusSq;
+        private Vector2 _guardianActiveHeroLocalXZ;
+        private float _guardianActiveHeroDistSq;
+        private int _guardianDetourSide = 1;
+        private float _guardianStuckTimer;
 
         private GameObject _conquestGateGo;
         private Transform _gateVortex;
@@ -903,6 +924,7 @@ namespace PlanetDiscover.Presentation.FrontierPlanets
             terrainGo.transform.localPosition = Vector3.zero;
             var mc = terrainGo.AddComponent<MeshCollider>();
             mc.sharedMesh = mesh;
+            _terrainTransform = terrainGo.transform;
         }
 
         private Texture2D BakeTerrainAlbedoTexture(float outerRadius, int res)
@@ -2371,15 +2393,32 @@ namespace PlanetDiscover.Presentation.FrontierPlanets
         private void TickGuardianAi(float dt)
         {
             if (_guardianGo == null || IsGuardianDefeated || _heroGo == null) return;
+            if (!IsFinite(dt) || dt < 0f) return;
 
-            if (_guardianHitFlashTimer > 0f)
+            if (_guardianHitFlashTimer > 0f && dt > 0f)
                 _guardianHitFlashTimer = Mathf.Max(0f, _guardianHitFlashTimer - dt);
 
-            Vector3 heroLocal = _heroGo.transform.position - IsolatedWorldOrigin;
-            Vector3 bossLocal = _guardianGo.transform.localPosition;
+            Transform parentTr = _guardianGo.transform.parent;
+            Vector3 bossWorld = _guardianGo.transform.position;
+            Vector3 heroWorld = _heroGo.transform.position;
+            if (!IsFinite(bossWorld) || !IsFinite(heroWorld)) return;
+
+            Vector3 bossLocal = parentTr != null ? parentTr.InverseTransformPoint(bossWorld) : bossWorld;
+            Vector3 heroLocal = parentTr != null ? parentTr.InverseTransformPoint(heroWorld) : heroWorld;
+            if (!IsFinite(bossLocal) || !IsFinite(heroLocal)) return;
+
+            float startFloorLocalY = SampleHeightLocal(bossLocal.x, bossLocal.z);
+            if (!IsFinite(startFloorLocalY)) return;
+
+            Vector3 bossFeetLocal = new Vector3(bossLocal.x, startFloorLocalY, bossLocal.z);
+            Vector3 fromFeet = parentTr != null ? parentTr.TransformPoint(bossFeetLocal) : bossFeetLocal;
+            if (!IsFinite(fromFeet)) return;
+
             Vector2 homeXZ = GuardianLocalXZ;
-            float distToHero = Vector2.Distance(new Vector2(heroLocal.x, heroLocal.z), new Vector2(bossLocal.x, bossLocal.z));
-            float distFromHome = Vector2.Distance(new Vector2(bossLocal.x, bossLocal.z), homeXZ);
+            Vector2 heroLocalXZ = new Vector2(heroLocal.x, heroLocal.z);
+            Vector2 bossLocalXZ = new Vector2(bossLocal.x, bossLocal.z);
+            float distToHero = Vector2.Distance(heroLocalXZ, bossLocalXZ);
+            float distFromHome = Vector2.Distance(bossLocalXZ, homeXZ);
 
             bool aggro = distToHero <= GuardianAggroRadiusMeters && distFromHome <= GuardianLeashRadiusMeters;
             if (aggro && !_guardianEngagedAnnounced)
@@ -2388,45 +2427,205 @@ namespace PlanetDiscover.Presentation.FrontierPlanets
                 ShowToast(string.Format(Tr("boss.engaged"), CurrentSpec.GetLocalizedBossTitle(ActiveLang)), 2.8f);
             }
 
-            Vector2 desiredXZ;
-            if (aggro && _guardianTelegraphTimer <= 0f)
+            float safePlayableR = IsFinite(PlayableRadiusMeters) ? PlayableRadiusMeters : 68f;
+            float maxBossR = Mathf.Max(0f, safePlayableR - (GuardianBodyRadiusMeters + GuardianBoundaryMarginMeters));
+            _guardianActiveMaxRadius = maxBossR;
+            _guardianActiveHeroLocalXZ = heroLocalXZ;
+
+            _guardianIgnoreScratch[0] = _guardianGo.transform;
+            _guardianIgnoreScratch[1] = _heroGo.transform;
+            _guardianIgnoreScratch[2] = _terrainTransform;
+
+            bool moved = false;
+            bool wantedToMove = false;
+            Vector3 moveFaceDirWorld = Vector3.zero;
+            Vector3 startLocal = bossLocal;
+
+            if (dt > 0f)
             {
-                Vector2 toHero = new Vector2(heroLocal.x - bossLocal.x, heroLocal.z - bossLocal.z);
-                float d = toHero.magnitude;
-                if (d > 3.2f)
+                // 1) Hero-boss body separation (active even during telegraph/idle/patrol)
+                if (distToHero < GuardianHeroMinSeparationMeters)
                 {
-                    Vector2 step = toHero.normalized * (3.6f * dt);
-                    desiredXZ = new Vector2(bossLocal.x + step.x, bossLocal.z + step.y);
+                    Vector3 awayWorld = new Vector3(bossWorld.x - heroWorld.x, 0f, bossWorld.z - heroWorld.z);
+                    if (awayWorld.sqrMagnitude <= 1e-6f)
+                    {
+                        Vector3 homeWorld = parentTr != null
+                            ? parentTr.TransformPoint(new Vector3(homeXZ.x, startFloorLocalY, homeXZ.y))
+                            : new Vector3(homeXZ.x, startFloorLocalY, homeXZ.y);
+                        awayWorld = new Vector3(homeWorld.x - heroWorld.x, 0f, homeWorld.z - heroWorld.z);
+                    }
+                    if (awayWorld.sqrMagnitude <= 1e-6f)
+                    {
+                        Vector3 back = -_guardianGo.transform.forward;
+                        awayWorld = new Vector3(back.x, 0f, back.z);
+                    }
+                    if (awayWorld.sqrMagnitude <= 1e-6f)
+                        awayWorld = Vector3.forward;
+
+                    float overlap = GuardianHeroMinSeparationMeters - distToHero;
+                    float sepStep = Mathf.Min(overlap, GuardianSeparationSpeedMetersPerSec * dt);
+                    if (sepStep > 0.0005f)
+                    {
+                        wantedToMove = true;
+                        if (TryStepGuardianAvoidance(parentTr, ref bossLocal, ref fromFeet, awayWorld, sepStep, out Vector3 sepDir))
+                        {
+                            moved = true;
+                            if (!aggro)
+                                moveFaceDirWorld = sepDir;
+                        }
+                        else
+                        {
+                            _guardianDetourSide = -_guardianDetourSide;
+                        }
+                    }
+                }
+
+                // 2) Out-of-bounds recovery if boss ever starts outside PlayableRadius - boss radius margin
+                float curRSq = bossLocal.x * bossLocal.x + bossLocal.z * bossLocal.z;
+                if (!moved && curRSq > maxBossR * maxBossR)
+                {
+                    Vector3 toCenterLocal = new Vector3(-bossLocal.x, 0f, -bossLocal.z);
+                    Vector3 toCenterWorld = parentTr != null ? parentTr.TransformDirection(toCenterLocal) : toCenterLocal;
+                    float excess = Mathf.Sqrt(curRSq) - maxBossR;
+                    float returnStep = Mathf.Min(excess, GuardianPatrolMaxSpeedMetersPerSec * dt);
+                    if (returnStep > 0.0005f)
+                    {
+                        wantedToMove = true;
+                        if (TryStepGuardianAvoidance(parentTr, ref bossLocal, ref fromFeet, toCenterWorld, returnStep, out Vector3 retDir))
+                        {
+                            moved = true;
+                            moveFaceDirWorld = retDir;
+                        }
+                        else
+                        {
+                            _guardianDetourSide = -_guardianDetourSide;
+                        }
+                    }
+                }
+
+                // 3) Chase toward hero with Physics capsule sweep + fan-angle detour
+                if (!moved && aggro && _guardianTelegraphTimer <= 0f)
+                {
+                    Vector2 toHero = new Vector2(heroLocal.x - bossLocal.x, heroLocal.z - bossLocal.z);
+                    float d = toHero.magnitude;
+                    if (d > 3.2f)
+                    {
+                        wantedToMove = true;
+                        float stepDist = Mathf.Min(GuardianMoveSpeedMetersPerSec * dt, d - 3.2f);
+                        Vector3 desiredLocalDir = new Vector3(toHero.x / d, 0f, toHero.y / d);
+                        Vector3 desiredWorldDir = parentTr != null ? parentTr.TransformDirection(desiredLocalDir) : desiredLocalDir;
+                        if (TryStepGuardianAvoidance(parentTr, ref bossLocal, ref fromFeet, desiredWorldDir, stepDist, out Vector3 chaseDir))
+                        {
+                            moved = true;
+                            moveFaceDirWorld = chaseDir;
+                        }
+                        else
+                        {
+                            _guardianDetourSide = -_guardianDetourSide;
+                        }
+                    }
+                }
+                // 4) Gentle figure-8 patrol around arena center
+                else if (!moved && _guardianTelegraphTimer <= 0f)
+                {
+                    float px = homeXZ.x + Mathf.Sin(_clock * 0.42f) * 5.2f;
+                    float pz = homeXZ.y + Mathf.Sin(_clock * 0.84f) * 2.6f;
+                    Vector2 toPatrol = new Vector2(px - bossLocal.x, pz - bossLocal.z);
+                    float pd = toPatrol.magnitude;
+                    float lerpFrac = Mathf.Clamp01(1f - Mathf.Exp(-2.2f * dt));
+                    float stepDist = Mathf.Min(pd * lerpFrac, GuardianPatrolMaxSpeedMetersPerSec * dt);
+                    if (pd > 0.05f && stepDist > 0.0005f)
+                    {
+                        wantedToMove = true;
+                        Vector3 desiredLocalDir = new Vector3(toPatrol.x / pd, 0f, toPatrol.y / pd);
+                        Vector3 desiredWorldDir = parentTr != null ? parentTr.TransformDirection(desiredLocalDir) : desiredLocalDir;
+                        if (TryStepGuardianAvoidance(parentTr, ref bossLocal, ref fromFeet, desiredWorldDir, stepDist, out Vector3 patrolDir))
+                        {
+                            moved = true;
+                            moveFaceDirWorld = patrolDir;
+                        }
+                        else
+                        {
+                            _guardianDetourSide = -_guardianDetourSide;
+                        }
+                    }
+                }
+
+                // 5) Escape overlap with static props even when idling/telegraphing
+                if (!moved && CharacterCollisionSweep.IsBlockedAt(
+                        fromFeet, fromFeet.y,
+                        GuardianBodyRadiusMeters, GuardianBodyHeightMeters, GuardianMaxStepUpMeters,
+                        _guardianIgnoreScratch))
+                {
+                    Vector2 toHome = new Vector2(homeXZ.x - bossLocal.x, homeXZ.y - bossLocal.z);
+                    Vector3 escLocalDir = toHome.sqrMagnitude > 0.01f
+                        ? new Vector3(toHome.x, 0f, toHome.y)
+                        : Vector3.forward;
+                    Vector3 escWorldDir = parentTr != null ? parentTr.TransformDirection(escLocalDir) : escLocalDir;
+                    wantedToMove = true;
+                    if (TryStepGuardianAvoidance(parentTr, ref bossLocal, ref fromFeet, escWorldDir, GuardianMoveSpeedMetersPerSec * dt, out Vector3 escDir))
+                    {
+                        moved = true;
+                        if (!aggro)
+                            moveFaceDirWorld = escDir;
+                    }
+                    else
+                    {
+                        _guardianDetourSide = -_guardianDetourSide;
+                    }
+                }
+
+                float movedDx = bossLocal.x - startLocal.x;
+                float movedDz = bossLocal.z - startLocal.z;
+                float movedDist = Mathf.Sqrt(movedDx * movedDx + movedDz * movedDz);
+                if (wantedToMove && (!moved || movedDist < 0.08f * dt))
+                {
+                    _guardianStuckTimer += dt;
+                    if (_guardianStuckTimer >= GuardianStuckFlipSec)
+                    {
+                        _guardianDetourSide = -_guardianDetourSide;
+                        _guardianStuckTimer = 0f;
+                    }
                 }
                 else
                 {
-                    desiredXZ = new Vector2(bossLocal.x, bossLocal.z);
+                    _guardianStuckTimer = 0f;
                 }
             }
-            else if (_guardianTelegraphTimer <= 0f)
+
+            if (!moved && IsFinite(startFloorLocalY))
+                bossLocal.y = startFloorLocalY;
+
+            if (IsFinite(bossLocal))
             {
-                // Gentle figure-8 patrol around arena center
-                float px = homeXZ.x + Mathf.Sin(_clock * 0.42f) * 5.2f;
-                float pz = homeXZ.y + Mathf.Sin(_clock * 0.84f) * 2.6f;
-                desiredXZ = Vector2.Lerp(new Vector2(bossLocal.x, bossLocal.z), new Vector2(px, pz), 1f - Mathf.Exp(-2.2f * dt));
+                _guardianGo.transform.localPosition = bossLocal;
+                _guardianLocalPos = bossLocal;
+            }
+
+            distToHero = Vector2.Distance(heroLocalXZ, new Vector2(bossLocal.x, bossLocal.z));
+
+            Vector3 lookDir;
+            if (moveFaceDirWorld.sqrMagnitude > 0.001f)
+            {
+                lookDir = moveFaceDirWorld;
+            }
+            else if (aggro)
+            {
+                lookDir = new Vector3(heroWorld.x - fromFeet.x, 0f, heroWorld.z - fromFeet.z);
             }
             else
             {
-                desiredXZ = new Vector2(bossLocal.x, bossLocal.z);
+                Vector3 patrolTangentLocal = new Vector3(Mathf.Cos(_clock * 0.42f), 0f, Mathf.Cos(_clock * 0.84f));
+                lookDir = parentTr != null ? parentTr.TransformDirection(patrolTangentLocal) : patrolTangentLocal;
+                lookDir.y = 0f;
             }
-
-            float by = SampleHeightLocal(desiredXZ.x, desiredXZ.y);
-            _guardianGo.transform.localPosition = new Vector3(desiredXZ.x, by, desiredXZ.y);
-
-            Vector3 lookDir = aggro
-                ? new Vector3(heroLocal.x - desiredXZ.x, 0f, heroLocal.z - desiredXZ.y)
-                : new Vector3(Mathf.Cos(_clock * 0.42f), 0f, Mathf.Cos(_clock * 0.84f));
-            if (lookDir.sqrMagnitude > 0.02f)
+            if (IsFinite(lookDir) && lookDir.sqrMagnitude > 0.02f)
             {
+                float rotBlend = dt > 0f ? Mathf.Clamp01(1f - Mathf.Exp(-7f * dt)) : 0f;
                 _guardianGo.transform.rotation = Quaternion.Slerp(
                     _guardianGo.transform.rotation,
                     Quaternion.LookRotation(lookDir.normalized, Vector3.up),
-                    1f - Mathf.Exp(-7f * dt));
+                    rotBlend);
             }
 
             float pulseScale = _guardianHitFlashTimer > 0f ? 1.12f : 1.0f;
@@ -2506,6 +2705,125 @@ namespace PlanetDiscover.Presentation.FrontierPlanets
                 }
             }
         }
+
+        private bool TryStepGuardianAvoidance(
+            Transform parentTr,
+            ref Vector3 bossLocal,
+            ref Vector3 fromFeet,
+            Vector3 desiredWorldDirXZ,
+            float stepDist,
+            out Vector3 outDirXZ)
+        {
+            outDirXZ = Vector3.zero;
+            if (!IsFinite(desiredWorldDirXZ) || !IsFinite(stepDist) || stepDist <= 0.0001f)
+                return false;
+
+            Vector3 dirXZ = new Vector3(desiredWorldDirXZ.x, 0f, desiredWorldDirXZ.z);
+            float dirSq = dirXZ.sqrMagnitude;
+            if (!IsFinite(dirSq) || dirSq <= 1e-6f)
+                return false;
+            dirXZ /= Mathf.Sqrt(dirSq);
+
+            if (_guardianIsWalkableFn == null)
+                _guardianIsWalkableFn = IsGuardianWorldWalkableXZ;
+            if (_guardianSampleFloorFn == null)
+                _guardianSampleFloorFn = SampleGuardianWorldFloorY;
+
+            float curLocalX = bossLocal.x;
+            float curLocalZ = bossLocal.z;
+            float hdx = curLocalX - _guardianActiveHeroLocalXZ.x;
+            float hdz = curLocalZ - _guardianActiveHeroLocalXZ.y;
+
+            _guardianActiveParent = parentTr;
+            _guardianActiveWorldRefY = fromFeet.y;
+            _guardianActiveCurRadiusSq = curLocalX * curLocalX + curLocalZ * curLocalZ;
+            _guardianActiveHeroDistSq = hdx * hdx + hdz * hdz;
+
+            try
+            {
+                if (!CombatLineOfSightAndDetour.TryComputeObstacleAvoidanceStep(
+                        fromFeet,
+                        dirXZ,
+                        stepDist,
+                        GuardianBodyRadiusMeters,
+                        GuardianBodyHeightMeters,
+                        GuardianMaxStepUpMeters,
+                        ref _guardianDetourSide,
+                        _guardianIsWalkableFn,
+                        _guardianSampleFloorFn,
+                        out Vector3 outFeet,
+                        out Vector3 chosenDirXZ,
+                        _guardianIgnoreScratch))
+                {
+                    return false;
+                }
+
+                if (!IsFinite(outFeet) || !IsFinite(chosenDirXZ))
+                    return false;
+
+                Vector3 nextLocal = parentTr != null ? parentTr.InverseTransformPoint(outFeet) : outFeet;
+                if (!IsFinite(nextLocal))
+                    return false;
+
+                bossLocal = nextLocal;
+                fromFeet = outFeet;
+                outDirXZ = new Vector3(chosenDirXZ.x, 0f, chosenDirXZ.z);
+                return true;
+            }
+            finally
+            {
+                _guardianActiveParent = null;
+            }
+        }
+
+        private bool IsGuardianWorldWalkableXZ(float wx, float wz)
+        {
+            if (!IsFinite(wx) || !IsFinite(wz)) return false;
+            Vector3 worldPt = new Vector3(wx, _guardianActiveWorldRefY, wz);
+            Vector3 localPt = _guardianActiveParent != null
+                ? _guardianActiveParent.InverseTransformPoint(worldPt)
+                : worldPt;
+            if (!IsFinite(localPt.x) || !IsFinite(localPt.z)) return false;
+
+            float maxR = _guardianActiveMaxRadius;
+            float maxRSq = maxR * maxR;
+            float candRSq = localPt.x * localPt.x + localPt.z * localPt.z;
+            if (candRSq > maxRSq)
+            {
+                bool allowingReturnInside = _guardianActiveCurRadiusSq > maxRSq
+                    && candRSq < _guardianActiveCurRadiusSq - 1e-4f;
+                if (!allowingReturnInside)
+                    return false;
+            }
+
+            float hdx = localPt.x - _guardianActiveHeroLocalXZ.x;
+            float hdz = localPt.z - _guardianActiveHeroLocalXZ.y;
+            float candHeroDistSq = hdx * hdx + hdz * hdz;
+            float minSepSq = GuardianHeroMinSeparationMeters * GuardianHeroMinSeparationMeters;
+            if (candHeroDistSq < minSepSq && candHeroDistSq < _guardianActiveHeroDistSq - 1e-4f)
+                return false;
+
+            return true;
+        }
+
+        private float SampleGuardianWorldFloorY(float wx, float wz)
+        {
+            if (!IsFinite(wx) || !IsFinite(wz)) return float.NaN;
+            Vector3 worldPt = new Vector3(wx, _guardianActiveWorldRefY, wz);
+            Vector3 localPt = _guardianActiveParent != null
+                ? _guardianActiveParent.InverseTransformPoint(worldPt)
+                : worldPt;
+            if (!IsFinite(localPt.x) || !IsFinite(localPt.z)) return float.NaN;
+
+            float ly = SampleHeightLocal(localPt.x, localPt.z);
+            if (!IsFinite(ly)) return float.NaN;
+            if (_guardianActiveParent == null) return ly;
+            return _guardianActiveParent.TransformPoint(new Vector3(localPt.x, ly, localPt.z)).y;
+        }
+
+        private static bool IsFinite(float v) => !float.IsNaN(v) && !float.IsInfinity(v);
+
+        private static bool IsFinite(Vector3 v) => IsFinite(v.x) && IsFinite(v.y) && IsFinite(v.z);
 
         private void HandleHeroRecoverToPad()
         {
