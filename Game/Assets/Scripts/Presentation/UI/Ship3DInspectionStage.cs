@@ -13,7 +13,7 @@ namespace PlanetDiscover.Presentation.UI
     /// </summary>
     public sealed class Ship3DInspectionStage : MonoBehaviour
     {
-        private static readonly Vector3 StageOrigin = new Vector3(1200f, -500f, 1200f);
+        private static readonly Vector3 StageOrigin = new Vector3(1700f, -6000f, 500f);
         public const int StageTextureWidth = 1600;
         public const int StageTextureHeight = 760;
         public const float DefaultYawDegrees = -34f;
@@ -117,6 +117,7 @@ namespace PlanetDiscover.Presentation.UI
                 localSimSpace: true,
                 ldrSafeStage: true);
 
+            Ui3DStageIsolation.SetLayerRecursive(_stageRoot);
             if (_stageVisible) RenderSingleFrame();
         }
 
@@ -178,6 +179,7 @@ namespace PlanetDiscover.Presentation.UI
         {
             if (_stageLightsActive) return false;
             _stageLightsActive = true;
+            Ui3DStageIsolation.SetLayerRecursive(_stageRoot);
 
             _savedFogEnabled = RenderSettings.fog;
             _savedAmbientMode = RenderSettings.ambientMode;
@@ -245,6 +247,7 @@ namespace PlanetDiscover.Presentation.UI
         private void OnBeginCameraRendering(ScriptableRenderContext ctx, Camera cam)
         {
             if (cam == _stageCam) BeginStageLights();
+            else Ui3DStageIsolation.ExcludeStageLayerFromWorldCamera(cam, _stageCam);
         }
 
         private void OnEndCameraRendering(ScriptableRenderContext ctx, Camera cam)
@@ -508,6 +511,7 @@ namespace PlanetDiscover.Presentation.UI
             _stageCam.allowMSAA = _renderTex != null && _renderTex.antiAliasing > 1;
             var camData = camGo.GetComponent<UniversalAdditionalCameraData>() ?? camGo.AddComponent<UniversalAdditionalCameraData>();
             camData.renderShadows = false;
+            Ui3DStageIsolation.IsolateCamera(_stageCam);
             _stageCam.enabled = false;
 
             RenderPipelineManager.beginCameraRendering -= OnBeginCameraRendering;
@@ -518,6 +522,7 @@ namespace PlanetDiscover.Presentation.UI
             ApplyCameraTransform();
 
             UpdateShipPose(0f);
+            Ui3DStageIsolation.SetLayerRecursive(_stageRoot);
             _stageRoot.SetActive(false);
         }
 
@@ -532,6 +537,7 @@ namespace PlanetDiscover.Presentation.UI
             l.intensity = intensity;
             l.range = range;
             l.shadows = LightShadows.None;
+            Ui3DStageIsolation.IsolateLight(l);
             return l;
         }
 

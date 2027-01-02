@@ -15,7 +15,7 @@ namespace PlanetDiscover.Presentation.UI
     /// </summary>
     public sealed class Hero3DInspectionStage : MonoBehaviour
     {
-        private static readonly Vector3 StageOrigin = new Vector3(500f, -500f, 500f);
+        private static readonly Vector3 StageOrigin = new Vector3(500f, -6000f, 500f);
 
         private GameObject _stageRoot;
         private Camera _stageCam;
@@ -378,6 +378,7 @@ namespace PlanetDiscover.Presentation.UI
             camData.requiresDepthTexture = false;
             // Só renderiza automaticamente quando o menu estiver visível (economiza GPU e evita renders duplicados fora de ordem).
             _stageCam.enabled = _stageVisible;
+            Ui3DStageIsolation.IsolateCamera(_stageCam);
             UnityEngine.Rendering.RenderPipelineManager.beginCameraRendering -= OnBeginCameraRendering;
             UnityEngine.Rendering.RenderPipelineManager.endCameraRendering -= OnEndCameraRendering;
             UnityEngine.Rendering.RenderPipelineManager.beginCameraRendering += OnBeginCameraRendering;
@@ -395,6 +396,7 @@ namespace PlanetDiscover.Presentation.UI
             kl.shadows = LightShadows.None;
             kl.enabled = false;
             _keyLight = kl;
+            Ui3DStageIsolation.IsolateLight(_keyLight);
 
             var rimLightGo = new GameObject("StageRimLight");
             rimLightGo.transform.SetParent(_stageRoot.transform, false);
@@ -406,6 +408,7 @@ namespace PlanetDiscover.Presentation.UI
             rl.shadows = LightShadows.None;
             rl.enabled = false;
             _rimLight = rl;
+            Ui3DStageIsolation.IsolateLight(_rimLight);
 
             var fillLightGo = new GameObject("StageFillLight");
             fillLightGo.transform.SetParent(_stageRoot.transform, false);
@@ -417,6 +420,7 @@ namespace PlanetDiscover.Presentation.UI
             fl.shadows = LightShadows.None;
             fl.enabled = false;
             _fillLight = fl;
+            Ui3DStageIsolation.IsolateLight(_fillLight);
 
             // Beauty Dish frontal de retrato suave: ilumina rosto/olhos sem estourar specular no peitoral
             var faceLightGo = new GameObject("StageFaceBeautyLight");
@@ -430,6 +434,7 @@ namespace PlanetDiscover.Presentation.UI
             fbl.shadows = LightShadows.None;
             fbl.enabled = false;
             _faceBeautyLight = fbl;
+            Ui3DStageIsolation.IsolateLight(_faceBeautyLight);
 
             // Rebote ciano sutil do disco luminoso do pedestal para pés/grevas (sem brilho branco estourado nas botas!)
             var bounceLightGo = new GameObject("StagePedestalBounceLight");
@@ -443,8 +448,10 @@ namespace PlanetDiscover.Presentation.UI
             pbl.shadows = LightShadows.None;
             pbl.enabled = false;
             _pedestalBounceLight = pbl;
+            Ui3DStageIsolation.IsolateLight(_pedestalBounceLight);
 
             BuildContactShadowDisc();
+            Ui3DStageIsolation.SetLayerRecursive(_stageRoot);
 
             // Cubemap HDR procedural de estúdio cósmico (softbox superior + painel dourado + faixa ciano)
             // para reflexos metálicos realistas nas armaduras PBR 2K sem custo de render em tempo real!
@@ -452,6 +459,7 @@ namespace PlanetDiscover.Presentation.UI
             EnsureStudioReflectionProbe();
 
             SpawnOrRefreshHeroModelForProfile("Models/Characters/Hero_Male_Base", "hero_prince_anu");
+            Ui3DStageIsolation.SetLayerRecursive(_stageRoot);
         }
 
         private void BuildContactShadowDisc()
@@ -578,6 +586,7 @@ namespace PlanetDiscover.Presentation.UI
                 _studioProbe.intensity = 0.58f;
                 _studioProbe.boxProjection = false;
                 _studioProbe.importance = 100;
+                Ui3DStageIsolation.IsolateReflectionProbe(_studioProbe);
             }
         }
 
@@ -746,6 +755,7 @@ namespace PlanetDiscover.Presentation.UI
                 }
                 BindHeroRenderersToStudioProbe(_heroInstance);
             }
+            Ui3DStageIsolation.SetLayerRecursive(_stageRoot);
             var anim = _heroInstance != null ? _heroInstance.GetComponent<HeroAnimationController>() : null;
             if (anim != null)
             {
@@ -877,6 +887,7 @@ namespace PlanetDiscover.Presentation.UI
                     _weaponController.ClearWeapons();
 
                 BindHeroRenderersToStudioProbe(_heroInstance);
+                Ui3DStageIsolation.SetLayerRecursive(_stageRoot);
                 _lastAppliedLoadoutSignature = sig;
             }
 
@@ -1005,6 +1016,7 @@ namespace PlanetDiscover.Presentation.UI
             }
             SpawnHeroInstanceInternal(characterResourcePath);
             AttachWeaponToRightHand(weaponResourcePath);
+            Ui3DStageIsolation.SetLayerRecursive(_stageRoot);
             var anim = _heroInstance != null ? _heroInstance.GetComponent<HeroAnimationController>() : null;
             if (anim != null)
             {
@@ -1152,6 +1164,7 @@ namespace PlanetDiscover.Presentation.UI
 
             _modularAssembler?.ApplyPreviewAttire(classId, data.GenderArchetype, attireMode);
             BindHeroRenderersToStudioProbe(_heroInstance);
+            Ui3DStageIsolation.SetLayerRecursive(_stageRoot);
 
             var anim = _heroInstance != null ? _heroInstance.GetComponent<HeroAnimationController>() : null;
             if (anim != null)
@@ -1320,6 +1333,7 @@ namespace PlanetDiscover.Presentation.UI
             if (_fillLight != null) _fillLight.enabled = true;
             if (_faceBeautyLight != null) _faceBeautyLight.enabled = true;
             if (_pedestalBounceLight != null) _pedestalBounceLight.enabled = true;
+            Ui3DStageIsolation.SetLayerRecursive(_stageRoot);
             return true;
         }
 
@@ -1369,6 +1383,8 @@ namespace PlanetDiscover.Presentation.UI
         {
             if (cam == _stageCam)
                 BeginStageLights();
+            else
+                Ui3DStageIsolation.ExcludeStageLayerFromWorldCamera(cam, _stageCam);
         }
 
         private void OnEndCameraRendering(UnityEngine.Rendering.ScriptableRenderContext ctx, Camera cam)

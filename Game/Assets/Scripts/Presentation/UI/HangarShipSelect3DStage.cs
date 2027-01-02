@@ -23,7 +23,7 @@ namespace PlanetDiscover.Presentation.UI
     /// </summary>
     public sealed class HangarShipSelect3DStage : MonoBehaviour
     {
-        private static readonly Vector3 StageOrigin = new Vector3(1600f, -620f, 1600f);
+        private static readonly Vector3 StageOrigin = new Vector3(2300f, -6000f, 500f);
         public const int StageTextureWidth = 1600;
         public const int StageTextureHeight = 900;
         private const float MinCamDistance = 3.20f;
@@ -147,6 +147,14 @@ namespace PlanetDiscover.Presentation.UI
                         globalIntensity: 1.0f,
                         localSimSpace: true,
                         ldrSafeStage: true);
+
+                    if (_idleTurbines != null)
+                    {
+                        var turbineLights = _idleTurbines.GetComponentsInChildren<Light>(true);
+                        for (int i = 0; i < turbineLights.Length; i++)
+                            Ui3DStageIsolation.IsolateLight(turbineLights[i]);
+                    }
+                    Ui3DStageIsolation.SetLayerRecursive(_stageRoot);
 
                     if (triggerSweep)
                     {
@@ -389,6 +397,7 @@ namespace PlanetDiscover.Presentation.UI
             _stageCam.allowMSAA = _renderTex != null && _renderTex.antiAliasing > 1;
             var camData = camGo.GetComponent<UniversalAdditionalCameraData>() ?? camGo.AddComponent<UniversalAdditionalCameraData>();
             camData.renderShadows = false;
+            Ui3DStageIsolation.IsolateCamera(_stageCam);
             _stageCam.enabled = false;
 
             RenderPipelineManager.beginCameraRendering -= OnBeginCameraRendering;
@@ -397,6 +406,7 @@ namespace PlanetDiscover.Presentation.UI
             RenderPipelineManager.endCameraRendering += OnEndCameraRendering;
 
             ApplyCameraTransform();
+            Ui3DStageIsolation.SetLayerRecursive(_stageRoot);
             _stageRoot.SetActive(false);
         }
 
@@ -435,6 +445,7 @@ namespace PlanetDiscover.Presentation.UI
             l.intensity = intensity;
             l.range = range;
             l.shadows = LightShadows.None;
+            Ui3DStageIsolation.IsolateLight(l);
             return l;
         }
 
@@ -442,6 +453,7 @@ namespace PlanetDiscover.Presentation.UI
         {
             if (_stageLightsActive) return false;
             _stageLightsActive = true;
+            Ui3DStageIsolation.SetLayerRecursive(_stageRoot);
             _savedFogEnabled = RenderSettings.fog;
             _savedAmbientMode = RenderSettings.ambientMode;
             _savedAmbientSky = RenderSettings.ambientSkyColor;
@@ -502,6 +514,7 @@ namespace PlanetDiscover.Presentation.UI
         private void OnBeginCameraRendering(ScriptableRenderContext ctx, Camera cam)
         {
             if (cam == _stageCam) BeginStageLights();
+            else Ui3DStageIsolation.ExcludeStageLayerFromWorldCamera(cam, _stageCam);
         }
 
         private void OnEndCameraRendering(ScriptableRenderContext ctx, Camera cam)

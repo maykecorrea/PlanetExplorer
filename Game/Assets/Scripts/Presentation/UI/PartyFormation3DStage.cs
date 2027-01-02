@@ -24,7 +24,7 @@ namespace PlanetDiscover.Presentation.UI
     /// </summary>
     public sealed class PartyFormation3DStage : MonoBehaviour
     {
-        private static readonly Vector3 StageOrigin = new Vector3(760f, -500f, 500f);
+        private static readonly Vector3 StageOrigin = new Vector3(1100f, -6000f, 500f);
 
         public const int StageTextureWidth = 1440;
         public const int StageTextureHeight = 900;
@@ -602,8 +602,12 @@ namespace PlanetDiscover.Presentation.UI
                 slot.Signature = string.Empty;
                 updatedAny = true;
             }
-            if (updatedAny && (!Application.isPlaying || !_stageVisible))
-                RenderSingleFrame();
+            if (updatedAny)
+            {
+                Ui3DStageIsolation.SetLayerRecursive(_stageRoot);
+                if (!Application.isPlaying || !_stageVisible)
+                    RenderSingleFrame();
+            }
         }
 
         public void SetFormation(PartyFormationKind formation)
@@ -914,6 +918,7 @@ namespace PlanetDiscover.Presentation.UI
             if (_keyLight != null) _keyLight.enabled = true;
             if (_rimLight != null) _rimLight.enabled = true;
             if (_fillLight != null) _fillLight.enabled = true;
+            Ui3DStageIsolation.SetLayerRecursive(_stageRoot);
             return true;
         }
 
@@ -1155,6 +1160,7 @@ namespace PlanetDiscover.Presentation.UI
             camData.requiresColorTexture = false;
             camData.requiresDepthTexture = false;
             _stageCam.enabled = _stageVisible;
+            Ui3DStageIsolation.IsolateCamera(_stageCam);
 
             RenderPipelineManager.beginCameraRendering -= OnBeginCameraRendering;
             RenderPipelineManager.endCameraRendering -= OnEndCameraRendering;
@@ -1171,6 +1177,7 @@ namespace PlanetDiscover.Presentation.UI
             _keyLight.color = new Color(1.00f, 0.96f, 0.90f);
             _keyLight.shadows = LightShadows.None;
             _keyLight.enabled = false;
+            Ui3DStageIsolation.IsolateLight(_keyLight);
 
             var rimGo = new GameObject("PartyStageRimLight");
             rimGo.transform.SetParent(_stageRoot.transform, false);
@@ -1181,6 +1188,7 @@ namespace PlanetDiscover.Presentation.UI
             _rimLight.color = BaseRimColor;
             _rimLight.shadows = LightShadows.None;
             _rimLight.enabled = false;
+            Ui3DStageIsolation.IsolateLight(_rimLight);
 
             var fillGo = new GameObject("PartyStageFillLight");
             fillGo.transform.SetParent(_stageRoot.transform, false);
@@ -1191,6 +1199,7 @@ namespace PlanetDiscover.Presentation.UI
             _fillLight.color = new Color(0.76f, 0.68f, 0.98f);
             _fillLight.shadows = LightShadows.None;
             _fillLight.enabled = false;
+            Ui3DStageIsolation.IsolateLight(_fillLight);
 
             // Cria os 5 espaços da formação com discos holográficos 3D no chão
             Mesh discMesh = CreateHorizontalQuadMesh();
@@ -1227,6 +1236,7 @@ namespace PlanetDiscover.Presentation.UI
             }
 
             ApplyCameraTransform();
+            Ui3DStageIsolation.SetLayerRecursive(_stageRoot);
         }
 
         private void ApplyCameraTransform()
@@ -1369,6 +1379,7 @@ namespace PlanetDiscover.Presentation.UI
             slot.WeaponCtrl = wpn;
             slot.ModularAssembler = modular;
             slot.AnimCtrl = anim;
+            Ui3DStageIsolation.SetLayerRecursive(_stageRoot);
         }
 
         private void RefreshPedestalVisuals(bool immediate)
@@ -1450,6 +1461,8 @@ namespace PlanetDiscover.Presentation.UI
         {
             if (cam == _stageCam)
                 BeginStageLights();
+            else
+                Ui3DStageIsolation.ExcludeStageLayerFromWorldCamera(cam, _stageCam);
         }
 
         private void OnEndCameraRendering(ScriptableRenderContext ctx, Camera cam)
