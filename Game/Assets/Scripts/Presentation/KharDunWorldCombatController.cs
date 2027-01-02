@@ -4151,7 +4151,19 @@ namespace PlanetDiscover.Presentation
             }
 
             Session.Bestiary.RecordKill(e.SpeciesId, 1);
-            Session.NotifyWorldEnemyDefeated(1, isBoss: e.IsBoss || e.IsStrategicMiniBoss);
+            if (Session.MainStory != null && Session.MainStory.CurrentChapterIndex == 1)
+            {
+                PlanetDiscover.Core.Story.MainStoryChroniclesCatalog.NotifyProgress(
+                    Session.MainStory,
+                    PlanetDiscover.Core.Story.ChronicleStageObjectiveType.WinTacticalBattles,
+                    1);
+            }
+            Session.NotifyWorldEnemyDefeated(
+                1,
+                isBoss: e.IsBoss || e.IsStrategicMiniBoss,
+                fireStateChanged: true,
+                countAsBattleVictory: e.IsBoss || e.IsStrategicMiniBoss,
+                bossChapterId: e.IsBoss ? "anu_01_khar_dun" : null);
             bool isCrystalBeetleMiniBoss = KharDunCrabRules.IsCrystalBeetleAlphaSocketOrSpecies(e.SocketName)
                                            || KharDunCrabRules.IsCrystalBeetleAlphaSocketOrSpecies(e.SpeciesId);
             bool hasPendingAlphaChest = false;

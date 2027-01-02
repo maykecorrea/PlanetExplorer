@@ -158,7 +158,7 @@ namespace PlanetDiscover.Presentation.UI
                 "\"Força verdadeira não é gritar mais alto — é dominar o próprio ego no meio do caos.\" — Valerius Korr",
                 "Textures/UI/Loading/loading_khardun_surface", new Color(0.95f, 0.65f, 0.25f));
             Register("chapter01_khardun_cavern", "CAPÍTULO I · MAPA 2", "KHAR-DÛN — CAVERNA DOS 4 PILARES",
-                "Observe os símbolos gravados no chão (Direita → Esquerda) antes de girar os 4 Pilares de Luz — errar desperta os Monstros de Pedra.",
+                "Leia a placa 'SÍMBOLOS DOS PILARES' e ative os 4 Pilares (1º NE → 2º SE → 3º NW → 4º SW: C · ◇ · ^^ · C*) — errar desperta os Monstros de Pedra.",
                 "Textures/UI/Loading/loading_khardun_cavern", new Color(0.32f, 0.90f, 1.0f));
             Register("chapter01_khardun_cenarioC", "CAPÍTULO I · MAPA 3", "KHAR-DÛN — CIDADE DO KOOR & COLOSSO",
                 "Atravesse a Cidade Subterrânea do Koor, abasteça-se com O Anão e enfrente o Colosso Subterrâneo pelo Cristal da Matéria.",

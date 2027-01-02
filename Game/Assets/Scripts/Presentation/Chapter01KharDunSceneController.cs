@@ -34,8 +34,8 @@ namespace PlanetDiscover.Presentation
         {
             new Color(0.20f, 0.88f, 1.00f), // ArcC ("C") - Ciano
             new Color(1.00f, 0.78f, 0.25f), // DiamondPrism ("◇") - Ouro Solar
-            new Color(0.45f, 1.00f, 0.55f), // DestinyArrow ("↑") - Esmeralda
-            new Color(0.95f, 0.35f, 0.85f)  // JaggedC ("⟁") - Violeta Éter
+            new Color(0.45f, 1.00f, 0.55f), // DestinyArrow ("^^") - Esmeralda
+            new Color(0.95f, 0.35f, 0.85f)  // JaggedC ("C*") - Violeta Éter
         };
 
         private Transform _root;
@@ -352,7 +352,7 @@ namespace PlanetDiscover.Presentation
                 labelGo.transform.localPosition = new Vector3(0f, 0.12f, 0f);
                 labelGo.transform.localRotation = Quaternion.Euler(90f, 0f, 0f);
                 var tm = labelGo.AddComponent<TextMesh>();
-                tm.text = "← DIREITA PARA ESQUERDA ←\n[ ⟁   ↑   ◇   C ]";
+                tm.text = "← DIREITA PARA ESQUERDA ←\n[ C*   ^^   ◇   C ]";
                 tm.fontSize = 42;
                 tm.characterSize = 0.14f;
                 tm.anchor = TextAnchor.MiddleCenter;
