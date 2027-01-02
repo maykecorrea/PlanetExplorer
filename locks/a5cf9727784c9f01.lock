@@ -1,0 +1,6 @@
+path=Game/Assets/Scripts/Presentation/VaelMora/VaelMoraFeature.cs
+agent=mira
+task=fix-pending-batch-c-rigs-normals-loc
+branch=agent/mira/fix-pending-batch-c-rigs-normals-loc
+since=2027-01-02T15:35:24Z
+expires=1798932924
