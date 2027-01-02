@@ -50,6 +50,10 @@ namespace PlanetDiscover.Core.Mounts
         public float ReferenceHeightMeters { get; }
         public float ReferenceLengthMeters { get; }
         public float MaxFlankHalfWidthMeters { get; }
+        public bool HasHandGripTargets { get; }
+        public float HandGripLocalX { get; }
+        public float HandGripLocalY { get; }
+        public float HandGripLocalZ { get; }
 
         public MountSeatProfile(
             string mountId,
@@ -79,6 +83,73 @@ namespace PlanetDiscover.Core.Mounts
             float referenceHeightMeters,
             float referenceLengthMeters,
             float maxFlankHalfWidthMeters)
+            : this(
+                mountId,
+                poseKind,
+                seatLocalX,
+                seatLocalY,
+                seatLocalZ,
+                seatYawOffsetDegrees,
+                saddleAnchorBoneName,
+                extraPelvisClearanceMeters,
+                thighAbductionDeg,
+                thighForwardPitchGroundDeg,
+                thighForwardPitchFlightDeg,
+                kneeBendGroundDeg,
+                kneeBendFlightDeg,
+                anklePitchGroundDeg,
+                anklePitchFlightDeg,
+                spineLeanGroundDeg,
+                spineLeanFlightDeg,
+                armForwardPitchDeg,
+                armSpreadDeg,
+                elbowBendDeg,
+                handGripPitchDeg,
+                pitchFollowFactor,
+                rollFollowFactor,
+                referenceWidthMeters,
+                referenceHeightMeters,
+                referenceLengthMeters,
+                maxFlankHalfWidthMeters,
+                hasHandGripTargets: false,
+                handGripLocalX: 0f,
+                handGripLocalY: 0f,
+                handGripLocalZ: 0f)
+        {
+        }
+
+        public MountSeatProfile(
+            string mountId,
+            MountRiderPoseKind poseKind,
+            float seatLocalX,
+            float seatLocalY,
+            float seatLocalZ,
+            float seatYawOffsetDegrees,
+            string saddleAnchorBoneName,
+            float extraPelvisClearanceMeters,
+            float thighAbductionDeg,
+            float thighForwardPitchGroundDeg,
+            float thighForwardPitchFlightDeg,
+            float kneeBendGroundDeg,
+            float kneeBendFlightDeg,
+            float anklePitchGroundDeg,
+            float anklePitchFlightDeg,
+            float spineLeanGroundDeg,
+            float spineLeanFlightDeg,
+            float armForwardPitchDeg,
+            float armSpreadDeg,
+            float elbowBendDeg,
+            float handGripPitchDeg,
+            float pitchFollowFactor,
+            float rollFollowFactor,
+            float referenceWidthMeters,
+            float referenceHeightMeters,
+            float referenceLengthMeters,
+            float maxFlankHalfWidthMeters,
+            bool hasHandGripTargets,
+            float handGripLocalX,
+            float handGripLocalY,
+            float handGripLocalZ)
         {
             MountId = mountId ?? string.Empty;
             PoseKind = poseKind;
@@ -107,6 +178,10 @@ namespace PlanetDiscover.Core.Mounts
             ReferenceHeightMeters = referenceHeightMeters;
             ReferenceLengthMeters = referenceLengthMeters;
             MaxFlankHalfWidthMeters = maxFlankHalfWidthMeters;
+            HasHandGripTargets = hasHandGripTargets;
+            HandGripLocalX = handGripLocalX;
+            HandGripLocalY = handGripLocalY;
+            HandGripLocalZ = handGripLocalZ;
         }
 
         /// <summary>
@@ -147,30 +222,34 @@ namespace PlanetDiscover.Core.Mounts
                 mountId: "mount_anu_zephyr_speeder",
                 poseKind: MountRiderPoseKind.HoverStraddleBike,
                 seatLocalX: 0.000f,
-                seatLocalY: 0.910f,
-                seatLocalZ: -0.480f,
+                seatLocalY: 0.870f,
+                seatLocalZ: -0.370f,
                 seatYawOffsetDegrees: 0f,
                 saddleAnchorBoneName: "Body",
-                extraPelvisClearanceMeters: 0.02f,
-                thighAbductionDeg: 36f,
+                extraPelvisClearanceMeters: 0.015f,
+                thighAbductionDeg: 38f,
                 thighForwardPitchGroundDeg: 48f,
                 thighForwardPitchFlightDeg: 56f,
                 kneeBendGroundDeg: 84f,
                 kneeBendFlightDeg: 92f,
                 anklePitchGroundDeg: -18f,
                 anklePitchFlightDeg: -22f,
-                spineLeanGroundDeg: 16f,
-                spineLeanFlightDeg: 22f,
-                armForwardPitchDeg: 44f,
-                armSpreadDeg: 14f,
-                elbowBendDeg: 22f,
-                handGripPitchDeg: -12f,
+                spineLeanGroundDeg: 30f,
+                spineLeanFlightDeg: 36f,
+                armForwardPitchDeg: 58f,
+                armSpreadDeg: 22f,
+                elbowBendDeg: 32f,
+                handGripPitchDeg: -22f,
                 pitchFollowFactor: 0.55f,
                 rollFollowFactor: 0.65f,
                 referenceWidthMeters: 1.327f,
                 referenceHeightMeters: 1.341f,
                 referenceLengthMeters: 3.100f,
-                maxFlankHalfWidthMeters: 0.242f),
+                maxFlankHalfWidthMeters: 0.242f,
+                hasHandGripTargets: true,
+                handGripLocalX: 0.445f,
+                handGripLocalY: 1.128f,
+                handGripLocalZ: 0.285f),
 
             new MountSeatProfile(
                 mountId: "mount_anu_solaris_skiff",
