@@ -77,6 +77,13 @@ namespace PlanetDiscover.Core.Items
         public int Height = 1;
     }
 
+    [Serializable]
+    public sealed class UnitMountAssignment
+    {
+        public string UnitId = "";
+        public string MountId = "";
+    }
+
     /// <summary>
     /// Inventário em Grade Tetris 10x8 com Peso Máximo (R10), sincronização 1:1 com Stacks,
     /// serialização compatível com JsonUtility e disparo de evento bilíngue ao exceder capacidade.
@@ -104,6 +111,8 @@ namespace PlanetDiscover.Core.Items
         public List<string> OwnedMountIds = new List<string>();
         /// <summary>ID da montaria atualmente equipada (vazio quando nenhuma estiver selecionada). Persistido no save e compatível com v1..v8.</summary>
         public string EquippedMountId = "";
+        /// <summary>Montaria equipada individualmente por personagem da PT (UnitId -> MountId). Persistido no save via JsonUtility.</summary>
+        public List<UnitMountAssignment> EquippedMountsByUnit = new List<UnitMountAssignment>();
         /// <summary>Armazenamento exclusivo da Fazenda (sementes, colheitas, produtos animais e insumos agrícolas/pecuários; 0 kg e 0 espaço na grade Tetris). Persistido no save e compatível com saves antigos.</summary>
         public List<ItemStack> FarmStacks = new List<ItemStack>();
         /// <summary>Armazenamento exclusivo de Itens Históricos / Missão (Cristais do Destino, Chaves, Relíquias, Equipamentos Históricos e Fragmentos; 0 kg e 0 espaço na grade Tetris). Persistido no save e compatível com saves antigos.</summary>
@@ -137,6 +146,41 @@ namespace PlanetDiscover.Core.Items
         public InventorySystem(float maxWeight)
         {
             MaxWeight = maxWeight;
+        }
+
+        public string GetUnitEquippedMountId(string unitId)
+        {
+            if (string.IsNullOrWhiteSpace(unitId) || EquippedMountsByUnit == null)
+                return string.Empty;
+            string clean = unitId.Trim();
+            for (int i = 0; i < EquippedMountsByUnit.Count; i++)
+            {
+                var entry = EquippedMountsByUnit[i];
+                if (entry != null && string.Equals(entry.UnitId, clean, StringComparison.OrdinalIgnoreCase))
+                    return entry.MountId ?? string.Empty;
+            }
+            return string.Empty;
+        }
+
+        public void SetUnitEquippedMountId(string unitId, string mountId)
+        {
+            if (string.IsNullOrWhiteSpace(unitId))
+                return;
+            if (EquippedMountsByUnit == null)
+                EquippedMountsByUnit = new List<UnitMountAssignment>();
+            string cleanUnit = unitId.Trim();
+            string cleanMount = mountId != null ? mountId.Trim() : string.Empty;
+            for (int i = 0; i < EquippedMountsByUnit.Count; i++)
+            {
+                var entry = EquippedMountsByUnit[i];
+                if (entry != null && string.Equals(entry.UnitId, cleanUnit, StringComparison.OrdinalIgnoreCase))
+                {
+                    entry.UnitId = cleanUnit;
+                    entry.MountId = cleanMount;
+                    return;
+                }
+            }
+            EquippedMountsByUnit.Add(new UnitMountAssignment { UnitId = cleanUnit, MountId = cleanMount });
         }
 
         public bool IsCellOccupied(int x, int y)
