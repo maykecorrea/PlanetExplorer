@@ -261,6 +261,7 @@ namespace PlanetDiscover.Presentation.UI
         public RectTransform DockShelfRect => _dockShelfRt;
         public RectTransform UnifiedPotionHost => _unifiedPotionHost;
         public RectTransform LeftMedallionHost => _leftMedallionHost;
+        public GameSession Session => _session;
         public RectTransform CenterDiamondCrestRect => _centerDiamondCrestRt;
         public Text DockLevelText => _dockLevelText;
         public Text DockCombatPowerText => _dockCombatPowerText;

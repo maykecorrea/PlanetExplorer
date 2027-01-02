@@ -470,6 +470,27 @@ namespace PlanetDiscover.Presentation
 
         private void OnClick()
         {
+            var compactHud = FindCompactHudOnCanvas();
+            var session = compactHud != null ? compactHud.Session : null;
+            Transform modalRoot = _canvasRoot != null
+                ? _canvasRoot
+                : (GetComponentInParent<Canvas>()?.rootCanvas?.transform ?? transform.root);
+
+            if (session != null && session.PlayerSquad != null && session.PlayerSquad.Count > 0 && modalRoot != null)
+            {
+                if (AutoAttackRotationModal.IsOpen)
+                    AutoAttackRotationModal.CloseCurrent();
+                else
+                    AutoAttackRotationModal.Open(modalRoot, _latinFont, session);
+                PlanetDiscover.Presentation.Audio.SfxBus.RaisePanel("auto_attack_modal", AutoAttackRotationModal.IsOpen);
+                return;
+            }
+
+            QuickToggleAutoAttack();
+        }
+
+        private void QuickToggleAutoAttack()
+        {
             bool on = AutoAttackToggleState.Toggle();
             PlanetDiscover.Presentation.Audio.SfxBus.RaisePanel("auto_attack", on);
             if (on)
@@ -941,11 +962,16 @@ namespace PlanetDiscover.Presentation
             }
         }
 
-        private sealed class HoverRelay : MonoBehaviour, IPointerEnterHandler, IPointerExitHandler
+        private sealed class HoverRelay : MonoBehaviour, IPointerEnterHandler, IPointerExitHandler, IPointerClickHandler
         {
             public AutoAttackToggleButton Owner;
             public void OnPointerEnter(PointerEventData e) { if (Owner != null) Owner.SetHover(true); }
             public void OnPointerExit(PointerEventData e) { if (Owner != null) Owner.SetHover(false); }
+            public void OnPointerClick(PointerEventData eventData)
+            {
+                if (eventData != null && eventData.button == PointerEventData.InputButton.Right)
+                    Owner?.QuickToggleAutoAttack();
+            }
         }
     }
 }
