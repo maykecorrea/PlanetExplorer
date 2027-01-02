@@ -384,13 +384,17 @@ namespace PlanetDiscover.Core.World
             return rounded;
         }
 
+        private static bool IsFinite(float v) => !float.IsNaN(v) && !float.IsInfinity(v);
+
         public static float ComputeResponsiveVerticalScale(float cameraAspect, float verticalFovDegrees)
         {
+            if (!IsFinite(cameraAspect) || !IsFinite(verticalFovDegrees)) return 1f;
             float clampedAspect = cameraAspect < 1.15f ? 1.15f : (cameraAspect > 2.65f ? 2.65f : cameraAspect);
             float clampedFov = verticalFovDegrees < 32f ? 32f : (verticalFovDegrees > 78f ? 78f : verticalFovDegrees);
             float aspectRatio = clampedAspect / ReferenceViewportAspect;
             float fovRatio = clampedFov / ReferenceVerticalFovDegrees;
             float scale = (float)Math.Pow(aspectRatio, 0.22) * (float)Math.Pow(fovRatio, 0.35);
+            if (!IsFinite(scale)) return 1f;
             if (scale < 0.86f) return 0.86f;
             if (scale > 1.18f) return 1.18f;
             return scale;
@@ -398,8 +402,10 @@ namespace PlanetDiscover.Core.World
 
         public static float ComputeResponsiveHorizonOffsetY(float cameraY, float worldBaseY, float parallaxFactor)
         {
+            if (!IsFinite(cameraY) || !IsFinite(worldBaseY) || !IsFinite(parallaxFactor)) return 0f;
             float p = parallaxFactor < 0f ? 0f : (parallaxFactor > 1f ? 1f : parallaxFactor);
             float offset = (cameraY - worldBaseY) * p * 0.22f;
+            if (float.IsNaN(offset)) return 0f;
             if (offset < -12f) return -12f;
             if (offset > 28f) return 28f;
             return offset;

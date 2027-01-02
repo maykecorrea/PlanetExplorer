@@ -3106,10 +3106,45 @@ namespace PlanetDiscover.Presentation.UI
         {
         }
 
+        private static PanelSettings CreateOwnedPanelSettings()
+        {
+            var settings = ScriptableObject.CreateInstance<PanelSettings>();
+            var defTheme = Resources.Load<ThemeStyleSheet>("UI/UnityDefaultRuntimeTheme");
+            if (defTheme != null)
+                settings.themeStyleSheet = defTheme;
+            settings.scaleMode = PanelScaleMode.ScaleWithScreenSize;
+            settings.referenceResolution = new Vector2Int(1920, 1080);
+            settings.screenMatchMode = PanelScreenMatchMode.MatchWidthOrHeight;
+            settings.match = 0.5f;
+            settings.sortingOrder = 104; // Above uGUI HUD (100), below KharDun_BossHudCanvas (105) & modals (200)
+            return settings;
+        }
+
         public void EnsureMounted(Transform parentOrNull = null)
         {
             if (IsMounted)
                 return;
+
+            // Reuse a live UIDocument while waiting for UI Toolkit to attach _root.panel
+            // so repeated EnsureMounted calls do not thrash Dispose()/TexCache every frame.
+            if (_root != null && _docGo != null && _doc != null)
+            {
+                if (_ownedPanelSettings == null)
+                    _ownedPanelSettings = CreateOwnedPanelSettings();
+                if (_doc.panelSettings == null)
+                    _doc.panelSettings = _ownedPanelSettings;
+                if (!_docGo.activeSelf)
+                    _docGo.SetActive(true);
+                if (!_doc.enabled)
+                    _doc.enabled = true;
+
+                var existingHostRoot = _doc.rootVisualElement;
+                if (existingHostRoot == null || _root.parent == existingHostRoot)
+                {
+                    if (_docGo.activeInHierarchy || (_docGo.transform.parent != null && _docGo.transform.parent == parentOrNull))
+                        return;
+                }
+            }
 
             Dispose();
 
@@ -3120,15 +3155,7 @@ namespace PlanetDiscover.Presentation.UI
             _docGo.SetActive(false);
             _doc = _docGo.AddComponent<UIDocument>();
 
-            _ownedPanelSettings = ScriptableObject.CreateInstance<PanelSettings>();
-            var defTheme = Resources.Load<ThemeStyleSheet>("UI/UnityDefaultRuntimeTheme");
-            if (defTheme != null)
-                _ownedPanelSettings.themeStyleSheet = defTheme;
-            _ownedPanelSettings.scaleMode = PanelScaleMode.ScaleWithScreenSize;
-            _ownedPanelSettings.referenceResolution = new Vector2Int(1920, 1080);
-            _ownedPanelSettings.screenMatchMode = PanelScreenMatchMode.MatchWidthOrHeight;
-            _ownedPanelSettings.match = 0.5f;
-            _ownedPanelSettings.sortingOrder = 104; // Above uGUI HUD (100), below KharDun_BossHudCanvas (105) & modals (200)
+            _ownedPanelSettings = CreateOwnedPanelSettings();
             _doc.panelSettings = _ownedPanelSettings;
             _docGo.SetActive(true);
 

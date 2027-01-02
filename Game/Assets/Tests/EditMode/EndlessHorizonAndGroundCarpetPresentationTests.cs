@@ -141,6 +141,65 @@ namespace PlanetDiscover.Tests.EditMode
         }
 
         [Test]
+        public void BoardwalkRailingsUnderZA_HorizonteAAA_StillBlockStandingAndAreNotWalkableGround()
+        {
+            var horizonRoot = new GameObject("ZA_HorizonteAAA");
+            _created.Add(horizonRoot);
+            var walkwaysRoot = new GameObject("ZA_TimberWalkways_AAA");
+            walkwaysRoot.transform.SetParent(horizonRoot.transform, false);
+
+            var built = WeatheredTimberWalkwayBuilder.BuildBoardwalk(
+                walkwaysRoot.transform,
+                "KD_Boardwalk_ExpeditionTrail",
+                new Vector3(0f, 0f, 0f),
+                new Vector3(0f, 0f, 10f),
+                widthMeters: 3.4f,
+                GroundCarpetBiome.KharDunSteppe,
+                (x, z) => 0f,
+                addLowRailings: true,
+                addEndAprons: true,
+                addSideAprons: true,
+                addWalkableCollider: true,
+                deckElevationAboveGround: 0.045f,
+                addRailingColliders: true);
+
+            Physics.SyncTransforms();
+
+            float deckY = built.Root.transform.position.y;
+            var floor = built.Root.transform.Find("KD_Boardwalk_ExpeditionTrail_Floor");
+            Assert.NotNull(floor);
+            var floorCol = floor.GetComponent<BoxCollider>();
+            Assert.NotNull(floorCol);
+            Assert.IsTrue(
+                SolidWorldPropColliders.IsWalkableGroundCollider(floorCol),
+                "O piso da passarela sob ZA_HorizonteAAA deve continuar sendo piso caminhável.");
+            Assert.IsFalse(
+                CharacterCollisionSweep.ColliderBlocksStanding(floorCol, deckY, 0.55f),
+                "O piso da passarela não pode bloquear o personagem.");
+
+            var railTransforms = new[]
+            {
+                built.Root.transform.Find("KD_Boardwalk_ExpeditionTrail_RailingCollider_L"),
+                built.Root.transform.Find("KD_Boardwalk_ExpeditionTrail_RailingCollider_R")
+            };
+            foreach (var railTransform in railTransforms)
+            {
+                Assert.NotNull(railTransform);
+                var railCol = railTransform.GetComponent<BoxCollider>();
+                Assert.NotNull(railCol);
+                Assert.IsFalse(
+                    SolidWorldPropColliders.IsWalkableGroundCollider(railCol),
+                    $"{railTransform.name} sob ZA_HorizonteAAA nunca deve ser classificado como piso.");
+                Assert.IsFalse(
+                    CharacterCollisionSweep.IsRealWalkableRampOrStairCollider(railCol),
+                    $"{railTransform.name} sob ZA_HorizonteAAA nunca deve ser classificado como rampa/escada caminhável.");
+                Assert.IsTrue(
+                    CharacterCollisionSweep.ColliderBlocksStanding(railCol, deckY, 0.55f),
+                    $"{railTransform.name} sob ZA_HorizonteAAA deve bloquear o personagem em pé.");
+            }
+        }
+
+        [Test]
         public void VaelMoraTerrainEdge_SlopesOpenlyIntoLakeInsteadOf10mBoxWall()
         {
             float borderY = VaelMoraWorldBuilder.TerrainHeight(-499f, 500f);

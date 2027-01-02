@@ -177,5 +177,30 @@ namespace PlanetDiscover.Tests.EditMode
             Assert.AreEqual(28f, EndlessHorizonVistaRules.ComputeResponsiveHorizonOffsetY(1000f, 0f, 1.0f), 1e-6f,
                 "Extreme positive elevation must clamp cleanly to 28f.");
         }
+
+        [Test]
+        public void ResponsiveHorizonMath_GuardsNonFiniteInputs()
+        {
+            Assert.AreEqual(1f, EndlessHorizonVistaRules.ComputeResponsiveVerticalScale(float.NaN, 52f), 1e-6f);
+            Assert.AreEqual(1f, EndlessHorizonVistaRules.ComputeResponsiveVerticalScale(16f / 9f, float.NaN), 1e-6f);
+            Assert.AreEqual(1f, EndlessHorizonVistaRules.ComputeResponsiveVerticalScale(float.PositiveInfinity, 52f), 1e-6f);
+            Assert.AreEqual(1f, EndlessHorizonVistaRules.ComputeResponsiveVerticalScale(float.NegativeInfinity, 52f), 1e-6f);
+            Assert.AreEqual(1f, EndlessHorizonVistaRules.ComputeResponsiveVerticalScale(16f / 9f, float.PositiveInfinity), 1e-6f);
+            Assert.AreEqual(1f, EndlessHorizonVistaRules.ComputeResponsiveVerticalScale(16f / 9f, float.NegativeInfinity), 1e-6f);
+
+            Assert.AreEqual(0f, EndlessHorizonVistaRules.ComputeResponsiveHorizonOffsetY(float.NaN, 0f, 0.5f), 1e-6f);
+            Assert.AreEqual(0f, EndlessHorizonVistaRules.ComputeResponsiveHorizonOffsetY(10f, float.NaN, 0.5f), 1e-6f);
+            Assert.AreEqual(0f, EndlessHorizonVistaRules.ComputeResponsiveHorizonOffsetY(10f, 0f, float.NaN), 1e-6f);
+            Assert.AreEqual(0f, EndlessHorizonVistaRules.ComputeResponsiveHorizonOffsetY(float.PositiveInfinity, 0f, 0.5f), 1e-6f);
+            Assert.AreEqual(0f, EndlessHorizonVistaRules.ComputeResponsiveHorizonOffsetY(float.NegativeInfinity, 0f, 0.5f), 1e-6f);
+            Assert.AreEqual(0f, EndlessHorizonVistaRules.ComputeResponsiveHorizonOffsetY(10f, float.PositiveInfinity, 0.5f), 1e-6f);
+            Assert.AreEqual(0f, EndlessHorizonVistaRules.ComputeResponsiveHorizonOffsetY(10f, float.NegativeInfinity, 0.5f), 1e-6f);
+            Assert.AreEqual(0f, EndlessHorizonVistaRules.ComputeResponsiveHorizonOffsetY(10f, 0f, float.PositiveInfinity), 1e-6f);
+            Assert.AreEqual(0f, EndlessHorizonVistaRules.ComputeResponsiveHorizonOffsetY(10f, 0f, float.NegativeInfinity), 1e-6f);
+            Assert.AreEqual(0f, EndlessHorizonVistaRules.ComputeResponsiveHorizonOffsetY(float.PositiveInfinity, 0f, 0f), 1e-6f);
+            Assert.AreEqual(0f, EndlessHorizonVistaRules.ComputeResponsiveHorizonOffsetY(float.MaxValue, -float.MaxValue, 0f), 1e-6f);
+            Assert.AreEqual(28f, EndlessHorizonVistaRules.ComputeResponsiveHorizonOffsetY(float.MaxValue, -float.MaxValue, 1f), 1e-6f);
+            Assert.AreEqual(-12f, EndlessHorizonVistaRules.ComputeResponsiveHorizonOffsetY(-float.MaxValue, float.MaxValue, 1f), 1e-6f);
+        }
     }
 }

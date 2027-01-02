@@ -399,6 +399,31 @@ namespace PlanetDiscover.Tests.EditMode
                     tryExtractRigBody,
                     $"TryExtractAvatarOrHeroRigId deve reconhecer o rig lendario '{legendaryRig}'.");
             }
+            Assert.IsTrue(
+                Regex.IsMatch(
+                    tryExtractRigBody,
+                    @"if\s*\(\s*rawName\.IndexOf\(\s*""SeleneVaelor""\s*,\s*StringComparison\.OrdinalIgnoreCase\s*\)\s*>=\s*0\s*\)\s*return\s*""selene_vaelor""\s*;"),
+                "TryExtractAvatarOrHeroRigId deve mapear SeleneVaelor para 'selene_vaelor'.");
+            Assert.IsTrue(
+                Regex.IsMatch(
+                    tryExtractRigBody,
+                    @"if\s*\(\s*rawName\.IndexOf\(\s*""NoxianVaelor""\s*,\s*StringComparison\.OrdinalIgnoreCase\s*\)\s*>=\s*0\s*\)\s*return\s*""noxian_vaelor""\s*;"),
+                "TryExtractAvatarOrHeroRigId deve mapear NoxianVaelor para 'noxian_vaelor'.");
+            Assert.IsTrue(
+                Regex.IsMatch(
+                    tryExtractRigBody,
+                    @"if\s*\(\s*rawName\.IndexOf\(\s*""GemeosAnomalia""\s*,\s*StringComparison\.OrdinalIgnoreCase\s*\)\s*>=\s*0\s*\)\s*return\s*""gemeos_anomalia""\s*;"),
+                "TryExtractAvatarOrHeroRigId deve manter GemeosAnomalia mapeado para 'gemeos_anomalia'.");
+            Assert.IsTrue(
+                WeaponMountMetricsCatalog.TryGetRigMetrics("selene_vaelor", out var seleneRig)
+                && seleneRig.RigId == "gemea_celeste"
+                && seleneRig.IsFemale,
+                "'selene_vaelor' deve resolver para o rig feminino 'gemea_celeste'.");
+            Assert.IsTrue(
+                WeaponMountMetricsCatalog.TryGetRigMetrics("noxian_vaelor", out var noxianRig)
+                && noxianRig.RigId == "gemeo_abissal"
+                && !noxianRig.IsFemale,
+                "'noxian_vaelor' deve resolver para o rig masculino 'gemeo_abissal'.");
 
             string shouldHolsterBody = StripComments(ExtractMethodBody(
                 wpnCtrlSrc,

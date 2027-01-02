@@ -629,7 +629,7 @@ namespace PlanetDiscover.Presentation.UI
             {
                 if (te == null || te.ClassListContains(TypoBoostedClass) || te.ClassListContains(TypoFixedClass))
                     continue;
-                if (te is TextField) continue;
+                if (te.GetFirstAncestorOfType<TextField>() != null) continue;
 
                 te.AddToClassList(TypoBoostedClass);
 
