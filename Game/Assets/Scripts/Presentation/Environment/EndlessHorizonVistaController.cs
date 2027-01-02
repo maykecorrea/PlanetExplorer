@@ -24,6 +24,7 @@ namespace PlanetDiscover.Presentation
             public Transform Transform;
             public float Factor;
             public float BaseY;
+            public bool IsPanorama;
         }
 
         private readonly List<ParallaxEntry> _parallax = new List<ParallaxEntry>(10);
@@ -297,8 +298,8 @@ namespace PlanetDiscover.Presentation
             // 1. Near terrain ring (anchored deep at -120f; R/(1-p) = 2620.7m >= 2200m)
             CreatePanoramaRing(
                 "Vista_Panorama_1_Near", panoramaShader, nearTex,
-                radius: 1520f, bottomY: -16f, topY: 330f, anchorDeep: true,
-                parallax: 0.42f, tileU: pano.TileU + 1f, offsetU: 0f,
+                radius: 1520f, bottomY: -22f, topY: 278f, anchorDeep: true,
+                parallax: 0.42f, tileU: Mathf.Max(8f, pano.TileU + 2f), offsetU: 0f,
                 scrollSpeed: 0f, waveAmp: 0f, waveSpeed: 0f,
                 hazeBlend: 0.08f, sunRim: 0.20f,
                 bottomFade: 0f, topFade: 0.02f,
@@ -313,8 +314,8 @@ namespace PlanetDiscover.Presentation
             {
                 CreatePanoramaRing(
                     "Vista_Panorama_2_DriftVeilNear", panoramaShader, veilTex,
-                    radius: 1920f, bottomY: -24f, topY: 420f, anchorDeep: false,
-                    parallax: 0.54f, tileU: pano.TileU + 1f, offsetU: 0.48f,
+                    radius: 1920f, bottomY: -24f, topY: 390f, anchorDeep: false,
+                    parallax: 0.54f, tileU: Mathf.Max(7f, pano.TileU + 1f), offsetU: 0.48f,
                     scrollSpeed: -0.006f, waveAmp: 0.016f, waveSpeed: 0.32f,
                     hazeBlend: 0.40f, sunRim: 0.36f,
                     bottomFade: 0.16f, topFade: 0.22f,
@@ -328,8 +329,8 @@ namespace PlanetDiscover.Presentation
             // 3. Mid terrain ring (anchored deep at -120f; R/(1-p) = 6666.7m >= 2200m)
             CreatePanoramaRing(
                 "Vista_Panorama_3_Mid", panoramaShader, midTex,
-                radius: 2400f, bottomY: -20f, topY: 620f, anchorDeep: true,
-                parallax: 0.64f, tileU: pano.TileU, offsetU: 0.33f,
+                radius: 2400f, bottomY: -28f, topY: 490f, anchorDeep: true,
+                parallax: 0.64f, tileU: Mathf.Max(7f, pano.TileU + 1f), offsetU: 0.33f,
                 scrollSpeed: 0f, waveAmp: 0f, waveSpeed: 0f,
                 hazeBlend: 0.22f, sunRim: 0.30f,
                 bottomFade: 0f, topFade: 0.02f,
@@ -344,8 +345,8 @@ namespace PlanetDiscover.Presentation
             {
                 CreatePanoramaRing(
                     "Vista_Panorama_4_DriftVeilFar", panoramaShader, veilTex,
-                    radius: 2920f, bottomY: -28f, topY: 720f, anchorDeep: false,
-                    parallax: 0.74f, tileU: pano.TileU, offsetU: 0.0f,
+                    radius: 2920f, bottomY: -30f, topY: 620f, anchorDeep: false,
+                    parallax: 0.74f, tileU: Mathf.Max(6f, pano.TileU), offsetU: 0.0f,
                     scrollSpeed: 0.0045f, waveAmp: 0.014f, waveSpeed: 0.25f,
                     hazeBlend: 0.45f, sunRim: 0.44f,
                     bottomFade: 0.16f, topFade: 0.22f,
@@ -359,8 +360,8 @@ namespace PlanetDiscover.Presentation
             // 5. Far terrain ring (anchored deep at -120f; R/(1-p) = 22000m >= 2200m)
             CreatePanoramaRing(
                 "Vista_Panorama_5_Far", panoramaShader, farTex,
-                radius: 3520f, bottomY: -24f, topY: 980f, anchorDeep: true,
-                parallax: 0.84f, tileU: pano.TileU, offsetU: 0.07f,
+                radius: 3520f, bottomY: -36f, topY: 780f, anchorDeep: true,
+                parallax: 0.84f, tileU: Mathf.Max(6f, pano.TileU), offsetU: 0.07f,
                 scrollSpeed: 0f, waveAmp: 0f, waveSpeed: 0f,
                 hazeBlend: 0.34f, sunRim: 0.38f,
                 bottomFade: 0f, topFade: 0.02f,
@@ -382,6 +383,9 @@ namespace PlanetDiscover.Presentation
             if (tex == null) return;
             tex.wrapModeU = TextureWrapMode.Repeat;
             tex.wrapModeV = TextureWrapMode.Clamp;
+            tex.filterMode = FilterMode.Trilinear;
+            tex.anisoLevel = 16;
+            tex.mipMapBias = -0.5f;
         }
 
         private void CreatePanoramaRing(
@@ -443,6 +447,8 @@ namespace PlanetDiscover.Presentation
             mat.SetFloat("_PulseSpeed", pulseSpeed);
             mat.SetFloat("_EmberGlow", emberGlow);
             mat.SetFloat("_FogMix", Mathf.Clamp(fogMix, 0.28f, 0.42f));
+            if (mat.HasProperty("_MipBias")) mat.SetFloat("_MipBias", -0.55f);
+            if (mat.HasProperty("_Sharpness")) mat.SetFloat("_Sharpness", anchorDeep ? 0.38f : 0.12f);
             _hazeMaterials.Add(mat);
 
             mr.sharedMaterial = mat;
@@ -451,12 +457,12 @@ namespace PlanetDiscover.Presentation
             mr.lightProbeUsage = LightProbeUsage.Off;
             mr.reflectionProbeUsage = ReflectionProbeUsage.Off;
             _vistaRenderers.Add(mr);
-            _parallax.Add(new ParallaxEntry { Transform = go.transform, Factor = parallax, BaseY = _worldCenter.y });
+            _parallax.Add(new ParallaxEntry { Transform = go.transform, Factor = parallax, BaseY = _worldCenter.y, IsPanorama = true });
         }
 
         private Mesh BuildPanoramaRingMesh(string meshName, float radius, float bottomY, float topY, bool anchorDeep)
         {
-            const int seg = 192;
+            const int seg = 256;
             float[] ys = anchorDeep ? new[] { -120f, bottomY, topY } : new[] { bottomY, topY };
             float[] vs = anchorDeep ? new[] { 0.0f, 0.04f, 1.0f } : new[] { 0.0f, 1.0f };
             int rows = ys.Length;
@@ -768,6 +774,7 @@ namespace PlanetDiscover.Presentation
             if (cv.Opacity01 <= 0.001f || cv.HeightMeters <= 1f) return;
 
             var cloudTex = Resources.Load<Texture2D>(EndlessHorizonVistaRules.PanoramicCloudsTextureResource);
+            if (cloudTex != null) ConfigurePanoramaTextureWrap(cloudTex);
             const int seg = 128;
             const int rows = 4;
             var verts = new Vector3[(seg + 1) * rows];
@@ -835,7 +842,7 @@ namespace PlanetDiscover.Presentation
             mr.lightProbeUsage = LightProbeUsage.Off;
             mr.reflectionProbeUsage = ReflectionProbeUsage.Off;
             _vistaRenderers.Add(mr);
-            _parallax.Add(new ParallaxEntry { Transform = go.transform, Factor = 0.88f, BaseY = _worldCenter.y });
+            _parallax.Add(new ParallaxEntry { Transform = go.transform, Factor = 0.88f, BaseY = _worldCenter.y, IsPanorama = true });
             HasPanoramicCloudVeil = true;
         }
 
@@ -970,14 +977,23 @@ namespace PlanetDiscover.Presentation
                 cam.clearFlags = CameraClearFlags.Skybox;
 
             Vector3 cp = cam.transform.position;
+            float vScale = EndlessHorizonVistaRules.ComputeResponsiveVerticalScale(cam.aspect, cam.fieldOfView);
             for (int i = 0; i < _parallax.Count; i++)
             {
                 var p = _parallax[i];
                 if (p.Transform == null) continue;
-                p.Transform.position = new Vector3(
-                    _worldCenter.x + (cp.x - _worldCenter.x) * p.Factor,
-                    p.BaseY,
-                    _worldCenter.z + (cp.z - _worldCenter.z) * p.Factor);
+                float x = _worldCenter.x + (cp.x - _worldCenter.x) * p.Factor;
+                float z = _worldCenter.z + (cp.z - _worldCenter.z) * p.Factor;
+                if (p.IsPanorama)
+                {
+                    float yOff = EndlessHorizonVistaRules.ComputeResponsiveHorizonOffsetY(cp.y, p.BaseY, p.Factor);
+                    p.Transform.position = new Vector3(x, p.BaseY + yOff, z);
+                    p.Transform.localScale = new Vector3(1f, vScale, 1f);
+                }
+                else
+                {
+                    p.Transform.position = new Vector3(x, p.BaseY, z);
+                }
             }
         }
 
