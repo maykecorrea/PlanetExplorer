@@ -884,7 +884,7 @@ namespace PlanetDiscover.Presentation.UI
 
             _globalCanvas = canvasGo.GetComponent<Canvas>();
             _globalCanvas.renderMode = RenderMode.ScreenSpaceOverlay;
-            _globalCanvas.sortingOrder = 32650; // acima de qualquer HUD/UITK/cutscene, logo abaixo do cursor (32767)
+            _globalCanvas.sortingOrder = 31900; // acima de qualquer HUD/UITK/cutscene, logo abaixo do cursor (32000)
 
             var scaler = canvasGo.GetComponent<UnityEngine.UI.CanvasScaler>();
             scaler.uiScaleMode = UnityEngine.UI.CanvasScaler.ScaleMode.ScaleWithScreenSize;
