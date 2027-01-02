@@ -109,6 +109,22 @@ namespace PlanetDiscover.Core.Monsters
         public static bool ShouldApplyProceduralOverlay(bool usingClips, bool hasActiveClip)
             => !usingClips || !hasActiveClip;
 
+        public static bool HasEffectiveClipForState(
+            bool skillActive, bool skillIsSecond, bool attackActive, bool hitActive, float speed,
+            bool hasIdle, bool hasWalk, bool hasAttack, bool hasSkill, bool hasSkill2, bool hasHit)
+        {
+            if (skillActive)
+            {
+                if (skillIsSecond)
+                    return hasSkill2 || hasSkill || hasAttack;
+                return hasSkill || hasAttack;
+            }
+            if (attackActive) return hasAttack;
+            if (hitActive) return hasHit || hasIdle || hasWalk;
+            if (speed > 0.15f) return hasWalk || hasIdle;
+            return hasIdle;
+        }
+
         public static float EvaluateClipSafeBodyOffsetY(string anatomyArchetype, float speed, float time, bool alert)
         {
             string arch = (anatomyArchetype ?? string.Empty).ToLowerInvariant();

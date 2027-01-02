@@ -602,17 +602,18 @@ namespace PlanetDiscover.Presentation
             float tNow = _clock + _phase;
             float hitShake = _hitT >= 0f ? Mathf.Sin(_hitT * 42f) * (1f - _hitT / Mathf.Max(0.15f, _clipDurations[(int)CustomMonsterClip.Hit])) : 0f;
 
-            bool hasActiveClip;
-            if (_skillActive)
-                hasActiveClip = _hasClip[(int)(_skillIsSecond ? CustomMonsterClip.Skill2 : CustomMonsterClip.Skill)];
-            else if (_attackT >= 0f)
-                hasActiveClip = _hasClip[(int)CustomMonsterClip.Attack];
-            else if (_hitT >= 0f)
-                hasActiveClip = _hasClip[(int)CustomMonsterClip.Hit];
-            else if (_speed > 0.15f)
-                hasActiveClip = _hasClip[(int)CustomMonsterClip.Walk];
-            else
-                hasActiveClip = _hasClip[(int)CustomMonsterClip.Idle];
+            bool hasActiveClip = KharDunCustomMonsterClipRules.HasEffectiveClipForState(
+                _skillActive,
+                _skillIsSecond,
+                _attackT >= 0f,
+                _hitT >= 0f,
+                _speed,
+                _hasClip[(int)CustomMonsterClip.Idle],
+                _hasClip[(int)CustomMonsterClip.Walk],
+                _hasClip[(int)CustomMonsterClip.Attack],
+                _hasClip[(int)CustomMonsterClip.Skill],
+                _hasClip[(int)CustomMonsterClip.Skill2],
+                _hasClip[(int)CustomMonsterClip.Hit]);
 
             if (!KharDunCustomMonsterClipRules.ShouldApplyProceduralOverlay(UsingClips, hasActiveClip))
             {
