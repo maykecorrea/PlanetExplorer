@@ -444,11 +444,12 @@ namespace PlanetDiscover.Presentation
                 float sweepGy = ResolveEnemySweepGroundY(e, posFeet.x, posFeet.z, fullEnd.x, fullEnd.z);
                 if (!currentlyOverlapping)
                 {
+                    Vector3 stoppedAt = posFeet;
                     bool sweepOk = IsFiniteFloat(sweepGy) && CharacterCollisionSweep.TrySweep(
                         posFeet,
                         fullEnd,
                         sweepGy,
-                        out Vector3 stoppedAt,
+                        out stoppedAt,
                         bodyR,
                         bodyH,
                         maxStepUp,
@@ -549,11 +550,12 @@ namespace PlanetDiscover.Presentation
                     if (!fullNav)
                         return 0.55f;
 
+                    Vector3 stoppedAt = halfEnd;
                     bool sweepOk = IsFiniteFloat(fullSweepGy) && CharacterCollisionSweep.TrySweep(
                         new Vector3(halfEnd.x, halfGy, halfEnd.z),
                         fullEnd,
                         fullSweepGy,
-                        out Vector3 stoppedAt,
+                        out stoppedAt,
                         bodyR,
                         bodyH,
                         maxStepUp,

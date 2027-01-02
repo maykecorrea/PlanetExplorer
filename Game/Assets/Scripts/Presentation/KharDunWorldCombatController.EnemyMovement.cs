@@ -1160,7 +1160,8 @@ namespace PlanetDiscover.Presentation
             if (!IsFiniteMovementFloat(x) || !IsFiniteMovementFloat(z))
                 return safeFallback;
 
-            bool onGrid = nav != null && nav.WorldToCell(x, z, out int gx, out int gz);
+            int gx = 0, gz = 0;
+            bool onGrid = nav != null && nav.WorldToCell(x, z, out gx, out gz);
             float gridY = onGrid ? nav.CellWorldY(gx, gz) : safeFallback;
             if (!IsFiniteMovementFloat(gridY))
                 gridY = safeFallback;
@@ -1182,7 +1183,8 @@ namespace PlanetDiscover.Presentation
             if (!IsFiniteMovementFloat(x) || !IsFiniteMovementFloat(z))
                 return safeRef;
 
-            bool onGrid = nav != null && nav.WorldToCell(x, z, out int gx, out int gz);
+            int gx = 0, gz = 0;
+            bool onGrid = nav != null && nav.WorldToCell(x, z, out gx, out gz);
             float gridY = onGrid ? nav.CellWorldY(gx, gz) : safeRef;
             if (!IsFiniteMovementFloat(gridY))
                 gridY = safeRef;
@@ -1279,7 +1281,8 @@ namespace PlanetDiscover.Presentation
                 return;
 
             var nav = Nav;
-            bool onGrid = nav != null && nav.WorldToCell(nx, nz, out int gx, out int gz);
+            int gx = 0, gz = 0;
+            bool onGrid = nav != null && nav.WorldToCell(nx, nz, out gx, out gz);
             float gridY = onGrid ? nav.CellWorldY(gx, gz) : float.NaN;
             bool hasGridY = onGrid && IsFiniteMovementFloat(gridY);
 
