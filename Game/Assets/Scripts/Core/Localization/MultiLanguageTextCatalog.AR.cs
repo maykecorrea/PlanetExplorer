@@ -1458,7 +1458,13 @@ namespace PlanetDiscover.Core
             ["-18% todo Dano, +15% Reflexão Geral, +20% Res. Elemental e imune Knockback."] = "-18% من إجمالي الضرر، +15% عكس جميع الأضرار، +20% مقاومة عنصرية، ومناعة ضد الارتداد.",
             ["Fúria da Armada: +22% Dano Físico, +18% Vel. Ataque, +18% Vel. Movimento e +10% Eco Duplo."] = "غضب الأسطول: +22% ضرر جسدي و+18% سرعة الهجوم و+18% سرعة الحركة و+10% الصدى المزدوج.",
             ["Fúria da Armada"] = "غضب الأسطول",
-            ["+22% Dano Físico, +18% Vel. Ataque, +18% Vel. Movimento e +10% Eco Duplo."] = "+22% ضرر جسدي و+18% سرعة الهجوم و+18% سرعة الحركة و+10% الصدى المزدوج."
+            ["+22% Dano Físico, +18% Vel. Ataque, +18% Vel. Movimento e +10% Eco Duplo."] = "+22% ضرر جسدي و+18% سرعة الهجوم و+18% سرعة الحركة و+10% الصدى المزدوج.",
+
+            // الفصل الأول خار-دون: قفزة الإيمان (فاليريوس كور)
+            ["Execute o Salto da Fé [F] na borda do Pico de Valerius Korr para descer ao vale e seguir até a Entrada da Caverna."] = "نفّذ قفزة الإيمان [F] من حافة قمة فاليريوس كور للنزول إلى الوادي والتوجه إلى مدخل الكهف.",
+            ["SALTO DA FÉ"] = "قفزة الإيمان",
+            ["Missão atualizada: Execute o Salto da Fé [F] na borda do penhasco!"] = "تم تحديث المهمة: نفّذ قفزة الإيمان [F] من حافة الجرف!",
+            ["Salto da Fé concluído! Agora siga até a Entrada da Caverna com Valerius Korr!"] = "اكتملت قفزة الإيمان! توجه الآن إلى مدخل الكهف مع فاليريوس كور!"
         };
 
         private static readonly RegexRule[] TemplatesAr =

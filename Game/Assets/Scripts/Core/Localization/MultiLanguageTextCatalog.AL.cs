@@ -1729,7 +1729,13 @@ namespace PlanetDiscover.Core
             ["ALERTA: COMBUSTÍVEL DE DOBRA BAIXO · COLAPSO IMINENTE"] = "WARNUNG: WENIG WARP-TREIBSTOFF · KOLLAPS STEHT BEVOR",
             ["TEMPESTADE TÉRMICA"] = "THERMISCHER STURM",
             ["TEMPESTADE MAGNÉTICA"] = "MAGNETSTURM",
-            ["LIMITE ATMOSFÉRICO"] = "ATMOSPHÄRENGRENZE"
+            ["LIMITE ATMOSFÉRICO"] = "ATMOSPHÄRENGRENZE",
+
+            // Phase 1 Khar-Dûn: Glaubenssprung (Valerius Korr)
+            ["Execute o Salto da Fé [F] na borda do Pico de Valerius Korr para descer ao vale e seguir até a Entrada da Caverna."] = "Führe den Glaubenssprung [F] an der Kante von Valerius Korrs Gipfel aus, um ins Tal hinabzusteigen und weiter zum Höhleneingang zu gehen.",
+            ["SALTO DA FÉ"] = "GLAUBENSSPRUNG",
+            ["Missão atualizada: Execute o Salto da Fé [F] na borda do penhasco!"] = "Mission aktualisiert: Führe den Glaubenssprung [F] an der Klippenkante aus!",
+            ["Salto da Fé concluído! Agora siga até a Entrada da Caverna com Valerius Korr!"] = "Glaubenssprung abgeschlossen! Begib dich nun mit Valerius Korr zum Höhleneingang!"
         };
 
         private static readonly RegexRule[] TemplatesAl =

@@ -1000,7 +1000,13 @@ namespace PlanetDiscover.Core
             ["Loyal guardian companion: follows the hero at all times and grants passive bonuses to Attack, Defense, HP and Critical."] = "Companheiro guardião leal: anda atrás do herói 24h e concede bónus passivos de Ataque, Defesa, HP e Crítico.",
             ["Agile mystic companion: follows the hero at all times and grants passive bonuses to Magic, Mana, Speed and Critical."] = "Companheiro místico ágil: anda atrás do herói 24h e concede bónus passivos de Magia, Mana, Velocidade e Crítico.",
             ["Armored robotic companion with a night beacon: grants passive bonuses to Defense, HP, Accuracy and Range."] = "Companheiro robótico blindado com farol noturno: concede bónus passivos de Defesa, HP, Acerto e Alcance.",
-            ["Companion aerial drone that hovers behind the hero at all times: grants passive bonuses to Attack, Magic, Speed, Range and Accuracy."] = "Drone aéreo companheiro que paira atrás do herói 24h: concede bónus passivos de Ataque, Magia, Velocidade, Alcance e Acerto."
+            ["Companion aerial drone that hovers behind the hero at all times: grants passive bonuses to Attack, Magic, Speed, Range and Accuracy."] = "Drone aéreo companheiro que paira atrás do herói 24h: concede bónus passivos de Ataque, Magia, Velocidade, Alcance e Acerto.",
+
+            // --- Fase 1 Khar-Dûn: Salto da Fé (Valerius Korr) ---
+            ["Execute o Salto da Fé [F] na borda do Pico de Valerius Korr para descer ao vale e seguir até a Entrada da Caverna."] = "Executa o Salto da Fé [F] na borda do Pico de Valerius Korr para descer ao vale e seguir até à Entrada da Caverna.",
+            ["SALTO DA FÉ"] = "SALTO DA FÉ",
+            ["Missão atualizada: Execute o Salto da Fé [F] na borda do penhasco!"] = "Missão atualizada: Executa o Salto da Fé [F] na borda do penhasco!",
+            ["Salto da Fé concluído! Agora siga até a Entrada da Caverna com Valerius Korr!"] = "Salto da Fé concluído! Agora segue até à Entrada da Caverna com Valerius Korr!"
         };
 
         private static readonly RegexRule[] TemplatesPt =

@@ -933,6 +933,7 @@ namespace PlanetDiscover.Presentation
         private float _clickStuckTimer;
         private ValeriusMeditationHill.Result _meditationHill;
         private LeapOfFaithController _leapOfFaith;
+        public Transform LeapOfFaithPerchTransform => _leapOfFaith != null && _leapOfFaith.Perch != null ? _leapOfFaith.Perch.transform : null;
         private ValeriusKnightIntroDirector _knightIntro;
         /// <summary>Diretor do 1º encontro com Valerius (fade, vídeo, ele em pé ao lado do herói, câmera de diálogo).</summary>
         public ValeriusKnightIntroDirector KnightIntro => _knightIntro;
@@ -3036,8 +3037,10 @@ namespace PlanetDiscover.Presentation
                 bool caveUnlocked = prog.CenarioBCaveUnlocked
                     || prog.ValeriusKorrRecruited
                     || prog.IsPartyMember(PartyCompanionIds.ValeriusKorr);
+                bool needsLeap = prog.NeedsValeriusLeapOfFaith && !IsPendingReturnToCrashedShip;
+                _leapOfFaith?.Perch?.SetMissionHighlight(needsLeap);
                 if (_caveEntranceNeonGlow == null) EnsureCaveEntranceNeonGlow();
-                _caveEntranceNeonGlow?.SetUnlockedBoost(caveUnlocked && !IsPendingReturnToCrashedShip);
+                _caveEntranceNeonGlow?.SetUnlockedBoost(caveUnlocked && !needsLeap && !IsPendingReturnToCrashedShip);
                 EnsureCenarioAReturnDwarfByCrashedShip();
             }
 
@@ -4481,7 +4484,27 @@ namespace PlanetDiscover.Presentation
             Session?.SynchronizeChronologicalStoryProgress();
             SyncSceneVisualsWithProgress();
             Session?.NotifyStateChanged();
-            ShowToast("Valerius Korr juntou-se ao grupo! Entrada da Caverna (Cenário B) liberada.");
+            ShowToast(!prog.ValeriusLeapOfFaithCompleted
+                ? PlanetDiscover.Core.LocalizationCatalog.T(
+                    "Valerius Korr juntou-se ao grupo! Execute o Salto da Fé [F] na borda do penhasco.",
+                    "Valerius Korr joined the party! Perform the Leap of Faith [F] at the cliff edge.")
+                : "Valerius Korr juntou-se ao grupo! Entrada da Caverna (Cenário B) liberada.");
+        }
+
+        public void NotifyPartyTutorialClosedForMissionGuide()
+        {
+            SyncSceneVisualsWithProgress();
+            Session?.NotifyStateChanged();
+            var prog = Session?.Chapter01Trilogy;
+            if (SceneKind == KharDunSceneKind.CenarioA_CrateraDaNave
+                && prog != null
+                && prog.NeedsValeriusLeapOfFaith
+                && !IsPendingReturnToCrashedShip)
+            {
+                ShowToast(PlanetDiscover.Core.LocalizationCatalog.T(
+                    "Missão atualizada: Execute o Salto da Fé [F] na borda do penhasco!",
+                    "Mission updated: Perform the Leap of Faith [F] at the cliff edge!"));
+            }
         }
 
         public const float DefaultInteractRadiusMeters = 4.2f;
@@ -4870,7 +4893,21 @@ namespace PlanetDiscover.Presentation
                     PlaceExtraAllyBesideHero();
                     _petController?.NotifyHeroTeleported();
                     ApplyCameraTransform(immediate: true);
+                    var prog = Session?.Chapter01Trilogy;
+                    bool firstLeap = prog != null && prog.CompleteValeriusLeapOfFaith();
+                    if (prog != null)
+                    {
+                        SyncSceneVisualsWithProgress();
+                        Session?.SynchronizeChronologicalStoryProgress();
+                        Session?.NotifyStateChanged();
+                    }
                     ScanNearestInteractable();
+                    if (firstLeap)
+                    {
+                        ShowToast(PlanetDiscover.Core.LocalizationCatalog.T(
+                            "Salto da Fé concluído! Agora siga até a Entrada da Caverna com Valerius Korr!",
+                            "Leap of Faith complete! Now head to the Cave Entrance with Valerius Korr!"));
+                    }
                 });
         }
 

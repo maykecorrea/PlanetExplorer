@@ -2519,6 +2519,12 @@ namespace PlanetDiscover.Presentation
                         fallbackSocket = "Socket_CaveEntrance_Arch";
                         label = "VALERIUS KORR";
                     }
+                    else if (prog != null && prog.NeedsValeriusLeapOfFaith)
+                    {
+                        primarySocket = LeapOfFaithPerchInteractable.PerchObjectName;
+                        fallbackSocket = "Socket_Personagem_Leste";
+                        label = "SALTO DA FÉ";
+                    }
                     else
                     {
                         primarySocket = "Socket_CaveEntrance_Arch";
@@ -2652,6 +2658,19 @@ namespace PlanetDiscover.Presentation
                 var bt = _ctrl.WorldCombat.SfxBossTransform;
                 wx = bt.position.x;
                 wz = bt.position.z;
+                return true;
+            }
+            if (string.Equals(primary, LeapOfFaithPerchInteractable.PerchObjectName, StringComparison.Ordinal))
+            {
+                Transform perch = _ctrl.LeapOfFaithPerchTransform;
+                if (perch != null)
+                {
+                    wx = perch.position.x;
+                    wz = perch.position.z;
+                    return true;
+                }
+                wx = PlanetDiscover.Core.Navigation.LeapOfFaithRules.DefaultPerchX;
+                wz = PlanetDiscover.Core.Navigation.LeapOfFaithRules.DefaultPerchZ;
                 return true;
             }
 
