@@ -10,31 +10,50 @@ namespace PlanetDiscover.Presentation.UI
 {
     /// <summary>
     /// Isolated offscreen 3D studio stage for the Main Menu Mount Showcase screen:
-    /// - Transparent 1600x900 ARGB32 RenderTexture with MSAA 4->2->1 fallback for compositing over pure obsidian UI.
+    /// - Transparent viewport-matched ARGB32 RenderTexture (default 1280x960) with MSAA 4->2->1 fallback for compositing over pure obsidian UI.
     /// - Matte obsidian cylindrical pedestal with thin champagne-gold rim ring beneath the mount.
     /// - Shadowless 4-point stage lighting (warm Key, cool-neutral Rim tinted softly by PrimaryColor,
     ///   subtle Fill, and bottom Bounce light driven alongside MountVfxController).
     /// - Uniform bounding-box fitting so compact speeders and huge dragons frame cleanly in GroundHover and Flight.
-    /// - Smooth 0.55s vertical float transition with camera auto-frame adjustment and orbit/zoom/auto-spin controls.
+    /// - Smooth 0.55s vertical float transition with aspect-aware auto-frame adjustment and orbit/zoom/auto-spin controls.
     /// </summary>
     public sealed class MountShowcase3DStage : MonoBehaviour
     {
         private static readonly Vector3 StageOrigin = new Vector3(1720f, -640f, 1720f);
-        public const int StageTextureWidth = 1600;
-        public const int StageTextureHeight = 900;
+        public const int StageTextureWidth = 1280;
+        public const int StageTextureHeight = 960;
+
+        private const int MinTextureWidth = 640;
+        private const int MaxTextureWidth = 1920;
+        private const int MinTextureHeight = 480;
+        private const int MaxTextureHeight = 1200;
+        private const int ViewportResizeThresholdPx = 8;
 
         private const float CameraFov = 34f;
         private const float CameraNear = 0.1f;
         private const float CameraFar = 45f;
-        private const float MinCamDistance = 3.20f;
-        private const float MaxCamDistance = 13.60f;
-        private const float DefaultCamDistance = 7.20f;
+        private const float DefaultZoomFactor = 1.00f;
+        private const float MinZoomFactor = 0.55f;
+        private const float MaxZoomFactor = 1.08f;
+        private const float ZoomStepPerWheelUnit = 0.045f;
+        private const float DefaultBaseDistanceFallback = 8.80f;
         private const float DefaultYawDegrees = -34f;
-        private const float DefaultPitchDegrees = 13f;
-        private const float MinPitchDegrees = -18f;
+        private const float DefaultPitchDegrees = 12f;
+        private const float MinPitchDegrees = -4f;
         private const float MaxPitchDegrees = 60f;
         private const float AutoSpinDegPerSec = 13.0f;
         private const float ManualPauseSeconds = 3.2f;
+
+        private const float MinBaseCamDistance = 5.80f;
+        private const float MaxGroundBaseCamDistance = 14.50f;
+        private const float MaxFlightBaseCamDistance = 15.50f;
+        private const float MinFlightDistanceStep = 0.35f;
+        private const float TargetPedestalBottomNdc = 0.85f;
+        private const float TargetMountTopNdc = 0.85f;
+        private const float TargetMountSideNdc = 0.80f;
+        private const float TargetPedestalSideNdc = 0.88f;
+        private const float MinGroundLookY = 0.65f;
+        private const float MinFlightLookY = 1.00f;
 
         private const float MaxMountExtentMeters = 4.40f;
         private const float GroundHoverY = 0.15f;
@@ -101,10 +120,13 @@ namespace PlanetDiscover.Presentation.UI
         private string _activeLegacyClipName = string.Empty;
         private bool _legacyClipNeedsReplay;
 
+        private int _viewportWidth = StageTextureWidth;
+        private int _viewportHeight = StageTextureHeight;
+
         private float _fittedBoundsHeight = 1.85f;
-        private float _fittedBoundsRadius = 1.55f;
-        private float _groundBaseCamDistance = DefaultCamDistance;
-        private float _flightExtraCamDistance = 0.85f;
+        private float _fittedDiagRadius = 2.00f;
+        private float _groundBaseCamDistance = DefaultBaseDistanceFallback;
+        private float _flightBaseCamDistance = DefaultBaseDistanceFallback + 1.15f;
 
         private bool _flightMode;
         private float _flightBlend;
@@ -116,8 +138,8 @@ namespace PlanetDiscover.Presentation.UI
         private float _targetYawDegrees = DefaultYawDegrees;
         private float _pitchDegrees = DefaultPitchDegrees;
         private float _targetPitchDegrees = DefaultPitchDegrees;
-        private float _camDistance = DefaultCamDistance;
-        private float _targetCamDistance = DefaultCamDistance;
+        private float _zoomFactor = DefaultZoomFactor;
+        private float _targetZoomFactor = DefaultZoomFactor;
 
         public Texture OutputTexture => _renderTex;
         public bool IsAutoSpinning => _autoSpinEnabled;
@@ -185,7 +207,65 @@ namespace PlanetDiscover.Presentation.UI
             }
         }
 
-        public void SelectMount(string mountId, bool flightMode, float previewSpeedNorm)
+        public void UpdateViewportSize(int width, int height)
+        {
+            if (width <= 0 || height <= 0)
+            {
+                return;
+            }
+
+            NormalizeViewportSize(width, height, out int targetW, out int targetH);
+            _viewportWidth = targetW;
+            _viewportHeight = targetH;
+
+            if (_stageCam == null || _renderTex == null)
+            {
+                return;
+            }
+
+            int deltaW = Mathf.Abs(targetW - _renderTex.width);
+            int deltaH = Mathf.Abs(targetH - _renderTex.height);
+            if (deltaW <= ViewportResizeThresholdPx && deltaH <= ViewportResizeThresholdPx)
+            {
+                if (_stageCam.targetTexture != _renderTex)
+                {
+                    _stageCam.targetTexture = _renderTex;
+                }
+
+                float existingAspect = _renderTex.height > 0 ? _renderTex.width / (float)_renderTex.height : 1f;
+                if (Mathf.Abs(_stageCam.aspect - existingAspect) > 0.001f)
+                {
+                    _stageCam.aspect = existingAspect;
+                    RecomputeAutoFrameDistances();
+                    ApplyCameraTransform();
+                }
+
+                return;
+            }
+
+            RenderTexture oldTex = _renderTex;
+            if (_stageCam.targetTexture == oldTex)
+            {
+                _stageCam.targetTexture = null;
+            }
+
+            _renderTex = CreateRenderTexture(targetW, targetH);
+            oldTex.Release();
+            DestroySmart(oldTex);
+
+            _stageCam.targetTexture = _renderTex;
+            _stageCam.allowMSAA = _renderTex != null && _renderTex.antiAliasing > 1;
+            _stageCam.aspect = targetW / (float)targetH;
+
+            RecomputeAutoFrameDistances();
+            ApplyCameraTransform();
+            if (_stageVisible)
+            {
+                RenderSingleFrame();
+            }
+        }
+
+        public void SelectMount(string mountId, bool flightMode, float previewSpeedNorm, bool snapCameraAndMode = false)
         {
             Initialize();
 
@@ -205,8 +285,13 @@ namespace PlanetDiscover.Presentation.UI
                 _flightBlend = flightMode ? 1f : 0f;
                 LoadMountModel(def, profile);
                 RecomputeAutoFrameDistances();
-                _targetCamDistance = _groundBaseCamDistance;
-                _camDistance = _targetCamDistance;
+                ApplyResetCameraState(snapImmediately: true, pauseSpinSeconds: 0f);
+            }
+            else if (snapCameraAndMode)
+            {
+                _flightBlend = flightMode ? 1f : 0f;
+                RecomputeAutoFrameDistances();
+                ApplyResetCameraState(snapImmediately: true, pauseSpinSeconds: 0f);
             }
             else if (!Application.isPlaying)
             {
@@ -267,6 +352,11 @@ namespace PlanetDiscover.Presentation.UI
 
         public void AddOrbitDelta(float dx, float dy)
         {
+            if (float.IsNaN(dx) || float.IsInfinity(dx) || float.IsNaN(dy) || float.IsInfinity(dy))
+            {
+                return;
+            }
+
             _targetYawDegrees += dx * 0.44f;
             _yawDegrees = _targetYawDegrees;
             _targetPitchDegrees = Mathf.Clamp(_targetPitchDegrees - dy * 0.30f, MinPitchDegrees, MaxPitchDegrees);
@@ -284,17 +374,17 @@ namespace PlanetDiscover.Presentation.UI
 
         public void AddZoomDelta(float scrollDeltaY)
         {
-            if (Mathf.Approximately(scrollDeltaY, 0f))
+            if (float.IsNaN(scrollDeltaY) || float.IsInfinity(scrollDeltaY) || Mathf.Approximately(scrollDeltaY, 0f))
             {
                 return;
             }
 
             float clampedDelta = Mathf.Clamp(scrollDeltaY, -6f, 6f);
-            _targetCamDistance = Mathf.Clamp(_targetCamDistance + clampedDelta * 0.24f, MinCamDistance, MaxCamDistance);
+            _targetZoomFactor = Mathf.Clamp(_targetZoomFactor + clampedDelta * ZoomStepPerWheelUnit, MinZoomFactor, MaxZoomFactor);
 
             if (!Application.isPlaying)
             {
-                _camDistance = _targetCamDistance;
+                _zoomFactor = _targetZoomFactor;
                 ApplyCameraTransform();
                 if (_stageVisible)
                 {
@@ -303,25 +393,43 @@ namespace PlanetDiscover.Presentation.UI
             }
         }
 
-        public void ResetCamera()
+        public void ResetCamera(bool snapImmediately = true, float pauseSpinSeconds = 0f)
         {
-            _targetYawDegrees = DefaultYawDegrees;
-            _targetPitchDegrees = DefaultPitchDegrees;
-            _targetCamDistance = _groundBaseCamDistance;
-            _autoSpinEnabled = true;
-            _manualPauseTimer = 0f;
+            ApplyResetCameraState(snapImmediately, pauseSpinSeconds);
 
-            if (!Application.isPlaying)
+            if (snapImmediately || !Application.isPlaying)
             {
-                _yawDegrees = _targetYawDegrees;
-                _pitchDegrees = _targetPitchDegrees;
-                _camDistance = _targetCamDistance;
-                ApplyMountTransform(0f);
+                ApplyMountTransform(Application.isPlaying ? Time.unscaledTime : 0f);
                 ApplyCameraTransform();
-                if (_stageVisible)
+                if (!Application.isPlaying && _stageVisible)
                 {
                     RenderSingleFrame();
                 }
+            }
+        }
+
+        private void ApplyResetCameraState(bool snapImmediately, float pauseSpinSeconds)
+        {
+            float safePause = float.IsNaN(pauseSpinSeconds) || float.IsInfinity(pauseSpinSeconds)
+                ? 0f
+                : Mathf.Max(0f, pauseSpinSeconds);
+
+            _targetYawDegrees = DefaultYawDegrees;
+            _targetPitchDegrees = DefaultPitchDegrees;
+            _targetZoomFactor = DefaultZoomFactor;
+            _autoSpinEnabled = true;
+            _manualPauseTimer = safePause;
+
+            if (snapImmediately || !Application.isPlaying)
+            {
+                _yawDegrees = _targetYawDegrees;
+                _pitchDegrees = _targetPitchDegrees;
+                _zoomFactor = _targetZoomFactor;
+            }
+            else
+            {
+                // Keep reset rotation on the shortest arc instead of unwinding accumulated spin revolutions.
+                _yawDegrees = _targetYawDegrees + Mathf.DeltaAngle(_targetYawDegrees, _yawDegrees);
             }
         }
 
@@ -368,9 +476,9 @@ namespace PlanetDiscover.Presentation.UI
             }
 
             float lerpRate = Mathf.Clamp01(dt * 8.5f);
-            _yawDegrees = Mathf.Lerp(_yawDegrees, _targetYawDegrees, lerpRate);
+            _yawDegrees = Mathf.LerpAngle(_yawDegrees, _targetYawDegrees, lerpRate);
             _pitchDegrees = Mathf.Lerp(_pitchDegrees, _targetPitchDegrees, lerpRate);
-            _camDistance = Mathf.Lerp(_camDistance, _targetCamDistance, lerpRate);
+            _zoomFactor = Mathf.Lerp(_zoomFactor, _targetZoomFactor, lerpRate);
 
             float targetFlight = _flightMode ? 1f : 0f;
             float flightStep = FlightTransitionSeconds > 0.01f ? dt / FlightTransitionSeconds : 1f;
@@ -425,6 +533,29 @@ namespace PlanetDiscover.Presentation.UI
             _mountRoot.localRotation = Quaternion.Euler(0f, _yawDegrees, 0f);
         }
 
+        private float ResolveGroundBaseY()
+        {
+            bool isGroundedMount = !HoverVehicleMotionRules.IsHoverVehicle(_activeDef)
+                && _activeDef != null
+                && _activeDef.GroundHoverHeightMeters <= 0.01f;
+            return isGroundedMount ? 0f : GroundHoverY;
+        }
+
+        private float GetActiveAspect()
+        {
+            if (_stageCam != null && _stageCam.aspect > 0.1f && !float.IsNaN(_stageCam.aspect) && !float.IsInfinity(_stageCam.aspect))
+            {
+                return _stageCam.aspect;
+            }
+
+            if (_renderTex != null && _renderTex.height > 0)
+            {
+                return _renderTex.width / (float)_renderTex.height;
+            }
+
+            return _viewportHeight > 0 ? _viewportWidth / (float)_viewportHeight : StageTextureWidth / (float)StageTextureHeight;
+        }
+
         private void ApplyCameraTransform()
         {
             if (_stageCam == null || _stageRoot == null)
@@ -433,9 +564,11 @@ namespace PlanetDiscover.Presentation.UI
             }
 
             float eased = Mathf.SmoothStep(0f, 1f, _flightBlend);
-            float effectiveDist = Mathf.Clamp(_camDistance + eased * _flightExtraCamDistance, MinCamDistance, MaxCamDistance);
-            float groundLookY = Mathf.Max(0.70f, (PedestalBottomY + GroundHoverY + _fittedBoundsHeight) * 0.50f);
-            float flightLookY = Mathf.Max(1.05f, (PedestalBottomY + FlightHoverY + _fittedBoundsHeight) * 0.50f);
+            float baseDist = Mathf.Lerp(_groundBaseCamDistance, _flightBaseCamDistance, eased);
+            float effectiveDist = Mathf.Max(CameraNear + 0.5f, baseDist * _zoomFactor);
+            float groundBaseY = ResolveGroundBaseY();
+            float groundLookY = Mathf.Max(MinGroundLookY, (PedestalBottomY + groundBaseY + _fittedBoundsHeight) * 0.50f);
+            float flightLookY = Mathf.Max(MinFlightLookY, (PedestalBottomY + FlightHoverY + _fittedBoundsHeight) * 0.50f);
             float lookY = Mathf.Lerp(groundLookY, flightLookY, eased);
 
             float pitchRad = _pitchDegrees * Mathf.Deg2Rad;
@@ -446,36 +579,71 @@ namespace PlanetDiscover.Presentation.UI
             _stageCam.transform.LookAt(_stageRoot.transform.position + new Vector3(0f, lookY, 0f), Vector3.up);
         }
 
+        private static float ComputeTopFitDistance(float rise, float rFront, float cosP, float sinP, float denom)
+        {
+            float dFront = (rise * cosP - rFront * sinP) / denom + rFront * cosP + rise * sinP;
+            float dBack = (rise * cosP + rFront * sinP) / denom - rFront * cosP + rise * sinP;
+            return Mathf.Max(dFront, dBack);
+        }
+
         private void RecomputeAutoFrameDistances()
         {
             float halfFovRad = CameraFov * 0.5f * Mathf.Deg2Rad;
             float tanHalfVFov = Mathf.Tan(halfFovRad);
-            float aspect = StageTextureWidth / (float)StageTextureHeight;
-            float tanHalfHFov = tanHalfVFov * aspect;
+            float aspect = Mathf.Max(0.5f, GetActiveAspect());
+            float tanHalfHFov = Mathf.Max(0.05f, tanHalfVFov * aspect);
 
-            float groundSpan = (GroundHoverY + _fittedBoundsHeight) - PedestalBottomY;
-            float flightSpan = (FlightHoverY + _fittedBoundsHeight) - PedestalBottomY;
-
-            float distGroundH = (groundSpan * 0.5f * 1.28f) / tanHalfVFov;
-            float distFlightH = (flightSpan * 0.5f * 1.28f) / tanHalfVFov;
-            float distWidth = (_fittedBoundsRadius * 1.38f) / tanHalfHFov;
-
-            // Keep the closest edge of the obsidian pedestal skirt above NDC -0.88 at default pitch.
             float pitchRad = DefaultPitchDegrees * Mathf.Deg2Rad;
             float cosP = Mathf.Cos(pitchRad);
             float sinP = Mathf.Sin(pitchRad);
-            float groundLookY = Mathf.Max(0.70f, (PedestalBottomY + GroundHoverY + _fittedBoundsHeight) * 0.50f);
-            float flightLookY = Mathf.Max(1.05f, (PedestalBottomY + FlightHoverY + _fittedBoundsHeight) * 0.50f);
+
+            float groundBaseY = ResolveGroundBaseY();
+            float groundLookY = Mathf.Max(MinGroundLookY, (PedestalBottomY + groundBaseY + _fittedBoundsHeight) * 0.50f);
+            float flightLookY = Mathf.Max(MinFlightLookY, (PedestalBottomY + FlightHoverY + _fittedBoundsHeight) * 0.50f);
+
+            // Keep the closest edge of the obsidian pedestal skirt inside NDC -0.85 at default pitch.
             float groundDrop = groundLookY - PedestalBottomY;
             float flightDrop = flightLookY - PedestalBottomY;
-            float distGroundPed = (groundDrop * cosP + PedestalSkirtRadius * sinP) / (0.88f * tanHalfVFov)
+            float pedDenom = TargetPedestalBottomNdc * tanHalfVFov;
+            float distGroundPed = (groundDrop * cosP + PedestalSkirtRadius * sinP) / pedDenom
                 + PedestalSkirtRadius * cosP - groundDrop * sinP;
-            float distFlightPed = (flightDrop * cosP + PedestalSkirtRadius * sinP) / (0.88f * tanHalfVFov)
+            float distFlightPed = (flightDrop * cosP + PedestalSkirtRadius * sinP) / pedDenom
                 + PedestalSkirtRadius * cosP - flightDrop * sinP;
 
-            _groundBaseCamDistance = Mathf.Clamp(Mathf.Max(Mathf.Max(distGroundH, distGroundPed), distWidth), 5.80f, 12.00f);
-            float flightTarget = Mathf.Clamp(Mathf.Max(Mathf.Max(distFlightH, distFlightPed), distWidth), 6.50f, MaxCamDistance);
-            _flightExtraCamDistance = Mathf.Clamp(Mathf.Max(0.75f, flightTarget - _groundBaseCamDistance), 0.75f, 1.80f);
+            // Keep the highest rotated mount corner safely inside +0.85 NDC (checking front and back depth).
+            float topDenom = TargetMountTopNdc * tanHalfVFov;
+            float distGroundH = ComputeTopFitDistance(groundBaseY + _fittedBoundsHeight - groundLookY, _fittedDiagRadius, cosP, sinP, topDenom);
+            float distFlightH = ComputeTopFitDistance(FlightHoverY + _fittedBoundsHeight - flightLookY, _fittedDiagRadius, cosP, sinP, topDenom);
+
+            // Exact tangent-circle horizontal fit for rotated mount corners and pedestal skirt at real camera aspect.
+            float invSideMount = 1f / (TargetMountSideNdc * tanHalfHFov);
+            float invSidePed = 1f / (TargetPedestalSideNdc * tanHalfHFov);
+            float distWidthMount = _fittedDiagRadius * Mathf.Sqrt(invSideMount * invSideMount + cosP * cosP);
+            float distWidthPed = PedestalSkirtRadius * Mathf.Sqrt(invSidePed * invSidePed + cosP * cosP);
+            float distWidth = Mathf.Max(distWidthMount, distWidthPed);
+
+            _groundBaseCamDistance = Mathf.Clamp(Mathf.Max(Mathf.Max(distGroundH, distGroundPed), distWidth), MinBaseCamDistance, MaxGroundBaseCamDistance);
+            _flightBaseCamDistance = Mathf.Clamp(Mathf.Max(Mathf.Max(distFlightH, distFlightPed), distWidth), _groundBaseCamDistance + MinFlightDistanceStep, MaxFlightBaseCamDistance);
+        }
+
+        private static void NormalizeViewportSize(int width, int height, out int targetW, out int targetH)
+        {
+            float scaleUp = Mathf.Max(MinTextureWidth / (float)width, MinTextureHeight / (float)height);
+            float scaleDown = Mathf.Min(MaxTextureWidth / (float)width, MaxTextureHeight / (float)height);
+            float scale = 1f;
+            if (scaleUp > 1f)
+            {
+                scale = scaleUp;
+            }
+            else if (scaleDown < 1f)
+            {
+                scale = scaleDown;
+            }
+
+            int evenW = Mathf.RoundToInt(width * scale * 0.5f) * 2;
+            int evenH = Mathf.RoundToInt(height * scale * 0.5f) * 2;
+            targetW = Mathf.Clamp(evenW, MinTextureWidth, MaxTextureWidth);
+            targetH = Mathf.Clamp(evenH, MinTextureHeight, MaxTextureHeight);
         }
 
         private void EnsureRenderTexture()
@@ -485,8 +653,16 @@ namespace PlanetDiscover.Presentation.UI
                 return;
             }
 
+            _renderTex = CreateRenderTexture(_viewportWidth, _viewportHeight);
+        }
+
+        private static RenderTexture CreateRenderTexture(int width, int height)
+        {
+            int safeW = Mathf.Clamp(width, MinTextureWidth, MaxTextureWidth);
+            int safeH = Mathf.Clamp(height, MinTextureHeight, MaxTextureHeight);
+
             int msaa = 1;
-            var d4 = new RenderTextureDescriptor(StageTextureWidth, StageTextureHeight, RenderTextureFormat.ARGB32, 24)
+            var d4 = new RenderTextureDescriptor(safeW, safeH, RenderTextureFormat.ARGB32, 24)
             {
                 msaaSamples = 4
             };
@@ -496,7 +672,7 @@ namespace PlanetDiscover.Presentation.UI
             }
             else
             {
-                var d2 = new RenderTextureDescriptor(StageTextureWidth, StageTextureHeight, RenderTextureFormat.ARGB32, 24)
+                var d2 = new RenderTextureDescriptor(safeW, safeH, RenderTextureFormat.ARGB32, 24)
                 {
                     msaaSamples = 2
                 };
@@ -506,20 +682,21 @@ namespace PlanetDiscover.Presentation.UI
                 }
             }
 
-            var desc = new RenderTextureDescriptor(StageTextureWidth, StageTextureHeight, RenderTextureFormat.ARGB32, 24)
+            var desc = new RenderTextureDescriptor(safeW, safeH, RenderTextureFormat.ARGB32, 24)
             {
                 msaaSamples = msaa,
                 useMipMap = false,
                 autoGenerateMips = false
             };
 
-            _renderTex = new RenderTexture(desc)
+            var rt = new RenderTexture(desc)
             {
                 name = "MountShowcase3D_RT",
                 filterMode = FilterMode.Bilinear,
                 wrapMode = TextureWrapMode.Clamp
             };
-            _renderTex.Create();
+            rt.Create();
+            return rt;
         }
 
         private void BuildStudioRig()
@@ -551,6 +728,9 @@ namespace PlanetDiscover.Presentation.UI
             _stageCam.nearClipPlane = CameraNear;
             _stageCam.farClipPlane = CameraFar;
             _stageCam.targetTexture = _renderTex;
+            _stageCam.aspect = _renderTex != null && _renderTex.height > 0
+                ? _renderTex.width / (float)_renderTex.height
+                : _viewportWidth / (float)_viewportHeight;
             _stageCam.allowHDR = false;
             _stageCam.allowMSAA = _renderTex != null && _renderTex.antiAliasing > 1;
 
@@ -563,6 +743,7 @@ namespace PlanetDiscover.Presentation.UI
             RenderPipelineManager.beginCameraRendering += OnBeginCameraRendering;
             RenderPipelineManager.endCameraRendering += OnEndCameraRendering;
 
+            RecomputeAutoFrameDistances();
             ApplyMountTransform(0f);
             ApplyCameraTransform();
             _stageRoot.SetActive(false);
@@ -907,7 +1088,7 @@ namespace PlanetDiscover.Presentation.UI
         private void FitAndCenterModel(GameObject modelGo, Transform pivot)
         {
             _fittedBoundsHeight = 1.85f;
-            _fittedBoundsRadius = 1.55f;
+            _fittedDiagRadius = 2.00f;
 
             if (!TryMeasureBoundsInPivotSpace(modelGo, pivot, out Bounds bounds))
             {
@@ -929,8 +1110,10 @@ namespace PlanetDiscover.Presentation.UI
             Vector3 offset = new Vector3(-bounds.center.x, -bounds.min.y, -bounds.center.z);
             modelGo.transform.localPosition += offset;
 
+            float halfX = bounds.size.x * 0.5f;
+            float halfZ = bounds.size.z * 0.5f;
             _fittedBoundsHeight = Mathf.Clamp(bounds.size.y, 0.80f, MaxMountExtentMeters);
-            _fittedBoundsRadius = Mathf.Clamp(Mathf.Max(bounds.size.x, bounds.size.z) * 0.5f, 0.85f, MaxMountExtentMeters * 0.55f);
+            _fittedDiagRadius = Mathf.Clamp(Mathf.Sqrt(halfX * halfX + halfZ * halfZ), 0.85f, MaxMountExtentMeters * 0.72f);
         }
 
         private static bool TryMeasureBoundsInPivotSpace(GameObject modelGo, Transform pivot, out Bounds result)
