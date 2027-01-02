@@ -472,6 +472,9 @@ namespace PlanetDiscover.EditorTools
             {
                 n = Vector3.up; rock = 0f; caveD = shipD = sd = 0f;
                 if (KharDunZoneAHeightField.InHillRect(px, pz)) return false;
+                if (!hf.IsWalkableAt(px, pz)) return false;
+                sd = hf.SignedDistAt(px, pz);
+                if (sd >= -0.35f) return false;                      // mantém vegetação fora da rocha/borda do paredão
                 int ix = Mathf.Clamp(Mathf.RoundToInt((px - hf.X0) / KharDunZoneAHeightField.Cell), 0, hf.Nx - 1);
                 int iz = Mathf.Clamp(Mathf.RoundToInt((pz - hf.Z0) / KharDunZoneAHeightField.Cell), 0, hf.Nz - 1);
                 n = hf.NormalAtVertex(ix, iz);
@@ -480,7 +483,6 @@ namespace PlanetDiscover.EditorTools
                 if (rock > 0.55f && n.y < 0.93f) return false;
                 caveD = Vector2.Distance(new Vector2(px, pz), cave);
                 shipD = Vector2.Distance(new Vector2(px, pz), ship);
-                sd = hf.SignedDistAt(px, pz);
                 return true;
             }
 
@@ -507,7 +509,7 @@ namespace PlanetDiscover.EditorTools
                 if (dens <= 0f || rng.NextDouble() > dens) continue;
                 if (Blocked(bl, px, pz, 0.15f)) continue;
                 float hue = N01(px / 16f + 40f, pz / 16f - 20f);
-                float foot = Mathf.Clamp01(1f - Mathf.Abs(sd - 0.8f) / 2.2f);
+                float foot = Mathf.Clamp01(1f - Mathf.Abs(sd + 0.8f) / 2.2f);
                 double k = rng.NextDouble();
                 int pal = k < 0.03 + foot * 0.06 ? 3 : (k < 0.16 ? 2 : (rng.NextDouble() < Mathf.Lerp(0.88f, 0.30f, Mathf.Clamp01((hue - 0.3f) / 0.4f)) ? 0 : 1));
                 bool tall = cl > 0.55f && pal < 2 && rng.NextDouble() < 0.04 + 0.12 * (cl - 0.55f) / 0.45f;
@@ -539,7 +541,7 @@ namespace PlanetDiscover.EditorTools
             {
                 float cl = Clump(x, z);
                 float edge = 1f - Mathf.Abs(cl - 0.5f) * 2f;
-                float foot = Mathf.Clamp01(1f - Mathf.Abs(sd - 1.5f) / 2.5f);
+                float foot = Mathf.Clamp01(1f - Mathf.Abs(sd + 1.5f) / 2.5f);
                 return (0.10f + edge * 0.40f + foot * 0.40f) * Mathf.Clamp01((caveD - 8f) / 18f) * Mathf.Clamp01((shipD - 7f) / 6f)
                        * (1f - rock * 0.6f) * Mathf.Lerp(0.15f, 1f, TrailOpen(x, z)) * Mathf.Lerp(0.35f, 1f, BandGrass(x, z));
             }, 1.3f, 2.6f, false, 0.6f, 0.05f);

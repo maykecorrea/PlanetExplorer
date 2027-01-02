@@ -1073,13 +1073,70 @@ namespace PlanetDiscover.Presentation
                     caveXZ = new Vector2(sx, sz);
             }
 
+            const float MaxCarpetElevationAboveGrid = 0.65f;
+            int groundPickMask = SolidWorldPropColliders.GroundPickLayerMask & ~(1 << 4);
+            var groundRayHits = new RaycastHit[32];
+            bool hasCachedSample = false;
+            float cachedSampleX = 0f;
+            float cachedSampleZ = 0f;
+            float cachedSampleY = 0f;
+
             float SampleGroundY(float x, float z)
             {
-                if (Physics.Raycast(new Vector3(x, 60f, z), Vector3.down, out var hit, 120f, ~((1 << 2) | (1 << 4)), QueryTriggerInteraction.Ignore))
-                    return hit.point.y;
-                int gx = Mathf.Clamp(KharDunZoneAHeightField.TileX(x), 0, KharDunCenarioAGridData.Width - 1);
-                int gy = Mathf.Clamp(KharDunZoneAHeightField.TileY(z), 0, KharDunCenarioAGridData.Height - 1);
-                return grid.GetWorldYAt(gx, gy);
+                if (hasCachedSample && x == cachedSampleX && z == cachedSampleZ)
+                    return cachedSampleY;
+
+                float bestDist = float.PositiveInfinity;
+                float bestY = 0f;
+                bool found = false;
+                int hitCount = Physics.RaycastNonAlloc(
+                    new Vector3(x, 60f, z),
+                    Vector3.down,
+                    groundRayHits,
+                    120f,
+                    groundPickMask,
+                    QueryTriggerInteraction.Ignore);
+                RaycastHit[] hitsToScan = groundRayHits;
+                if (hitCount == groundRayHits.Length)
+                {
+                    hitsToScan = Physics.RaycastAll(
+                        new Vector3(x, 60f, z),
+                        Vector3.down,
+                        120f,
+                        groundPickMask,
+                        QueryTriggerInteraction.Ignore);
+                    hitCount = hitsToScan.Length;
+                }
+                for (int h = 0; h < hitCount; h++)
+                {
+                    var hit = hitsToScan[h];
+                    if (hit.collider == null) continue;
+                    if (!SolidWorldPropColliders.IsWalkableGroundCollider(hit.collider)) continue;
+                    if (hit.distance < bestDist)
+                    {
+                        bestDist = hit.distance;
+                        bestY = hit.point.y;
+                        found = true;
+                    }
+                }
+
+                float resolvedY;
+                if (found)
+                {
+                    resolvedY = bestY;
+                }
+                else
+                {
+                    int gx = Mathf.Clamp(KharDunZoneAHeightField.TileX(x), 0, KharDunCenarioAGridData.Width - 1);
+                    int gy = Mathf.Clamp(KharDunZoneAHeightField.TileY(z), 0, KharDunCenarioAGridData.Height - 1);
+                    resolvedY = grid.GetWorldYAt(gx, gy);
+                }
+
+                hasCachedSample = true;
+                cachedSampleX = x;
+                cachedSampleZ = z;
+                cachedSampleY = resolvedY;
+                return resolvedY;
             }
 
             // 1) Passarelas rústicas de madeira envelhecida com transição suave areia-madeira (expedição da nave + acesso da caverna)
@@ -1129,6 +1186,7 @@ namespace PlanetDiscover.Presentation
                 addRailingColliders: true);
 
             // 2) Tapete GPU-instanciado de grama curva 3D, arbustos, rochas e cascalho de estepe em toda Zona A
+            hasCachedSample = false;
             SteppeCarpet = ProceduralFoliageCarpetController.AttachAndPopulate(
                 transform,
                 GroundCarpetBiome.KharDunSteppe,
@@ -1150,6 +1208,9 @@ namespace PlanetDiscover.Presentation
                         float dz = z - keepOutSockets[k].y;
                         if (dx * dx + dz * dz < keepOutSockets[k].z) return true;
                     }
+                    // Trava extra contra beirais de falésia/rocha marcados como caminháveis
+                    float py = SampleGroundY(x, z);
+                    if (py > grid.GetWorldYAt(gx, gy) + MaxCarpetElevationAboveGrid) return true;
                     return false;
                 },
                 localDensityBoost: null,
