@@ -4,6 +4,7 @@ using System.Reflection;
 using PlanetDiscover.Backend;
 using PlanetDiscover.Core;
 using PlanetDiscover.Core.Mounts;
+using PlanetDiscover.Presentation.Input;
 using PlanetDiscover.Presentation.Party;
 using PlanetDiscover.Presentation.UI;
 using UnityEngine;
@@ -31,7 +32,7 @@ namespace PlanetDiscover.Presentation.Mounts
         private const string IconTrailTraitPrimaryResource = "Textures/Mounts/Vfx/vfx_arcane_rune_ring";
         private const string IconTrailTraitFallbackResource = "Textures/UI/Tutorial/icon_tut_action_spark";
 
-        private const int CanvasSortingOrder = 1860;
+        private const int CanvasSortingOrder = 135;
         private const float PillRightOffset = 104f;
         private const float PillBottomOffset = 74f;
         private const float PillWidth = 224f;
@@ -157,6 +158,7 @@ namespace PlanetDiscover.Presentation.Mounts
         private Sprite _scrollHandleSprite;
 
         private Canvas _canvas;
+        private GraphicRaycaster _raycaster;
         private RectTransform _canvasRect;
         private GameObject _pillGo;
         private Image _pillBg;
@@ -269,22 +271,10 @@ namespace PlanetDiscover.Presentation.Mounts
             }
 
             EnsureUi();
-
-            if (!ShouldDisplayOverlay())
+            SyncOverlayVisibility(out bool show);
+            if (!show)
             {
-                SetPopoverOpen(false, instant: true);
-                if (_canvas != null)
-                {
-                    _canvas.enabled = false;
-                }
-                if (!_isSceneAllowed)
-                {
-                    return;
-                }
-            }
-            else if (_canvas != null)
-            {
-                _canvas.enabled = true;
+                return;
             }
 
             RefreshVisuals();
@@ -322,26 +312,44 @@ namespace PlanetDiscover.Presentation.Mounts
             RefreshVisuals();
         }
 
-        private bool ShouldDisplayOverlay() => _isSceneAllowed && !MenuOpenState.IsAnyFullMenuOpen;
+        private bool ShouldDisplayOverlay() =>
+            _isSceneAllowed && !MenuOpenState.IsAnyFullMenuOpen && !UIInputBlocker.IsSoftMenuOpen;
+
+        private bool SyncOverlayVisibility(out bool show)
+        {
+            show = ShouldDisplayOverlay();
+            bool wasVisible = _canvas != null && _canvas.enabled;
+            if (_canvas != null && _canvas.enabled != show)
+            {
+                _canvas.enabled = show;
+            }
+            if (_raycaster != null && _raycaster.enabled != show)
+            {
+                _raycaster.enabled = show;
+            }
+            if (!show && (_isPopoverOpen || (_popoverGo != null && _popoverGo.activeSelf)))
+            {
+                SetPopoverOpen(false, instant: true);
+            }
+            return show && !wasVisible;
+        }
 
         private void Update()
         {
-            if (_canvas == null || !_isSceneAllowed)
+            if (_canvas == null)
             {
                 return;
             }
 
-            bool show = ShouldDisplayOverlay();
-            if (_canvas.enabled != show)
-            {
-                _canvas.enabled = show;
-                if (!show)
-                {
-                    SetPopoverOpen(false, instant: true);
-                }
-            }
+            bool becameVisible = SyncOverlayVisibility(out bool show);
             if (!show)
             {
+                return;
+            }
+
+            if (becameVisible)
+            {
+                RefreshVisuals();
                 return;
             }
 
@@ -380,6 +388,20 @@ namespace PlanetDiscover.Presentation.Mounts
             }
         }
 
+        private void LateUpdate()
+        {
+            if (_canvas == null)
+            {
+                return;
+            }
+
+            bool becameVisible = SyncOverlayVisibility(out _);
+            if (becameVisible)
+            {
+                RefreshVisuals();
+            }
+        }
+
         /// <summary>
         /// Refreshes all icons, colors, speeds, and localized strings across all 7 languages.
         /// </summary>
@@ -392,10 +414,9 @@ namespace PlanetDiscover.Presentation.Mounts
             }
 
             _isSceneAllowed = MountCatalog.IsMountAllowedInScene(_sceneName);
-            _canvas.enabled = ShouldDisplayOverlay();
-            if (!_isSceneAllowed || !_canvas.enabled)
+            SyncOverlayVisibility(out bool show);
+            if (!show)
             {
-                SetPopoverOpen(false, instant: true);
                 return;
             }
 
@@ -766,7 +787,7 @@ namespace PlanetDiscover.Presentation.Mounts
             scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
             scaler.referenceResolution = new Vector2(1920f, 1080f);
             scaler.matchWidthOrHeight = 0.5f;
-            canvasGo.AddComponent<GraphicRaycaster>();
+            _raycaster = canvasGo.AddComponent<GraphicRaycaster>();
 
             BuildCompactPill(canvasGo.transform);
             BuildPickerPopover(canvasGo.transform);
@@ -1743,8 +1764,9 @@ namespace PlanetDiscover.Presentation.Mounts
 
         private void OnMountButtonClicked()
         {
-            if (!_isSceneAllowed)
+            if (!ShouldDisplayOverlay())
             {
+                SetPopoverOpen(false, instant: true);
                 return;
             }
 
@@ -1762,8 +1784,9 @@ namespace PlanetDiscover.Presentation.Mounts
 
         private void OnModeButtonClicked()
         {
-            if (!_isSceneAllowed)
+            if (!ShouldDisplayOverlay())
             {
+                SetPopoverOpen(false, instant: true);
                 return;
             }
 
@@ -1781,6 +1804,12 @@ namespace PlanetDiscover.Presentation.Mounts
 
         private void OnEquipMountClicked(string mountId)
         {
+            if (!ShouldDisplayOverlay())
+            {
+                SetPopoverOpen(false, instant: true);
+                return;
+            }
+
             if (string.IsNullOrEmpty(mountId))
             {
                 return;
@@ -1800,8 +1829,9 @@ namespace PlanetDiscover.Presentation.Mounts
 
         private void TogglePopover()
         {
-            if (!_isSceneAllowed)
+            if (!ShouldDisplayOverlay())
             {
+                SetPopoverOpen(false, instant: true);
                 return;
             }
 

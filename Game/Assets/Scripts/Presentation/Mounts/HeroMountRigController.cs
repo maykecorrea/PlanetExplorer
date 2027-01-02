@@ -1530,6 +1530,11 @@ namespace PlanetDiscover.Presentation.Mounts
 
         private static bool IsHotkeyBlocked()
         {
+            if (MenuOpenState.IsAnyFullMenuOpen || UIInputBlocker.IsSoftMenuOpen)
+            {
+                return true;
+            }
+
             if (GameInputBindings.IsTextInputFocused() || GameInputBindings.IsListening)
             {
                 return true;
