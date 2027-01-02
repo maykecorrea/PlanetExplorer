@@ -9,22 +9,22 @@ namespace PlanetDiscover.Presentation
 {
     /// <summary>
     /// Item 8 (Fase 2) — Espalhamento regrado e não-uniforme de props em Khar-Dûn Cenário A:
-    /// - Clusters determinísticos de 3 a 7 peças (alvo ~425 peças, sempre entre 350 e 500)
+    /// - Clusters determinísticos de 3 a 7 peças (alvo ~255 peças, sempre entre 210 e 310)
     /// - Denso nas laterais rochosas e rigorosamente limpo no eixo central da trilha / arenas / sockets
     /// - Escala variando de 0,7× a 2,5× (âncora maior + satélites menores) com inclinação orgânica
     /// - `prop_stalagmite_a/b` restritos EXCLUSIVAMENTE à vizinhança da caverna.
     /// Renderização por GPU Instancing (`Graphics.RenderMeshInstanced`) em chunks de 24 m com culling
-    /// de frustum/distância e materiais URP/Lit PBR texturizados (zero 425 GameObjects/shadow-storm).
+    /// de frustum/distância e materiais URP/Lit PBR texturizados (zero 255 GameObjects/shadow-storm).
     /// </summary>
     public sealed partial class KharDunZoneAPhase2StoryDresser
     {
-        public const int MinScatteredPropCount = 350;
-        public const int MaxScatteredPropCount = 500;
-        private const int TargetScatteredPropCount = 425;
+        public const int MinScatteredPropCount = 210;
+        public const int MaxScatteredPropCount = 310;
+        private const int TargetScatteredPropCount = 255;
         private const float PropChunkSize = 24f;
         private const float PropDrawDistanceNormal = 72f;
         private const float PropDrawDistanceLowSpec = 46f;
-        private const float MinPropSpacingMeters = 1.35f;
+        private const float MinPropSpacingMeters = 2.15f;
         private const float PropSpacingRadiusFactor = 0.50f;
         public const float MinRockMarginMeters = 1.4f;
         public const float RockMarginRadiusFactor = 0.72f;
