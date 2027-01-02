@@ -27,6 +27,15 @@ namespace PlanetDiscover.Presentation.SquadBattle
         public bool AutocastEnabled;
         public Action OnClick;
         public Action OnRightClick;
+        public bool IsBuildItem;
+        public string BuildingId;
+        public int CostMinerals;
+        public int CostMetals;
+        public int SupplyProvided;
+        public int FootprintTiles;
+        public string MissingReqLabel;
+        public bool CanAffordMinerals;
+        public bool CanAffordMetals;
     }
 
     public sealed class SquadHeroCardData
@@ -164,7 +173,7 @@ namespace PlanetDiscover.Presentation.SquadBattle
     /// - Painel de selecao com grade de telemetria (DMG/ARM/RNG/SPD), icones nas filas e cards multi-selecao compactos;
     /// - 4 botoes PNG no minimapa + overlay frustum 60 FPS, tooltips ricos posicionados junto ao cursor, toasts e modais com scrim/close/KPIs.
     /// </summary>
-    public sealed class SquadHud : MonoBehaviour
+    public sealed partial class SquadHud : MonoBehaviour
     {
         public const string PcIconsRoot = "Textures/UI/PlanetaryConquest/Icons/";
         private const string PcRoot = "Textures/UI/PlanetaryConquest/";
@@ -645,6 +654,7 @@ namespace PlanetDiscover.Presentation.SquadBattle
             BuildMinimapIsland();
             BuildSelectionIsland();
             BuildCommandIsland();
+            BuildBuildPalette();
             BuildHeroCards();
             BuildGlobalQueueBar();
             BuildSelectionBox();
@@ -1629,6 +1639,9 @@ namespace PlanetDiscover.Presentation.SquadBattle
                 new Vector2(20f, 20f), new Vector2(360f, 96f), Vector2.zero,
                 targetCornerPx: 14f, fallbackOutline: GoldBorder);
             _tooltip.GetComponent<Image>().raycastTarget = false;
+            var tipCanvas = _tooltip.gameObject.GetComponent<Canvas>() ?? _tooltip.gameObject.AddComponent<Canvas>();
+            tipCanvas.overrideSorting = true;
+            tipCanvas.sortingOrder = 435;
 
             var iconGo = new GameObject("TipIcon", typeof(RectTransform), typeof(RawImage));
             iconGo.transform.SetParent(_tooltip, false);
@@ -2887,6 +2900,8 @@ namespace PlanetDiscover.Presentation.SquadBattle
                 SyncModalSettingsLayout();
             }
 
+            ApplyBuildPaletteLayout(rootW, rootH);
+
             _lastTooltipRootW = -1f;
         }
 
@@ -3493,6 +3508,15 @@ namespace PlanetDiscover.Presentation.SquadBattle
 
         private void RenderCommandPage()
         {
+            bool paletteShown = UpdateBuildPalette(_commands);
+            if (paletteShown)
+            {
+                if (_commandCard != null) _commandCard.gameObject.SetActive(false);
+                if (_cmdPageBar != null) _cmdPageBar.gameObject.SetActive(false);
+                return;
+            }
+            if (_commandCard != null) _commandCard.gameObject.SetActive(true);
+
             int totalPages = Mathf.Max(1, Mathf.CeilToInt(_commands.Count / 12f));
             _cmdPage = Mathf.Clamp(_cmdPage, 0, totalPages - 1);
             int start = _cmdPage * 12;
@@ -4696,6 +4720,7 @@ namespace PlanetDiscover.Presentation.SquadBattle
         public bool IsPointerOverHud(Vector2 screen)
         {
             if (IsEndScreenOpen) return true;
+            if (IsPointerOverBuildPalette(screen)) return true;
             for (int i = 0; i < _hudHitRects.Count; i++)
             {
                 var rt = _hudHitRects[i];
@@ -4807,6 +4832,8 @@ namespace PlanetDiscover.Presentation.SquadBattle
             _lastTooltipKey = null;
         }
 
+        partial void CollectBuildPaletteTooltip(Vector2 screenPos, ref string tip, ref Texture tipIcon, ref RectTransform anchorRt);
+
         private void UpdateTooltip()
         {
             if (ModalOpen || IsEndScreenOpen)
@@ -4854,6 +4881,9 @@ namespace PlanetDiscover.Presentation.SquadBattle
                     break;
                 }
             }
+
+            if (tip == null)
+                CollectBuildPaletteTooltip(mp, ref tip, ref tipIcon, ref anchorRt);
 
             // 2. Fila local Queue0..4
             if (tip == null && _singlePanel != null && _singlePanel.gameObject.activeInHierarchy)

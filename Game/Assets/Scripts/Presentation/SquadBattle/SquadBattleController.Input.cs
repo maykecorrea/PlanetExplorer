@@ -2041,6 +2041,7 @@ namespace PlanetDiscover.Presentation.SquadBattle
             if (_buildMenu && prim.IsWorker)
             {
                 var pBuild = Sim.Player(Human);
+                _hud?.SetBuildPaletteContext(pBuild.Minerals, pBuild.Metals, pBuild.Faction == SquadFaction.Void);
                 foreach (var bid in SquadCatalog.BuildMenuOf(Human))
                 {
                     var d = SquadCatalog.Building(bid);
@@ -2052,7 +2053,24 @@ namespace PlanetDiscover.Presentation.SquadBattle
                         : (!canAfford ? "\n<color=#ff8080>" + ConquestLocalization.T("err.insufficient_resources", "Recursos insuficientes.", "Insufficient resources.") + "</color>" : "");
                     string tip = d.NamePt + "\n" + d.DescriptionPt + $"\nArea: {d.FootprintTiles}x{d.FootprintTiles} tiles" + errLine;
                     string captured = bid;
-                    cmds.Add(Btn(d.NamePt, d.Hotkey, PcIconPrefix + "icon_pc_build", tip, req && canAfford, () => BeginPlace(captured), Cost(d.CostMinerals, d.CostMetals)));
+                    var b = Btn(
+                        d.NamePt,
+                        d.Hotkey,
+                        SquadBuildPaletteRules.ResolveBuildingIconPath(bid, d.IconKey, d.ThumbnailPath),
+                        tip,
+                        req && canAfford,
+                        () => BeginPlace(captured),
+                        Cost(d.CostMinerals, d.CostMetals));
+                    b.IsBuildItem = true;
+                    b.BuildingId = bid;
+                    b.CostMinerals = d.CostMinerals;
+                    b.CostMetals = d.CostMetals;
+                    b.SupplyProvided = d.SupplyProvided;
+                    b.FootprintTiles = d.FootprintTiles;
+                    b.MissingReqLabel = !req ? reqName : null;
+                    b.CanAffordMinerals = pBuild.Minerals >= d.CostMinerals;
+                    b.CanAffordMetals = pBuild.Metals >= d.CostMetals;
+                    cmds.Add(b);
                 }
                 while (cmds.Count < 11) cmds.Add(null);
                 cmds.Add(Btn(
