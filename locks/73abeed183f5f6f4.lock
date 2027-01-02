@@ -1,0 +1,6 @@
+path=GUIA_DA_BIBLIOTECA.md
+agent=mira
+task=remove-stray-stairs-from-khar-dun
+branch=agent/mira/remove-stray-stairs-from-khar-dun
+since=2027-01-02T02:10:18Z
+expires=1798884618
