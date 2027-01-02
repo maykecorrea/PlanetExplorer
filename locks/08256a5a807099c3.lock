@@ -1,6 +1,0 @@
-path=BlenderSource/Scripts/mount_recipes/mount_mycelium_stag.py
-agent=altair
-task=audit-fix-all-mounts-gait-kinematics
-branch=agent/altair/audit-fix-all-mounts-gait-kinematics
-since=2027-01-02T00:00:06Z
-expires=1798876806
