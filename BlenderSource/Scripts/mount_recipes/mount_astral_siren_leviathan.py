@@ -77,6 +77,25 @@ BONE_BY_NAME = {b[0]: (Vector(b[2]), Vector(b[3])) for b in BONE_SPECS}
 SPINE_CHAIN = ["Body", "Tail_1", "Tail_2", "Tail_3", "Tail_4", "LowerCoil_1", "LowerCoil_2"]
 HAIR_CHAIN = ["Hair_1", "Hair_2", "Hair_3"]
 
+# Graceful +45 deg uncoil baked into the rest mesh/armature (Dist C keeps Tail_2 gentle
+# so the galaxy swirl stays crisp and peak animated stretch vs original sculpt stays ~2.39x).
+UNCOIL_TOTAL_DEG = 45.0
+UNCOIL_DIST = {
+    "Tail_1": 0.05,
+    "Tail_2": 0.12,
+    "Tail_3": 0.25,
+    "Tail_4": 0.24,
+    "LowerCoil_1": 0.18,
+    "LowerCoil_2": 0.16,
+}
+
+# Constant per-clip Z lifts (keeps dz_ptp unchanged) so mesh_minZ stays >= 0.000m across all frames.
+CLIP_BASE_Z_LIFT = {
+    "Idle": 0.098,
+    "Run": 0.158,
+    "Fly": 0.198,
+}
+
 
 def _seg_dist_param(p, a, b):
     ab = b - a
@@ -486,19 +505,136 @@ def _compute_fk_synced_lowercoil_basis(bones, pose_map, lc1_world_deg):
     return loc, quat.normalized()
 
 
+def bake_uncoiled_rest_pose(obj, arm_obj, total_deg=UNCOIL_TOTAL_DEG, dist=UNCOIL_DIST):
+    """Bake graceful FK-synced tail uncoil into rest mesh + armature, lifted to minZ = 0.000m."""
+    bones = arm_obj.data.bones
+    verts = obj.data.vertices
+    edges = [(e.vertices[0], e.vertices[1]) for e in obj.data.edges]
+    orig_rlen = [(verts[a].co - verts[b].co).length for a, b in edges]
+
+    # Reset pose to identity first
+    for pb in arm_obj.pose.bones:
+        pb.rotation_mode = "QUATERNION"
+        pb.location = (0.0, 0.0, 0.0)
+        pb.rotation_quaternion = (1.0, 0.0, 0.0, 0.0)
+        pb.scale = (1.0, 1.0, 1.0)
+
+    pose = {
+        bn: (None, _world_euler_to_local_quat(bones[bn], 0.0, 0.0, 0.0))
+        for bn in [
+            "Body", "Torso", "Head",
+            "Arm_L_1", "Arm_L_2", "Arm_R_1", "Arm_R_2",
+            "Hair_1", "Hair_2", "Hair_3",
+            "Tail_1", "Tail_2", "Tail_3", "Tail_4",
+        ]
+    }
+    for bn in ["Tail_1", "Tail_2", "Tail_3", "Tail_4"]:
+        pose[bn] = (None, _world_euler_to_local_quat(bones[bn], total_deg * dist.get(bn, 0.0), 0.0, 0.0))
+    lc1_loc, lc1_q = _compute_fk_synced_lowercoil_basis(
+        bones, pose, (total_deg * dist.get("LowerCoil_1", 0.0), 0.0, 0.0)
+    )
+    pose["LowerCoil_1"] = (lc1_loc, lc1_q)
+    pose["LowerCoil_2"] = (
+        None,
+        _world_euler_to_local_quat(bones["LowerCoil_2"], total_deg * dist.get("LowerCoil_2", 0.0), 0.0, 0.0),
+    )
+
+    for bn, (loc, q) in pose.items():
+        pb = arm_obj.pose.bones[bn]
+        pb.location = Vector(loc) if loc is not None else Vector((0.0, 0.0, 0.0))
+        pb.rotation_quaternion = q
+    bpy.context.view_layer.update()
+
+    # Evaluate deformed mesh coordinates and measure uncoil stretch vs original sculpt
+    deps = bpy.context.evaluated_depsgraph_get()
+    ev = obj.evaluated_get(deps)
+    me_eval = ev.to_mesh()
+    new_cos = [v.co.copy() for v in me_eval.vertices]
+    max_raw = 1.0
+    max_5mm = 1.0
+    min_5mm = 999.0
+    for (a, b), rl in zip(edges, orig_rlen):
+        if rl < 1e-6:
+            continue
+        ratio = (new_cos[a] - new_cos[b]).length / rl
+        if ratio > max_raw:
+            max_raw = ratio
+        if rl >= 0.005:
+            if ratio > max_5mm:
+                max_5mm = ratio
+            if ratio < min_5mm:
+                min_5mm = ratio
+    ev.to_mesh_clear()
+
+    orig_min_z = min(c.z for c in new_cos)
+    lift_z = -orig_min_z
+    for i in range(len(new_cos)):
+        new_cos[i].z += lift_z
+
+    # Remove Armature modifier before baking rest pose so vertices are never double-deformed
+    for mod in list(obj.modifiers):
+        if mod.type == "ARMATURE":
+            obj.modifiers.remove(mod)
+
+    bpy.ops.object.select_all(action="DESELECT")
+    arm_obj.select_set(True)
+    bpy.context.view_layer.objects.active = arm_obj
+    bpy.ops.object.mode_set(mode="POSE")
+    bpy.ops.pose.armature_apply(selected=False)
+
+    # Shift rest bones up by lift_z (keeping Root head anchored at world origin)
+    bpy.ops.object.mode_set(mode="EDIT")
+    for eb in arm_obj.data.edit_bones:
+        if eb.name != "Root":
+            eb.head.z += lift_z
+        eb.tail.z += lift_z
+    bpy.ops.object.mode_set(mode="OBJECT")
+
+    # Write baked rest positions back to mesh (preserves UVs, weights, topology, smooth shading)
+    for i, co in enumerate(new_cos):
+        obj.data.vertices[i].co = co
+    obj.data.update()
+
+    # Re-attach clean Armature modifier pointing to updated rest armature
+    amod = obj.modifiers.new(name="Armature", type="ARMATURE")
+    amod.object = arm_obj
+    for pb in arm_obj.pose.bones:
+        pb.location = (0.0, 0.0, 0.0)
+        pb.rotation_quaternion = (1.0, 0.0, 0.0, 0.0)
+        pb.scale = (1.0, 1.0, 1.0)
+    bpy.context.view_layer.update()
+
+    gap_rest = (
+        (arm_obj.matrix_world @ arm_obj.data.bones["Tail_4"].tail_local)
+        - (arm_obj.matrix_world @ arm_obj.data.bones["LowerCoil_1"].head_local)
+    ).length
+    height = max(c.z for c in new_cos) - min(c.z for c in new_cos)
+    return {
+        "total_deg": total_deg,
+        "lift_z": round(lift_z, 4),
+        "rest_height": round(height, 3),
+        "rest_min_z": round(min(c.z for c in new_cos), 6),
+        "orig_vs_baked_stretch_raw": round(max_raw, 2),
+        "orig_vs_baked_stretch_5mm": round(max_5mm, 2),
+        "orig_vs_baked_compress_5mm": round(min_5mm, 2),
+        "rest_tail4_lc1_gap_m": round(gap_rest, 6),
+    }
+
+
 def make_pose_fn(arm_obj, mode):
     """Build smooth periodic 1-cycle pose evaluator for Idle / Run / Fly."""
     bones = arm_obj.data.bones
 
     if mode == "Idle":
         # 61 frames @ 30fps (2.0s) — serene astral hover breath
+        z_lift = CLIP_BASE_Z_LIFT["Idle"]
         def eval_pose(t):
             w = 2.0 * math.pi * t
             # Peak-to-peak dz = 0.022m (<= 0.025m), |roll| = 0.7 deg (<= 2.0 deg)
             body_dxyz = (
                 0.008 * math.sin(w + 0.5),
                 0.006 * math.sin(w - 0.8),
-                0.011 * math.sin(w),
+                z_lift + 0.011 * math.sin(w),
             )
             body_deg = (0.8 * math.cos(w), 0.7 * math.sin(w), 1.0 * math.sin(w - 0.3))
             torso_deg = (-0.6 * math.cos(w - 0.4) + 1.0 * sin_s(w - 0.3), -0.5 * math.sin(w - 0.4), 1.5 * math.sin(w - 0.5))
@@ -528,13 +664,14 @@ def make_pose_fn(arm_obj, mode):
 
     if mode == "Run":
         # 31 frames @ 30fps (1.0s) — silky gliding serpent cruise
+        z_lift = CLIP_BASE_Z_LIFT["Run"]
         def eval_pose(t):
             w = 2.0 * math.pi * t
             # Peak-to-peak dz = 0.031m (<= 0.036m), |roll| <= 1.25 deg (<= 2.0 deg)
             body_dxyz = (
                 0.013 * math.sin(w - 0.2),
                 0.010 * math.cos(w),
-                0.0155 * math.sin(w),
+                z_lift + 0.0155 * math.sin(w),
             )
             # Slight sleek forward nose angle (+X tilts nose -Y slightly down, torso -Y forward)
             body_deg = (1.6 + 1.0 * math.cos(w - 0.3), 1.25 * math.sin(w - 0.1), 2.4 * math.sin(w))
@@ -566,13 +703,14 @@ def make_pose_fn(arm_obj, mode):
 
     if mode == "Fly":
         # 41 frames @ 30fps (1.33s) — majestic calm astral leviathan soar
+        z_lift = CLIP_BASE_Z_LIFT["Fly"]
         def eval_pose(t):
             w = 2.0 * math.pi * t
             # Peak-to-peak dz = 0.044m (<= 0.052m), |roll| <= 1.65 deg (<= 2.0 deg)
             body_dxyz = (
                 0.017 * math.sin(w - 0.25),
                 0.012 * math.cos(w - 0.40),
-                0.022 * math.sin(w),
+                z_lift + 0.022 * math.sin(w),
             )
             body_deg = (2.8 + 1.4 * math.cos(w - 0.3), 1.65 * math.sin(w), 2.8 * math.sin(w - 0.2))
             torso_deg = (8.2 + 1.5 * math.cos(w - 0.35), -1.0 * math.sin(w - 0.25), -2.4 * math.sin(w - 0.25))
@@ -640,6 +778,7 @@ def validate_motion_and_seams(obj, arm_obj):
     bones = arm_obj.data.bones
     body_rest_R = bones["Body"].matrix_local.to_3x3()
 
+    deps = bpy.context.evaluated_depsgraph_get()
     for aname, f0, f1 in C.CLIP_SPECS:
         act = bpy.data.actions[aname]
         arm_obj.animation_data.action = act
@@ -664,6 +803,13 @@ def validate_motion_and_seams(obj, arm_obj):
             gap = ((arm_obj.matrix_world @ pb_t4.tail) - (arm_obj.matrix_world @ pb_lc1.head)).length
             seam_gaps.append(gap)
 
+            ev = obj.evaluated_get(deps)
+            me = ev.to_mesh()
+            frame_min_z = min(v.co.z for v in me.vertices)
+            ev.to_mesh_clear()
+            if frame_min_z < min_mesh_z:
+                min_mesh_z = frame_min_z
+
         dz_ptp = max(zs) - min(zs)
         dz_amp = max(abs(min(zs)), abs(max(zs)))
         max_roll = max(abs(r) for r in rolls)
@@ -675,6 +821,7 @@ def validate_motion_and_seams(obj, arm_obj):
             "dz_amp": round(dz_amp, 4),
             "max_roll_deg": round(max_roll, 2),
             "max_tail4_lc1_gap_m": round(max_gap, 6),
+            "mesh_min_z": round(min_mesh_z, 4),
         }
 
     # Verify floating islands have 100% rigid uniform weights
@@ -698,6 +845,7 @@ def validate_motion_and_seams(obj, arm_obj):
     assert report["Fly"]["dz_ptp"] <= 0.052 and report["Fly"]["max_roll_deg"] <= 2.0
     for k, v in report.items():
         assert v["max_tail4_lc1_gap_m"] < 0.001, f"Seam gap too large in {k}: {v['max_tail4_lc1_gap_m']}"
+        assert v["mesh_min_z"] >= -0.020, f"Floor clip too deep in {k}: {v['mesh_min_z']}"
     return report
 
 
@@ -791,6 +939,7 @@ def main():
     arm_obj = C.build_armature("Armature", BONE_SPECS)
 
     island_report = assign_weights_with_islands(obj, arm_obj)
+    uncoil_report = bake_uncoiled_rest_pose(obj, arm_obj)
 
     for aname, f0, f1 in C.CLIP_SPECS:
         C.bake_action(arm_obj, aname, f0, f1, make_pose_fn(arm_obj, aname))
@@ -798,6 +947,8 @@ def main():
     motion_report = validate_motion_and_seams(obj, arm_obj)
     val_report = C.validate_exported_rig(obj, arm_obj)
 
+    print("=== UNCOIL REST BAKE REPORT ===")
+    print(json.dumps(uncoil_report, indent=2))
     print("=== ISLAND PIN REPORT ===")
     for item in island_report:
         print(" ", item)

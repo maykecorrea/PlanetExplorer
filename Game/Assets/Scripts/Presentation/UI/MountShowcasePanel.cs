@@ -132,11 +132,18 @@ namespace PlanetDiscover.Presentation.UI
         private string _lastEquippedId = string.Empty;
         private bool _lastAutoSpinState;
         private bool _hasObservedSpinState;
+        private int _lastStageViewportWidth;
+        private int _lastStageViewportHeight;
         private bool _isInitialized;
 
         public void Initialize(UIThemeAndPanelManager themeManager, MountShowcase3DStage stage, GameSession session = null, bool deferBuild = false)
         {
             _themeManager = themeManager;
+            if (_stage != stage)
+            {
+                _lastStageViewportWidth = 0;
+                _lastStageViewportHeight = 0;
+            }
             _stage = stage;
             _session = session;
             _lastEquippedId = ResolveEquippedMountId();
@@ -266,8 +273,9 @@ namespace PlanetDiscover.Presentation.UI
             if (_stage != null)
             {
                 _stage.Initialize();
+                SyncStageViewportSize();
                 if (!string.IsNullOrEmpty(_selectedMountId))
-                    _stage.SelectMount(_selectedMountId, _isFlightPreview, _previewSpeedNorm);
+                    _stage.SelectMount(_selectedMountId, _isFlightPreview, _previewSpeedNorm, snapCameraAndMode: true);
                 _stage.SetStageVisible(true);
                 if (_stageImage != null)
                     _stageImage.image = _stage.OutputTexture;
@@ -294,8 +302,7 @@ namespace PlanetDiscover.Presentation.UI
 
             if (_stage != null)
             {
-                if (_stageImage != null && _stageImage.image != _stage.OutputTexture)
-                    _stageImage.image = _stage.OutputTexture;
+                SyncStageViewportSize();
 
                 bool spinning = _stage.IsAutoSpinning;
                 if (!_hasObservedSpinState || spinning != _lastAutoSpinState)
@@ -421,6 +428,7 @@ namespace PlanetDiscover.Presentation.UI
             _viewport = new VisualElement { name = "MountShowcaseViewport" };
             _viewport.AddToClassList("mount-showcase-viewport");
             _viewport.pickingMode = PickingMode.Position;
+            _viewport.RegisterCallback<GeometryChangedEvent>(_ => SyncStageViewportSize());
             stageCol.Add(_viewport);
 
             _stageImage = new Image
@@ -486,7 +494,7 @@ namespace PlanetDiscover.Presentation.UI
 
             _resetCamBtn = CreateGuardedButton("RESET", "mount-showcase-ctrl-btn", "MountShowcaseResetCamBtn", () =>
             {
-                _stage?.ResetCamera();
+                _stage?.ResetCamera(snapImmediately: false, pauseSpinSeconds: 1.0f);
             });
             controlsBar.Add(_resetCamBtn);
         }
@@ -715,6 +723,32 @@ namespace PlanetDiscover.Presentation.UI
                 _stage?.AddZoomDelta(evt.delta.y);
                 evt.StopPropagation();
             });
+        }
+
+        private void SyncStageViewportSize()
+        {
+            if (_stage == null)
+                return;
+
+            if (_viewport != null && _stage.OutputTexture != null)
+            {
+                Rect rect = _viewport.contentRect;
+                if (!float.IsNaN(rect.width) && !float.IsNaN(rect.height)
+                    && !float.IsInfinity(rect.width) && !float.IsInfinity(rect.height))
+                {
+                    int w = Mathf.RoundToInt(rect.width);
+                    int h = Mathf.RoundToInt(rect.height);
+                    if (w > 64 && h > 64 && (w != _lastStageViewportWidth || h != _lastStageViewportHeight))
+                    {
+                        _lastStageViewportWidth = w;
+                        _lastStageViewportHeight = h;
+                        _stage.UpdateViewportSize(w, h);
+                    }
+                }
+            }
+
+            if (_stageImage != null && _stageImage.image != _stage.OutputTexture)
+                _stageImage.image = _stage.OutputTexture;
         }
 
         private void SelectMount(string mountId)
