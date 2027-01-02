@@ -3190,6 +3190,7 @@ namespace PlanetDiscover.Presentation
 
                 if (_session.PlayerSquad != null)
                 {
+                    PlanetDiscover.Presentation.UI.XpGainPopupController.SuppressAutoPopup();
                     for (int i = 0; i < _session.PlayerSquad.Count; i++)
                     {
                         var u = _session.PlayerSquad[i];

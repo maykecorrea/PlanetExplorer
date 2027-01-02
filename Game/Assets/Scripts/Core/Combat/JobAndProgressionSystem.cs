@@ -2066,6 +2066,8 @@ namespace PlanetDiscover.Core.Combat
         public static readonly int[] JobLevelThresholds = { 0, 80, 200, 360, 560, 800, 1100, 1450 };
 
         public static event Action<CombatUnitState, int> OnUnitLeveledUp;
+        /// <summary>Disparado quando XP positivo é concedido via AwardExperience (unit, xpAwarded, jpAwarded, levelsGained).</summary>
+        public static event Action<CombatUnitState, int, int, int> OnExperienceAwarded;
 
         public static int XpForNextLevel(int currentLevel)
         {
@@ -2174,6 +2176,9 @@ namespace PlanetDiscover.Core.Combat
                 RestoreFullVitalsAndNeedsOnLevelUp(unit);
                 OnUnitLeveledUp?.Invoke(unit, levelsGained);
             }
+
+            if (xpAmount > 0)
+                OnExperienceAwarded?.Invoke(unit, xpAmount, adjustedJp, levelsGained);
 
             return (levelsGained, xpAmount, adjustedJp);
         }

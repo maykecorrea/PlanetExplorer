@@ -4082,6 +4082,8 @@ namespace PlanetDiscover.Presentation
                         primarySpilloverUnit = Hero;
 
                     bool spilloverApplied = false;
+                    if (Application.isPlaying && xp > 0)
+                        PlanetDiscover.Presentation.UI.XpGainPopupController.NotifyKillWorldPosition(ep + Vector3.up * Mathf.Min(e.Height + 0.35f, 3.2f));
                     for (int i = 0; i < squad.Count; i++)
                     {
                         var member = squad[i];
