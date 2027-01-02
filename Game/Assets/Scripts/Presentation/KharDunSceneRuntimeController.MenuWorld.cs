@@ -30,6 +30,7 @@ namespace PlanetDiscover.Presentation
             bool aiPanelOpen = _party != null && _party.AiPanel != null && _party.AiPanel.IsOpen;
             bool balloonOpen = _balloonDialogue != null && _balloonDialogue.IsActive;
             bool hotbarPickerOpen = SkillHotbarPickerModal.IsOpen;
+            bool autoRotationOpen = AutoAttackRotationModal.IsOpen;
 
             if (PartyUiInputGate.Has("dialogue") && !partyDialogueOpen) PartyUiInputGate.Set("dialogue", false);
             if (PartyUiInputGate.Has("join-modal") && !joinModalOpen) PartyUiInputGate.Set("join-modal", false);
@@ -39,12 +40,15 @@ namespace PlanetDiscover.Presentation
                 PartyUiInputGate.Set("speech_dialogue", false);
             if (PartyUiInputGate.Has(SkillHotbarPickerModal.GateOwner) && !hotbarPickerOpen)
                 PartyUiInputGate.Set(SkillHotbarPickerModal.GateOwner, false);
+            if (PartyUiInputGate.Has(AutoAttackRotationModal.GateOwner) && !autoRotationOpen)
+                PartyUiInputGate.Set(AutoAttackRotationModal.GateOwner, false);
 
             bool partyDialogue = PartyUiInputGate.Has("dialogue") && partyDialogueOpen;
             bool joinModal = PartyUiInputGate.Has("join-modal") && joinModalOpen;
             bool aiTutorial = PartyUiInputGate.Has("ai-tutorial") && aiTutorialOpen;
             bool partyAiPanel = (PartyUiInputGate.Has("ai-panel") && aiPanelOpen)
-                                || (PartyUiInputGate.Has(SkillHotbarPickerModal.GateOwner) && hotbarPickerOpen);
+                                || (PartyUiInputGate.Has(SkillHotbarPickerModal.GateOwner) && hotbarPickerOpen)
+                                || (PartyUiInputGate.Has(AutoAttackRotationModal.GateOwner) && autoRotationOpen);
             return new MenuWorldInputs
             {
                 CutsceneVideo = CutsceneVideoOverlay != null && CutsceneVideoOverlay.IsPlaying,
@@ -67,7 +71,7 @@ namespace PlanetDiscover.Presentation
                 Settings = gameplayUi != null && gameplayUi.IsSettingsOpen(),
                 ShortcutsMenu = HudShortcutsMenu.IsAnyBlockingInput,
                 PartyDialogue = partyDialogue,
-                // Só bloqueia se o painel da IA ou o seletor de hotbar estiverem realmente abertos (nunca por dono órfão).
+                // Só bloqueia se o painel da IA, o seletor de hotbar ou a rotação de auto-ataque estiverem realmente abertos (nunca por dono órfão).
                 PartyAiPanel = partyAiPanel
             };
         }
@@ -78,6 +82,7 @@ namespace PlanetDiscover.Presentation
             if (_dwarfShopPanel != null && _dwarfShopPanel.IsVisibleOrClosing) _dwarfShopPanel.Close();
             if (_saveSlotsPanel != null && _saveSlotsPanel.IsVisibleOrClosing) _saveSlotsPanel.Close();
             if (_chestLootModal != null && _chestLootModal.IsVisibleOrClosing) _chestLootModal.Close();
+            if (AutoAttackRotationModal.IsOpen) AutoAttackRotationModal.CloseCurrent();
             var gameplayUi = GetComponent<GameplayUiRuntime>();
             if (gameplayUi != null) gameplayUi.CloseAllExclusivePanels();
         }

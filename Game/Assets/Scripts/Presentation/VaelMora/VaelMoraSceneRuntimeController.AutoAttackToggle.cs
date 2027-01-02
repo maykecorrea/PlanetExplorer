@@ -26,6 +26,9 @@ namespace PlanetDiscover.Presentation.VaelMora
         private bool _vmAutoJackpotWroteMoveGoal;
         private readonly List<AutoAttackCandidate> _vmAutoAttackScratch = new List<AutoAttackCandidate>(32);
         private readonly List<SurfaceMob> _vmAutoAttackMobs = new List<SurfaceMob>(32);
+        private int _vmAutoRotationCursor;
+        private int _vmLastAutoRotationVersion;
+        private object _vmAutoRotationTargetRef;
 
         private void ClearAutoJackpotTarget()
         {
@@ -55,6 +58,63 @@ namespace PlanetDiscover.Presentation.VaelMora
             return Mathf.Max(3.0f, isRanged ? profile.ReachMeters : 3.6f);
         }
 
+        private bool TryTriggerVmAutoAttackRotationSkill(object targetRef, float targetSurfaceDist)
+        {
+            if (!AutoAttackToggleState.Enabled
+                || _heroUnit == null
+                || Session == null
+                || _heroUnit.IsOnGlobalCooldown
+                || IsVmHeroCastingActive
+                || _queuedSkillSlot >= 0
+                || (_heroAnim != null && _heroAnim.IsActionCommitted))
+            {
+                return false;
+            }
+
+            if (!ReferenceEquals(_vmAutoRotationTargetRef, targetRef) && !Equals(_vmAutoRotationTargetRef, targetRef))
+            {
+                _vmAutoRotationTargetRef = targetRef;
+                _vmAutoRotationCursor = 0;
+            }
+            if (_vmLastAutoRotationVersion != AutoAttackSkillRotationState.Version)
+            {
+                _vmLastAutoRotationVersion = AutoAttackSkillRotationState.Version;
+                _vmAutoRotationCursor = 0;
+            }
+
+            var config = AutoAttackSkillRotationState.GetFor(Session, _heroUnit);
+            if (config == null || config.Count == 0)
+                return false;
+
+            var slots = GetLiveSkillSlots();
+            int slotIdx = AutoAttackSkillRotationSelector.PickNextReadySkillSlotIndex(
+                config,
+                slots,
+                s => s != null
+                    && s.HasSkill
+                    && s.IsUnlocked
+                    && !ClassSkillBarAndCooldownSystem.IsTacticalOnly(s)
+                    && string.IsNullOrEmpty(ClassSkillBarAndCooldownSystem.WorldUseBlockReason(s, Lang))
+                    && _heroUnit.GetEffectiveSkillCooldown(s.SkillId) <= 0.05f
+                    && _heroUnit.CurrentMp >= s.MpCost
+                    && (_heroUnit.Statuses == null || MapStatusRules.CanUseSkills(_heroUnit.Statuses) || s.IsBasicFreeSkill)
+                    && CanPayAndCastSlot(s),
+                ref _vmAutoRotationCursor);
+            if (slotIdx < 0)
+                return false;
+
+            var pickedSlot = slots != null && slotIdx < slots.Count ? slots[slotIdx] : null;
+            if (pickedSlot != null && IsSupportSlot(pickedSlot))
+            {
+                if (!TryStartVmSkillCast(slotIdx, pickedSlot, null, VmBossTargetKind.None, -1, isSupport: true, isFreeCast: false, isAbyssLegacy: false))
+                    ExecuteSupportSkill(pickedSlot);
+                return true;
+            }
+
+            _queuedSkillSlot = slotIdx;
+            return true;
+        }
+
         private void TickVaelAutoAttackToggle(float dt, Vector3 feet, bool movingWithKeys, bool keysBlocked)
         {
             object leader = Session != null && Session.PlayerSquad != null && Session.PlayerSquad.Count > 0 ? Session.PlayerSquad[0] : null;
@@ -67,6 +127,8 @@ namespace PlanetDiscover.Presentation.VaelMora
                     ClearAutoJackpotTarget();
                     _autoHuntChainActive = false;
                 }
+                _vmAutoRotationCursor = 0;
+                _vmAutoRotationTargetRef = null;
                 _vmAutoAttackLeaderRef = leader;
             }
             if (!AutoAttackToggleState.Enabled)
@@ -79,6 +141,8 @@ namespace PlanetDiscover.Presentation.VaelMora
                     ClearLockedBossTarget();
                     ClearAutoJackpotTarget();
                     _queuedSkillSlot = -1;
+                    _vmAutoRotationCursor = 0;
+                    _vmAutoRotationTargetRef = null;
                 }
                 return;
             }
@@ -131,6 +195,7 @@ namespace PlanetDiscover.Presentation.VaelMora
             bool curOk = false;
             bool curReachable = false;
             float curDist = 0f;
+            Transform curBossTf = null;
             if (_lockedTarget != null && _lockedTarget.Alive && _lockedTarget.T != null && _lockedTarget.T.gameObject.activeInHierarchy)
             {
                 curOk = true;
@@ -144,6 +209,7 @@ namespace PlanetDiscover.Presentation.VaelMora
                 && TryGetBossTargetInfo(_lockedBossKind, _lockedBossIndex, feet, out Vector3 bp, out _, out float br, out _, out Transform bt))
             {
                 curOk = true;
+                curBossTf = bt;
                 Transform bossIgnore = (_lockedBossKind == VmBossTargetKind.CosmicSerpent && World != null && World.SerpentRoot != null)
                     ? World.SerpentRoot
                     : bt;
@@ -248,6 +314,13 @@ namespace PlanetDiscover.Presentation.VaelMora
                 else
                 {
                     _autoHuntChainActive = true;
+                    if ((_lockedTarget != null || _lockedBossKind != VmBossTargetKind.None) && curDist <= 8.5f)
+                    {
+                        object targetRef = _lockedTarget != null
+                            ? (object)_lockedTarget
+                            : (curBossTf != null ? (object)curBossTf : _lockedBossKind);
+                        TryTriggerVmAutoAttackRotationSkill(targetRef, curDist);
+                    }
                 }
                 return;
             }
