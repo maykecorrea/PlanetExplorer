@@ -1,0 +1,6 @@
+path=Game/Assets/Scripts/Presentation/VaelMora/VaelMoraSceneRuntimeController.Mobs.cs
+agent=altair
+task=fix-monster-obstacle-avoidance-and-altar
+branch=agent/altair/fix-monster-obstacle-avoidance-and-altar
+since=2027-01-02T03:28:48Z
+expires=1798889328
