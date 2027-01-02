@@ -547,15 +547,41 @@ namespace PlanetDiscover.Backend
             }
         }
 
+        public static bool IsManualSlotName(string slotName, out int slotIndex)
+        {
+            slotIndex = 0;
+            if (string.IsNullOrEmpty(slotName) || !slotName.StartsWith("save_slot_", StringComparison.OrdinalIgnoreCase))
+                return false;
+            string suffix = slotName.Substring("save_slot_".Length);
+            if (!int.TryParse(suffix, NumberStyles.None, CultureInfo.InvariantCulture, out int idx))
+                return false;
+            if (idx < 1 || idx > TotalManualSaveSlots)
+                return false;
+            if (!string.Equals(suffix, idx.ToString(CultureInfo.InvariantCulture), StringComparison.Ordinal))
+                return false;
+            slotIndex = idx;
+            return true;
+        }
+
+        private static bool TryParseAnyManualSlotIndex(string slotName, out int slotIndex)
+        {
+            slotIndex = 0;
+            if (string.IsNullOrEmpty(slotName) || !slotName.StartsWith("save_slot_", StringComparison.OrdinalIgnoreCase))
+                return false;
+            string suffix = slotName.Substring("save_slot_".Length);
+            if (!int.TryParse(suffix, NumberStyles.None, CultureInfo.InvariantCulture, out int idx))
+                return false;
+            if (idx < 1 || idx > 9)
+                return false;
+            if (!string.Equals(suffix, idx.ToString(CultureInfo.InvariantCulture), StringComparison.Ordinal))
+                return false;
+            slotIndex = idx;
+            return true;
+        }
+
         private static int ParseManualSlotIndex(string slotName)
         {
-            if (!string.IsNullOrEmpty(slotName) && slotName.StartsWith("save_slot_", StringComparison.Ordinal)
-                && int.TryParse(slotName.Substring("save_slot_".Length), out int idx)
-                && idx >= 1 && idx <= TotalManualSaveSlots)
-            {
-                return idx;
-            }
-            return 0;
+            return IsManualSlotName(slotName, out int idx) ? idx : 0;
         }
 
         private static string ExtractPlainJsonFromRaw(string raw, string slotName, string accountIdHint)
@@ -682,6 +708,167 @@ namespace PlanetDiscover.Backend
                 summary.SlotName = slotName;
                 result[i - 1] = summary;
             }
+            return result;
+        }
+
+        private struct SavedGameEntry
+        {
+            public SaveSlotSummary Summary;
+            public DateTime WriteUtc;
+            public string CleanCampaignId;
+            public bool HasParsedDate;
+            public DateTime ParsedUtc;
+        }
+
+        /// <summary>
+        /// Lista todos os jogos salvos válidos no diretório do jogador (slots manuais save_slot_1..4,
+        /// eventuais save_slot_5..9 em disco, cp_*.json, checkpoint_slot_*.json e boss_autocheckpoint.json),
+        /// aplicando deduplicação apenas para auto-checkpoints do mesmo disparo de um slot manual
+        /// e ordenando do mais recente para o mais antigo.
+        /// </summary>
+        public List<SaveSlotSummary> GetAllSavedGamesSortedByDate(string accountIdHint = null)
+        {
+            var seenNames = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            var candidates = new List<KeyValuePair<string, int>>();
+
+            for (int i = 1; i <= TotalManualSaveSlots; i++)
+            {
+                string slotName = GetManualSlotName(i);
+                if (seenNames.Add(slotName))
+                    candidates.Add(new KeyValuePair<string, int>(slotName, i));
+            }
+
+            try
+            {
+                if (Directory.Exists(_baseDirectory))
+                {
+                    foreach (string file in Directory.GetFiles(_baseDirectory, "save_slot_*.json"))
+                    {
+                        string name = Path.GetFileNameWithoutExtension(file);
+                        if (string.IsNullOrWhiteSpace(name)) continue;
+                        if (TryParseAnyManualSlotIndex(name, out int idx) && seenNames.Add(name))
+                            candidates.Add(new KeyValuePair<string, int>(name, idx));
+                    }
+
+                    foreach (string file in Directory.GetFiles(_baseDirectory, "cp_*.json"))
+                    {
+                        string name = Path.GetFileNameWithoutExtension(file);
+                        if (string.IsNullOrWhiteSpace(name)) continue;
+                        if (seenNames.Add(name))
+                            candidates.Add(new KeyValuePair<string, int>(name, 0));
+                    }
+
+                    foreach (string file in Directory.GetFiles(_baseDirectory, "checkpoint_slot_*.json"))
+                    {
+                        string name = Path.GetFileNameWithoutExtension(file);
+                        if (string.IsNullOrWhiteSpace(name)) continue;
+                        if (seenNames.Add(name))
+                            candidates.Add(new KeyValuePair<string, int>(name, 0));
+                    }
+
+                    string bossPath = GetPath(BossAutoCheckpointSlotName);
+                    if (File.Exists(bossPath) && seenNames.Add(BossAutoCheckpointSlotName))
+                        candidates.Add(new KeyValuePair<string, int>(BossAutoCheckpointSlotName, 0));
+                }
+            }
+            catch
+            {
+                // Pasta inacessível: mantém candidatos já coletados
+            }
+
+            var entries = new List<SavedGameEntry>();
+            var manualEntries = new List<SavedGameEntry>();
+
+            for (int i = 0; i < candidates.Count; i++)
+            {
+                string slotName = candidates[i].Key;
+                int manualIndex = candidates[i].Value;
+
+                if (!TryReadSlotMetadata(slotName, out var summary, accountIdHint) || summary == null || !summary.Exists)
+                    continue;
+
+                summary.SlotIndex = manualIndex;
+                summary.SlotName = slotName;
+
+                string path = GetPath(slotName);
+                DateTime writeUtc = DateTime.MinValue;
+                try { writeUtc = File.GetLastWriteTimeUtc(path); } catch { }
+
+                if (string.IsNullOrWhiteSpace(summary.SavedAtIso))
+                    summary.SavedAtIso = writeUtc.ToString("O", CultureInfo.InvariantCulture);
+
+                bool hasParsedDate = TryParseSavedAtUtc(summary.SavedAtIso, out DateTime parsedUtc);
+                var entry = new SavedGameEntry
+                {
+                    Summary = summary,
+                    WriteUtc = writeUtc,
+                    CleanCampaignId = SanitizeCampaignId(summary.CampaignId),
+                    HasParsedDate = hasParsedDate,
+                    ParsedUtc = parsedUtc
+                };
+
+                entries.Add(entry);
+                if (manualIndex >= 1)
+                    manualEntries.Add(entry);
+            }
+
+            var filtered = new List<SavedGameEntry>(entries.Count);
+            for (int i = 0; i < entries.Count; i++)
+            {
+                var item = entries[i];
+                if (item.Summary.SlotIndex == 0)
+                {
+                    bool duplicatedByManualBurst = false;
+                    if (!string.IsNullOrEmpty(item.CleanCampaignId))
+                    {
+                        for (int m = 0; m < manualEntries.Count; m++)
+                        {
+                            var manual = manualEntries[m];
+                            if (!string.Equals(item.CleanCampaignId, manual.CleanCampaignId, StringComparison.OrdinalIgnoreCase))
+                                continue;
+                            if (!string.Equals(item.Summary.LocationLabel ?? "", manual.Summary.LocationLabel ?? "", StringComparison.Ordinal))
+                                continue;
+                            if (!string.Equals(item.Summary.ActiveSceneName ?? "", manual.Summary.ActiveSceneName ?? "", StringComparison.Ordinal))
+                                continue;
+
+                            bool timeClose;
+                            if (item.HasParsedDate && manual.HasParsedDate)
+                                timeClose = Math.Abs((item.ParsedUtc - manual.ParsedUtc).TotalMilliseconds) <= 2000.0;
+                            else
+                                timeClose = string.Equals(item.Summary.SavedAtIso ?? "", manual.Summary.SavedAtIso ?? "", StringComparison.Ordinal);
+
+                            if (timeClose)
+                            {
+                                duplicatedByManualBurst = true;
+                                break;
+                            }
+                        }
+                    }
+
+                    if (duplicatedByManualBurst)
+                        continue;
+                }
+
+                filtered.Add(item);
+            }
+
+            filtered.Sort((a, b) =>
+            {
+                int cmp = CompareSavedTimestamps(b.Summary.SavedAtIso, a.Summary.SavedAtIso);
+                if (cmp != 0) return cmp;
+                cmp = b.WriteUtc.CompareTo(a.WriteUtc);
+                if (cmp != 0) return cmp;
+                bool aManual = a.Summary.SlotIndex >= 1;
+                bool bManual = b.Summary.SlotIndex >= 1;
+                if (aManual != bManual) return aManual ? -1 : 1;
+                cmp = a.Summary.SlotIndex.CompareTo(b.Summary.SlotIndex);
+                if (cmp != 0) return cmp;
+                return string.CompareOrdinal(a.Summary.SlotName ?? "", b.Summary.SlotName ?? "");
+            });
+
+            var result = new List<SaveSlotSummary>(filtered.Count);
+            for (int i = 0; i < filtered.Count; i++)
+                result.Add(filtered[i].Summary);
             return result;
         }
 

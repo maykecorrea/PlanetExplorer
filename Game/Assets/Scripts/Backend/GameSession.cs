@@ -7827,6 +7827,78 @@ namespace PlanetDiscover.Backend
         }
 
         /// <summary>
+        /// Lista todos os jogos salvos disponíveis (slots manuais e auto-checkpoints) ordenados da data mais recente para a mais antiga.
+        /// </summary>
+        public List<SaveSlotSummary> ListAllSavedGamesByDate(string customDirectory = null)
+        {
+            return EnsureSaveRepository(customDirectory).GetAllSavedGamesSortedByDate(ActiveAccountId);
+        }
+
+        /// <summary>
+        /// Carrega um jogo salvo identificado por nome de arquivo/slot (manual ou auto-checkpoint),
+        /// preservando a restauração de pose exata e o rewind espacial quando aplicável.
+        /// </summary>
+        public ActionResult LoadFromNamedSlot(string slotName, int manualSlotIndex = 0, string customDirectory = null)
+        {
+            if (manualSlotIndex >= 1 && manualSlotIndex <= LocalJsonSaveRepository.TotalManualSaveSlots)
+                return LoadFromManualSlot(manualSlotIndex, customDirectory);
+
+            if (string.IsNullOrWhiteSpace(slotName))
+                return ActionResult.Fail("Nenhum jogo salvo informado.");
+
+            if (LocalJsonSaveRepository.IsManualSlotName(slotName, out int parsedManualSlot))
+                return LoadFromManualSlot(parsedManualSlot, customDirectory);
+
+            var repo = EnsureSaveRepository(customDirectory);
+            if (!repo.Load(this, slotName))
+                return ActionResult.Fail($"Não foi possível carregar o jogo salvo ({slotName}).");
+
+            CheckpointVault?.ResetTransientCheckpointState();
+            int matchedManual = repo.FindManualSlotForCampaign(CampaignId, ActiveAccountId);
+            if (matchedManual >= 1)
+                ActiveSaveSlot = matchedManual;
+            else if (manualSlotIndex >= 1 && manualSlotIndex <= LocalJsonSaveRepository.TotalManualSaveSlots)
+                ActiveSaveSlot = manualSlotIndex;
+            else
+                ActiveSaveSlot = 0;
+
+            if (CurrentMode == GameModeState.SpaceFlight3D
+                && (_capturedSpaceFlightState != null || PendingRestoreSpaceFlightState != null))
+            {
+                PreserveLoadedSpaceCheckpointRewind(repo, matchedManual >= 1 ? matchedManual : 0);
+            }
+            else
+            {
+                ClearCheckpointSnapshot();
+            }
+            PendingRestoreExactSavedPose = true;
+            OnStateChanged?.Invoke();
+            return ActionResult.Success($"Jogo salvo carregado ({CurrentSaveLocationLabel}).");
+        }
+
+        /// <summary>
+        /// Remove um registro salvo por nome (slot manual ou auto-checkpoint).
+        /// </summary>
+        public ActionResult DeleteNamedSaveSlot(string slotName, int manualSlotIndex = 0, string customDirectory = null)
+        {
+            if (manualSlotIndex >= 1 && manualSlotIndex <= LocalJsonSaveRepository.TotalManualSaveSlots)
+                return DeleteManualSlot(manualSlotIndex, customDirectory);
+
+            if (string.IsNullOrWhiteSpace(slotName))
+                return ActionResult.Fail("Registro salvo não encontrado.");
+
+            if (LocalJsonSaveRepository.IsManualSlotName(slotName, out int parsedManualSlot))
+                return DeleteManualSlot(parsedManualSlot, customDirectory);
+
+            var repo = EnsureSaveRepository(customDirectory);
+            if (!repo.DeleteNamedSlot(slotName))
+                return ActionResult.Fail("Registro salvo não encontrado.");
+
+            OnStateChanged?.Invoke();
+            return ActionResult.Success("Registro salvo removido com sucesso.");
+        }
+
+        /// <summary>
         /// Ativa um Checkpoint 3D ao passar perto e executa um SAVE GAME COMPLETO (disco + nuvem VPS + posição exata + rewind):
         /// 1. Sincroniza coordenadas reais do herói na cena (<see cref="LiveWorldPoseSync"/> ou pose explícita).
         /// 2. Grava Save Game completo no slot manual da campanha (ou 1º slot livre — nunca sobrescreve outra campanha!).
