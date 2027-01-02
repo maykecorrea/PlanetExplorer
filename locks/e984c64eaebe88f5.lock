@@ -1,0 +1,6 @@
+path=Game/Assets/Scripts/Core/Combat/TacticalCombatEngine.cs
+agent=mira
+task=remove-xp-level-restriction
+branch=agent/mira/remove-xp-level-restriction
+since=2027-01-02T16:05:02Z
+expires=1798934702

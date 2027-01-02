@@ -1,0 +1,6 @@
+path=Game/Assets/Scripts/Presentation/Combat/UnifiedWorldCombatService.cs
+agent=mira
+task=remove-xp-level-restriction
+branch=agent/mira/remove-xp-level-restriction
+since=2027-01-02T16:05:02Z
+expires=1798934702
