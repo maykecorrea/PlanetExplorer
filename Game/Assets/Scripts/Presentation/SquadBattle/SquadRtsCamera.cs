@@ -53,10 +53,10 @@ namespace PlanetDiscover.Presentation.SquadBattle
         private readonly bool[] _bookmarkSet = new bool[BookmarkSlotCount];
         private readonly Vector2[] _frustumScreenCorners = new Vector2[4];
 
-        public const float DefaultYaw = 45f;
-        public const float MinDist = 27.5f, MaxDist = 72f;
-        public const float MinPitch = 50f, MaxPitch = 62f;
-        public const float MinCameraHeight = 20.5f;
+        public const float DefaultYaw = 30f;
+        public const float MinDist = 24f, MaxDist = 66f;
+        public const float MinPitch = 32f, MaxPitch = 46f;
+        public const float MinCameraHeight = 12.5f;
         private const float DefaultFieldOfView = 38f;
         private const float DragDeadzoneHeightFraction = 0.0005f;
         private const float MaxDragWorldDeltaFactor = 2.5f;
