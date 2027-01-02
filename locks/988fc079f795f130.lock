@@ -1,6 +1,0 @@
-path=Game/Assets/Scripts/Core/SquadBattle/SquadAiDirector.cs
-agent=mira
-task=fix-conquest-unit-textures-and-attacks
-branch=agent/mira/fix-conquest-unit-textures-and-attacks
-since=2027-01-02T05:10:44Z
-expires=1798895444
