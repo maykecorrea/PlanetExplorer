@@ -162,6 +162,17 @@ namespace PlanetDiscover.Tests.EditMode
         }
 
         [Test]
+        public void Formatter_FormatSaveSourceTag_CoversManualAutoAndBossSlots()
+        {
+            Assert.AreEqual("SLOT 01", SaveSlotTextFormatter.FormatSaveSourceTag("save_slot_1", 1));
+            Assert.AreEqual("SLOT 04", SaveSlotTextFormatter.FormatSaveSourceTag("save_slot_4", 4));
+            Assert.AreEqual("AUTO-SAVE", SaveSlotTextFormatter.FormatSaveSourceTag("cp_abc123", 0));
+            Assert.AreEqual("AUTO-SAVE", SaveSlotTextFormatter.FormatSaveSourceTag("checkpoint_slot_1", 0));
+            Assert.AreEqual("BOSS", SaveSlotTextFormatter.FormatSaveSourceTag("boss_autocheckpoint", 0));
+            Assert.AreEqual("SAVE", SaveSlotTextFormatter.FormatSaveSourceTag("custom_backup", 0));
+        }
+
+        [Test]
         public void SaveSlotsModal_AaaAssetsAndSortingOrder_AreValid()
         {
             Assert.Less(SaveSlotsModalPanel.ModalSortingOrder, CheckpointBannerUI.OverlaySortingOrder,
