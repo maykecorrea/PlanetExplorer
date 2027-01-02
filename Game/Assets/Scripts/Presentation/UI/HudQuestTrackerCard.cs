@@ -40,6 +40,26 @@ namespace PlanetDiscover.Presentation.UI
         private const int MaxPooledRows = 10;
         private const float SceneObjectivePollInterval = 0.6f;
 
+        private static readonly Color GlassBgRail = new Color(0.031f, 0.031f, 0.035f, 0.72f);
+        private static readonly Color GlassBgWide = new Color(0.031f, 0.031f, 0.035f, 0.80f);
+        private static readonly Color HairlineNeutral = new Color(1f, 1f, 1f, 0.08f);
+        private static readonly Color HairlineSubtle = new Color(1f, 1f, 1f, 0.14f);
+        private static readonly Color HairlineTopGold = new Color(1f, 0.859f, 0.478f, 0.34f);
+        private static readonly Color HeaderTitleIvory = new Color(0.961f, 0.949f, 0.918f, 1f);
+        private static readonly Color HeaderPillBg = new Color(0.055f, 0.055f, 0.059f, 0.88f);
+        private static readonly Color RowNormalBg = new Color(0.055f, 0.055f, 0.063f, 0.42f);
+        private static readonly Color RowReadyBg = new Color(0.059f, 0.090f, 0.067f, 0.62f);
+        private static readonly Color ChipNeutralBg = new Color(0.06f, 0.06f, 0.07f, 0.85f);
+        private static readonly Color MintText = new Color(0.431f, 0.906f, 0.718f, 1f);
+        private static readonly Color MintHairline = new Color(0.431f, 0.906f, 0.718f, 0.45f);
+        private static readonly Color ClaimMintBorder = new Color(0.431f, 0.906f, 0.718f, 0.78f);
+        private static readonly Color ClaimMintText = new Color(0.910f, 1.000f, 0.961f, 1f);
+        private static readonly Color ClaimEmeraldBg = new Color(0.062f, 0.098f, 0.071f, 0.94f);
+        private static readonly Color ClaimEmeraldBgPulse = new Color(0.078f, 0.132f, 0.086f, 0.98f);
+        private static readonly Color ClaimGoldBg = new Color(0.14f, 0.11f, 0.05f, 0.94f);
+        private static readonly Color ClaimGoldBgPulse = new Color(0.19f, 0.15f, 0.06f, 0.98f);
+        private static readonly Color ClaimGoldBorder = new Color(1f, 0.859f, 0.478f, 0.72f);
+
         private static Sprite _cachedFrameSprite;
         private static Sprite _cachedHeaderSprite;
         private static Sprite _cachedOurosSprite;
@@ -50,10 +70,13 @@ namespace PlanetDiscover.Presentation.UI
         private Font _bodyFont;
         private Font _displayFont;
         private RectTransform _rt;
+        private RectTransform _headerRt;
+        private GameObject _headerDividerGo;
         private RectTransform _bodyRt;
         private RectTransform _listRt;
         private Text _headerTitle;
         private Image _headerBadgeBg;
+        private Outline _headerBadgeOutline;
         private Text _headerBadgeText;
         private Text _chevron;
         private Text _emptyText;
@@ -66,6 +89,7 @@ namespace PlanetDiscover.Presentation.UI
 
         private readonly List<RowUi> _rows = new List<RowUi>(MaxPooledRows);
         private bool _expanded = true;
+        private bool _isClaiming;
         private float _lastBodyHeight = 140f;
         private int _lastEntryCount;
         private float _pulseTime;
@@ -92,6 +116,7 @@ namespace PlanetDiscover.Presentation.UI
             public Text ProgressLabel;
             public Button ClaimButton;
             public Image ClaimButtonBg;
+            public Outline ClaimButtonOutline;
             public Text ClaimButtonLabel;
             public Text Title;
             public Text Objective;
@@ -232,6 +257,22 @@ namespace PlanetDiscover.Presentation.UI
             _expanded = expanded;
             if (_chevron != null) _chevron.text = _expanded ? "▾" : "▸";
             if (_bodyRt != null) _bodyRt.gameObject.SetActive(_expanded);
+            if (_headerDividerGo != null) _headerDividerGo.SetActive(_expanded);
+            if (_headerRt != null)
+            {
+                if (IsRightRail)
+                {
+                    float top = _expanded ? 0f : -10f;
+                    _headerRt.offsetMin = new Vector2(0f, top - 32f);
+                    _headerRt.offsetMax = new Vector2(0f, top);
+                }
+                else
+                {
+                    float top = _expanded ? 0f : -13f;
+                    _headerRt.offsetMin = new Vector2(0f, top - 40f);
+                    _headerRt.offsetMax = new Vector2(0f, top);
+                }
+            }
             ApplyHeight(_lastBodyHeight);
             UpdateScrollHintVisibility();
         }
@@ -275,10 +316,10 @@ namespace PlanetDiscover.Presentation.UI
             FitRowsToContent();
             Canvas.ForceUpdateCanvases();
 
-            float scrollHintReserve = (IsRightRail && _expanded && _lastEntryCount > 2) ? 21f : 0f;
-            float chromeH = (IsRightRail ? 62f : 74f) + scrollHintReserve;
+            float scrollHintReserve = (IsRightRail && _expanded && _lastEntryCount > 2) ? 14f : 0f;
+            float chromeH = (IsRightRail ? 42f : 56f) + scrollHintReserve;
             float maxBody = (IsRightRail ? HudRightRailStyle.QuestRailMaxHeight : ExpandedMaxHeight) - chromeH;
-            float minBody = IsRightRail ? 86f : 92f;
+            float minBody = IsRightRail ? Mathf.Max(80f, HudRightRailStyle.QuestRailMinHeight - chromeH) : 92f;
 
             float body = 0f;
             if (any && _listRt != null)
@@ -390,10 +431,9 @@ namespace PlanetDiscover.Presentation.UI
                 if (r == null || r.Root == null || !r.Root.activeSelf || !r.Entry.Ready) continue;
                 if (r.ClaimButtonBg != null && r.ClaimButton.gameObject.activeSelf)
                 {
-                    r.ClaimButtonBg.color = Color.Lerp(
-                        new Color(0.05f, 0.36f, 0.26f, 0.98f),
-                        new Color(0.07f, 0.44f, 0.31f, 1.00f),
-                        pulse);
+                    r.ClaimButtonBg.color = r.Entry.CanDirectClaim
+                        ? Color.Lerp(ClaimEmeraldBg, ClaimEmeraldBgPulse, pulse)
+                        : Color.Lerp(ClaimGoldBg, ClaimGoldBgPulse, pulse);
                 }
                 if (r.AccentBar != null)
                 {
@@ -406,48 +446,41 @@ namespace PlanetDiscover.Presentation.UI
         }
 
         // =========================================================================
-        // CONSTRUÇÃO DA MOLDURA CÓSMICA AAA & CABEÇALHO SEGURO
+        // CONSTRUÇÃO DA MOLDURA OBSIDIANA LIMPA & CABEÇALHO SEGURO
         // =========================================================================
 
         private void BuildCosmicBackdrop()
         {
-            float insetX = IsRightRail ? 4f : 6f;
-            float insetBot = IsRightRail ? 4f : 6f;
-            float insetTop = IsRightRail ? 5f : 6f;
-
-            // 1) Base de vidro obsidiana translúcida profunda AAA (limpa, sem véu amarelado!)
+            // 1) Vidro obsidiana neutro translúcido (zero tom azulado!)
             var bgGo = CreateStretch("ObsidianBackdrop", Vector2.zero, Vector2.one, new Vector2(0.5f, 0.5f));
-            var bgRt = (RectTransform)bgGo.transform;
-            bgRt.offsetMin = new Vector2(insetX, insetBot);
-            bgRt.offsetMax = new Vector2(-insetX, -insetTop);
             var bgImg = bgGo.AddComponent<Image>();
-            bgImg.color = IsRightRail
-                ? new Color(0.016f, 0.036f, 0.082f, 0.91f)
-                : new Color(0.018f, 0.042f, 0.094f, 0.92f);
+            bgImg.color = IsRightRail ? GlassBgRail : GlassBgWide;
             bgImg.raycastTarget = true;
 
-            // 1b) Brilho atmosférico estelar sutil no topo interno
+            // 1b) Mantém filho nomeado TopCosmicAura neutro/invisível para compatibilidade (zero brilho azul)
             var auraGo = CreateStretch("TopCosmicAura", new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(0.5f, 1f));
             var auraRt = (RectTransform)auraGo.transform;
-            auraRt.offsetMin = new Vector2(insetX + 2f, -(IsRightRail ? 46f : 58f));
-            auraRt.offsetMax = new Vector2(-(insetX + 2f), -(insetTop + 2f));
+            auraRt.offsetMin = new Vector2(0f, -(IsRightRail ? 32f : 40f));
+            auraRt.offsetMax = Vector2.zero;
             var auraImg = auraGo.AddComponent<Image>();
-            auraImg.color = new Color(0.08f, 0.28f, 0.54f, 0.16f);
+            auraImg.color = new Color(0.031f, 0.031f, 0.035f, 0f);
+            auraImg.enabled = false;
             auraImg.raycastTarget = false;
 
-            // 1c) Filete ciano-dourado fino na base interna
+            // 1c) Filete inferior desativado para manter o painel leve e limpo
             var sheenGo = CreateStretch("BottomGoldSheen", new Vector2(0f, 0f), new Vector2(1f, 0f), new Vector2(0.5f, 0f));
             var sheenRt = (RectTransform)sheenGo.transform;
-            sheenRt.offsetMin = new Vector2(insetX + 14f, insetBot + 2f);
-            sheenRt.offsetMax = new Vector2(-(insetX + 14f), insetBot + 3.5f);
+            sheenRt.offsetMin = new Vector2(8f, 1f);
+            sheenRt.offsetMax = new Vector2(-8f, 2f);
             var sheenImg = sheenGo.AddComponent<Image>();
-            sheenImg.color = new Color(0.32f, 0.80f, 0.98f, 0.28f);
+            sheenImg.color = new Color(1f, 0.859f, 0.478f, 0f);
+            sheenImg.enabled = false;
             sheenImg.raycastTarget = false;
         }
 
         private void BuildCosmicFrameOverlay()
         {
-            // 2) Moldura 9-slice exclusiva AAA (obsidiana + ouro escovado + fechos astrolábio ciano)
+            // 2) Mantém referência à textura 9-slice, mas desativa pixels pesados azul/ouro em prol de hairline 1px limpa
             var frameGo = CreateStretch("ChroniclesCosmicFrame", Vector2.zero, Vector2.one, new Vector2(0.5f, 0.5f));
             var frameImg = frameGo.AddComponent<Image>();
             frameImg.raycastTarget = false;
@@ -457,17 +490,14 @@ namespace PlanetDiscover.Presentation.UI
                 frameImg.sprite = frameSprite;
                 frameImg.type = Image.Type.Sliced;
                 frameImg.pixelsPerUnitMultiplier = IsRightRail ? 2.15f : 1.75f;
-                frameImg.color = Color.white;
             }
-            else
-            {
-                // NUNCA desenhar retângulo preenchido sobre o texto! Fallback = 4 bordas metálicas finas + cantos ciano AAA.
-                frameImg.enabled = false;
-                BuildCrispPerimeterBorder(frameGo.transform, new Color(0.86f, 0.70f, 0.34f, 0.82f), new Color(0.34f, 0.86f, 1.00f, 0.85f));
-            }
+            frameImg.color = new Color(1f, 1f, 1f, 0f);
+            frameImg.enabled = false;
+
+            BuildHairlinePerimeterBorder(frameGo.transform, HairlineNeutral, HairlineTopGold);
         }
 
-        private static void BuildCrispPerimeterBorder(Transform parent, Color goldCol, Color cyanCol)
+        private static void BuildHairlinePerimeterBorder(Transform parent, Color neutralHairline, Color topGoldHairline)
         {
             void AddEdge(string n, Vector2 aMin, Vector2 aMax, Vector2 oMin, Vector2 oMax, Color c)
             {
@@ -480,32 +510,28 @@ namespace PlanetDiscover.Presentation.UI
                 img.color = c;
                 img.raycastTarget = false;
             }
-            // 4 filetes externos dourados (1.5px)
-            AddEdge("BorderTop",    new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(2f, -3.5f), new Vector2(-2f, -2f), goldCol);
-            AddEdge("BorderBottom", new Vector2(0f, 0f), new Vector2(1f, 0f), new Vector2(2f, 2f),    new Vector2(-2f, 3.5f), goldCol);
-            AddEdge("BorderLeft",   new Vector2(0f, 0f), new Vector2(0f, 1f), new Vector2(2f, 2f),    new Vector2(3.5f, -2f), goldCol);
-            AddEdge("BorderRight",  new Vector2(1f, 0f), new Vector2(1f, 1f), new Vector2(-3.5f, 2f), new Vector2(-2f, -2f), goldCol);
-            // Núcleo energético ciano no topo e cantos
-            AddEdge("TopCyanCrest", new Vector2(0.28f, 1f), new Vector2(0.72f, 1f), new Vector2(0f, -3.5f), new Vector2(0f, -1.5f), cyanCol);
-            AddEdge("BotCyanCrest", new Vector2(0.34f, 0f), new Vector2(0.66f, 0f), new Vector2(0f, 1.5f),  new Vector2(0f, 3.5f), cyanCol);
+            AddEdge("BorderTop",    new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(0f, -1f), new Vector2(0f, 0f), topGoldHairline);
+            AddEdge("BorderBottom", new Vector2(0f, 0f), new Vector2(1f, 0f), new Vector2(0f, 0f),  new Vector2(0f, 1f), neutralHairline);
+            AddEdge("BorderLeft",   new Vector2(0f, 0f), new Vector2(0f, 1f), new Vector2(0f, 1f),  new Vector2(1f, -1f), neutralHairline);
+            AddEdge("BorderRight",  new Vector2(1f, 0f), new Vector2(1f, 1f), new Vector2(-1f, 1f), new Vector2(0f, -1f), neutralHairline);
         }
 
         private void BuildHeaderBar()
         {
             var header = CreateStretch("Header", new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(0.5f, 1f));
-            var headerRt = (RectTransform)header.transform;
+            _headerRt = (RectTransform)header.transform;
             if (IsRightRail)
             {
-                headerRt.offsetMin = new Vector2(10f, -44f);
-                headerRt.offsetMax = new Vector2(-10f, -9f);
+                _headerRt.offsetMin = new Vector2(0f, -32f);
+                _headerRt.offsetMax = Vector2.zero;
             }
             else
             {
-                headerRt.offsetMin = new Vector2(12f, -58f);
-                headerRt.offsetMax = new Vector2(-12f, -10f);
+                _headerRt.offsetMin = new Vector2(0f, -40f);
+                _headerRt.offsetMax = Vector2.zero;
             }
 
-            // Faixa esculpida de cabeçalho AAA (obsidiana profunda + frisos dourados + pontas ciano)
+            // Mantém referência à textura do cabeçalho, mas desativa o fundo azul-escuro para glass minimalista limpo
             var barGo = new GameObject("HeaderRibbonArt", typeof(RectTransform), typeof(Image));
             barGo.transform.SetParent(header.transform, false);
             var barRt = (RectTransform)barGo.transform;
@@ -521,15 +547,9 @@ namespace PlanetDiscover.Presentation.UI
                 barImg.sprite = headerSprite;
                 barImg.type = Image.Type.Sliced;
                 barImg.pixelsPerUnitMultiplier = IsRightRail ? 2.40f : 1.85f;
-                barImg.color = Color.white;
             }
-            else
-            {
-                barImg.color = new Color(0.035f, 0.082f, 0.168f, 0.96f);
-                var barOut = barGo.AddComponent<Outline>();
-                barOut.effectColor = new Color(0.42f, 0.78f, 0.96f, 0.35f);
-                barOut.effectDistance = new Vector2(1f, -1f);
-            }
+            barImg.color = new Color(0.031f, 0.031f, 0.035f, 0f);
+            barImg.enabled = false;
 
             // Área clicável no título para recolher/expandir
             var headerHitGo = new GameObject("HeaderCollapseHit", typeof(RectTransform), typeof(Image), typeof(Button));
@@ -538,7 +558,7 @@ namespace PlanetDiscover.Presentation.UI
             hitRt.anchorMin = Vector2.zero;
             hitRt.anchorMax = Vector2.one;
             hitRt.offsetMin = Vector2.zero;
-            hitRt.offsetMax = new Vector2(IsRightRail ? -60f : -72f, 0f);
+            hitRt.offsetMax = new Vector2(IsRightRail ? -56f : -68f, 0f);
             var hitImg = headerHitGo.GetComponent<Image>();
             hitImg.color = new Color(0f, 0f, 0f, 0f);
             hitImg.raycastTarget = true;
@@ -546,76 +566,76 @@ namespace PlanetDiscover.Presentation.UI
             hitBtn.targetGraphic = hitImg;
             hitBtn.onClick.AddListener(ToggleExpanded);
 
-            // Emblema Cósmico de Ouros à esquerda do título
-            float titleLeftInset = IsRightRail ? 12f : 16f;
+            // Emblema Cósmico de Ouros discreto (14px) à esquerda do título
+            float titleLeftInset = IsRightRail ? 10f : 12f;
             var ourosSprite = LoadSimpleSprite(CosmicOurosEmblemResource, ref _cachedOurosSprite);
             if (ourosSprite != null)
             {
-                float emblemSz = IsRightRail ? 16f : 18f;
+                float emblemSz = IsRightRail ? 14f : 16f;
                 var embGo = new GameObject("HeaderCosmicEmblem", typeof(RectTransform), typeof(Image));
                 embGo.transform.SetParent(header.transform, false);
                 var embRt = (RectTransform)embGo.transform;
                 embRt.anchorMin = new Vector2(0f, 0.5f);
                 embRt.anchorMax = new Vector2(0f, 0.5f);
                 embRt.pivot = new Vector2(0f, 0.5f);
-                embRt.anchoredPosition = new Vector2(IsRightRail ? 10f : 13f, 0f);
+                embRt.anchoredPosition = new Vector2(IsRightRail ? 10f : 12f, 0f);
                 embRt.sizeDelta = new Vector2(emblemSz, emblemSz);
                 var embImg = embGo.GetComponent<Image>();
                 embImg.sprite = ourosSprite;
                 embImg.preserveAspect = true;
                 embImg.raycastTarget = false;
-                titleLeftInset = (IsRightRail ? 10f : 13f) + emblemSz + 6f;
+                titleLeftInset = (IsRightRail ? 10f : 12f) + emblemSz + 6f;
             }
 
-            // Título principal em fonte cósmica estilizada AAA
+            // Título principal limpo em marfim quente (#F5F2EA)
             _headerTitle = CreateLabel(
                 header.transform, "HeaderTitle", "CRÔNICAS DE ANU",
-                IsRightRail ? 11 : 13, FontStyle.Bold, new Color(0.99f, 0.91f, 0.66f, 1f), TextAnchor.MiddleLeft,
+                IsRightRail ? 11 : 12, FontStyle.Bold, HeaderTitleIvory, TextAnchor.MiddleLeft,
                 new Vector2(0f, 0.5f), new Vector2(1f, 0.5f),
                 new Vector2(titleLeftInset, -10f),
-                new Vector2(IsRightRail ? -128f : -150f, 10f),
+                new Vector2(IsRightRail ? -122f : -144f, 10f),
                 useDisplayFont: true);
             _headerTitle.horizontalOverflow = HorizontalWrapMode.Wrap;
             _headerTitle.verticalOverflow = VerticalWrapMode.Truncate;
             _headerTitle.resizeTextForBestFit = true;
-            _headerTitle.resizeTextMinSize = 10;
-            _headerTitle.resizeTextMaxSize = 13;
+            _headerTitle.resizeTextMinSize = 9;
+            _headerTitle.resizeTextMaxSize = 12;
 
-            // Pílula de status ao vivo ("1 PRONTA!" em esmeralda vibrante ou "2/5" em ouro)
+            // Badge discreto de status ("1 PRONTA" em menta sobre obsidiana, ou "0/5" em ouro suave)
             var badgeGo = new GameObject("HeaderStatusBadge", typeof(RectTransform), typeof(Image));
             badgeGo.transform.SetParent(header.transform, false);
             var bRt = (RectTransform)badgeGo.transform;
             bRt.anchorMin = new Vector2(1f, 0.5f);
             bRt.anchorMax = new Vector2(1f, 0.5f);
             bRt.pivot = new Vector2(1f, 0.5f);
-            bRt.anchoredPosition = new Vector2(IsRightRail ? -62f : -76f, 0f);
-            bRt.sizeDelta = new Vector2(IsRightRail ? 62f : 70f, IsRightRail ? 18f : 21f);
+            bRt.anchoredPosition = new Vector2(IsRightRail ? -60f : -72f, 0f);
+            bRt.sizeDelta = new Vector2(IsRightRail ? 58f : 66f, IsRightRail ? 17f : 19f);
             _headerBadgeBg = badgeGo.GetComponent<Image>();
-            _headerBadgeBg.color = new Color(0.06f, 0.30f, 0.24f, 0.96f);
+            _headerBadgeBg.color = GlassBgRail;
             _headerBadgeBg.raycastTarget = false;
-            var bOut = badgeGo.AddComponent<Outline>();
-            bOut.effectColor = new Color(0.36f, 0.96f, 0.74f, 0.72f);
-            bOut.effectDistance = new Vector2(1f, -1f);
+            _headerBadgeOutline = badgeGo.AddComponent<Outline>();
+            _headerBadgeOutline.effectColor = MintHairline;
+            _headerBadgeOutline.effectDistance = new Vector2(1f, -1f);
             _headerBadgeText = CreateLabel(
-                badgeGo.transform, "BadgeTxt", "", 10, FontStyle.Bold,
-                new Color(0.92f, 1.00f, 0.96f, 1f), TextAnchor.MiddleCenter,
+                badgeGo.transform, "BadgeTxt", "", 9, FontStyle.Bold,
+                MintText, TextAnchor.MiddleCenter,
                 Vector2.zero, Vector2.one, new Vector2(2f, 0f), new Vector2(-2f, 0f));
             _headerBadgeText.horizontalOverflow = HorizontalWrapMode.Wrap;
             _headerBadgeText.verticalOverflow = VerticalWrapMode.Truncate;
             _headerBadgeText.resizeTextForBestFit = true;
             _headerBadgeText.resizeTextMinSize = 8;
-            _headerBadgeText.resizeTextMaxSize = 10;
+            _headerBadgeText.resizeTextMaxSize = 9;
             badgeGo.SetActive(false);
 
-            // Botão [J] Diário completo
+            // Botão [J] Diário completo (obsidiana limpa + hairline dourada suave)
             var journalBtn = CreateHeaderPillButton(
                 header.transform, "JournalBtn", "J",
-                new Vector2(IsRightRail ? -34f : -44f, 0f),
-                new Vector2(IsRightRail ? 23f : 26f, IsRightRail ? 21f : 24f),
-                new Color(0.05f, 0.16f, 0.30f, 0.98f),
-                new Color(0.38f, 0.86f, 1.00f, 0.86f),
-                new Color(0.88f, 0.98f, 1.00f, 1f),
-                IsRightRail ? 11 : 12,
+                new Vector2(IsRightRail ? -33f : -40f, 0f),
+                new Vector2(IsRightRail ? 22f : 26f, IsRightRail ? 20f : 22f),
+                HeaderPillBg,
+                HairlineTopGold,
+                HeaderTitleIvory,
+                IsRightRail ? 10 : 11,
                 () =>
                 {
                     if (_onOpenJournal != null) _onOpenJournal.Invoke();
@@ -623,38 +643,39 @@ namespace PlanetDiscover.Presentation.UI
                 });
             journalBtn.GetComponent<RectTransform>().SetAsLastSibling();
 
-            // Botão Recolher/Expandir (▾ / ▸)
+            // Botão Recolher/Expandir (▾ / ▸) em obsidiana limpa
             var collapseBtn = CreateHeaderPillButton(
                 header.transform, "CollapseBtn", "▾",
-                new Vector2(IsRightRail ? -9f : -14f, 0f),
-                new Vector2(IsRightRail ? 21f : 24f, IsRightRail ? 21f : 24f),
-                new Color(0.06f, 0.11f, 0.20f, 0.98f),
-                new Color(0.92f, 0.76f, 0.36f, 0.80f),
-                new Color(0.99f, 0.91f, 0.66f, 1f),
-                IsRightRail ? 12 : 14,
+                new Vector2(IsRightRail ? -9f : -12f, 0f),
+                new Vector2(IsRightRail ? 20f : 24f, IsRightRail ? 20f : 22f),
+                HeaderPillBg,
+                HairlineSubtle,
+                HeaderTitleIvory,
+                IsRightRail ? 11 : 12,
                 ToggleExpanded);
             _chevron = collapseBtn.transform.Find("Lbl")?.GetComponent<Text>();
 
-            // Linha divisória dourada com núcleo ciano abaixo do cabeçalho
-            float divY = IsRightRail ? -47f : -62f;
-            float divInsetX = IsRightRail ? 12f : 16f;
-            var divGo = CreateStretch("HeaderDivider", new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(0.5f, 1f));
-            var divRt = (RectTransform)divGo.transform;
+            // Linha divisória 1px neutra sutil abaixo do cabeçalho
+            float divY = IsRightRail ? -32f : -40f;
+            float divInsetX = IsRightRail ? 8f : 10f;
+            _headerDividerGo = CreateStretch("HeaderDivider", new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(0.5f, 1f));
+            var divRt = (RectTransform)_headerDividerGo.transform;
             divRt.offsetMin = new Vector2(divInsetX, divY - 1f);
             divRt.offsetMax = new Vector2(-divInsetX, divY);
-            var divImg = divGo.AddComponent<Image>();
-            divImg.color = new Color(0.88f, 0.72f, 0.34f, 0.42f);
+            var divImg = _headerDividerGo.AddComponent<Image>();
+            divImg.color = new Color(1f, 1f, 1f, 0.07f);
             divImg.raycastTarget = false;
 
             var divCoreGo = new GameObject("HeaderDividerCyanCore", typeof(RectTransform), typeof(Image));
-            divCoreGo.transform.SetParent(divGo.transform, false);
+            divCoreGo.transform.SetParent(_headerDividerGo.transform, false);
             var divCoreRt = (RectTransform)divCoreGo.transform;
             divCoreRt.anchorMin = new Vector2(0.28f, 0f);
             divCoreRt.anchorMax = new Vector2(0.72f, 1f);
             divCoreRt.offsetMin = Vector2.zero;
             divCoreRt.offsetMax = Vector2.zero;
             var divCoreImg = divCoreGo.GetComponent<Image>();
-            divCoreImg.color = new Color(0.36f, 0.90f, 1.00f, 0.75f);
+            divCoreImg.color = new Color(1f, 1f, 1f, 0f);
+            divCoreImg.enabled = false;
             divCoreImg.raycastTarget = false;
         }
 
@@ -663,13 +684,13 @@ namespace PlanetDiscover.Presentation.UI
             _bodyRt = (RectTransform)CreateStretch("Body", Vector2.zero, Vector2.one, new Vector2(0.5f, 0.5f)).transform;
             if (IsRightRail)
             {
-                _bodyRt.offsetMin = new Vector2(11f, 10f);
-                _bodyRt.offsetMax = new Vector2(-11f, -50f);
+                _bodyRt.offsetMin = new Vector2(6f, 6f);
+                _bodyRt.offsetMax = new Vector2(-6f, -36f);
             }
             else
             {
-                _bodyRt.offsetMin = new Vector2(14f, 14f);
-                _bodyRt.offsetMax = new Vector2(-14f, -68f);
+                _bodyRt.offsetMin = new Vector2(10f, 10f);
+                _bodyRt.offsetMax = new Vector2(-10f, -46f);
             }
 
             var scrollGo = new GameObject("ListScroll", typeof(RectTransform), typeof(Image), typeof(RectMask2D));
@@ -700,13 +721,13 @@ namespace PlanetDiscover.Presentation.UI
             _listRt.sizeDelta = Vector2.zero;
 
             var vlg = listGo.GetComponent<VerticalLayoutGroup>();
-            vlg.spacing = IsRightRail ? 6f : 8f;
+            vlg.spacing = IsRightRail ? 4f : 6f;
             vlg.childAlignment = TextAnchor.UpperLeft;
             vlg.childControlHeight = true;
             vlg.childControlWidth = true;
             vlg.childForceExpandHeight = false;
             vlg.childForceExpandWidth = true;
-            vlg.padding = IsRightRail ? new RectOffset(1, 1, 2, 4) : new RectOffset(2, 2, 2, 6);
+            vlg.padding = IsRightRail ? new RectOffset(0, 0, 2, 2) : new RectOffset(0, 0, 2, 4);
 
             var fit = listGo.GetComponent<ContentSizeFitter>();
             fit.horizontalFit = ContentSizeFitter.FitMode.Unconstrained;
@@ -724,27 +745,29 @@ namespace PlanetDiscover.Presentation.UI
         private void BuildScrollHintBar()
         {
             if (!IsRightRail) return;
-            // Rodapé dedicado e ancorado na base (NUNCA flutua por cima do texto/barra de progresso do último cartão!)
+            // Rodapé fino (18px), translúcido e sem borda para máxima leveza e zero corte nos cartões
             _scrollHintGo = CreateStretch("ScrollHintPill", new Vector2(0f, 0f), new Vector2(1f, 0f), new Vector2(0.5f, 0f));
             var hrt = (RectTransform)_scrollHintGo.transform;
-            hrt.offsetMin = new Vector2(11f, 8f);
-            hrt.offsetMax = new Vector2(-11f, 27f);
+            hrt.offsetMin = new Vector2(0f, 0f);
+            hrt.offsetMax = new Vector2(0f, 18f);
             var hbg = _scrollHintGo.AddComponent<Image>();
-            hbg.color = new Color(0.032f, 0.086f, 0.180f, 0.96f);
+            hbg.color = new Color(0.031f, 0.031f, 0.035f, 0.28f);
             hbg.raycastTarget = true;
-            var hout = _scrollHintGo.AddComponent<Outline>();
-            hout.effectColor = new Color(0.36f, 0.84f, 1.00f, 0.55f);
-            hout.effectDistance = new Vector2(1f, -1f);
             var hbtn = _scrollHintGo.AddComponent<Button>();
             hbtn.targetGraphic = hbg;
+            var hColors = hbtn.colors;
+            hColors.normalColor = Color.white;
+            hColors.highlightedColor = new Color(1.18f, 1.18f, 1.18f, 1f);
+            hColors.pressedColor = new Color(0.86f, 0.86f, 0.86f, 1f);
+            hbtn.colors = hColors;
             hbtn.onClick.AddListener(() =>
             {
                 if (_onOpenJournal != null) _onOpenJournal.Invoke();
                 else PlanetDiscover.Presentation.Input.GameplayUiRuntime.Instance?.ToggleJournal(_boundSession, "");
             });
             _scrollHintText = CreateLabel(
-                _scrollHintGo.transform, "ScrollHintTxt", "", 9, FontStyle.Bold,
-                new Color(0.82f, 0.95f, 1.00f, 0.98f), TextAnchor.MiddleCenter,
+                _scrollHintGo.transform, "ScrollHintTxt", "", 9, FontStyle.Normal,
+                new Color(0.82f, 0.81f, 0.78f, 0.82f), TextAnchor.MiddleCenter,
                 Vector2.zero, Vector2.one, new Vector2(6f, 0f), new Vector2(-6f, 0f));
             _scrollHintGo.SetActive(false);
         }
@@ -761,10 +784,10 @@ namespace PlanetDiscover.Presentation.UI
             }
 
             _scrollHintGo.SetActive(shouldShow);
-            // Reserva faixa inferior limpa abaixo da ScrollView quando o rodapé está visível (0% sobreposição!)
+            // Reserva faixa inferior exata (18px rodapé + 2px folga) abaixo da ScrollView
             if (IsRightRail && _bodyRt != null)
             {
-                float targetBottom = shouldShow ? 31f : 10f;
+                float targetBottom = shouldShow ? 20f : 6f;
                 if (Mathf.Abs(_bodyRt.offsetMin.y - targetBottom) > 0.5f)
                     _bodyRt.offsetMin = new Vector2(_bodyRt.offsetMin.x, targetBottom);
             }
@@ -772,25 +795,25 @@ namespace PlanetDiscover.Presentation.UI
 
             int extra = Mathf.Max(1, _lastEntryCount - 2);
             _scrollHintText.text = extra == 1
-                ? "▾ +1 missão · role ou clique [J]"
-                : $"▾ +{extra} missões · role ou clique [J]";
+                ? "▾ +1 missão · role ou [J]"
+                : $"▾ +{extra} missões · role ou [J]";
         }
 
         private void BuildInlineToastBanner()
         {
             _inlineToastGo = CreateStretch("InlineClaimToast", new Vector2(0f, 0f), new Vector2(1f, 0f), new Vector2(0.5f, 0f));
             var trt = (RectTransform)_inlineToastGo.transform;
-            trt.offsetMin = new Vector2(IsRightRail ? 12f : 16f, IsRightRail ? 9f : 12f);
-            trt.offsetMax = new Vector2(IsRightRail ? -12f : -16f, IsRightRail ? 37f : 44f);
+            trt.offsetMin = new Vector2(IsRightRail ? 8f : 12f, IsRightRail ? 6f : 10f);
+            trt.offsetMax = new Vector2(IsRightRail ? -8f : -12f, IsRightRail ? 30f : 38f);
             var bg = _inlineToastGo.AddComponent<Image>();
-            bg.color = new Color(0.05f, 0.24f, 0.18f, 0.96f);
+            bg.color = new Color(0.055f, 0.086f, 0.065f, 0.96f);
             bg.raycastTarget = false;
             var outl = _inlineToastGo.AddComponent<Outline>();
-            outl.effectColor = new Color(0.36f, 0.96f, 0.74f, 0.80f);
+            outl.effectColor = new Color(0.431f, 0.906f, 0.718f, 0.55f);
             outl.effectDistance = new Vector2(1f, -1f);
             _inlineToastText = CreateLabel(
                 _inlineToastGo.transform, "ToastTxt", "", IsRightRail ? 10 : 11, FontStyle.Bold,
-                new Color(0.88f, 1.00f, 0.94f, 1f), TextAnchor.MiddleCenter,
+                ClaimMintText, TextAnchor.MiddleCenter,
                 Vector2.zero, Vector2.one, new Vector2(8f, 2f), new Vector2(-8f, -2f));
             _inlineToastText.horizontalOverflow = HorizontalWrapMode.Wrap;
             _inlineToastGo.SetActive(false);
@@ -805,112 +828,123 @@ namespace PlanetDiscover.Presentation.UI
             var go = new GameObject("QuestRow", typeof(RectTransform), typeof(LayoutElement), typeof(Image));
             go.transform.SetParent(parent, false);
             var le = go.GetComponent<LayoutElement>();
-            le.minHeight = IsRightRail ? 62f : 84f;
-            le.preferredHeight = IsRightRail ? 70f : 92f;
+            le.minHeight = IsRightRail ? 52f : 72f;
+            le.preferredHeight = IsRightRail ? 64f : 80f;
             le.flexibleWidth = 1f;
 
             var cardBg = go.GetComponent<Image>();
-            cardBg.color = HudQuestChrome.NormalCardBg;
+            cardBg.color = RowNormalBg;
             cardBg.raycastTarget = false;
 
-            // Filetes finos superior e inferior do cartão
+            // Bordas superior/inferior desativadas para linhas limpas e respiráveis (mantém referências nulas/limpas)
             var topLine = CreateEdgeLine(go.transform, "TopLine", top: true);
+            topLine.color = Color.clear;
+            topLine.enabled = false;
             var botLine = CreateEdgeLine(go.transform, "BottomLine", top: false);
+            botLine.color = Color.clear;
+            botLine.enabled = false;
 
-            // Barra energética lateral esquerda (limpa, 3px, sem borrão)
+            // Única barra lateral esquerda fina e nítida (2px)
             var accentGo = new GameObject("Accent", typeof(RectTransform), typeof(Image));
             accentGo.transform.SetParent(go.transform, false);
             var art = (RectTransform)accentGo.transform;
             art.anchorMin = new Vector2(0f, 0f);
             art.anchorMax = new Vector2(0f, 1f);
             art.pivot = new Vector2(0f, 0.5f);
-            art.offsetMin = new Vector2(0f, 1f);
-            art.offsetMax = new Vector2(3f, -1f);
+            art.offsetMin = Vector2.zero;
+            art.offsetMax = new Vector2(2f, 0f);
             var accentImg = accentGo.GetComponent<Image>();
             accentImg.raycastTarget = false;
 
-            // 1) Tag de Categoria (topo-esquerdo)
+            // 1) Tag de Categoria (topo-esquerdo, obsidiana neutra + acento no texto)
             var tagGo = new GameObject("CategoryTag", typeof(RectTransform), typeof(Image));
             tagGo.transform.SetParent(go.transform, false);
             var tagRt = (RectTransform)tagGo.transform;
             tagRt.anchorMin = new Vector2(0f, 1f);
             tagRt.anchorMax = new Vector2(0f, 1f);
             tagRt.pivot = new Vector2(0f, 1f);
-            tagRt.anchoredPosition = new Vector2(IsRightRail ? 9f : 12f, IsRightRail ? -5f : -7f);
-            tagRt.sizeDelta = new Vector2(IsRightRail ? 128f : 142f, IsRightRail ? 15f : 18f);
+            tagRt.anchoredPosition = new Vector2(IsRightRail ? 8f : 11f, -4f);
+            tagRt.sizeDelta = new Vector2(IsRightRail ? 128f : 142f, IsRightRail ? 15f : 17f);
             var tagBg = tagGo.GetComponent<Image>();
-            tagBg.color = new Color(0.08f, 0.16f, 0.28f, 0.90f);
+            tagBg.color = ChipNeutralBg;
             tagBg.raycastTarget = false;
             var tagLbl = CreateLabel(
                 tagGo.transform, "TagLbl", "DIÁRIA", IsRightRail ? 9 : 10, FontStyle.Bold,
                 HudQuestChrome.SecondaryTitle, TextAnchor.MiddleLeft,
                 Vector2.zero, Vector2.one, new Vector2(5f, 0f), new Vector2(-4f, 0f));
 
-            // 2a) Pílula de Progresso (topo-direito, quando ainda não é resgate direto)
+            // 2a) Pílula de Progresso (topo-direito, obsidiana neutra)
             var progBgGo = new GameObject("ProgressPill", typeof(RectTransform), typeof(Image));
             progBgGo.transform.SetParent(go.transform, false);
             var pRt = (RectTransform)progBgGo.transform;
             pRt.anchorMin = new Vector2(1f, 1f);
             pRt.anchorMax = new Vector2(1f, 1f);
             pRt.pivot = new Vector2(1f, 1f);
-            pRt.anchoredPosition = new Vector2(IsRightRail ? -7f : -9f, IsRightRail ? -4f : -6f);
-            pRt.sizeDelta = new Vector2(IsRightRail ? 52f : 64f, IsRightRail ? 17f : 20f);
+            pRt.anchoredPosition = new Vector2(IsRightRail ? -6f : -8f, -4f);
+            pRt.sizeDelta = new Vector2(IsRightRail ? 48f : 58f, IsRightRail ? 15f : 18f);
             var progBg = progBgGo.GetComponent<Image>();
-            progBg.color = new Color(0.04f, 0.10f, 0.20f, 0.94f);
+            progBg.color = ChipNeutralBg;
             progBg.raycastTarget = false;
             var progLbl = CreateLabel(
-                progBgGo.transform, "Progress", "0/1", IsRightRail ? 10 : 11, FontStyle.Bold,
+                progBgGo.transform, "Progress", "0/1", IsRightRail ? 9 : 10, FontStyle.Bold,
                 HudQuestChrome.MainTitle, TextAnchor.MiddleCenter,
                 Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero);
 
-            // 2b) Botão Interativo "✦ RESGATAR" (topo-direito, quando missão pronta!)
+            // 2b) Botão Interativo "RESGATAR" (topo-direito, pílula esmeralda-obsidiana limpa 86x22px)
             var claimGo = new GameObject("ClaimBtn", typeof(RectTransform), typeof(Image), typeof(Button));
             claimGo.transform.SetParent(go.transform, false);
             var cRt = (RectTransform)claimGo.transform;
             cRt.anchorMin = new Vector2(1f, 1f);
             cRt.anchorMax = new Vector2(1f, 1f);
             cRt.pivot = new Vector2(1f, 1f);
-            cRt.anchoredPosition = new Vector2(IsRightRail ? -6f : -8f, IsRightRail ? -4f : -5f);
-            cRt.sizeDelta = new Vector2(IsRightRail ? 88f : 98f, IsRightRail ? 19f : 22f);
+            cRt.anchoredPosition = new Vector2(IsRightRail ? -6f : -8f, -4f);
+            cRt.sizeDelta = new Vector2(IsRightRail ? 86f : 94f, IsRightRail ? 22f : 23f);
             var claimBg = claimGo.GetComponent<Image>();
-            claimBg.color = new Color(0.07f, 0.44f, 0.31f, 0.98f);
+            claimBg.color = ClaimEmeraldBg;
             claimBg.raycastTarget = true;
             var claimOut = claimGo.AddComponent<Outline>();
-            claimOut.effectColor = new Color(0.48f, 1.00f, 0.80f, 0.85f);
+            claimOut.effectColor = ClaimMintBorder;
             claimOut.effectDistance = new Vector2(1f, -1f);
             var claimBtn = claimGo.GetComponent<Button>();
             claimBtn.targetGraphic = claimBg;
+            var claimColors = claimBtn.colors;
+            claimColors.normalColor = Color.white;
+            claimColors.highlightedColor = new Color(1.30f, 1.38f, 1.30f, 1f);
+            claimColors.pressedColor = new Color(0.84f, 0.92f, 0.86f, 1f);
+            claimColors.selectedColor = new Color(1.10f, 1.16f, 1.10f, 1f);
+            claimBtn.colors = claimColors;
             var claimLbl = CreateLabel(
-                claimGo.transform, "ClaimLbl", "✦ RESGATAR", 10, FontStyle.Bold,
-                new Color(0.96f, 1.00f, 0.96f, 1f), TextAnchor.MiddleCenter,
-                new Vector2(0f, 0.5f), new Vector2(1f, 0.5f), new Vector2(2f, -8.5f), new Vector2(-2f, 8.5f));
+                claimGo.transform, "ClaimLbl", "RESGATAR", 10, FontStyle.Bold,
+                ClaimMintText, TextAnchor.MiddleCenter,
+                Vector2.zero, Vector2.one, new Vector2(4f, 0f), new Vector2(-4f, 0f));
             claimLbl.horizontalOverflow = HorizontalWrapMode.Wrap;
             claimLbl.verticalOverflow = VerticalWrapMode.Truncate;
             claimLbl.resizeTextForBestFit = true;
             claimLbl.resizeTextMinSize = 8;
             claimLbl.resizeTextMaxSize = 10;
+            claimGo.transform.SetAsLastSibling();
             claimGo.SetActive(false);
 
             // 3) Título da Missão (limpo, legível, sem reticências)
             var title = CreateLabel(
-                go.transform, "Title", "", IsRightRail ? 11 : 13, FontStyle.Bold, HudQuestChrome.MainTitle, TextAnchor.UpperLeft,
+                go.transform, "Title", "", IsRightRail ? 11 : 12, FontStyle.Bold, HudQuestChrome.MainTitle, TextAnchor.UpperLeft,
                 new Vector2(0f, 1f), new Vector2(1f, 1f),
-                new Vector2(IsRightRail ? 9f : 12f, -46f),
-                new Vector2(IsRightRail ? -8f : -10f, -24f));
+                new Vector2(IsRightRail ? 8f : 11f, -38f),
+                new Vector2(IsRightRail ? -8f : -10f, -21f));
             title.horizontalOverflow = HorizontalWrapMode.Wrap;
             title.verticalOverflow = VerticalWrapMode.Overflow;
-            title.lineSpacing = IsRightRail ? 1.04f : 1.08f;
+            title.lineSpacing = IsRightRail ? 1.02f : 1.06f;
             ((RectTransform)title.transform).pivot = new Vector2(0f, 1f);
 
-            // 4) Descrição do Objetivo (cor prata-azulada de altíssima leitura)
+            // 4) Descrição do Objetivo
             var obj = CreateLabel(
-                go.transform, "Objective", "", IsRightRail ? 10 : 12, FontStyle.Normal, HudQuestChrome.BodyText, TextAnchor.UpperLeft,
+                go.transform, "Objective", "", IsRightRail ? 10 : 11, FontStyle.Normal, HudQuestChrome.BodyText, TextAnchor.UpperLeft,
                 new Vector2(0f, 1f), new Vector2(1f, 1f),
-                new Vector2(IsRightRail ? 9f : 12f, -80f),
-                new Vector2(IsRightRail ? -8f : -10f, -42f));
+                new Vector2(IsRightRail ? 8f : 11f, -66f),
+                new Vector2(IsRightRail ? -8f : -10f, -38f));
             obj.horizontalOverflow = HorizontalWrapMode.Wrap;
             obj.verticalOverflow = VerticalWrapMode.Overflow;
-            obj.lineSpacing = IsRightRail ? 1.08f : 1.15f;
+            obj.lineSpacing = IsRightRail ? 1.04f : 1.10f;
             ((RectTransform)obj.transform).pivot = new Vector2(0f, 1f);
 
             // 5) Rodapé do Cartão: Barra de Progresso fina + Prévia de Recompensa
@@ -920,8 +954,8 @@ namespace PlanetDiscover.Presentation.UI
             fRt.anchorMin = new Vector2(0f, 1f);
             fRt.anchorMax = new Vector2(1f, 1f);
             fRt.pivot = new Vector2(0f, 1f);
-            fRt.offsetMin = new Vector2(IsRightRail ? 9f : 12f, -96f);
-            fRt.offsetMax = new Vector2(IsRightRail ? -8f : -10f, -78f);
+            fRt.offsetMin = new Vector2(IsRightRail ? 8f : 11f, -80f);
+            fRt.offsetMax = new Vector2(IsRightRail ? -8f : -10f, -66f);
 
             var railGo = new GameObject("BarRail", typeof(RectTransform), typeof(Image));
             railGo.transform.SetParent(footerGo.transform, false);
@@ -929,7 +963,7 @@ namespace PlanetDiscover.Presentation.UI
             railRt.anchorMin = new Vector2(0f, 0.5f);
             railRt.anchorMax = new Vector2(0.50f, 0.5f);
             railRt.pivot = new Vector2(0f, 0.5f);
-            railRt.sizeDelta = new Vector2(0f, IsRightRail ? 4f : 5f);
+            railRt.sizeDelta = new Vector2(0f, IsRightRail ? 3f : 4f);
             var railImg = railGo.GetComponent<Image>();
             railImg.color = HudQuestChrome.ProgressRailBg;
             railImg.raycastTarget = false;
@@ -967,6 +1001,7 @@ namespace PlanetDiscover.Presentation.UI
                 ProgressLabel = progLbl,
                 ClaimButton = claimBtn,
                 ClaimButtonBg = claimBg,
+                ClaimButtonOutline = claimOut,
                 ClaimButtonLabel = claimLbl,
                 Title = title,
                 Objective = obj,
@@ -991,16 +1026,12 @@ namespace PlanetDiscover.Presentation.UI
 
             Color titleCol = isReady ? HudQuestChrome.ReadyTitle : HudQuestChrome.Title(entry.Kind);
             Color accentCol = isReady ? HudQuestChrome.ReadyAccent : HudQuestChrome.Accent(entry.Kind);
-            Color cardBg = isReady
-                ? HudQuestChrome.ReadyCardBg
-                : (isMain ? HudQuestChrome.MainCardBg : HudQuestChrome.NormalCardBg);
-            Color borderCol = isReady
-                ? HudQuestChrome.ReadyCardBorder
-                : (isMain ? HudQuestChrome.MainCardBorder : HudQuestChrome.NormalCardBorder);
 
-            row.CardBg.color = cardBg;
-            row.TopBorder.color = borderCol;
-            row.BottomBorder.color = new Color(borderCol.r, borderCol.g, borderCol.b, borderCol.a * 0.65f);
+            row.CardBg.color = isReady ? RowReadyBg : RowNormalBg;
+            row.TopBorder.color = Color.clear;
+            row.TopBorder.enabled = false;
+            row.BottomBorder.color = Color.clear;
+            row.BottomBorder.enabled = false;
             row.AccentBar.color = accentCol;
 
             string iconGlyph = entry.Category == HudQuestCategory.DailyChest ? "★" : HudQuestChrome.Icon(entry.Kind);
@@ -1008,8 +1039,8 @@ namespace PlanetDiscover.Presentation.UI
                 ? (isMain ? "HISTÓRIA" : "MISSÃO")
                 : entry.CategoryTag;
             row.TagLabel.text = $"{iconGlyph}  {tagText}";
-            row.TagLabel.color = titleCol;
-            row.TagBg.color = new Color(accentCol.r * 0.22f, accentCol.g * 0.22f, accentCol.b * 0.22f, 0.88f);
+            row.TagLabel.color = accentCol;
+            row.TagBg.color = ChipNeutralBg;
             var tagRt = (RectTransform)row.TagBg.transform;
             float maxTagW = IsRightRail ? 166f : 176f;
             float tagH = IsRightRail ? 15f : 17f;
@@ -1019,10 +1050,12 @@ namespace PlanetDiscover.Presentation.UI
             row.ClaimButton.gameObject.SetActive(showClaimBtn);
             if (showClaimBtn)
             {
-                row.ClaimButtonLabel.text = entry.CanDirectClaim ? "✦ RESGATAR" : "✦ CONCLUIR";
-                row.ClaimButtonBg.color = entry.CanDirectClaim
-                    ? new Color(0.07f, 0.44f, 0.31f, 0.98f)
-                    : new Color(0.46f, 0.34f, 0.08f, 0.98f);
+                row.ClaimButtonLabel.text = entry.CanDirectClaim ? "RESGATAR" : "CONCLUIR";
+                row.ClaimButtonLabel.color = entry.CanDirectClaim ? ClaimMintText : HeaderTitleIvory;
+                row.ClaimButtonBg.color = entry.CanDirectClaim ? ClaimEmeraldBg : ClaimGoldBg;
+                if (row.ClaimButtonOutline != null)
+                    row.ClaimButtonOutline.effectColor = entry.CanDirectClaim ? ClaimMintBorder : ClaimGoldBorder;
+                row.ClaimButton.transform.SetAsLastSibling();
             }
 
             row.ProgressPillBg.gameObject.SetActive(!showClaimBtn && entry.HasProgress);
@@ -1030,14 +1063,14 @@ namespace PlanetDiscover.Presentation.UI
             {
                 row.ProgressLabel.text = entry.CompactCounter;
                 row.ProgressLabel.color = titleCol;
-                row.ProgressPillBg.color = new Color(accentCol.r * 0.16f, accentCol.g * 0.16f, accentCol.b * 0.16f, 0.94f);
+                row.ProgressPillBg.color = ChipNeutralBg;
             }
 
             row.Title.text = entry.Title ?? "";
             row.Title.color = titleCol;
 
             row.Objective.text = entry.Objective ?? "";
-            row.Objective.color = isReady ? new Color(0.88f, 0.97f, 0.93f, 0.98f) : HudQuestChrome.BodyText;
+            row.Objective.color = isReady ? new Color(0.910f, 0.980f, 0.945f, 0.96f) : HudQuestChrome.BodyText;
 
             bool hasBar = entry.HasProgress;
             string rewardText = IsRightRail
@@ -1070,29 +1103,59 @@ namespace PlanetDiscover.Presentation.UI
 
         private void HandleClaimRowClicked(RowUi row)
         {
-            if (row == null || _boundSession == null) return;
-            bool claimed = HudQuestTrackerModel.TryClaimEntry(_boundSession, row.Entry, out string msg, out bool openJournal);
-            if (openJournal)
+            if (row == null || _isClaiming) return;
+            _isClaiming = true;
+            try
             {
-                if (_onOpenJournal != null) _onOpenJournal.Invoke();
-                else PlanetDiscover.Presentation.Input.GameplayUiRuntime.Instance?.ToggleJournal(_boundSession, "");
-                if (!string.IsNullOrEmpty(msg)) ShowClaimNotice(msg);
-                return;
-            }
-
-            if (claimed)
-            {
-                SfxBus.RaisePickup();
-                if (!string.IsNullOrEmpty(msg))
+                var session = _boundSession;
+                if (session == null)
                 {
-                    if (_onClaimFeedback != null) _onClaimFeedback.Invoke(msg);
-                    ShowClaimNotice(msg);
+                    session = FindFirstObjectByType<GameBootstrapController>()?.Session;
+                    if (session != null) BindSession(session);
                 }
-                Refresh(_boundSession);
+                if (session == null)
+                {
+                    const string noSessionMsg = "Sessão ativa não encontrada para resgatar esta missão.";
+                    _onClaimFeedback?.Invoke(noSessionMsg);
+                    ShowClaimNotice(noSessionMsg);
+                    return;
+                }
+
+                var entry = row.Entry;
+                bool claimed = HudQuestTrackerModel.TryClaimEntry(session, entry, out string msg, out bool openJournal);
+                if (openJournal)
+                {
+                    if (_onOpenJournal != null) _onOpenJournal.Invoke();
+                    else PlanetDiscover.Presentation.Input.GameplayUiRuntime.Instance?.ToggleJournal(session, "");
+                    string journalMsg = string.IsNullOrWhiteSpace(msg)
+                        ? "Abra o Diário [J] para concluir esta etapa."
+                        : msg;
+                    _onClaimFeedback?.Invoke(journalMsg);
+                    ShowClaimNotice(journalMsg);
+                    return;
+                }
+
+                if (claimed)
+                {
+                    SfxBus.RaisePickup();
+                    string okMsg = string.IsNullOrWhiteSpace(msg) ? "Recompensa resgatada!" : msg;
+                    _onClaimFeedback?.Invoke(okMsg);
+                    ShowClaimNotice(okMsg);
+                    Refresh(session);
+                }
+                else
+                {
+                    string failMsg = string.IsNullOrWhiteSpace(msg)
+                        ? "Não foi possível resgatar esta missão agora."
+                        : msg;
+                    _onClaimFeedback?.Invoke(failMsg);
+                    ShowClaimNotice(failMsg);
+                    Refresh(session);
+                }
             }
-            else if (!string.IsNullOrEmpty(msg))
+            finally
             {
-                ShowClaimNotice(msg);
+                _isClaiming = false;
             }
         }
 
@@ -1108,25 +1171,27 @@ namespace PlanetDiscover.Presentation.UI
         private void UpdateHeaderStatusBadge(GameSession session, List<HudQuestEntry> entries)
         {
             if (_headerBadgeBg == null || _headerBadgeText == null) return;
-            float badgeH = IsRightRail ? 17f : 18f;
+            float badgeH = IsRightRail ? 17f : 19f;
             int readyCount = HudQuestTrackerModel.CountReadyToClaim(entries);
             if (readyCount > 0)
             {
                 _headerBadgeBg.gameObject.SetActive(true);
-                _headerBadgeBg.color = new Color(0.07f, 0.44f, 0.32f, 0.96f);
-                _headerBadgeText.color = new Color(0.86f, 1.00f, 0.94f, 1f);
-                _headerBadgeText.text = readyCount == 1 ? "1 PRONTA!" : $"{readyCount} PRONTAS";
-                ((RectTransform)_headerBadgeBg.transform).sizeDelta = new Vector2(IsRightRail ? 62f : 70f, badgeH);
+                _headerBadgeBg.color = GlassBgRail;
+                if (_headerBadgeOutline != null) _headerBadgeOutline.effectColor = MintHairline;
+                _headerBadgeText.color = MintText;
+                _headerBadgeText.text = readyCount == 1 ? "1 PRONTA" : $"{readyCount} PRONTAS";
+                ((RectTransform)_headerBadgeBg.transform).sizeDelta = new Vector2(IsRightRail ? 58f : 66f, badgeH);
                 return;
             }
 
             if (session?.DailyMissions != null && session.DailyMissions.TodayMissions != null && session.DailyMissions.TodayMissions.Count > 0)
             {
                 _headerBadgeBg.gameObject.SetActive(true);
-                _headerBadgeBg.color = new Color(0.08f, 0.14f, 0.25f, 0.92f);
-                _headerBadgeText.color = new Color(0.95f, 0.85f, 0.56f, 1f);
+                _headerBadgeBg.color = GlassBgRail;
+                if (_headerBadgeOutline != null) _headerBadgeOutline.effectColor = HairlineSubtle;
+                _headerBadgeText.color = new Color(0.92f, 0.84f, 0.58f, 0.92f);
                 _headerBadgeText.text = $"{session.DailyMissions.ClaimedCountToday}/{session.DailyMissions.TodayMissions.Count}";
-                ((RectTransform)_headerBadgeBg.transform).sizeDelta = new Vector2(IsRightRail ? 34f : 36f, badgeH);
+                ((RectTransform)_headerBadgeBg.transform).sizeDelta = new Vector2(IsRightRail ? 32f : 36f, badgeH);
                 return;
             }
 
@@ -1140,20 +1205,23 @@ namespace PlanetDiscover.Presentation.UI
         private void FitRowsToContent()
         {
             if (_listRt == null) return;
-            float padL = IsRightRail ? 9f : 11f;
+            float padL = IsRightRail ? 8f : 11f;
             float padR = IsRightRail ? -8f : -10f;
-            float topRowH = IsRightRail ? 23f : 28f;
-            float titleGap = IsRightRail ? 2f : 4f;
-            float objGap = IsRightRail ? 4f : 6f;
-            float footerH = IsRightRail ? 13f : 14f;
-            float footerStep = IsRightRail ? 14f : 16f;
-            float bottomPad = IsRightRail ? 5f : 7f;
+            float titleGap = IsRightRail ? 1f : 3f;
+            float objGap = IsRightRail ? 3f : 5f;
+            float footerH = IsRightRail ? 12f : 14f;
+            float footerStep = IsRightRail ? 12f : 15f;
+            float bottomPad = IsRightRail ? 4f : 6f;
 
             for (int i = 0; i < _rows.Count; i++)
             {
                 var row = _rows[i];
                 if (row == null || row.Root == null || !row.Root.activeSelf) continue;
 
+                bool hasClaimBtn = row.ClaimButton != null && row.ClaimButton.gameObject.activeSelf;
+                float topRowH = IsRightRail
+                    ? (hasClaimBtn ? 28f : 21f)
+                    : (hasClaimBtn ? 30f : 24f);
                 float y = topRowH;
 
                 var titleRt = (RectTransform)row.Title.transform;
@@ -1162,7 +1230,7 @@ namespace PlanetDiscover.Presentation.UI
                 titleRt.pivot = new Vector2(0f, 1f);
                 titleRt.offsetMin = new Vector2(padL, titleRt.offsetMin.y);
                 titleRt.offsetMax = new Vector2(padR, -y);
-                float titleH = Mathf.Max(IsRightRail ? 14f : 16f, row.Title.preferredHeight);
+                float titleH = Mathf.Max(IsRightRail ? 14f : 15f, row.Title.preferredHeight);
                 titleRt.SetSizeWithCurrentAnchors(RectTransform.Axis.Vertical, titleH);
                 y += titleH + titleGap;
 
@@ -1172,9 +1240,9 @@ namespace PlanetDiscover.Presentation.UI
                 objRt.pivot = new Vector2(0f, 1f);
                 objRt.offsetMin = new Vector2(padL, objRt.offsetMin.y);
                 objRt.offsetMax = new Vector2(padR, -y);
-                float objH = string.IsNullOrEmpty(row.Objective.text) ? 0f : Mathf.Max(IsRightRail ? 12f : 14f, row.Objective.preferredHeight);
+                float objH = string.IsNullOrEmpty(row.Objective.text) ? 0f : Mathf.Max(IsRightRail ? 11f : 13f, row.Objective.preferredHeight);
                 objRt.SetSizeWithCurrentAnchors(RectTransform.Axis.Vertical, objH);
-                if (objH > 0f) y += objH + objGap;
+                if (objH > 0f) y += objH + (row.FooterGo.activeSelf ? objGap : 0f);
 
                 if (row.FooterGo.activeSelf)
                 {
@@ -1197,9 +1265,9 @@ namespace PlanetDiscover.Presentation.UI
 
         private float EstimateRowsHeight()
         {
-            float sum = IsRightRail ? 16f : 8f;
-            float gap = IsRightRail ? 5f : 7f;
-            float fallback = IsRightRail ? 68f : 82f;
+            float sum = 4f;
+            float gap = IsRightRail ? 4f : 6f;
+            float fallback = IsRightRail ? 64f : 76f;
             for (int i = 0; i < _rows.Count; i++)
             {
                 if (_rows[i].Root != null && _rows[i].Root.activeSelf)
@@ -1216,16 +1284,16 @@ namespace PlanetDiscover.Presentation.UI
             if (_rt == null) return;
             if (IsRightRail)
             {
-                float scrollHintReserve = (_expanded && _lastEntryCount > 2) ? 21f : 0f;
+                float scrollHintReserve = (_expanded && _lastEntryCount > 2) ? 14f : 0f;
                 float h = _expanded
-                    ? Mathf.Clamp(bodyHeight + 62f + scrollHintReserve, HudRightRailStyle.QuestRailMinHeight, HudRightRailStyle.QuestRailMaxHeight)
+                    ? Mathf.Clamp(bodyHeight + 42f + scrollHintReserve, HudRightRailStyle.QuestRailMinHeight, HudRightRailStyle.QuestRailMaxHeight)
                     : HudRightRailStyle.QuestRailCollapsedHeight;
                 _rt.sizeDelta = new Vector2(HudRightRailStyle.QuestRailWidth, h);
             }
             else
             {
                 float h = _expanded
-                    ? Mathf.Clamp(bodyHeight + 80f, ExpandedMinHeight, ExpandedMaxHeight)
+                    ? Mathf.Clamp(bodyHeight + 56f, ExpandedMinHeight, ExpandedMaxHeight)
                     : CollapsedHeight;
                 _rt.sizeDelta = new Vector2(DefaultWidth, h);
             }
@@ -1311,7 +1379,7 @@ namespace PlanetDiscover.Presentation.UI
             var colors = btn.colors;
             colors.normalColor = Color.white;
             colors.highlightedColor = new Color(1.22f, 1.22f, 1.22f, 1f);
-            colors.pressedColor = new Color(0.82f, 0.88f, 0.96f, 1f);
+            colors.pressedColor = new Color(0.86f, 0.86f, 0.86f, 1f);
             btn.colors = colors;
             btn.onClick.AddListener(() => onClick?.Invoke());
 
@@ -1370,7 +1438,7 @@ namespace PlanetDiscover.Presentation.UI
             t.alignment = align;
             t.raycastTarget = false;
             var sh = go.AddComponent<Shadow>();
-            sh.effectColor = new Color(0.01f, 0.02f, 0.05f, 0.92f);
+            sh.effectColor = new Color(0f, 0f, 0f, 0.78f);
             sh.effectDistance = new Vector2(1f, -1f);
             return t;
         }

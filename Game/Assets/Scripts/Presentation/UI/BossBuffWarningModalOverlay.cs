@@ -863,7 +863,7 @@ namespace PlanetDiscover.Presentation.UI
 
             _root = doc.rootVisualElement;
             _root.Clear();
-            _root.pickingMode = PickingMode.Position;
+            _root.pickingMode = PickingMode.Ignore;
             _root.AddToClassList(CosmicThemeApplier.SkipClass);
             _root.AddToClassList(SolidTextBackdrop.SkipClass);
             _root.AddToClassList("pd-bbw-root");

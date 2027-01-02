@@ -3674,11 +3674,11 @@ namespace PlanetDiscover.Presentation
 
         public void ClaimMainStoryChapter(string cosmeticOrChoiceArg = null)
         {
-            _surfaceRenderer.LiveHeroAnimator?.TriggerActionById("comemoracao");
             var res = Session.ClaimCurrentMainStoryChapter(cosmeticOrChoiceArg);
-            if (!res.Ok) Session.Log(res.Message);
+            if (res.Ok) _surfaceRenderer?.LiveHeroAnimator?.TriggerActionById("comemoracao");
+            else Session.Log(res.Message);
             _dirtyVisual = true;
-            _hud.RefreshAll();
+            _hud?.RefreshAll();
         }
 
         // --- Arena Fechada Livre 360° (Combate Híbrido FFXI + Leis do FFT — Teclado + Gamepad!) ---
@@ -5177,11 +5177,11 @@ namespace PlanetDiscover.Presentation
 
         public void ClaimSideQuest(string questId)
         {
-            _surfaceRenderer.LiveHeroAnimator?.TriggerActionById("comemoracao");
             var res = Session.ClaimSideQuest(questId);
-            if (!res.Ok) Session.Log(res.Message);
+            if (res.Ok) _surfaceRenderer?.LiveHeroAnimator?.TriggerActionById("comemoracao");
+            else Session.Log(res.Message);
             _dirtyVisual = true;
-            _hud.RefreshAll();
+            _hud?.RefreshAll();
         }
 
         public void SwitchUnitArcanaClass(string unitId, string arcanaClassId)
@@ -5196,15 +5196,15 @@ namespace PlanetDiscover.Presentation
         {
             var res = Session.ClaimDailyMission(templateId);
             if (!res.Ok) Session.Log(res.Message);
-            _hud.RefreshAll();
+            _hud?.RefreshAll();
         }
 
         public void ClaimDailyCompletionChest()
         {
-            _surfaceRenderer.LiveHeroAnimator?.TriggerActionById("comemoracao");
             var res = Session.ClaimDailyCompletionChest();
-            if (!res.Ok) Session.Log(res.Message);
-            _hud.RefreshAll();
+            if (res.Ok) _surfaceRenderer?.LiveHeroAnimator?.TriggerActionById("comemoracao");
+            else Session.Log(res.Message);
+            _hud?.RefreshAll();
         }
 
         public void TogglePvPBalancedRules()

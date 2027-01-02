@@ -1492,3 +1492,9 @@ Pasta: `Game/Assets/Scripts/Core/` e `Core/Story/`
 | Arquivo / Pasta | Papel |
 | :--- | :--- |
 | `Game/Assets/Tests/EditMode/KharDunNoStrayStairsGuardTests.cs` (`+ .meta`, GUID `4d8a2faebb2f46579917adff5d7be9ae`) | Trava permanente EditMode puro-Core impedindo retorno das 4 escadas `drive_prop_08` e 2 escadas de madeira `quarry_wooden_ladder` soltas em `KharDunPhase1BiomeEnvironmentBuilder`, preservando as 2 escadarias funcionais (colina de Valerius e entrada do Cenário B). |
+
+### Layout Clean e Correção de Resgate em Crônicas de Anu (2027-01-01)
+
+| Arquivo / Pasta | Papel |
+| :--- | :--- |
+| `Game/Assets/Tests/EditMode/HudQuestTrackerCleanAndClaimTests.cs` (`+ .meta`, GUID `7c79c2a53ff44239af0b462c9373151a`) | Travas EditMode puro-Core validando `PickingMode.Ignore` em overlays full-screen (fim do bloqueio de clique em `RESGATAR`), paleta obsidiana sem azul-escuro em `HudQuestTrackerCard`/`Model`, tolerância a nulos em `DailyMissionSystem` e ordem de flags/persistência em `GameSession`. |

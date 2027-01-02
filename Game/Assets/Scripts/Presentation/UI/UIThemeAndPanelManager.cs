@@ -265,6 +265,7 @@ namespace PlanetDiscover.Presentation.UI
             }
 
             _root = _uiDocument.rootVisualElement;
+            _root.pickingMode = PickingMode.Ignore;
             _root.AddToClassList("pd-root");
             // Elementos visíveis e clicáveis desta UI bloqueiam clique no mundo (a raiz cheia de tela, não).
             PlanetDiscover.Presentation.Input.UIInputBlocker.RegisterPanelRoot(_root);
