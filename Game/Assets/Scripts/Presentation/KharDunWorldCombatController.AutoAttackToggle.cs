@@ -17,6 +17,9 @@ namespace PlanetDiscover.Presentation
         private bool _autoAttackWasOn;
         private bool _explicitClickedTarget;
         private readonly List<AutoAttackCandidate> _autoAttackScratch = new List<AutoAttackCandidate>(32);
+        private int _autoRotationCursor;
+        private int _lastAutoRotationVersion;
+        private WorldEnemy _autoRotationTargetRef;
 
         private void TickAutoAttackToggle(float dt)
         {
@@ -25,6 +28,8 @@ namespace PlanetDiscover.Presentation
             {
                 if (_autoAttackLeaderRef != null && AutoAttackToggleState.Enabled) { _target = null; _autoHuntChainActive = false; _explicitClickedTarget = false; }
                 _autoAttackLeaderRef = Hero;
+                _autoRotationCursor = 0;
+                _autoRotationTargetRef = null;
             }
             if (!AutoAttackToggleState.Enabled)
             {
@@ -147,6 +152,55 @@ namespace PlanetDiscover.Presentation
                 _autoHuntChainActive = false;
                 _scene.ClearClickMove();
             }
+        }
+
+        private bool CanAutoRotationCastSlot(ClassSkillBarSlotData s, float targetSurfaceDist)
+        {
+            if (s == null || !s.HasSkill || !s.IsUnlocked || Hero == null || ClassSkillBarAndCooldownSystem.IsTacticalOnly(s))
+                return false;
+            if (Hero.GetEffectiveSkillCooldown(s.SkillId) > 0.01f)
+                return false;
+            if (HeroSkillBlockedByStatus(s))
+                return false;
+            if (Hero.CurrentMp < EffectiveSkillMpCost(s))
+                return false;
+            if (IsSupportSlot(s) || IsSelfOrGroundPhysicsSpell(s.SkillId))
+                return true;
+            return targetSurfaceDist <= SlotRangeMeters(s) + 0.5f;
+        }
+
+        private bool TryTriggerAutoAttackRotationSkill(float targetSurfaceDist)
+        {
+            if (!AutoAttackToggleState.Enabled || Hero == null || Session == null || _target == null
+                || !IsTargetable(_target) || IsHeroCastingActive || _queuedSlot >= 0)
+                return false;
+
+            if (_autoRotationTargetRef != _target)
+            {
+                _autoRotationTargetRef = _target;
+                _autoRotationCursor = 0;
+            }
+            if (_lastAutoRotationVersion != AutoAttackSkillRotationState.Version)
+            {
+                _lastAutoRotationVersion = AutoAttackSkillRotationState.Version;
+                _autoRotationCursor = 0;
+            }
+
+            var config = AutoAttackSkillRotationState.GetFor(Session, Hero);
+            if (config == null || config.Count == 0)
+                return false;
+
+            var slots = Session.GetActiveHeroSkillBarSlots(Hero);
+            int slotIdx = AutoAttackSkillRotationSelector.PickNextReadySkillSlotIndex(
+                config,
+                slots,
+                s => CanAutoRotationCastSlot(s, targetSurfaceDist),
+                ref _autoRotationCursor);
+            if (slotIdx < 0)
+                return false;
+
+            TryUseSlot(slotIdx);
+            return true;
         }
     }
 }

@@ -1892,6 +1892,9 @@ namespace PlanetDiscover.Presentation
                 return;
             }
 
+            float surfDistNow = AutoCombatRules.SurfaceDistance(Flat2(HeroPos), Flat2(tp), bodyRadius);
+            if (AutoAttackToggleState.Enabled && TryTriggerAutoAttackRotationSkill(surfDistNow)) return;
+
             if (_basicCd <= 0f)
             {
                 _basicCd = HeroBasicAttackInterval;

@@ -64,6 +64,10 @@ namespace PlanetDiscover.Presentation.Combat
         private bool _hasSpecterHeroPos;
         private float _specterIdleSeconds;
         private float _gcdFeedbackCooldown;
+        private int _planetAutoRotationCursor;
+        private int _planetLastAutoRotationVersion;
+        private string _planetAutoRotationTargetId;
+        private bool _inAutoRotationCast;
 
         private float _solarCrownRemaining;
         private float _solarCrownTickTimer;
@@ -1900,6 +1904,69 @@ namespace PlanetDiscover.Presentation.Combat
             ClearPlanetAutoMoveIfOwned(ref moveTargetPos, ref hasMoveTarget);
         }
 
+        private bool TryCastNextPlanetAutoRotationSkill(IWorldCombatTarget target)
+        {
+            if (!AutoAttackToggleState.Enabled
+                || _inAutoRotationCast
+                || IsCastingActive
+                || target == null
+                || !target.Alive
+                || _host == null
+                || _host.Session == null
+                || _host.HeroUnit == null)
+            {
+                return false;
+            }
+
+            var hero = _host.HeroUnit;
+            if (hero.IsOnGlobalCooldown || SkillCastRules.HasHardCcInterruptingCast(hero))
+                return false;
+
+            string tid = !string.IsNullOrEmpty(target.SpawnId)
+                ? target.SpawnId
+                : (target.Transform != null ? target.Transform.name : string.Empty);
+            if (!string.Equals(_planetAutoRotationTargetId, tid, StringComparison.Ordinal))
+            {
+                _planetAutoRotationTargetId = tid;
+                _planetAutoRotationCursor = 0;
+            }
+            if (_planetLastAutoRotationVersion != AutoAttackSkillRotationState.Version)
+            {
+                _planetLastAutoRotationVersion = AutoAttackSkillRotationState.Version;
+                _planetAutoRotationCursor = 0;
+            }
+
+            var config = AutoAttackSkillRotationState.GetFor(_host.Session, hero);
+            if (config == null || config.Count == 0)
+                return false;
+
+            var slots = _host.Session.GetActiveHeroSkillBarSlots(hero);
+            int slotIdx = AutoAttackSkillRotationSelector.PickNextReadySkillSlotIndex(
+                config,
+                slots,
+                s => s != null
+                    && s.HasSkill
+                    && s.IsUnlocked
+                    && !string.IsNullOrEmpty(s.SkillId)
+                    && !ClassSkillBarAndCooldownSystem.IsTacticalOnly(s)
+                    && hero.GetEffectiveSkillCooldown(s.SkillId) <= 0.05f
+                    && hero.CurrentMp >= EffectiveSkillMpCost(s)
+                    && (hero.Statuses == null || MapStatusRules.CanUseSkills(hero.Statuses) || s.IsBasicFreeSkill),
+                ref _planetAutoRotationCursor);
+            if (slotIdx < 0)
+                return false;
+
+            try
+            {
+                _inAutoRotationCast = true;
+                return TryCastHeroSkillSlotInternal(slotIdx, allowBufferOnGcd: false);
+            }
+            finally
+            {
+                _inAutoRotationCast = false;
+            }
+        }
+
         public bool ExecuteBasicAttack(IWorldCombatTarget target)
         {
             if (_host == null || _host.IsDeathRewinding || IsCastingActive || _basicCooldown > 0f) return false;
@@ -1913,6 +1980,9 @@ namespace PlanetDiscover.Presentation.Combat
                 _host.ShowCombatToast(_host.IsEnglish ? "Target blocked by wall!" : "Alvo bloqueado por parede!", 1.2f);
                 return false;
             }
+
+            if (AutoAttackToggleState.Enabled && TryCastNextPlanetAutoRotationSkill(target))
+                return true;
 
             float interval = AttackSpeedRules.IntervalSeconds(hero);
             _basicCooldown = interval;
