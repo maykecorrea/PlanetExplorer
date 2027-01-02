@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using PlanetDiscover.Core.Combat;
 using PlanetDiscover.Core.World;
 
 namespace PlanetDiscover.Core.MiragemDeVidro
@@ -226,7 +227,7 @@ namespace PlanetDiscover.Core.MiragemDeVidro
                     CenterX = PierCenterX, CenterZ = PierCenterZ,
                     RadiusX = 115f, RadiusZ = 115f,
                     PrimaryElevationY = 0f,
-                    MinLevel = 45, MaxLevel = 49,
+                    MinLevel = 46, MaxLevel = 48,
                     EnvironmentEffect = HabitatEnvironmentEffect.None,
                     FogTintRgb = new HabitatRgb(0.11f, 0.25f, 0.30f),
                     GroundTintRgb = new HabitatRgb(0.86f, 0.80f, 0.70f),
@@ -245,7 +246,7 @@ namespace PlanetDiscover.Core.MiragemDeVidro
                     CenterX = DunesCenterX, CenterZ = DunesCenterZ,
                     RadiusX = 145f, RadiusZ = 112f,
                     PrimaryElevationY = 1.2f,
-                    MinLevel = 49, MaxLevel = 54,
+                    MinLevel = 52, MaxLevel = 55,
                     EnvironmentEffect = HabitatEnvironmentEffect.MirageRefraction,
                     FogTintRgb = new HabitatRgb(0.16f, 0.28f, 0.31f),
                     GroundTintRgb = new HabitatRgb(0.82f, 0.84f, 0.78f),
@@ -264,7 +265,7 @@ namespace PlanetDiscover.Core.MiragemDeVidro
                     CenterX = OasisCenterX, CenterZ = OasisCenterZ,
                     RadiusX = 104f, RadiusZ = 104f,
                     PrimaryElevationY = 2.0f,
-                    MinLevel = 51, MaxLevel = 55,
+                    MinLevel = 54, MaxLevel = 56,
                     EnvironmentEffect = HabitatEnvironmentEffect.BioNectarSanctuary,
                     FogTintRgb = new HabitatRgb(0.09f, 0.30f, 0.36f),
                     GroundTintRgb = new HabitatRgb(0.76f, 0.94f, 0.96f),
@@ -283,7 +284,7 @@ namespace PlanetDiscover.Core.MiragemDeVidro
                     CenterX = CloisterCenterX, CenterZ = CloisterCenterZ,
                     RadiusX = 122f, RadiusZ = 122f,
                     PrimaryElevationY = 1.8f,
-                    MinLevel = 54, MaxLevel = 58,
+                    MinLevel = 52, MaxLevel = 55,
                     EnvironmentEffect = HabitatEnvironmentEffect.ChronoEchoField,
                     FogTintRgb = new HabitatRgb(0.14f, 0.24f, 0.34f),
                     GroundTintRgb = new HabitatRgb(0.90f, 0.92f, 0.96f),
@@ -302,7 +303,7 @@ namespace PlanetDiscover.Core.MiragemDeVidro
                     CenterX = ChessboardCenterX, CenterZ = ChessboardCenterZ,
                     RadiusX = 140f, RadiusZ = 118f,
                     PrimaryElevationY = 2.6f,
-                    MinLevel = 57, MaxLevel = 61,
+                    MinLevel = 59, MaxLevel = 61,
                     EnvironmentEffect = HabitatEnvironmentEffect.MirageRefraction,
                     FogTintRgb = new HabitatRgb(0.12f, 0.20f, 0.34f),
                     GroundTintRgb = new HabitatRgb(0.68f, 0.72f, 0.84f),
@@ -321,7 +322,7 @@ namespace PlanetDiscover.Core.MiragemDeVidro
                     CenterX = QuartzNeedlesCenterX, CenterZ = QuartzNeedlesCenterZ,
                     RadiusX = 122f, RadiusZ = 136f,
                     PrimaryElevationY = 2.8f,
-                    MinLevel = 61, MaxLevel = 65,
+                    MinLevel = 59, MaxLevel = 65,
                     EnvironmentEffect = HabitatEnvironmentEffect.SandstormGust,
                     FogTintRgb = new HabitatRgb(0.08f, 0.28f, 0.34f),
                     GroundTintRgb = new HabitatRgb(0.64f, 0.90f, 0.92f),
@@ -340,7 +341,7 @@ namespace PlanetDiscover.Core.MiragemDeVidro
                     CenterX = ArenaCenterX, CenterZ = ArenaCenterZ,
                     RadiusX = 115f, RadiusZ = 115f,
                     PrimaryElevationY = 4.0f,
-                    MinLevel = 65, MaxLevel = 68,
+                    MinLevel = 64, MaxLevel = 68,
                     EnvironmentEffect = HabitatEnvironmentEffect.ChronoEchoField,
                     FogTintRgb = new HabitatRgb(0.14f, 0.10f, 0.26f),
                     GroundTintRgb = new HabitatRgb(0.56f, 0.44f, 0.78f),
@@ -981,40 +982,40 @@ namespace PlanetDiscover.Core.MiragemDeVidro
         {
             return new List<MiragemEnemySpawnSpec>(28)
             {
-                // --- 05a ATRACADOURO DAS CORRENTES SO (Lv. 46-48) ---
-                Mob("miragem_mob_01", MiragemIds.VoidBeetleSpeciesId, "Besouro do Vazio", "Void Beetle", MiragemZoneId.Zone05a_PonteDeCorrentes, 46, -296f, -340f, 8f, 1.75f),
-                Mob("miragem_mob_02", MiragemIds.VoidBeetleSpeciesId, "Besouro do Vazio Vitrificado", "Vitrified Void Beetle", MiragemZoneId.Zone05a_PonteDeCorrentes, 47, -236f, -340f, 8f, 1.75f),
-                Mob("miragem_mob_03", MiragemIds.PhotonScorpionSpeciesId, "Escorpiao-Foton da Ponte", "Bridge Photon Scorpion", MiragemZoneId.Zone05a_PonteDeCorrentes, 48, -192f, -192f, 7f, 1.85f),
+                // --- 05a ATRACADOURO DAS CORRENTES SO (Lv. 46-49) ---
+                Mob("miragem_mob_01", MiragemIds.VoidBeetleSpeciesId, "Besouro do Vazio", "Void Beetle", MiragemZoneId.Zone05a_PonteDeCorrentes, -296f, -340f, 8f, 1.75f),
+                Mob("miragem_mob_02", MiragemIds.VoidBeetleSpeciesId, "Besouro do Vazio Vitrificado", "Vitrified Void Beetle", MiragemZoneId.Zone05a_PonteDeCorrentes, -236f, -340f, 8f, 1.75f),
+                Mob("miragem_mob_03", MiragemIds.PhotonScorpionSpeciesId, "Escorpiao-Foton da Ponte", "Bridge Photon Scorpion", MiragemZoneId.Zone05a_PonteDeCorrentes, -192f, -192f, 7f, 1.85f),
 
-                // --- 05a DUNAS DE VIDRO LIQUEFEITO SUL (Lv. 49-53) ---
-                Mob("miragem_mob_04", MiragemIds.VoidBeetleSpeciesId, "Besouro das Dunas Solares", "Solar Dune Beetle", MiragemZoneId.Zone05a_PonteDeCorrentes, 49, -110f, -340f, 9f, 1.80f),
-                Mob("miragem_mob_05", MiragemIds.PhotonScorpionSpeciesId, "Escorpiao-Foton das Dunas", "Dune Photon Scorpion", MiragemZoneId.Zone05a_PonteDeCorrentes, 50, -24f, -332f, 9f, 1.85f),
-                Mob("miragem_mob_06", MiragemIds.VoidBeetleSpeciesId, "Escaravelho de Vidro Liquido", "Liquid-Glass Beetle", MiragemZoneId.Zone05a_PonteDeCorrentes, 51, 92f, -370f, 9f, 1.85f),
-                Mob("miragem_mob_07", MiragemIds.PhotonScorpionSpeciesId, "Escorpiao Prismático Sul", "Southern Prismatic Scorpion", MiragemZoneId.Zone05a_PonteDeCorrentes, 52, 118f, -310f, 9f, 1.90f),
-                Mob("miragem_mob_08", MiragemIds.PhotonScorpionSpeciesId, "Escorpiao da Fenda Quente", "Warm-Rift Scorpion", MiragemZoneId.Zone05c_CriptaBranca, 53, 185f, -252f, 8f, 1.90f),
+                // --- 05a DUNAS DE VIDRO LIQUEFEITO SUL (Lv. 50-56) ---
+                Mob("miragem_mob_04", MiragemIds.VoidBeetleSpeciesId, "Besouro das Dunas Solares", "Solar Dune Beetle", MiragemZoneId.Zone05a_PonteDeCorrentes, -110f, -340f, 9f, 1.80f),
+                Mob("miragem_mob_05", MiragemIds.PhotonScorpionSpeciesId, "Escorpiao-Foton das Dunas", "Dune Photon Scorpion", MiragemZoneId.Zone05a_PonteDeCorrentes, -24f, -332f, 9f, 1.85f),
+                Mob("miragem_mob_06", MiragemIds.VoidBeetleSpeciesId, "Escaravelho de Vidro Liquido", "Liquid-Glass Beetle", MiragemZoneId.Zone05a_PonteDeCorrentes, 92f, -370f, 9f, 1.85f),
+                Mob("miragem_mob_07", MiragemIds.PhotonScorpionSpeciesId, "Escorpiao Prismático Sul", "Southern Prismatic Scorpion", MiragemZoneId.Zone05a_PonteDeCorrentes, 118f, -310f, 9f, 1.90f),
+                Mob("miragem_mob_08", MiragemIds.PhotonScorpionSpeciesId, "Escorpiao da Fenda Quente", "Warm-Rift Scorpion", MiragemZoneId.Zone05c_CriptaBranca, 185f, -252f, 8f, 1.90f),
 
-                // --- 05a OASIS DOS ESPELHOS CALMOS CENTRO (Lv. 52-55) ---
-                Mob("miragem_mob_09", MiragemIds.VoidBeetleSpeciesId, "Besouro do Espelho Calmo", "Calm-Mirror Beetle", MiragemZoneId.Zone05a_PonteDeCorrentes, 52, -48f, -36f, 8f, 1.85f),
-                Mob("miragem_mob_10", MiragemIds.PhotonScorpionSpeciesId, "Escorpiao da Margem Turquesa", "Turquoise-Shore Scorpion", MiragemZoneId.Zone05a_PonteDeCorrentes, 54, 48f, 28f, 8f, 1.90f),
+                // --- 05a OASIS DOS ESPELHOS CALMOS CENTRO (Lv. 54-56) ---
+                Mob("miragem_mob_09", MiragemIds.VoidBeetleSpeciesId, "Besouro do Espelho Calmo", "Calm-Mirror Beetle", MiragemZoneId.Zone05a_PonteDeCorrentes, -48f, -36f, 8f, 1.85f),
+                Mob("miragem_mob_10", MiragemIds.PhotonScorpionSpeciesId, "Escorpiao da Margem Turquesa", "Turquoise-Shore Scorpion", MiragemZoneId.Zone05a_PonteDeCorrentes, 48f, 28f, 8f, 1.90f),
 
-                // --- 05b CLAUSTRO BRANCO OESTE (Lv. 54-58) ---
-                Mob("miragem_mob_11", MiragemIds.VoidBeetleSpeciesId, "Besouro do Claustro", "Cloister Void Beetle", MiragemZoneId.Zone05b_PatioDoTabuleiro, 54, -334f, -46f, 8f, 1.85f),
-                Mob("miragem_mob_12", MiragemIds.PhotonScorpionSpeciesId, "Escorpiao do Marmore Branco", "White-Marble Scorpion", MiragemZoneId.Zone05b_PatioDoTabuleiro, 55, -280f, 28f, 8f, 1.90f),
-                Mob("miragem_mob_13", MiragemIds.VoidBeetleSpeciesId, "Guardiao Carapaca-de-Vidro", "Glass-Shell Beetle", MiragemZoneId.Zone05b_PatioDoTabuleiro, 56, -370f, 18f, 7f, 1.90f),
-                Mob("miragem_mob_14", MiragemIds.PhotonScorpionSpeciesId, "Escorpiao do Viaduto Oeste", "West-Viaduct Scorpion", MiragemZoneId.Zone05b_PatioDoTabuleiro, 57, -234f, 198f, 8f, 1.95f),
-                Mob("miragem_mob_15", MiragemIds.AbyssalEyeSpeciesId, "Olho Sombrio do Claustro", "Cloister Shadow Eye", MiragemZoneId.Zone05b_PatioDoTabuleiro, 58, -320f, 134f, 8f, 2.05f),
+                // --- 05b CLAUSTRO BRANCO OESTE (Lv. 51-56) ---
+                Mob("miragem_mob_11", MiragemIds.VoidBeetleSpeciesId, "Besouro do Claustro", "Cloister Void Beetle", MiragemZoneId.Zone05b_PatioDoTabuleiro, -334f, -46f, 8f, 1.85f),
+                Mob("miragem_mob_12", MiragemIds.PhotonScorpionSpeciesId, "Escorpiao do Marmore Branco", "White-Marble Scorpion", MiragemZoneId.Zone05b_PatioDoTabuleiro, -280f, 28f, 8f, 1.90f),
+                Mob("miragem_mob_13", MiragemIds.VoidBeetleSpeciesId, "Guardiao Carapaca-de-Vidro", "Glass-Shell Beetle", MiragemZoneId.Zone05b_PatioDoTabuleiro, -370f, 18f, 7f, 1.90f),
+                Mob("miragem_mob_14", MiragemIds.PhotonScorpionSpeciesId, "Escorpiao do Viaduto Oeste", "West-Viaduct Scorpion", MiragemZoneId.Zone05b_PatioDoTabuleiro, -234f, 198f, 8f, 1.95f),
+                Mob("miragem_mob_15", MiragemIds.AbyssalEyeSpeciesId, "Olho Sombrio do Claustro", "Cloister Shadow Eye", MiragemZoneId.Zone05b_PatioDoTabuleiro, -320f, 134f, 8f, 2.05f),
 
-                // --- 05b TABULEIRO MONUMENTAL 8x8 NORTE (Lv. 58-61) ---
-                Mob("miragem_mob_16", MiragemIds.VoidBeetleSpeciesId, "Escaravelho da Casa Negra", "Black-Square Beetle", MiragemZoneId.Zone05b_PatioDoTabuleiro, 58, -110f, 290f, 8f, 1.90f),
-                Mob("miragem_mob_17", MiragemIds.PhotonScorpionSpeciesId, "Escorpiao-Foton do Tabuleiro", "Chessboard Photon Scorpion", MiragemZoneId.Zone05b_PatioDoTabuleiro, 59, -60f, 290f, 8f, 1.95f),
-                Mob("miragem_mob_18", MiragemIds.PhotonScorpionSpeciesId, "Escorpiao-Foton Cacador", "Hunter Photon Scorpion", MiragemZoneId.Zone05b_PatioDoTabuleiro, 60, -8f, 340f, 8f, 1.95f),
-                Mob("miragem_mob_19", MiragemIds.AbyssalEyeSpeciesId, "Olho do Rei Invertido", "Inverted-King Eye", MiragemZoneId.Zone05b_PatioDoTabuleiro, 61, -24f, 392f, 8f, 2.10f),
+                // --- 05b TABULEIRO MONUMENTAL 8x8 NORTE (Lv. 59-61) ---
+                Mob("miragem_mob_16", MiragemIds.VoidBeetleSpeciesId, "Escaravelho da Casa Negra", "Black-Square Beetle", MiragemZoneId.Zone05b_PatioDoTabuleiro, -110f, 290f, 8f, 1.90f),
+                Mob("miragem_mob_17", MiragemIds.PhotonScorpionSpeciesId, "Escorpiao-Foton do Tabuleiro", "Chessboard Photon Scorpion", MiragemZoneId.Zone05b_PatioDoTabuleiro, -60f, 290f, 8f, 1.95f),
+                Mob("miragem_mob_18", MiragemIds.PhotonScorpionSpeciesId, "Escorpiao-Foton Cacador", "Hunter Photon Scorpion", MiragemZoneId.Zone05b_PatioDoTabuleiro, -8f, 340f, 8f, 1.95f),
+                Mob("miragem_mob_19", MiragemIds.AbyssalEyeSpeciesId, "Olho do Rei Invertido", "Inverted-King Eye", MiragemZoneId.Zone05b_PatioDoTabuleiro, -24f, 392f, 8f, 2.10f),
 
-                // --- 05c AGULHAS DE QUARTZO LESTE (Lv. 61-65 + Mini-Boss Esfinge Lv. 65) ---
-                Mob("miragem_mob_20", MiragemIds.PhotonScorpionSpeciesId, "Escorpiao-Foton de Sal", "Salt-Flat Photon Scorpion", MiragemZoneId.Zone05c_CriptaBranca, 61, 292f, -138f, 8f, 1.95f),
-                Mob("miragem_mob_21", MiragemIds.AbyssalEyeSpeciesId, "Olho Abissal Flutuante", "Floating Abyssal Eye", MiragemZoneId.Zone05c_CriptaBranca, 62, 304f, -68f, 8f, 2.10f),
-                Mob("miragem_mob_22", MiragemIds.AbyssalEyeSpeciesId, "Olho Abissal das Agulhas", "Quartz-Needles Abyssal Eye", MiragemZoneId.Zone05c_CriptaBranca, 63, 376f, -16f, 8f, 2.15f),
-                Mob("miragem_mob_23", MiragemIds.PhotonScorpionSpeciesId, "Escorpiao-Foton Prismatico", "Prismatic Photon Scorpion", MiragemZoneId.Zone05c_CriptaBranca, 64, 306f, 22f, 8f, 2.05f),
+                // --- 05c AGULHAS DE QUARTZO LESTE (Lv. 59-61 + Mini-Boss Esfinge Lv. 65) ---
+                Mob("miragem_mob_20", MiragemIds.PhotonScorpionSpeciesId, "Escorpiao-Foton de Sal", "Salt-Flat Photon Scorpion", MiragemZoneId.Zone05c_CriptaBranca, 292f, -138f, 8f, 1.95f),
+                Mob("miragem_mob_21", MiragemIds.AbyssalEyeSpeciesId, "Olho Abissal Flutuante", "Floating Abyssal Eye", MiragemZoneId.Zone05c_CriptaBranca, 304f, -68f, 8f, 2.10f),
+                Mob("miragem_mob_22", MiragemIds.AbyssalEyeSpeciesId, "Olho Abissal das Agulhas", "Quartz-Needles Abyssal Eye", MiragemZoneId.Zone05c_CriptaBranca, 376f, -16f, 8f, 2.15f),
+                Mob("miragem_mob_23", MiragemIds.PhotonScorpionSpeciesId, "Escorpiao-Foton Prismatico", "Prismatic Photon Scorpion", MiragemZoneId.Zone05c_CriptaBranca, 306f, 22f, 8f, 2.05f),
                 new MiragemEnemySpawnSpec
                 {
                     SpawnId = "miragem_miniboss_oracle_sphinx", SpeciesId = MiragemIds.OracleSphinxMiniBossId,
@@ -1026,10 +1027,10 @@ namespace PlanetDiscover.Core.MiragemDeVidro
                     FallbackModelPath = "Models/Monsters/monster_eclipse_hollow_knight", VisualHeightMeters = 3.45f
                 },
 
-                // --- 05d CRIPTA DO PARASITA PSIQUICO NE (Lv. 65-68 + Chefe Final Lv. 68) ---
-                Mob("miragem_mob_24", MiragemIds.AbyssalEyeSpeciesId, "Olho Vigia do Viaduto", "Viaduct Watcher Eye", MiragemZoneId.Zone05d_LabirintoPsiquico, 65, 196f, 240f, 7f, 2.20f),
-                Mob("miragem_mob_25", MiragemIds.AbyssalEyeSpeciesId, "Olho Profetico do Oraculo", "Prophetic Oracle Eye", MiragemZoneId.Zone05d_LabirintoPsiquico, 66, 240f, 196f, 7f, 2.20f),
-                Mob("miragem_mob_26", MiragemIds.AbyssalEyeSpeciesId, "Sentinela da Noite Eterna", "Eternal Night Sentinel", MiragemZoneId.Zone05d_LabirintoPsiquico, 67, 296f, 320f, 7f, 2.25f),
+                // --- 05d CRIPTA DO PARASITA PSIQUICO NE (Lv. 61-64 + Chefe Final Lv. 68) ---
+                Mob("miragem_mob_24", MiragemIds.AbyssalEyeSpeciesId, "Olho Vigia do Viaduto", "Viaduct Watcher Eye", MiragemZoneId.Zone05d_LabirintoPsiquico, 196f, 240f, 7f, 2.20f),
+                Mob("miragem_mob_25", MiragemIds.AbyssalEyeSpeciesId, "Olho Profetico do Oraculo", "Prophetic Oracle Eye", MiragemZoneId.Zone05d_LabirintoPsiquico, 240f, 196f, 7f, 2.20f),
+                Mob("miragem_mob_26", MiragemIds.AbyssalEyeSpeciesId, "Sentinela da Noite Eterna", "Eternal Night Sentinel", MiragemZoneId.Zone05d_LabirintoPsiquico, 296f, 320f, 7f, 2.25f),
                 new MiragemEnemySpawnSpec
                 {
                     SpawnId = "miragem_boss_psychic_parasite", SpeciesId = MiragemIds.PsychicParasiteBossId,
@@ -1045,7 +1046,7 @@ namespace PlanetDiscover.Core.MiragemDeVidro
 
         private static MiragemEnemySpawnSpec Mob(
             string id, string species, string pt, string en,
-            MiragemZoneId zone, int level, float x, float z, float patrol, float height)
+            MiragemZoneId zone, float x, float z, float patrol, float height)
         {
             string drop;
             string fb;
@@ -1064,6 +1065,9 @@ namespace PlanetDiscover.Core.MiragemDeVidro
                 drop = $"{MiragemIds.DropInModelsRoot}/Monsters/monster_miragem_void_beetle";
                 fb = "Models/Monsters/monster_void_beetle";
             }
+
+            int level = MapDepthLevelRules.ComputeLinearDepthLevel(
+                x, z, DefaultSpawnX, DefaultSpawnZ, 40f, 920f, 46, 64);
 
             return new MiragemEnemySpawnSpec
             {

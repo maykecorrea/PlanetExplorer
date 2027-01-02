@@ -575,10 +575,10 @@ namespace PlanetDiscover.Core
             _byZip.Clear();
             _byPhase.Clear();
 
-            // 110 — Capitão Abissal da Névoa (Mar de Névoa, Lv 92)
+            // 110 — Capitão Abissal da Névoa (Mar de Névoa, Lv 91)
             Register(
                 id: IdCapitaoNevoa, zipNumber: 110, phase: DriveBossPhaseId.MarDeNevoa,
-                level: 92, isPhaseFinalBoss: false, rig: DriveBossRigArchetype.Biped,
+                level: 91, isPhaseFinalBoss: false, rig: DriveBossRigArchetype.Biped,
                 scaleMeters: 5.0f, maxHp: 72000f, attack: 560f, defense: 235f,
                 aggroRange: 26f, leashRange: 62f, respawnSeconds: DefaultRespawnSeconds,
                 primaryHex: "#38C6D9", secondaryHex: "#204A6E",
@@ -639,10 +639,10 @@ namespace PlanetDiscover.Core
                     StatusEffectType.Immobilize, 2.0f, 3.20f, 28.0f, 28.0f, 2.95f, 0f, true,
                     "#38C6D9", "#204A6E", 2, 0.86f, "ClockRays360"));
 
-            // 111 — Titã Carmesim da Forja (Ferrum-IX, Lv 34)
+            // 111 — Titã Carmesim da Forja (Ferrum-IX, Lv 32)
             Register(
                 id: IdTitaCarmesim, zipNumber: 111, phase: DriveBossPhaseId.FerrumIX,
-                level: 34, isPhaseFinalBoss: false, rig: DriveBossRigArchetype.BipedTail,
+                level: 32, isPhaseFinalBoss: false, rig: DriveBossRigArchetype.BipedTail,
                 scaleMeters: 4.6f, maxHp: 14500f, attack: 140f, defense: 68f,
                 aggroRange: 22f, leashRange: 54f, respawnSeconds: DefaultRespawnSeconds,
                 primaryHex: "#FF5733", secondaryHex: "#A87B28",
@@ -703,10 +703,10 @@ namespace PlanetDiscover.Core
                     StatusEffectType.Burn, 6.0f, 3.00f, 27.0f, 24.0f, 2.85f, 0f, true,
                     "#FF5733", "#A87B28", 2, 0.75f, "SafePocketCircles"));
 
-            // 112 — Comandante da Fenda Sombria (Fenda dos Destroços, Lv 82)
+            // 112 — Comandante da Fenda Sombria (Fenda dos Destroços, Lv 81)
             Register(
                 id: IdComandanteFenda, zipNumber: 112, phase: DriveBossPhaseId.FendaDestrocos,
-                level: 82, isPhaseFinalBoss: false, rig: DriveBossRigArchetype.Biped,
+                level: 81, isPhaseFinalBoss: false, rig: DriveBossRigArchetype.Biped,
                 scaleMeters: 4.8f, maxHp: 52000f, attack: 430f, defense: 185f,
                 aggroRange: 25f, leashRange: 60f, respawnSeconds: DefaultRespawnSeconds,
                 primaryHex: "#22E3FF", secondaryHex: "#1D3557",
@@ -767,10 +767,10 @@ namespace PlanetDiscover.Core
                     StatusEffectType.Disable, 3.0f, 3.10f, 29.0f, 28.0f, 2.95f, 0f, true,
                     "#22E3FF", "#1D3557", 2, 0.84f, "SweepingStraightLines"));
 
-            // 113 — Vanguarda Bicéfala do Eclipse (Eclipse Perpétuo, Lv 88)
+            // 113 — Vanguarda Bicéfala do Eclipse (Eclipse Perpétuo, Lv 86)
             Register(
                 id: IdVanguardaBicefala, zipNumber: 113, phase: DriveBossPhaseId.EclipsePerpetuo,
-                level: 88, isPhaseFinalBoss: false, rig: DriveBossRigArchetype.BipedFourArmTail,
+                level: 86, isPhaseFinalBoss: false, rig: DriveBossRigArchetype.BipedFourArmTail,
                 scaleMeters: 5.2f, maxHp: 64000f, attack: 510f, defense: 215f,
                 aggroRange: 26f, leashRange: 64f, respawnSeconds: DefaultRespawnSeconds,
                 primaryHex: "#F5B841", secondaryHex: "#9B4DFF",
@@ -831,10 +831,10 @@ namespace PlanetDiscover.Core
                     StatusEffectType.Doom, 6.0f, 3.40f, 30.0f, 28.0f, 3.05f, 0f, true,
                     "#F5B841", "#9B4DFF", 2, 0.88f, "ClockRays360"));
 
-            // 114 — Arauto Rúnico de ANU (Coração de ANU, Lv 95)
+            // 114 — Arauto Rúnico de ANU (Coração de ANU, Lv 98)
             Register(
                 id: IdArautoRunico, zipNumber: 114, phase: DriveBossPhaseId.CoracaoAnu,
-                level: 95, isPhaseFinalBoss: false, rig: DriveBossRigArchetype.BipedTail,
+                level: 98, isPhaseFinalBoss: false, rig: DriveBossRigArchetype.BipedTail,
                 scaleMeters: 5.0f, maxHp: 80000f, attack: 605f, defense: 255f,
                 aggroRange: 27f, leashRange: 64f, respawnSeconds: DefaultRespawnSeconds,
                 primaryHex: "#A855F7", secondaryHex: "#C99A3B",
@@ -895,10 +895,10 @@ namespace PlanetDiscover.Core
                     StatusEffectType.Silence, 4.0f, 3.50f, 30.0f, 28.0f, 3.05f, 0f, true,
                     "#A855F7", "#C99A3B", 2, 0.88f, "ClockRays360"));
 
-            // 115 — Senhor Dracônico Áureo (Coração de ANU, Lv 96)
+            // 115 — Senhor Dracônico Áureo (Coração de ANU, Lv 97)
             Register(
                 id: IdSenhorDraconico, zipNumber: 115, phase: DriveBossPhaseId.CoracaoAnu,
-                level: 96, isPhaseFinalBoss: false, rig: DriveBossRigArchetype.BipedTail,
+                level: 97, isPhaseFinalBoss: false, rig: DriveBossRigArchetype.BipedTail,
                 scaleMeters: 5.4f, maxHp: 85000f, attack: 635f, defense: 268f,
                 aggroRange: 27f, leashRange: 66f, respawnSeconds: DefaultRespawnSeconds,
                 primaryHex: "#E0B14A", secondaryHex: "#5B3E8C",
@@ -959,10 +959,10 @@ namespace PlanetDiscover.Core
                     StatusEffectType.Burn, 6.0f, 3.30f, 30.0f, 28.0f, 3.15f, 0f, true,
                     "#E0B14A", "#5B3E8C", 2, 0.90f, "SweepingStraightLines"));
 
-            // 116 — Lobo Astral do Eclipse (Eclipse Perpétuo, Lv 85)
+            // 116 — Lobo Astral do Eclipse (Eclipse Perpétuo, Lv 86)
             Register(
                 id: IdLoboAstral, zipNumber: 116, phase: DriveBossPhaseId.EclipsePerpetuo,
-                level: 85, isPhaseFinalBoss: false, rig: DriveBossRigArchetype.Quadruped,
+                level: 86, isPhaseFinalBoss: false, rig: DriveBossRigArchetype.Quadruped,
                 scaleMeters: 3.6f, maxHp: 56000f, attack: 465f, defense: 195f,
                 aggroRange: 28f, leashRange: 66f, respawnSeconds: DefaultRespawnSeconds,
                 primaryHex: "#6366F1", secondaryHex: "#C59B43",
@@ -1087,10 +1087,10 @@ namespace PlanetDiscover.Core
                     StatusEffectType.Petrify, 3.0f, 3.20f, 30.0f, 28.0f, 2.90f, 0f, true,
                     "#9F5BFF", "#4A3F6B", 2, 0.80f, "ExpandingShockRings"));
 
-            // 118 — Soberano Fraturado Malakor (Coração de ANU, Lv 100, Boss Final)
+            // 118 — Soberano Fraturado Malakor (Coração de ANU, Lv 98)
             Register(
                 id: IdArquitetoSoberano, zipNumber: 118, phase: DriveBossPhaseId.CoracaoAnu,
-                level: 100, isPhaseFinalBoss: true, rig: DriveBossRigArchetype.BipedFourArmRobed,
+                level: 98, isPhaseFinalBoss: false, rig: DriveBossRigArchetype.BipedFourArmRobed,
                 scaleMeters: 6.0f, maxHp: 128000f, attack: 760f, defense: 320f,
                 aggroRange: 30f, leashRange: 72f, respawnSeconds: DefaultRespawnSeconds,
                 primaryHex: "#F4CE6A", secondaryHex: "#8B5CF6",
@@ -1151,10 +1151,10 @@ namespace PlanetDiscover.Core
                     StatusEffectType.Doom, 7.0f, 4.00f, 34.0f, 32.0f, 3.40f, 0f, true,
                     "#F4CE6A", "#8B5CF6", 2, 0.95f, "MultiBeatSequence"));
 
-            // 119 — Titã Fraturado de ANU (Coração de ANU, Lv 98)
+            // 119 — Titã Fraturado de ANU (Coração de ANU, Lv 97)
             Register(
                 id: IdTitaFraturado, zipNumber: 119, phase: DriveBossPhaseId.CoracaoAnu,
-                level: 98, isPhaseFinalBoss: false, rig: DriveBossRigArchetype.BipedTail,
+                level: 97, isPhaseFinalBoss: false, rig: DriveBossRigArchetype.BipedTail,
                 scaleMeters: 5.8f, maxHp: 94000f, attack: 680f, defense: 285f,
                 aggroRange: 27f, leashRange: 66f, respawnSeconds: DefaultRespawnSeconds,
                 primaryHex: "#C89232", secondaryHex: "#6E44A8",
@@ -1215,10 +1215,10 @@ namespace PlanetDiscover.Core
                     StatusEffectType.Disable, 3.0f, 3.40f, 31.0f, 28.0f, 3.20f, 0f, true,
                     "#C89232", "#6E44A8", 2, 0.92f, "ExpandingShockRings"));
 
-            // 120 — Oráculo Psíquico de Opala (Miragem de Vidro, Lv 68)
+            // 120 — Oráculo Psíquico de Opala (Miragem de Vidro, Lv 66)
             Register(
                 id: IdOraculoOpala, zipNumber: 120, phase: DriveBossPhaseId.MiragemDeVidro,
-                level: 68, isPhaseFinalBoss: false, rig: DriveBossRigArchetype.BipedTail,
+                level: 66, isPhaseFinalBoss: false, rig: DriveBossRigArchetype.BipedTail,
                 scaleMeters: 4.9f, maxHp: 37500f, attack: 315f, defense: 138f,
                 aggroRange: 25f, leashRange: 58f, respawnSeconds: DefaultRespawnSeconds,
                 primaryHex: "#C084FC", secondaryHex: "#E5D0B1",
@@ -1279,10 +1279,10 @@ namespace PlanetDiscover.Core
                     StatusEffectType.Sleep, 3.5f, 3.30f, 29.0f, 28.0f, 2.95f, 0f, true,
                     "#C084FC", "#E5D0B1", 2, 0.82f, "SafePocketCircles"));
 
-            // 121 — Guardião Real do Tempo (Nó-Zero, Lv 44)
+            // 121 — Guardião Real do Tempo (Nó-Zero, Lv 42)
             Register(
                 id: IdGuardiaoAureo, zipNumber: 121, phase: DriveBossPhaseId.NoZero,
-                level: 44, isPhaseFinalBoss: false, rig: DriveBossRigArchetype.BipedTail,
+                level: 42, isPhaseFinalBoss: false, rig: DriveBossRigArchetype.BipedTail,
                 scaleMeters: 4.8f, maxHp: 21000f, attack: 185f, defense: 86f,
                 aggroRange: 23f, leashRange: 56f, respawnSeconds: DefaultRespawnSeconds,
                 primaryHex: "#D4AF37", secondaryHex: "#7C3AED",

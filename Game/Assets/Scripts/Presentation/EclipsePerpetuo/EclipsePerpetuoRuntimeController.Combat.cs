@@ -114,7 +114,7 @@ namespace PlanetDiscover.Presentation.EclipsePerpetuo
             string IWorldCombatTarget.SpawnId => BossId;
             string IWorldCombatTarget.SpeciesId => BossId;
             string IWorldCombatTarget.DisplayName => Def != null ? Def.GetName(Owner != null && Owner.IsEnglish) : BossId;
-            int IWorldCombatTarget.Level => Def != null ? Def.Level : 88;
+            int IWorldCombatTarget.Level => Def != null ? Def.Level : 86;
             bool IWorldCombatTarget.IsMiniBoss => false;
             bool IWorldCombatTarget.IsFinalBoss => Def != null && Def.IsPhaseFinalBoss;
             bool IWorldCombatTarget.IsBoss => true;
@@ -176,7 +176,10 @@ namespace PlanetDiscover.Presentation.EclipsePerpetuo
             string IWorldCombatTarget.SpawnId => MonsterId;
             string IWorldCombatTarget.SpeciesId => MonsterId;
             string IWorldCombatTarget.DisplayName => Def != null ? Def.GetName(Owner != null && Owner.IsEnglish) : MonsterId;
-            int IWorldCombatTarget.Level => Def != null ? Def.Level : 85;
+            int IWorldCombatTarget.Level =>
+                Owner != null && Owner._driveMonsterDirector != null && Owner._driveMonsterDirector.TryGetMonsterLevel(MonsterId, out int dLv)
+                    ? dLv
+                    : (Def != null ? Def.Level : 85);
             bool IWorldCombatTarget.IsMiniBoss => false;
             bool IWorldCombatTarget.IsFinalBoss => false;
             bool IWorldCombatTarget.IsBoss => false;
@@ -627,7 +630,7 @@ namespace PlanetDiscover.Presentation.EclipsePerpetuo
                     DisplayNameEn = isEliteWave ? "Elite Penumbra Guardian"
                         : (isBrutal ? "Eclipse Horde Vanguard" : "Polarity Sentinel"),
                     Zone = EclipsePerpetuoZoneId.Zone08b_AlaSolar,
-                    Level = isEliteWave ? 88 : (isBrutal ? 87 : 85),
+                    Level = isEliteWave ? (i == 0 ? 87 : 86) : (isBrutal ? 86 : 85),
                     IsMiniBoss = isEliteWave && i == 0,
                     IsDilemmaWave = true,
                     IsHordeReinforcement = isBrutal || isEliteWave,

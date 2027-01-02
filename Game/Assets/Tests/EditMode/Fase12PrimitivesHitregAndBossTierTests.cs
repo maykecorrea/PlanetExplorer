@@ -160,7 +160,7 @@ namespace PlanetDiscover.Tests.EditMode
                 (BossEncounterCatalog.IdVaelMoraTree, 39000, 78000, 20),
                 (BossEncounterCatalog.IdVaelMoraGlob, 67500, 135000, 25),
                 (BossEncounterCatalog.IdVaelMoraSerpent, 81000, 162000, 22),
-                (BossEncounterCatalog.IdVaelMoraVael, 39000, 105000, 19)
+                (BossEncounterCatalog.IdVaelMoraVael, 39000, 105000, 26)
             };
 
             for (int i = 0; i < expected.Length; i++)
@@ -250,7 +250,7 @@ namespace PlanetDiscover.Tests.EditMode
             Assert.AreEqual(20, BossEncounterCatalog.GetStats("vm_boss_tree", BossEncounterTier.Encounter1x).Level);
             Assert.AreEqual(22, BossEncounterCatalog.GetStats("boss_serpente_tres_cabecas", BossEncounterTier.Encounter1x).Level);
             Assert.AreEqual(25, BossEncounterCatalog.GetStats("boss_rei_glob", BossEncounterTier.Encounter1x).Level);
-            Assert.AreEqual(19, BossEncounterCatalog.GetStats("boss_guardiao_cristal", BossEncounterTier.Encounter1x).Level);
+            Assert.AreEqual(26, BossEncounterCatalog.GetStats("boss_guardiao_cristal", BossEncounterTier.Encounter1x).Level);
         }
 
         [Test]

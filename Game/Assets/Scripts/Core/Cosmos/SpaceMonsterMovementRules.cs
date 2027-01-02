@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using PlanetDiscover.Core.Combat;
 
 namespace PlanetDiscover.Core.Cosmos
 {
@@ -235,9 +236,8 @@ namespace PlanetDiscover.Core.Cosmos
                     if (forward.SqrMagnitude < 0.0001f) forward = CosmicVec3.Forward;
                     if ((globalIndex & 1) == 1) forward = forward * -1f;
 
-                    int lvSpan = Math.Max(0, def.MaxLevel - def.MinLevel);
-                    int level = def.MinLevel + (lvSpan > 0 ? (int)(Next01(ref rng) * (lvSpan + 0.999f)) : 0);
-                    if (level > def.MaxLevel) level = def.MaxLevel;
+                    float rHoriz = (float)Math.Sqrt(chosen.X * chosen.X + chosen.Z * chosen.Z);
+                    int level = MapDepthLevelRules.ComputeLinearDepthLevel(rHoriz, minR, maxR, def.MinLevel, def.MaxLevel);
 
                     placedPositions.Add(chosen);
                     placedSepRadii.Add(def.SeparationRadiusMeters);

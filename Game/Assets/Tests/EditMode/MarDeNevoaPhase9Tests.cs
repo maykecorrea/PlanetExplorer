@@ -130,6 +130,36 @@ namespace PlanetDiscover.Tests.EditMode
             Assert.AreEqual(MarDeNevoaIds.DreadnoughtCaptainBossId, boss.SpeciesId);
             Assert.AreEqual(92, boss.Level);
 
+            var orderedRegulars = spawns
+                .Where(e => !e.IsMiniBoss && !e.IsFinalBoss && !e.IsHordeReinforcement)
+                .OrderBy(e => Vector2.Distance(new Vector2(e.PosX, e.PosZ), new Vector2(MarDeNevoaWorldData.DefaultSpawnX, MarDeNevoaWorldData.DefaultSpawnZ)))
+                .ToList();
+            Assert.IsNotEmpty(orderedRegulars);
+            for (int i = 1; i < orderedRegulars.Count; i++)
+            {
+                Assert.GreaterOrEqual(orderedRegulars[i].Level, orderedRegulars[i - 1].Level,
+                    $"Inversao de nivel por profundidade no Mar de Nevoa: {orderedRegulars[i - 1].SpawnId} (Lv.{orderedRegulars[i - 1].Level}) > {orderedRegulars[i].SpawnId} (Lv.{orderedRegulars[i].Level}).");
+            }
+
+            var mini23 = spawns.Single(e => e.SpawnId == "nevoa_mob_23");
+            var mini19 = spawns.Single(e => e.SpawnId == "nevoa_mob_19");
+            Assert.AreEqual(90, mini23.Level);
+            Assert.AreEqual(91, mini19.Level);
+            Assert.LessOrEqual(orderedRegulars.Max(e => e.Level), mini23.Level);
+            Assert.Less(mini23.Level, mini19.Level, "Sub-chefe mais raso (nevoa_mob_23) deve ficar abaixo do mais profundo (nevoa_mob_19).");
+            Assert.Less(mini19.Level, boss.Level, "Sub-chefes devem ficar estritamente abaixo do Boss final.");
+
+            var orderedHabitats = MarDeNevoaWorldData.GetPlanetaryHabitats()
+                .OrderBy(h => Vector2.Distance(new Vector2(h.CenterX, h.CenterZ), new Vector2(MarDeNevoaWorldData.DefaultSpawnX, MarDeNevoaWorldData.DefaultSpawnZ)))
+                .ToList();
+            for (int i = 1; i < orderedHabitats.Count; i++)
+            {
+                Assert.GreaterOrEqual(orderedHabitats[i].MinLevel, orderedHabitats[i - 1].MinLevel,
+                    $"Inversao de MinLevel de habitat no Mar de Nevoa: {orderedHabitats[i - 1].Id} > {orderedHabitats[i].Id}.");
+                Assert.GreaterOrEqual(orderedHabitats[i].MaxLevel, orderedHabitats[i - 1].MaxLevel,
+                    $"Inversao de MaxLevel de habitat no Mar de Nevoa: {orderedHabitats[i - 1].Id} > {orderedHabitats[i].Id}.");
+            }
+
             var host = new GameObject("TestMarDeNevoaSlotsHost");
             try
             {

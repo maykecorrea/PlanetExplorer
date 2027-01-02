@@ -11,8 +11,8 @@ namespace PlanetDiscover.Core.VaelMora
     /// </summary>
     public static class VaelMoraCombatRules
     {
-        /// <summary>Nível de referência do herói nesta fase quando não há sessão (mobs Lv.13–18; guardiões Lv.19–25 conforme MapDepthLevelRules).</summary>
-        public const int DefaultHeroLevel = 18;
+        /// <summary>Nível de referência do herói nesta fase quando não há sessão (mobs Lv.17–22; guardiões Lv.20–26 conforme MapDepthLevelRules).</summary>
+        public const int DefaultHeroLevel = 21;
         /// <summary>Referências do catálogo de papéis (média dos mobs comuns) — 1,0× = inimigo padrão da curva.</summary>
         public const float RoleRefHp = 420f, RoleRefAtk = 36f, RoleRefDef = 16f;
         /// <summary>Golpe pesado (G) = potência 1,8× e quebra de postura; skills com Power ≥ 1,5 também contam como pesadas.</summary>
@@ -67,7 +67,7 @@ namespace PlanetDiscover.Core.VaelMora
         public const int TreeLevel = MapDepthLevelRules.Phase2ForestLevel;
         public const int SerpentLevel = MapDepthLevelRules.Phase2SerpentLevel;
         public const int SlimeLevel = MapDepthLevelRules.Phase2GlobCavernLevel;
-        public const int CrystalGuardianLevel = 19;
+        public const int CrystalGuardianLevel = MapDepthLevelRules.Phase2VaelLevel;
         public static int TreeDef => GuardianDef(TreeLevel, 1.1f);
         public static int SerpentHeadDef => GuardianDef(SerpentLevel, 1.0f);
         public static int SlimeDef => GuardianDef(SlimeLevel, 0.8f);

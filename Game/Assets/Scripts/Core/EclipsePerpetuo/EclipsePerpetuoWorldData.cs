@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using PlanetDiscover.Core.Combat;
 using PlanetDiscover.Core.World;
 
 namespace PlanetDiscover.Core.EclipsePerpetuo
@@ -169,7 +170,7 @@ namespace PlanetDiscover.Core.EclipsePerpetuo
                     SubtitlePt = "Terraco dourado ao sudoeste do portao",
                     SubtitleEn = "Golden marble terrace southwest of the gate",
                     CenterX = -240f, CenterZ = -260f, RadiusX = 135f, RadiusZ = 112f, PrimaryElevationY = 1.0f,
-                    MinLevel = 83, MaxLevel = 84,
+                    MinLevel = 83, MaxLevel = 85,
                     EnvironmentEffect = HabitatEnvironmentEffect.SolarHeatPolarity,
                     FogTintRgb = new HabitatRgb(0.24f, 0.16f, 0.10f),
                     GroundTintRgb = new HabitatRgb(0.76f, 0.62f, 0.36f),
@@ -202,7 +203,7 @@ namespace PlanetDiscover.Core.EclipsePerpetuo
                     SubtitlePt = "Mirante sagrado onde a vigilia permanece",
                     SubtitleEn = "Sacred terrace guarded by Sister Orla",
                     CenterX = -225f, CenterZ = 250f, RadiusX = 132f, RadiusZ = 108f, PrimaryElevationY = 3.4f,
-                    MinLevel = 85, MaxLevel = 87,
+                    MinLevel = 85, MaxLevel = 86,
                     EnvironmentEffect = HabitatEnvironmentEffect.SolarHeatPolarity,
                     FogTintRgb = new HabitatRgb(0.25f, 0.17f, 0.14f),
                     GroundTintRgb = new HabitatRgb(0.78f, 0.66f, 0.44f),
@@ -234,7 +235,7 @@ namespace PlanetDiscover.Core.EclipsePerpetuo
                     SubtitlePt = "Bosques congelados de basalto e sombra",
                     SubtitleEn = "Frozen basalt groves of perpetual dusk",
                     CenterX = 240f, CenterZ = -250f, RadiusX = 135f, RadiusZ = 112f, PrimaryElevationY = 1.4f,
-                    MinLevel = 84, MaxLevel = 86,
+                    MinLevel = 83, MaxLevel = 85,
                     EnvironmentEffect = HabitatEnvironmentEffect.UmbralChillPolarity,
                     FogTintRgb = new HabitatRgb(0.08f, 0.06f, 0.18f),
                     GroundTintRgb = new HabitatRgb(0.18f, 0.16f, 0.30f),
@@ -250,7 +251,7 @@ namespace PlanetDiscover.Core.EclipsePerpetuo
                     SubtitlePt = "Ala abissal e ancora sombria de Noxian",
                     SubtitleEn = "Abyssal wing holding Noxian's shadow anchor",
                     CenterX = 335f, CenterZ = 25f, RadiusX = 122f, RadiusZ = 152f, PrimaryElevationY = 2.6f,
-                    MinLevel = 85, MaxLevel = 87,
+                    MinLevel = 84, MaxLevel = 86,
                     EnvironmentEffect = HabitatEnvironmentEffect.UmbralChillPolarity,
                     FogTintRgb = new HabitatRgb(0.06f, 0.04f, 0.16f),
                     GroundTintRgb = new HabitatRgb(0.14f, 0.12f, 0.28f),
@@ -945,36 +946,36 @@ namespace PlanetDiscover.Core.EclipsePerpetuo
             const string mPal = "Models/Monsters/monster_abyssal_paladin";
             const string mHound = "Models/Monsters/monster_obsidian_hound";
 
-            return new List<EclipsePerpetuoEnemySpawnSpec>(26)
+            var list = new List<EclipsePerpetuoEnemySpawnSpec>(26)
             {
                 // --- Portao Sul & Crista da Penumbra (S -> Centro, 6 mobs, Lv. 83-85) ---
                 new EclipsePerpetuoEnemySpawnSpec { SpawnId = "eclipse_mob_01", SpeciesId = HollowKnightSpeciesId, DisplayNamePt = "Cavaleiro Oco do Crepusculo", DisplayNameEn = "Twilight Hollow Knight", Zone = EclipsePerpetuoZoneId.Zone08a_EscadariaCrepusculo, Level = 83, PosX = -18f, PosZ = -312f, PatrolRadius = 8f, DropInModelPath = "Models/EclipsePerpetuo/Monsters/monster_eclipse_hollow_knight", FallbackModelPath = mKnight, VisualHeightMeters = 2.3f },
                 new EclipsePerpetuoEnemySpawnSpec { SpawnId = "eclipse_mob_02", SpeciesId = UmbralInquisitorSpeciesId, DisplayNamePt = "Inquisidor da Penumbra", DisplayNameEn = "Penumbra Inquisitor", Zone = EclipsePerpetuoZoneId.Zone08a_EscadariaCrepusculo, Level = 83, PosX = -42f, PosZ = -238f, PatrolRadius = 8f, DropInModelPath = "Models/EclipsePerpetuo/Monsters/monster_shadow_inquisitor", FallbackModelPath = mInq, VisualHeightMeters = 2.25f },
                 new EclipsePerpetuoEnemySpawnSpec { SpawnId = "eclipse_mob_03", SpeciesId = HollowKnightSpeciesId, DisplayNamePt = "Sentinela de Marmore Negro", DisplayNameEn = "Black Marble Sentinel", Zone = EclipsePerpetuoZoneId.Zone08a_EscadariaCrepusculo, Level = 84, PosX = -68f, PosZ = -142f, PatrolRadius = 8f, DropInModelPath = "Models/EclipsePerpetuo/Monsters/monster_abyssal_paladin", FallbackModelPath = mPal, VisualHeightMeters = 2.4f },
-                new EclipsePerpetuoEnemySpawnSpec { SpawnId = "eclipse_mob_04", SpeciesId = UmbralInquisitorSpeciesId, DisplayNamePt = "Acolito do Eclipse", DisplayNameEn = "Eclipse Acolyte", Zone = EclipsePerpetuoZoneId.Zone08a_EscadariaCrepusculo, Level = 85, PosX = -32f, PosZ = -48f, PatrolRadius = 9f, DropInModelPath = "Models/EclipsePerpetuo/Monsters/monster_shadow_inquisitor", FallbackModelPath = mInq, VisualHeightMeters = 2.2f },
+                new EclipsePerpetuoEnemySpawnSpec { SpawnId = "eclipse_mob_04", SpeciesId = UmbralInquisitorSpeciesId, DisplayNamePt = "Acolito do Eclipse", DisplayNameEn = "Eclipse Acolyte", Zone = EclipsePerpetuoZoneId.Zone08a_EscadariaCrepusculo, Level = 84, PosX = -32f, PosZ = -48f, PatrolRadius = 9f, DropInModelPath = "Models/EclipsePerpetuo/Monsters/monster_shadow_inquisitor", FallbackModelPath = mInq, VisualHeightMeters = 2.2f },
                 new EclipsePerpetuoEnemySpawnSpec { SpawnId = "eclipse_mob_05", SpeciesId = SolarSentinelSpeciesId, DisplayNamePt = "Cao de Obsidiana Solar", DisplayNameEn = "Solar Obsidian Hound", Zone = EclipsePerpetuoZoneId.Zone08a_EscadariaCrepusculo, Level = 85, PosX = 36f, PosZ = 38f, PatrolRadius = 9f, DropInModelPath = "Models/EclipsePerpetuo/Monsters/monster_obsidian_hound", FallbackModelPath = mHound, VisualHeightMeters = 1.95f },
                 new EclipsePerpetuoEnemySpawnSpec { SpawnId = "eclipse_mob_06", SpeciesId = HollowKnightSpeciesId, DisplayNamePt = "Guarda da Crista Norte", DisplayNameEn = "North Ridge Warden", Zone = EclipsePerpetuoZoneId.Zone08a_EscadariaCrepusculo, Level = 85, PosX = 62f, PosZ = 148f, PatrolRadius = 8f, DropInModelPath = "Models/EclipsePerpetuo/Monsters/monster_eclipse_hollow_knight", FallbackModelPath = mKnight, VisualHeightMeters = 2.35f },
 
-                // --- Acropole de Marmore Solar (SO -> Oeste, 5 mobs, Lv. 84-86) ---
+                // --- Acropole de Marmore Solar (SO -> Oeste, 5 mobs, Lv. 84-85) ---
                 new EclipsePerpetuoEnemySpawnSpec { SpawnId = "eclipse_mob_07", SpeciesId = SolarSentinelSpeciesId, DisplayNamePt = "Sentinela da Aurora", DisplayNameEn = "Dawn Sentinel", Zone = EclipsePerpetuoZoneId.Zone08b_AlaSolar, Level = 84, PosX = -212f, PosZ = -268f, PatrolRadius = 9f, DropInModelPath = "Models/EclipsePerpetuo/Monsters/monster_eclipse_hollow_knight", FallbackModelPath = mKnight, VisualHeightMeters = 2.3f },
-                new EclipsePerpetuoEnemySpawnSpec { SpawnId = "eclipse_mob_08", SpeciesId = SolarSentinelSpeciesId, DisplayNamePt = "Cao Solar de Marmore", DisplayNameEn = "Solar Marble Hound", Zone = EclipsePerpetuoZoneId.Zone08b_AlaSolar, Level = 85, PosX = -278f, PosZ = -196f, PatrolRadius = 9f, DropInModelPath = "Models/EclipsePerpetuo/Monsters/monster_obsidian_hound", FallbackModelPath = mHound, VisualHeightMeters = 2.0f },
+                new EclipsePerpetuoEnemySpawnSpec { SpawnId = "eclipse_mob_08", SpeciesId = SolarSentinelSpeciesId, DisplayNamePt = "Cao Solar de Marmore", DisplayNameEn = "Solar Marble Hound", Zone = EclipsePerpetuoZoneId.Zone08b_AlaSolar, Level = 84, PosX = -278f, PosZ = -196f, PatrolRadius = 9f, DropInModelPath = "Models/EclipsePerpetuo/Monsters/monster_obsidian_hound", FallbackModelPath = mHound, VisualHeightMeters = 2.0f },
                 new EclipsePerpetuoEnemySpawnSpec { SpawnId = "eclipse_mob_12", SpeciesId = SolarSentinelSpeciesId, DisplayNamePt = "Guardiao Solar Cego", DisplayNameEn = "Blinded Solar Guardian", Zone = EclipsePerpetuoZoneId.Zone08b_AlaSolar, Level = 85, PosX = -318f, PosZ = -58f, PatrolRadius = 9f, DropInModelPath = "Models/EclipsePerpetuo/Monsters/monster_eclipse_hollow_knight", FallbackModelPath = mKnight, VisualHeightMeters = 2.35f },
-                new EclipsePerpetuoEnemySpawnSpec { SpawnId = "eclipse_mob_13", SpeciesId = SolarSentinelSpeciesId, DisplayNamePt = "Paladino da Luz Excessiva", DisplayNameEn = "Excess-Light Paladin", Zone = EclipsePerpetuoZoneId.Zone08b_AlaSolar, Level = 86, PosX = -346f, PosZ = 62f, PatrolRadius = 9f, DropInModelPath = "Models/EclipsePerpetuo/Monsters/monster_abyssal_paladin", FallbackModelPath = mPal, VisualHeightMeters = 2.5f },
-                new EclipsePerpetuoEnemySpawnSpec { SpawnId = "eclipse_mob_14", SpeciesId = SolarSentinelSpeciesId, DisplayNamePt = "Arauto Incandescente", DisplayNameEn = "Incandescent Herald", Zone = EclipsePerpetuoZoneId.Zone08b_AlaSolar, Level = 86, PosX = -202f, PosZ = 8f, PatrolRadius = 8f, DropInModelPath = "Models/EclipsePerpetuo/Monsters/monster_shadow_inquisitor", FallbackModelPath = mInq, VisualHeightMeters = 2.25f },
+                new EclipsePerpetuoEnemySpawnSpec { SpawnId = "eclipse_mob_13", SpeciesId = SolarSentinelSpeciesId, DisplayNamePt = "Paladino da Luz Excessiva", DisplayNameEn = "Excess-Light Paladin", Zone = EclipsePerpetuoZoneId.Zone08b_AlaSolar, Level = 85, PosX = -346f, PosZ = 62f, PatrolRadius = 9f, DropInModelPath = "Models/EclipsePerpetuo/Monsters/monster_abyssal_paladin", FallbackModelPath = mPal, VisualHeightMeters = 2.5f },
+                new EclipsePerpetuoEnemySpawnSpec { SpawnId = "eclipse_mob_14", SpeciesId = SolarSentinelSpeciesId, DisplayNamePt = "Arauto Incandescente", DisplayNameEn = "Incandescent Herald", Zone = EclipsePerpetuoZoneId.Zone08b_AlaSolar, Level = 85, PosX = -202f, PosZ = 8f, PatrolRadius = 8f, DropInModelPath = "Models/EclipsePerpetuo/Monsters/monster_shadow_inquisitor", FallbackModelPath = mInq, VisualHeightMeters = 2.25f },
 
-                // --- Jardins Solares da Irma Orla (NO, 3 mobs, Lv. 85-86) ---
+                // --- Jardins Solares da Irma Orla (NO, 3 mobs, Lv. 86) ---
                 new EclipsePerpetuoEnemySpawnSpec { SpawnId = "eclipse_mob_15", SpeciesId = SolarSentinelSpeciesId, DisplayNamePt = "Vigia dos Jardins Solares", DisplayNameEn = "Solar Gardens Watchman", Zone = EclipsePerpetuoZoneId.Zone08b_AlaSolar, Level = 86, PosX = -266f, PosZ = 198f, PatrolRadius = 8f, DropInModelPath = "Models/EclipsePerpetuo/Monsters/monster_eclipse_hollow_knight", FallbackModelPath = mKnight, VisualHeightMeters = 2.35f },
                 new EclipsePerpetuoEnemySpawnSpec { SpawnId = "eclipse_mob_16", SpeciesId = HollowKnightSpeciesId, DisplayNamePt = "Cavaleiro do Mirante Dourado", DisplayNameEn = "Golden Overlook Knight", Zone = EclipsePerpetuoZoneId.Zone08b_AlaSolar, Level = 86, PosX = -196f, PosZ = 248f, PatrolRadius = 8f, DropInModelPath = "Models/EclipsePerpetuo/Monsters/monster_abyssal_paladin", FallbackModelPath = mPal, VisualHeightMeters = 2.4f },
                 new EclipsePerpetuoEnemySpawnSpec { SpawnId = "eclipse_mob_17", SpeciesId = UmbralInquisitorSpeciesId, DisplayNamePt = "Espreitador da Ponte NO", DisplayNameEn = "NW Bridge Stalker", Zone = EclipsePerpetuoZoneId.Zone08b_AlaSolar, Level = 86, PosX = -126f, PosZ = 254f, PatrolRadius = 8f, DropInModelPath = "Models/EclipsePerpetuo/Monsters/monster_shadow_inquisitor", FallbackModelPath = mInq, VisualHeightMeters = 2.25f },
 
                 // --- Bosques Petrificados SE & Catacumbas Leste (7 mobs + 1 Mini-Boss, Lv. 84-87) ---
                 new EclipsePerpetuoEnemySpawnSpec { SpawnId = "eclipse_mob_18", SpeciesId = UmbralInquisitorSpeciesId, DisplayNamePt = "Sombra do Bosque Gelado", DisplayNameEn = "Frozen Grove Shade", Zone = EclipsePerpetuoZoneId.Zone08c_AlaAbissal, Level = 84, PosX = 204f, PosZ = -268f, PatrolRadius = 9f, DropInModelPath = "Models/EclipsePerpetuo/Monsters/monster_shadow_inquisitor", FallbackModelPath = mInq, VisualHeightMeters = 2.25f },
-                new EclipsePerpetuoEnemySpawnSpec { SpawnId = "eclipse_mob_19", SpeciesId = HollowKnightSpeciesId, DisplayNamePt = "Cao das Catacumbas", DisplayNameEn = "Catacomb Hound", Zone = EclipsePerpetuoZoneId.Zone08c_AlaAbissal, Level = 85, PosX = 282f, PosZ = -224f, PatrolRadius = 9f, DropInModelPath = "Models/EclipsePerpetuo/Monsters/monster_obsidian_hound", FallbackModelPath = mHound, VisualHeightMeters = 2.0f },
-                new EclipsePerpetuoEnemySpawnSpec { SpawnId = "eclipse_mob_20", SpeciesId = UmbralInquisitorSpeciesId, DisplayNamePt = "Inquisidor do Abismo", DisplayNameEn = "Abyssal Inquisitor", Zone = EclipsePerpetuoZoneId.Zone08c_AlaAbissal, Level = 86, PosX = 312f, PosZ = -68f, PatrolRadius = 9f, DropInModelPath = "Models/EclipsePerpetuo/Monsters/monster_shadow_inquisitor", FallbackModelPath = mInq, VisualHeightMeters = 2.3f },
-                new EclipsePerpetuoEnemySpawnSpec { SpawnId = "eclipse_mob_21", SpeciesId = HollowKnightSpeciesId, DisplayNamePt = "Guarda de Obsidiana Congelada", DisplayNameEn = "Frozen Obsidian Guard", Zone = EclipsePerpetuoZoneId.Zone08c_AlaAbissal, Level = 86, PosX = 342f, PosZ = -26f, PatrolRadius = 9f, DropInModelPath = "Models/EclipsePerpetuo/Monsters/monster_eclipse_hollow_knight", FallbackModelPath = mKnight, VisualHeightMeters = 2.35f },
-                new EclipsePerpetuoEnemySpawnSpec { SpawnId = "eclipse_mob_22", SpeciesId = UmbralInquisitorSpeciesId, DisplayNamePt = "Sentinela da Ancora Sombria", DisplayNameEn = "Shadow Anchor Sentinel", Zone = EclipsePerpetuoZoneId.Zone08c_AlaAbissal, Level = 86, PosX = 204f, PosZ = 10f, PatrolRadius = 8f, DropInModelPath = "Models/EclipsePerpetuo/Monsters/monster_shadow_inquisitor", FallbackModelPath = mInq, VisualHeightMeters = 2.3f },
-                new EclipsePerpetuoEnemySpawnSpec { SpawnId = "eclipse_mob_23", SpeciesId = HollowKnightSpeciesId, DisplayNamePt = "Paladino da Noite Eterna", DisplayNameEn = "Eternal Night Paladin", Zone = EclipsePerpetuoZoneId.Zone08c_AlaAbissal, Level = 87, PosX = 266f, PosZ = 148f, PatrolRadius = 8f, DropInModelPath = "Models/EclipsePerpetuo/Monsters/monster_abyssal_paladin", FallbackModelPath = mPal, VisualHeightMeters = 2.45f },
-                new EclipsePerpetuoEnemySpawnSpec { SpawnId = "eclipse_mob_24", SpeciesId = UmbralInquisitorSpeciesId, DisplayNamePt = "Vigia da Ponte NE", DisplayNameEn = "NE Bridge Watcher", Zone = EclipsePerpetuoZoneId.Zone08c_AlaAbissal, Level = 87, PosX = 152f, PosZ = 232f, PatrolRadius = 8f, DropInModelPath = "Models/EclipsePerpetuo/Monsters/monster_shadow_inquisitor", FallbackModelPath = mInq, VisualHeightMeters = 2.35f },
+                new EclipsePerpetuoEnemySpawnSpec { SpawnId = "eclipse_mob_19", SpeciesId = HollowKnightSpeciesId, DisplayNamePt = "Cao das Catacumbas", DisplayNameEn = "Catacomb Hound", Zone = EclipsePerpetuoZoneId.Zone08c_AlaAbissal, Level = 84, PosX = 282f, PosZ = -224f, PatrolRadius = 9f, DropInModelPath = "Models/EclipsePerpetuo/Monsters/monster_obsidian_hound", FallbackModelPath = mHound, VisualHeightMeters = 2.0f },
+                new EclipsePerpetuoEnemySpawnSpec { SpawnId = "eclipse_mob_20", SpeciesId = UmbralInquisitorSpeciesId, DisplayNamePt = "Inquisidor do Abismo", DisplayNameEn = "Abyssal Inquisitor", Zone = EclipsePerpetuoZoneId.Zone08c_AlaAbissal, Level = 85, PosX = 312f, PosZ = -68f, PatrolRadius = 9f, DropInModelPath = "Models/EclipsePerpetuo/Monsters/monster_shadow_inquisitor", FallbackModelPath = mInq, VisualHeightMeters = 2.3f },
+                new EclipsePerpetuoEnemySpawnSpec { SpawnId = "eclipse_mob_21", SpeciesId = HollowKnightSpeciesId, DisplayNamePt = "Guarda de Obsidiana Congelada", DisplayNameEn = "Frozen Obsidian Guard", Zone = EclipsePerpetuoZoneId.Zone08c_AlaAbissal, Level = 85, PosX = 342f, PosZ = -26f, PatrolRadius = 9f, DropInModelPath = "Models/EclipsePerpetuo/Monsters/monster_eclipse_hollow_knight", FallbackModelPath = mKnight, VisualHeightMeters = 2.35f },
+                new EclipsePerpetuoEnemySpawnSpec { SpawnId = "eclipse_mob_22", SpeciesId = UmbralInquisitorSpeciesId, DisplayNamePt = "Sentinela da Ancora Sombria", DisplayNameEn = "Shadow Anchor Sentinel", Zone = EclipsePerpetuoZoneId.Zone08c_AlaAbissal, Level = 85, PosX = 204f, PosZ = 10f, PatrolRadius = 8f, DropInModelPath = "Models/EclipsePerpetuo/Monsters/monster_shadow_inquisitor", FallbackModelPath = mInq, VisualHeightMeters = 2.3f },
+                new EclipsePerpetuoEnemySpawnSpec { SpawnId = "eclipse_mob_23", SpeciesId = HollowKnightSpeciesId, DisplayNamePt = "Paladino da Noite Eterna", DisplayNameEn = "Eternal Night Paladin", Zone = EclipsePerpetuoZoneId.Zone08c_AlaAbissal, Level = 86, PosX = 266f, PosZ = 148f, PatrolRadius = 8f, DropInModelPath = "Models/EclipsePerpetuo/Monsters/monster_abyssal_paladin", FallbackModelPath = mPal, VisualHeightMeters = 2.45f },
+                new EclipsePerpetuoEnemySpawnSpec { SpawnId = "eclipse_mob_24", SpeciesId = UmbralInquisitorSpeciesId, DisplayNamePt = "Vigia da Ponte NE", DisplayNameEn = "NE Bridge Watcher", Zone = EclipsePerpetuoZoneId.Zone08c_AlaAbissal, Level = 86, PosX = 152f, PosZ = 232f, PatrolRadius = 8f, DropInModelPath = "Models/EclipsePerpetuo/Monsters/monster_shadow_inquisitor", FallbackModelPath = mInq, VisualHeightMeters = 2.35f },
                 new EclipsePerpetuoEnemySpawnSpec
                 {
                     SpawnId = "eclipse_mob_09", SpeciesId = HollowKnightSpeciesId,
@@ -986,10 +987,10 @@ namespace PlanetDiscover.Core.EclipsePerpetuo
                     FallbackModelPath = mPal, VisualHeightMeters = 3.7f
                 },
 
-                // --- Antecamara & Catedral do Anel do Eclipse (N, 3 mobs + Chefe Final, Lv. 87-88) ---
-                new EclipsePerpetuoEnemySpawnSpec { SpawnId = "eclipse_mob_10", SpeciesId = HollowKnightSpeciesId, DisplayNamePt = "Escolta de Obsidiana", DisplayNameEn = "Obsidian Escort", Zone = EclipsePerpetuoZoneId.Zone08d_MotorDaPenumbra, Level = 87, PosX = -32f, PosZ = 228f, PatrolRadius = 8f, DropInModelPath = "Models/EclipsePerpetuo/Monsters/monster_eclipse_hollow_knight", FallbackModelPath = mKnight, VisualHeightMeters = 2.4f },
-                new EclipsePerpetuoEnemySpawnSpec { SpawnId = "eclipse_mob_11", SpeciesId = UmbralInquisitorSpeciesId, DisplayNamePt = "Arauto da Penumbra", DisplayNameEn = "Penumbra Herald", Zone = EclipsePerpetuoZoneId.Zone08d_MotorDaPenumbra, Level = 87, PosX = 32f, PosZ = 228f, PatrolRadius = 8f, DropInModelPath = "Models/EclipsePerpetuo/Monsters/monster_shadow_inquisitor", FallbackModelPath = mInq, VisualHeightMeters = 2.4f },
-                new EclipsePerpetuoEnemySpawnSpec { SpawnId = "eclipse_mob_25", SpeciesId = SolarSentinelSpeciesId, DisplayNamePt = "Vigia do Portao Polar", DisplayNameEn = "Polar Gate Warden", Zone = EclipsePerpetuoZoneId.Zone08d_MotorDaPenumbra, Level = 87, PosX = 0f, PosZ = 262f, PatrolRadius = 7f, DropInModelPath = "Models/EclipsePerpetuo/Monsters/monster_abyssal_paladin", FallbackModelPath = mPal, VisualHeightMeters = 2.5f },
+                // --- Antecamara & Catedral do Anel do Eclipse (N, 3 mobs + Chefe Final, Lv. 86-88) ---
+                new EclipsePerpetuoEnemySpawnSpec { SpawnId = "eclipse_mob_10", SpeciesId = HollowKnightSpeciesId, DisplayNamePt = "Escolta de Obsidiana", DisplayNameEn = "Obsidian Escort", Zone = EclipsePerpetuoZoneId.Zone08d_MotorDaPenumbra, Level = 86, PosX = -32f, PosZ = 228f, PatrolRadius = 8f, DropInModelPath = "Models/EclipsePerpetuo/Monsters/monster_eclipse_hollow_knight", FallbackModelPath = mKnight, VisualHeightMeters = 2.4f },
+                new EclipsePerpetuoEnemySpawnSpec { SpawnId = "eclipse_mob_11", SpeciesId = UmbralInquisitorSpeciesId, DisplayNamePt = "Arauto da Penumbra", DisplayNameEn = "Penumbra Herald", Zone = EclipsePerpetuoZoneId.Zone08d_MotorDaPenumbra, Level = 86, PosX = 32f, PosZ = 228f, PatrolRadius = 8f, DropInModelPath = "Models/EclipsePerpetuo/Monsters/monster_shadow_inquisitor", FallbackModelPath = mInq, VisualHeightMeters = 2.4f },
+                new EclipsePerpetuoEnemySpawnSpec { SpawnId = "eclipse_mob_25", SpeciesId = SolarSentinelSpeciesId, DisplayNamePt = "Vigia do Portao Polar", DisplayNameEn = "Polar Gate Warden", Zone = EclipsePerpetuoZoneId.Zone08d_MotorDaPenumbra, Level = 86, PosX = 0f, PosZ = 262f, PatrolRadius = 7f, DropInModelPath = "Models/EclipsePerpetuo/Monsters/monster_abyssal_paladin", FallbackModelPath = mPal, VisualHeightMeters = 2.5f },
                 new EclipsePerpetuoEnemySpawnSpec
                 {
                     SpawnId = "eclipse_boss_bicephalous_vanguard", SpeciesId = EclipsePerpetuoIds.BicephalousVanguardBossId,
@@ -1001,6 +1002,17 @@ namespace PlanetDiscover.Core.EclipsePerpetuo
                     FallbackModelPath = mPal, VisualHeightMeters = 4.4f
                 }
             };
+
+            for (int i = 0; i < list.Count; i++)
+            {
+                var sp = list[i];
+                if (sp != null && !sp.IsMiniBoss && !sp.IsFinalBoss)
+                {
+                    sp.Level = MapDepthLevelRules.ComputeLinearDepthLevel(
+                        sp.PosX, sp.PosZ, DefaultSpawnX, DefaultSpawnZ, 80f, 670f, 83, 86);
+                }
+            }
+            return list;
         }
 
         private static bool InCircle(float x, float z, float cx, float cz, float r)

@@ -427,6 +427,8 @@ namespace PlanetDiscover.Presentation.MiragemDeVidro
             {
                 float angle = (i / (float)extra) * Mathf.PI * 2f;
                 bool isEye = i % 2 == 1;
+                float posX = MiragemWorldData.AntechamberCenterX + Mathf.Cos(angle) * 20f;
+                float posZ = MiragemWorldData.AntechamberCenterZ + Mathf.Sin(angle) * 14f;
                 var sp = new MiragemEnemySpawnSpec
                 {
                     SpawnId = $"miragem_horde_{i + 1:00}",
@@ -434,10 +436,10 @@ namespace PlanetDiscover.Presentation.MiragemDeVidro
                     DisplayNamePt = isEye ? "Olho Ilusório da Horda" : "Escaravelho Psíquico da Horda",
                     DisplayNameEn = isEye ? "Horde Illusion Eye" : "Horde Psychic Beetle",
                     Zone = MiragemZoneId.Zone05d_LabirintoPsiquico,
-                    Level = 65 + (i % 2),
+                    Level = MapDepthLevelRules.ComputeLinearDepthLevel(posX, posZ, MiragemWorldData.DefaultSpawnX, MiragemWorldData.DefaultSpawnZ, 40f, 920f, 46, 64),
                     IsHordeReinforcement = true,
-                    PosX = MiragemWorldData.AntechamberCenterX + Mathf.Cos(angle) * 20f,
-                    PosZ = MiragemWorldData.AntechamberCenterZ + Mathf.Sin(angle) * 14f,
+                    PosX = posX,
+                    PosZ = posZ,
                     PatrolRadius = 8f,
                     DropInModelPath = isEye
                         ? $"{MiragemIds.DropInModelsRoot}/Monsters/monster_miragem_abyssal_eye"
@@ -1907,7 +1909,7 @@ namespace PlanetDiscover.Presentation.MiragemDeVidro
             string IWorldCombatTarget.SpawnId => _monsterId;
             string IWorldCombatTarget.SpeciesId => _monsterId;
             string IWorldCombatTarget.DisplayName => _def != null ? _def.GetName(_owner != null && _owner.IsEnglish) : _monsterId;
-            int IWorldCombatTarget.Level => _def != null ? _def.Level : 1;
+            int IWorldCombatTarget.Level => (_owner != null && _owner._driveMonsterDirector != null && _owner._driveMonsterDirector.TryGetMonsterLevel(_monsterId, out int dLv)) ? dLv : (_def != null ? _def.Level : 1);
             bool IWorldCombatTarget.IsMiniBoss => false;
             bool IWorldCombatTarget.IsFinalBoss => false;
             bool IWorldCombatTarget.IsBoss => false;

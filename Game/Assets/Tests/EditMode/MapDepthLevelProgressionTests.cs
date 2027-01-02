@@ -192,8 +192,10 @@ namespace PlanetDiscover.Tests.EditMode
             Assert.IsNotNull(alpha, "Mini-Chefe Besouro de Cristal Alfa deve existir no fundo da caverna antes do Boss.");
             Assert.IsTrue(grid.IsReachable(spawn.GridX, spawn.GridY, alpha.GridX, alpha.GridY));
             Assert.Greater(alpha.GridX, boss.GridX, "Mini-Chefe deve ficar antes da Cidadela do Boss.");
-            Assert.AreEqual(KharDunCenarioCGridData.MaxNormalEnemyLevel + 4, alpha.SuggestedEnemyLevel,
-                "Mini-Chefe Alfa deve ser +4 níveis mais forte que os besouros do fundo da caverna (9 + 4 = 13).");
+            Assert.AreEqual(KharDunCenarioCGridData.MaxNormalEnemyLevel + PlanetDiscover.Core.Monsters.KharDunCrabRules.CrystalBeetleMiniBossLevelBonus, alpha.SuggestedEnemyLevel,
+                "Mini-Chefe Alfa deve ficar acima dos besouros do fundo da caverna usando CrystalBeetleMiniBossLevelBonus (13 + 1 = 14).");
+            Assert.Less(alpha.SuggestedEnemyLevel, boss.SuggestedEnemyLevel,
+                "Mini-Chefe Alfa (14) deve ter nível estritamente menor que o Boss final da caverna (15).");
             Assert.GreaterOrEqual(
                 PlanetDiscover.Core.Monsters.KharDunCrabRules.CrystalBeetleAlphaHeightMeters,
                 PlanetDiscover.Core.Monsters.KharDunCrabRules.CrystalBeetleCommonHeightMeters * 2.0f);
@@ -237,6 +239,32 @@ namespace PlanetDiscover.Tests.EditMode
             Assert.IsTrue(dropped, "Derrotar o Mini-Chefe Alfa deve garantir drop de Super Baú.");
             Assert.IsNotNull(chest);
             Assert.AreEqual(PlanetDiscover.Core.Items.TreasureChestKind.Super, chest.Kind);
+        }
+
+        [Test]
+        public void StrategicMiniBossCatalog_CenarioA_LevelsClimbMonotonicallyByDistance()
+        {
+            var ordered = PlanetDiscover.Core.Monsters.StrategicMiniBossCatalog.AllCenarioAMiniBosses
+                .OrderBy(p => MapDepthLevelRules.ComputeKharDunCenarioAGridDistance(p.GridX, p.GridY))
+                .ToList();
+
+            Assert.AreEqual(5, ordered.Count, "Cenário A deve ter 5 Mini-Bosses estratégicos (4 do Drive + Hidra 3C).");
+            for (int i = 1; i < ordered.Count; i++)
+            {
+                Assert.GreaterOrEqual(ordered[i].Level, ordered[i - 1].Level,
+                    $"Inversão por distância no Cenário A: {ordered[i - 1].SpeciesId} (Lv.{ordered[i - 1].Level}) > {ordered[i].SpeciesId} (Lv.{ordered[i].Level}).");
+            }
+
+            Assert.AreEqual(3, ordered[0].Level, ordered[0].SpeciesId);
+            Assert.AreEqual(4, ordered[1].Level, ordered[1].SpeciesId);
+            Assert.AreEqual(5, ordered[2].Level, ordered[2].SpeciesId);
+            Assert.AreEqual(5, ordered[3].Level, ordered[3].SpeciesId);
+            Assert.AreEqual(7, ordered[4].Level, ordered[4].SpeciesId);
+            Assert.Less(ordered[0].Level, ordered[1].Level);
+            Assert.LessOrEqual(ordered[1].Level, ordered[2].Level);
+            Assert.LessOrEqual(ordered[2].Level, ordered[3].Level);
+            Assert.Less(ordered[3].Level, ordered[4].Level);
+            Assert.AreEqual(PlanetDiscover.Core.Monsters.StrategicMiniBossCatalog.IdHydraGeneral, ordered[4].SpeciesId);
         }
     }
 }

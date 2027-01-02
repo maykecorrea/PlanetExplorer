@@ -113,7 +113,7 @@ namespace PlanetDiscover.Presentation.FendaDestrocos
             string IWorldCombatTarget.SpawnId => BossId;
             string IWorldCombatTarget.SpeciesId => BossId;
             string IWorldCombatTarget.DisplayName => Def != null ? Def.GetName(Owner != null && Owner.IsEnglish) : BossId;
-            int IWorldCombatTarget.Level => Def != null ? Def.Level : 82;
+            int IWorldCombatTarget.Level => Def != null ? Def.Level : 81;
             bool IWorldCombatTarget.IsMiniBoss => false;
             bool IWorldCombatTarget.IsFinalBoss => Def != null && Def.IsPhaseFinalBoss;
             bool IWorldCombatTarget.IsBoss => true;
@@ -172,7 +172,9 @@ namespace PlanetDiscover.Presentation.FendaDestrocos
             string IWorldCombatTarget.SpawnId => MonsterId;
             string IWorldCombatTarget.SpeciesId => MonsterId;
             string IWorldCombatTarget.DisplayName => Def != null ? Def.GetName(Owner != null && Owner.IsEnglish) : MonsterId;
-            int IWorldCombatTarget.Level => Def != null ? Def.Level : 80;
+            int IWorldCombatTarget.Level => (Owner != null && Owner._driveMonsterDirector != null && Owner._driveMonsterDirector.TryGetMonsterLevel(MonsterId, out int dLv))
+                ? dLv
+                : (Def != null ? Def.Level : 78);
             bool IWorldCombatTarget.IsMiniBoss => false;
             bool IWorldCombatTarget.IsFinalBoss => false;
             bool IWorldCombatTarget.IsBoss => false;
@@ -635,7 +637,7 @@ namespace PlanetDiscover.Presentation.FendaDestrocos
                     DisplayNameEn = isEliteWave ? "Elite Rift Guardian"
                         : (isBrutal ? "Brutal Horde Raider" : "Shortcut Skirmisher"),
                     Zone = FendaDestrocosZoneId.Zone07b_PassarelaSobreAbismo,
-                    Level = isEliteWave ? 82 : (isBrutal ? 81 : 79),
+                    Level = isEliteWave ? (i == 0 ? 81 : 80) : (isBrutal ? 80 : 78),
                     IsMiniBoss = isEliteWave && i == 0,
                     IsDilemmaWave = true,
                     IsHordeReinforcement = isBrutal || isEliteWave,

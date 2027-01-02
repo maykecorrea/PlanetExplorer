@@ -67,18 +67,18 @@ namespace PlanetDiscover.Tests.EditMode
                     $"PlanetaryMonster {PlanetaryMonsterCatalog.AllSpecies[i].SpeciesId} HP fell below 3x floor");
             }
 
-            // StrategicMiniBossCatalog: raw literal 2920f (mb_devorador_fauces), min raw literal 2450f
+            // StrategicMiniBossCatalog: UniqueBoss curve (Lv.5 = 1544f mb_devorador_fauces; Lv.3 floor = 848f mb_cerbero_ossario)
             Assert.AreEqual(5, StrategicMiniBossCatalog.AllCenarioAMiniBosses.Count);
             StrategicMiniBossPlacementDef devourer = StrategicMiniBossCatalog.GetBySpeciesId(StrategicMiniBossCatalog.IdDevoradorFauces);
             Assert.IsNotNull(devourer);
             Assert.IsNotNull(devourer.Species);
-            Assert.AreEqual(8760f, devourer.Species.MaxHp, FloatDelta);
+            Assert.AreEqual(1544f, devourer.Species.MaxHp, FloatDelta);
             for (int i = 0; i < StrategicMiniBossCatalog.AllCenarioAMiniBosses.Count; i++)
             {
                 StrategicMiniBossPlacementDef placement = StrategicMiniBossCatalog.AllCenarioAMiniBosses[i];
                 Assert.IsNotNull(placement.Species);
-                Assert.GreaterOrEqual(placement.Species.MaxHp, 7350f,
-                    $"StrategicMiniBoss {placement.SpeciesId} HP fell below 3x floor");
+                Assert.GreaterOrEqual(placement.Species.MaxHp, 848f,
+                    $"StrategicMiniBoss {placement.SpeciesId} HP fell below UniqueBoss Lv.3 floor");
             }
 
             // SpaceMonsterCatalog: raw literal 1650f (sm_alien_fish), which is also min raw literal

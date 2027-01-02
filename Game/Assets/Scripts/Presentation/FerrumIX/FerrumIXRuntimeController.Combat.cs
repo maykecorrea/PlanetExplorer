@@ -424,6 +424,8 @@ namespace PlanetDiscover.Presentation.FerrumIX
             for (int i = 0; i < extra; i++)
             {
                 float angle = (i / (float)extra) * Mathf.PI * 2f;
+                float posX = FerrumIXWorldData.AntechamberCenterX + Mathf.Cos(angle) * 18f;
+                float posZ = FerrumIXWorldData.AntechamberCenterZ + Mathf.Sin(angle) * 16f;
                 var sp = new FerrumIXEnemySpawnSpec
                 {
                     SpawnId = $"ferrum_horde_{i + 1:00}",
@@ -431,10 +433,13 @@ namespace PlanetDiscover.Presentation.FerrumIX
                     DisplayNamePt = i % 2 == 0 ? "Cão de Escória da Horda" : "Soldado Balístico da Horda",
                     DisplayNameEn = i % 2 == 0 ? "Horde Slag Hound" : "Horde Rail Trooper",
                     Zone = FerrumIXZoneId.Zone03d_NucleoDaRefinaria,
-                    Level = 31 + (i % 2),
+                    Level = MapDepthLevelRules.ComputeLinearDepthLevel(
+                        posX, posZ,
+                        FerrumIXWorldData.DefaultSpawnX, FerrumIXWorldData.DefaultSpawnZ,
+                        50f, 825f, 22, 31),
                     IsHordeReinforcement = true,
-                    PosX = FerrumIXWorldData.AntechamberCenterX + Mathf.Cos(angle) * 18f,
-                    PosZ = FerrumIXWorldData.AntechamberCenterZ + Mathf.Sin(angle) * 16f,
+                    PosX = posX,
+                    PosZ = posZ,
                     PatrolRadius = 8f,
                     DropInModelPath = i % 2 == 0
                         ? "Models/Monsters/monster_slag_hound"
@@ -1960,7 +1965,10 @@ namespace PlanetDiscover.Presentation.FerrumIX
             string IWorldCombatTarget.SpawnId => _monsterId;
             string IWorldCombatTarget.SpeciesId => _monsterId;
             string IWorldCombatTarget.DisplayName => _def != null ? _def.GetName(_owner != null && _owner.IsEnglish) : _monsterId;
-            int IWorldCombatTarget.Level => _def != null ? _def.Level : 1;
+            int IWorldCombatTarget.Level =>
+                _owner != null && _owner._driveMonsterDirector != null && _owner._driveMonsterDirector.TryGetMonsterLevel(_monsterId, out int dLv)
+                    ? dLv
+                    : (_def != null ? _def.Level : 1);
             bool IWorldCombatTarget.IsMiniBoss => false;
             bool IWorldCombatTarget.IsFinalBoss => false;
             bool IWorldCombatTarget.IsBoss => false;
@@ -2012,8 +2020,8 @@ namespace PlanetDiscover.Presentation.FerrumIX
 
         private void InitializeDriveMonsters()
         {
-            // H6 Fossas Abissais de Escavacao Sul (60, -360, Y=+6m, R=114x78m, Lv 29-32):
-            // comporta o anel de 14..42m dos 11 monstros Drive (Lv 28-33) sem lava, acido ou overlap com bosses.
+            // H6 Fossas Abissais de Escavacao Sul (60, -360, Y=+6m, R=114x78m, Lv 30-32):
+            // comporta o anel de 14..42m dos 11 monstros Drive (Lv 24-29) sem lava, acido ou overlap com bosses.
             Vector3 spawnAnchor = SampleDriveBossGround(new Vector3(60f, 0f, -360f));
             _driveMonsterDirector = DriveMonsterFieldDirector.EnsureForPhase(
                 DriveBossPhaseId.FerrumIX,

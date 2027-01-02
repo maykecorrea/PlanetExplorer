@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using PlanetDiscover.Core.Combat;
 using PlanetDiscover.Core.World;
 
 namespace PlanetDiscover.Core.CoracaoAnu
@@ -155,7 +156,7 @@ namespace PlanetDiscover.Core.CoracaoAnu
                     SubtitlePt = "Encontro sagrado dos 10 herois unidos antes da batalha final",
                     SubtitleEn = "Sacred gathering of the 10 united heroes before the finale",
                     CenterX = 0f, CenterZ = -350f, RadiusX = 125f, RadiusZ = 105f, PrimaryElevationY = 0f,
-                    MinLevel = 94, MaxLevel = 96, EnvironmentEffect = HabitatEnvironmentEffect.AnuLivingAura,
+                    MinLevel = 94, MaxLevel = 94, EnvironmentEffect = HabitatEnvironmentEffect.AnuLivingAura,
                     FogTintRgb = new HabitatRgb(0.18f, 0.14f, 0.24f),
                     GroundTintRgb = new HabitatRgb(0.84f, 0.76f, 0.62f),
                     LightTintRgb = new HabitatRgb(1.00f, 0.88f, 0.44f),
@@ -170,7 +171,7 @@ namespace PlanetDiscover.Core.CoracaoAnu
                     SubtitlePt = "Fortaleza dourada a sudoeste que ancora o escudo da frota",
                     SubtitleEn = "Golden southwest fortress anchoring the fleet shield",
                     CenterX = -300f, CenterZ = -240f, RadiusX = 105f, RadiusZ = 105f, PrimaryElevationY = 1.6f,
-                    MinLevel = 94, MaxLevel = 97, EnvironmentEffect = HabitatEnvironmentEffect.SolarHeatPolarity,
+                    MinLevel = 94, MaxLevel = 96, EnvironmentEffect = HabitatEnvironmentEffect.SolarHeatPolarity,
                     FogTintRgb = new HabitatRgb(0.24f, 0.18f, 0.14f),
                     GroundTintRgb = new HabitatRgb(0.76f, 0.64f, 0.44f),
                     LightTintRgb = new HabitatRgb(1.00f, 0.80f, 0.36f),
@@ -185,7 +186,7 @@ namespace PlanetDiscover.Core.CoracaoAnu
                     SubtitlePt = "Fenda cristalina a sudeste onde ecoam as sombras de ANU",
                     SubtitleEn = "Southeast crystalline rift echoing ANU's lingering shadows",
                     CenterX = 300f, CenterZ = -240f, RadiusX = 105f, RadiusZ = 105f, PrimaryElevationY = 1.6f,
-                    MinLevel = 95, MaxLevel = 98, EnvironmentEffect = HabitatEnvironmentEffect.UmbralChillPolarity,
+                    MinLevel = 94, MaxLevel = 96, EnvironmentEffect = HabitatEnvironmentEffect.UmbralChillPolarity,
                     FogTintRgb = new HabitatRgb(0.10f, 0.12f, 0.24f),
                     GroundTintRgb = new HabitatRgb(0.32f, 0.36f, 0.56f),
                     LightTintRgb = new HabitatRgb(0.62f, 0.52f, 1.00f),
@@ -200,7 +201,7 @@ namespace PlanetDiscover.Core.CoracaoAnu
                     SubtitlePt = "Curva monumental ocidental onde os loops mortais se partem",
                     SubtitleEn = "Monumental western wing curve where mortal loops shatter",
                     CenterX = -330f, CenterZ = 40f, RadiusX = 135f, RadiusZ = 165f, PrimaryElevationY = 3.2f,
-                    MinLevel = 95, MaxLevel = 98, EnvironmentEffect = HabitatEnvironmentEffect.ChronoEchoField,
+                    MinLevel = 96, MaxLevel = 98, EnvironmentEffect = HabitatEnvironmentEffect.ChronoEchoField,
                     FogTintRgb = new HabitatRgb(0.24f, 0.19f, 0.16f),
                     GroundTintRgb = new HabitatRgb(0.88f, 0.72f, 0.40f),
                     LightTintRgb = new HabitatRgb(1.00f, 0.84f, 0.38f),
@@ -215,7 +216,7 @@ namespace PlanetDiscover.Core.CoracaoAnu
                     SubtitlePt = "Ponte elevada central unindo as memorias e o livre-arbitrio",
                     SubtitleEn = "Elevated central bridge uniting memory and free will",
                     CenterX = 0f, CenterZ = 20f, RadiusX = 95f, RadiusZ = 135f, PrimaryElevationY = 2.4f,
-                    MinLevel = 96, MaxLevel = 98, EnvironmentEffect = HabitatEnvironmentEffect.PenumbraHarmony,
+                    MinLevel = 95, MaxLevel = 97, EnvironmentEffect = HabitatEnvironmentEffect.PenumbraHarmony,
                     FogTintRgb = new HabitatRgb(0.18f, 0.13f, 0.28f),
                     GroundTintRgb = new HabitatRgb(0.66f, 0.56f, 0.78f),
                     LightTintRgb = new HabitatRgb(0.86f, 0.52f, 1.00f),
@@ -230,7 +231,7 @@ namespace PlanetDiscover.Core.CoracaoAnu
                     SubtitlePt = "Curva ciana oriental onde o destino deixa de ser sentenca fixa",
                     SubtitleEn = "Eastern cyan wing curve where fate ceases to be fixed",
                     CenterX = 330f, CenterZ = 40f, RadiusX = 135f, RadiusZ = 165f, PrimaryElevationY = 3.2f,
-                    MinLevel = 97, MaxLevel = 99, EnvironmentEffect = HabitatEnvironmentEffect.MirageRefraction,
+                    MinLevel = 96, MaxLevel = 98, EnvironmentEffect = HabitatEnvironmentEffect.MirageRefraction,
                     FogTintRgb = new HabitatRgb(0.08f, 0.20f, 0.28f),
                     GroundTintRgb = new HabitatRgb(0.36f, 0.72f, 0.88f),
                     LightTintRgb = new HabitatRgb(0.32f, 0.96f, 0.84f),
@@ -245,7 +246,7 @@ namespace PlanetDiscover.Core.CoracaoAnu
                     SubtitlePt = "Apex boreal onde Malakor guarda o Nucleo Primordial",
                     SubtitleEn = "Northern apex where Malakor guards the Primordial Core",
                     CenterX = ArenaCenterX, CenterZ = ArenaCenterZ, RadiusX = 95f, RadiusZ = 95f, PrimaryElevationY = 5.6f,
-                    MinLevel = 98, MaxLevel = 100, EnvironmentEffect = HabitatEnvironmentEffect.AnuLivingAura,
+                    MinLevel = 99, MaxLevel = 100, EnvironmentEffect = HabitatEnvironmentEffect.AnuLivingAura,
                     FogTintRgb = new HabitatRgb(0.22f, 0.14f, 0.18f),
                     GroundTintRgb = new HabitatRgb(0.86f, 0.74f, 0.50f),
                     LightTintRgb = new HabitatRgb(1.00f, 0.74f, 0.32f),
@@ -705,10 +706,13 @@ namespace PlanetDiscover.Core.CoracaoAnu
 
             void Mob(string id, string species, string pt, string en, CoracaoAnuZoneId z, int lv, float x, float pz, string fb, float h, bool mini = false, bool boss = false)
             {
+                int resolvedLv = (mini || boss)
+                    ? lv
+                    : MapDepthLevelRules.ComputeLinearDepthLevel(x, pz, DefaultSpawnX, DefaultSpawnZ, 130f, 720f, 94, 98);
                 list.Add(new CoracaoAnuEnemySpawnSpec
                 {
                     SpawnId = id, SpeciesId = species, DisplayNamePt = pt, DisplayNameEn = en,
-                    Zone = z, Level = lv, IsMiniBoss = mini, IsFinalBoss = boss,
+                    Zone = z, Level = resolvedLv, IsMiniBoss = mini, IsFinalBoss = boss,
                     PosX = x, PosZ = pz, PatrolRadius = boss ? 5f : 7f,
                     DropInModelPath = $"{DropInModelsRoot}/{(boss ? "Bosses/boss_arquiteto_malakor" : "Monsters/" + species)}",
                     FallbackModelPath = fb, VisualHeightMeters = h
@@ -719,42 +723,42 @@ namespace PlanetDiscover.Core.CoracaoAnu
             Mob("anu_hall_01", "anu_omega_sentinel", "Vigia do Salao Partido", "Shattered Hall Watcher", CoracaoAnuZoneId.Zone10a_SalaoFraturado, 94, -56f, -268f, "Models/Monsters/monster_void_beetle", 2.2f);
             Mob("anu_hall_02", "anu_omega_sentinel", "Sentinela de Ouro Fraturado", "Fractured Gold Sentinel", CoracaoAnuZoneId.Zone10a_SalaoFraturado, 94, 56f, -268f, "Models/Monsters/monster_abyssal_eye", 2.2f);
 
-            // Bastiao da Guarnicao Orbital (SO, Lv. 94-96)
-            Mob("anu_garrison_01", "eclipse_hollow_knight", "Guarda Orbital Corrompido", "Corrupted Orbital Guard", CoracaoAnuZoneId.Zone10a_SalaoFraturado, 94, -248f, -252f, "Models/Monsters/monster_eclipse_hollow_knight", 2.35f);
-            Mob("anu_garrison_02", "anu_omega_sentinel", "Atirador da Guarnicao", "Garrison Gunner", CoracaoAnuZoneId.Zone10a_SalaoFraturado, 95, -318f, -196f, "Models/Monsters/monster_photon_scorpion", 2.15f);
-            Mob("anu_garrison_03", "anu_fractured_titan", "Sub-Chefe · Bastião Solar", "Mini-Boss · Solar Bastion", CoracaoAnuZoneId.Zone10a_SalaoFraturado, 96, -342f, -226f, "Models/Monsters/monster_iron_general", 3.1f, mini: true);
+            // Bastiao da Guarnicao Orbital (SO, Lv. 95-97)
+            Mob("anu_garrison_01", "eclipse_hollow_knight", "Guarda Orbital Corrompido", "Corrupted Orbital Guard", CoracaoAnuZoneId.Zone10a_SalaoFraturado, 95, -248f, -252f, "Models/Monsters/monster_eclipse_hollow_knight", 2.35f);
+            Mob("anu_garrison_02", "anu_omega_sentinel", "Atirador da Guarnicao", "Garrison Gunner", CoracaoAnuZoneId.Zone10a_SalaoFraturado, 96, -318f, -196f, "Models/Monsters/monster_photon_scorpion", 2.15f);
+            Mob("anu_garrison_03", "anu_fractured_titan", "Sub-Chefe · Bastião Solar", "Mini-Boss · Solar Bastion", CoracaoAnuZoneId.Zone10a_SalaoFraturado, 97, -342f, -226f, "Models/Monsters/monster_iron_general", 3.1f, mini: true);
 
             // Canion da Noite Eterna (SE, Lv. 95-97)
             Mob("anu_canyon_01", "eclipse_hollow_knight", "Sombra do Canion", "Canyon Shadow", CoracaoAnuZoneId.Zone10a_SalaoFraturado, 95, 248f, -252f, "Models/Monsters/monster_shadow_inquisitor", 2.35f);
             Mob("anu_canyon_02", "anu_omega_sentinel", "Lobo de Obsidiana", "Obsidian Hound", CoracaoAnuZoneId.Zone10a_SalaoFraturado, 96, 318f, -196f, "Models/Monsters/monster_obsidian_hound", 2.2f);
             Mob("anu_canyon_03", "anu_fractured_titan", "Sub-Chefe · Arauto da Noite", "Mini-Boss · Night Herald", CoracaoAnuZoneId.Zone10a_SalaoFraturado, 97, 342f, -226f, "Models/Monsters/monster_rift_reaper", 3.2f, mini: true);
 
-            // Asa Dourada do Passado (Oeste/NO, Lv. 95-98)
-            Mob("anu_past_01", "anu_omega_sentinel", "Eco do Passado · Ceifador de Loop", "Past Echo · Loop Reaper", CoracaoAnuZoneId.Zone10b_CamarasTresVisoes, 95, -310f, -35f, "Models/Monsters/monster_rift_reaper", 2.5f);
-            Mob("anu_past_02", "eclipse_hollow_knight", "Guardiao do Passado Preso", "Bound Past Guardian", CoracaoAnuZoneId.Zone10b_CamarasTresVisoes, 96, -378f, 35f, "Models/Monsters/monster_eclipse_hollow_knight", 2.4f);
+            // Asa Dourada do Passado (Oeste/NO, Lv. 96-98)
+            Mob("anu_past_01", "anu_omega_sentinel", "Eco do Passado · Ceifador de Loop", "Past Echo · Loop Reaper", CoracaoAnuZoneId.Zone10b_CamarasTresVisoes, 96, -310f, -35f, "Models/Monsters/monster_rift_reaper", 2.5f);
+            Mob("anu_past_02", "eclipse_hollow_knight", "Guardiao do Passado Preso", "Bound Past Guardian", CoracaoAnuZoneId.Zone10b_CamarasTresVisoes, 97, -378f, 35f, "Models/Monsters/monster_eclipse_hollow_knight", 2.4f);
             Mob("anu_past_03", "anu_omega_sentinel", "Cavaleiro do Ontem", "Knight of Yesterday", CoracaoAnuZoneId.Zone10b_CamarasTresVisoes, 97, -332f, 118f, "Models/Monsters/monster_abyssal_paladin", 2.5f);
             Mob("anu_past_04", "anu_fractured_titan", "Guardiao do Lóbulo Dourado", "Golden Lobe Warden", CoracaoAnuZoneId.Zone10b_CamarasTresVisoes, 98, -328f, 212f, "Models/Monsters/monster_iron_general", 2.9f);
 
-            // Espinha do Presente Vivo (Centro, Lv. 96-98)
+            // Espinha do Presente Vivo (Centro, Lv. 95-97)
             Mob("anu_present_01", "anu_fractured_titan", "Eco do Presente · Arauto", "Present Echo · Herald", CoracaoAnuZoneId.Zone10b_CamarasTresVisoes, 96, -42f, -40f, "Models/Monsters/monster_shadow_inquisitor", 2.4f);
-            Mob("anu_present_02", "anu_omega_sentinel", "Sentinela da Estase Presente", "Present Stasis Sentinel", CoracaoAnuZoneId.Zone10b_CamarasTresVisoes, 97, 42f, -40f, "Models/Monsters/monster_void_beetle", 2.25f);
-            Mob("anu_present_03", "anu_omega_sentinel", "Observador do Agora", "Watcher of the Now", CoracaoAnuZoneId.Zone10b_CamarasTresVisoes, 97, 0f, -155f, "Models/Monsters/monster_abyssal_eye", 2.35f);
-            Mob("anu_present_04", "anu_twilight_herald", "Escudeiro da Convergencia", "Convergence Squire", CoracaoAnuZoneId.Zone10b_CamarasTresVisoes, 98, 0f, 128f, "Models/Monsters/monster_abyssal_paladin", 2.55f);
+            Mob("anu_present_02", "anu_omega_sentinel", "Sentinela da Estase Presente", "Present Stasis Sentinel", CoracaoAnuZoneId.Zone10b_CamarasTresVisoes, 96, 42f, -40f, "Models/Monsters/monster_void_beetle", 2.25f);
+            Mob("anu_present_03", "anu_omega_sentinel", "Observador do Agora", "Watcher of the Now", CoracaoAnuZoneId.Zone10b_CamarasTresVisoes, 95, 0f, -155f, "Models/Monsters/monster_abyssal_eye", 2.35f);
+            Mob("anu_present_04", "anu_twilight_herald", "Escudeiro da Convergencia", "Convergence Squire", CoracaoAnuZoneId.Zone10b_CamarasTresVisoes, 97, 0f, 128f, "Models/Monsters/monster_abyssal_paladin", 2.55f);
 
-            // Asa Cristalina do Futuro (Leste/NE, Lv. 97-99)
-            Mob("anu_future_01", "anu_twilight_herald", "Eco do Futuro · Paladino", "Future Echo · Paladin", CoracaoAnuZoneId.Zone10b_CamarasTresVisoes, 97, 310f, -35f, "Models/Monsters/monster_abyssal_paladin", 2.6f);
-            Mob("anu_future_02", "anu_twilight_herald", "Olho do Futuro Imovel", "Eye of the Fixed Future", CoracaoAnuZoneId.Zone10b_CamarasTresVisoes, 98, 378f, 35f, "Models/Monsters/monster_abyssal_eye", 2.4f);
-            Mob("anu_future_03", "anu_twilight_herald", "Draco de Cristal", "Crystal Wyvern", CoracaoAnuZoneId.Zone10b_CamarasTresVisoes, 98, 332f, 118f, "Models/Monsters/monster_crystal_wyvern", 2.8f);
-            Mob("anu_future_04", "anu_fractured_titan", "Guardiao do Lóbulo Ciano", "Cyan Lobe Warden", CoracaoAnuZoneId.Zone10b_CamarasTresVisoes, 99, 328f, 212f, "Models/Monsters/monster_rift_reaper", 2.9f);
+            // Asa Cristalina do Futuro (Leste/NE, Lv. 96-98)
+            Mob("anu_future_01", "anu_twilight_herald", "Eco do Futuro · Paladino", "Future Echo · Paladin", CoracaoAnuZoneId.Zone10b_CamarasTresVisoes, 96, 310f, -35f, "Models/Monsters/monster_abyssal_paladin", 2.6f);
+            Mob("anu_future_02", "anu_twilight_herald", "Olho do Futuro Imovel", "Eye of the Fixed Future", CoracaoAnuZoneId.Zone10b_CamarasTresVisoes, 97, 378f, 35f, "Models/Monsters/monster_abyssal_eye", 2.4f);
+            Mob("anu_future_03", "anu_twilight_herald", "Draco de Cristal", "Crystal Wyvern", CoracaoAnuZoneId.Zone10b_CamarasTresVisoes, 97, 332f, 118f, "Models/Monsters/monster_crystal_wyvern", 2.8f);
+            Mob("anu_future_04", "anu_fractured_titan", "Guardiao do Lóbulo Ciano", "Cyan Lobe Warden", CoracaoAnuZoneId.Zone10b_CamarasTresVisoes, 98, 328f, 212f, "Models/Monsters/monster_rift_reaper", 2.9f);
 
             // Pontes dos Arcos Superiores (Lv. 98)
             Mob("anu_arc_west", "anu_omega_sentinel", "Sentinela do Arco Dourado", "Golden Arc Sentinel", CoracaoAnuZoneId.Zone10c_DilemaLivreArbitrio, 98, -165f, 305f, "Models/Monsters/monster_mecha_bee", 2.3f);
             Mob("anu_arc_east", "anu_twilight_herald", "Sentinela do Arco Ciano", "Cyan Arc Sentinel", CoracaoAnuZoneId.Zone10c_DilemaLivreArbitrio, 98, 165f, 305f, "Models/Monsters/monster_mecha_bee", 2.3f);
 
-            // Limiar 10c (Lv. 98-99)
+            // Limiar 10c (Lv. 97-98)
             Mob("anu_threshold_01", "anu_fractured_titan", "Tita Fraturado de ANU", "Fractured Titan of ANU", CoracaoAnuZoneId.Zone10c_DilemaLivreArbitrio, 98, 0f, 182f, "Models/Monsters/monster_iron_general", 3.2f, mini: true);
-            Mob("anu_threshold_02", "anu_twilight_herald", "Guarda do Livre-Arbitrio", "Free Will Guard", CoracaoAnuZoneId.Zone10c_DilemaLivreArbitrio, 99, 44f, 224f, "Models/Monsters/monster_shadow_inquisitor", 2.5f);
-            Mob("anu_threshold_03", "anu_twilight_herald", "Guarda da Convergencia", "Convergence Guard", CoracaoAnuZoneId.Zone10c_DilemaLivreArbitrio, 99, -44f, 224f, "Models/Monsters/monster_abyssal_paladin", 2.5f);
+            Mob("anu_threshold_02", "anu_twilight_herald", "Guarda do Livre-Arbitrio", "Free Will Guard", CoracaoAnuZoneId.Zone10c_DilemaLivreArbitrio, 97, 44f, 224f, "Models/Monsters/monster_shadow_inquisitor", 2.5f);
+            Mob("anu_threshold_03", "anu_twilight_herald", "Guarda da Convergencia", "Convergence Guard", CoracaoAnuZoneId.Zone10c_DilemaLivreArbitrio, 97, -44f, 224f, "Models/Monsters/monster_abyssal_paladin", 2.5f);
 
             // Chefe Final Supremo 3-Fases (100% / 65% / 30% HP): Arquiteto Malakor
             Mob("anu_boss_malakor", CoracaoAnuIds.MalakorBossId,

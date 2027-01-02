@@ -39,6 +39,7 @@ namespace PlanetDiscover.Core.Combat
         public const int Phase2SerpentLevel = 22;
         public const int Phase2GlobCavernLevel = 25;
         public const int Phase2MaxLevel = 25;
+        public const int Phase2VaelLevel = 26;
 
         public const float VaelMoraSpawnX = 500f;
         public const float VaelMoraSpawnZ = 116f;
@@ -51,12 +52,50 @@ namespace PlanetDiscover.Core.Combat
 
         public static float ComputeNormalizedDepth(float value, float startValue, float endValue)
         {
+            if (float.IsNaN(value) || float.IsInfinity(value)) return 0f;
             float span = endValue - startValue;
             if (Math.Abs(span) < 1e-5f) return 0f;
             float t = (value - startValue) / span;
             if (t < 0f) return 0f;
             if (t > 1f) return 1f;
             return t;
+        }
+
+        public static int ComputeLinearDepthLevel(float distanceMeters, float minDistMeters, float maxDistMeters, int minLevel, int maxLevel)
+        {
+            int lo = Math.Max(1, minLevel);
+            int hi = Math.Max(lo, maxLevel);
+            if (hi == lo) return lo;
+            float t = ComputeNormalizedDepth(distanceMeters, minDistMeters, maxDistMeters);
+            int lv = lo + (int)Math.Round(t * (hi - lo), MidpointRounding.AwayFromZero);
+            return Math.Clamp(lv, lo, hi);
+        }
+
+        public static int ComputeLinearDepthLevel(float worldX, float worldZ, float spawnX, float spawnZ, float minDistMeters, float maxDistMeters, int minLevel, int maxLevel)
+        {
+            float dx = worldX - spawnX;
+            float dz = worldZ - spawnZ;
+            float dist = (float)Math.Sqrt(dx * dx + dz * dz);
+            return ComputeLinearDepthLevel(dist, minDistMeters, maxDistMeters, minLevel, maxLevel);
+        }
+
+        public static int ComputeRadialDepthLevel(float radiusMeters, float outerRadiusMeters, float innerRadiusMeters, int minLevel, int maxLevel)
+        {
+            int lo = Math.Max(1, minLevel);
+            int hi = Math.Max(lo, maxLevel);
+            if (hi == lo) return lo;
+            // Closer to center (smaller radius) => deeper => higher level.
+            float t = ComputeNormalizedDepth(radiusMeters, outerRadiusMeters, innerRadiusMeters);
+            int lv = lo + (int)Math.Round(t * (hi - lo), MidpointRounding.AwayFromZero);
+            return Math.Clamp(lv, lo, hi);
+        }
+
+        public static int ComputeRadialDepthLevel(float worldX, float worldZ, float centerX, float centerZ, float outerRadiusMeters, float innerRadiusMeters, int minLevel, int maxLevel)
+        {
+            float dx = worldX - centerX;
+            float dz = worldZ - centerZ;
+            float radius = (float)Math.Sqrt(dx * dx + dz * dz);
+            return ComputeRadialDepthLevel(radius, outerRadiusMeters, innerRadiusMeters, minLevel, maxLevel);
         }
 
         public static float ComputeKharDunCenarioAGridDistance(float gridX, float gridY)

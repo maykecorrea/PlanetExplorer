@@ -446,7 +446,7 @@ namespace PlanetDiscover.Presentation.MarDeNevoa
                     DisplayNamePt = heavy ? "Artilheiro de Furia Imperial" : "Abordador da Horda Brutal",
                     DisplayNameEn = heavy ? "Imperial Fury Gunner" : "Brutal Horde Boarder",
                     Zone = MarDeNevoaZoneId.Zone09d_ConvesEncouracadoImperial,
-                    Level = heavy ? 92 : 91,
+                    Level = heavy ? 91 : 90,
                     IsHordeReinforcement = true,
                     PosX = MarDeNevoaWorldData.ArenaCenterX + Mathf.Cos(angle) * 26f,
                     PosZ = MarDeNevoaWorldData.ArenaCenterZ - 8f + Mathf.Sin(angle) * 20f,
@@ -1506,7 +1506,7 @@ namespace PlanetDiscover.Presentation.MarDeNevoa
             string IWorldCombatTarget.SpawnId => BossId;
             string IWorldCombatTarget.SpeciesId => BossId;
             string IWorldCombatTarget.DisplayName => Def != null ? Def.GetName(IsEnglish) : BossId;
-            int IWorldCombatTarget.Level => Def != null ? Def.Level : 1;
+            int IWorldCombatTarget.Level => Def != null ? Def.Level : 91;
             bool IWorldCombatTarget.IsMiniBoss => Def != null && !Def.IsPhaseFinalBoss;
             bool IWorldCombatTarget.IsFinalBoss => Def != null && Def.IsPhaseFinalBoss;
             bool IWorldCombatTarget.IsBoss => true;
@@ -1856,7 +1856,9 @@ namespace PlanetDiscover.Presentation.MarDeNevoa
             string IWorldCombatTarget.SpawnId => MonsterId;
             string IWorldCombatTarget.SpeciesId => MonsterId;
             string IWorldCombatTarget.DisplayName => Def != null ? Def.GetName(IsEnglish) : MonsterId;
-            int IWorldCombatTarget.Level => Def != null ? Def.Level : 1;
+            int IWorldCombatTarget.Level => (Director != null && !string.IsNullOrEmpty(MonsterId) && Director.TryGetMonsterLevel(MonsterId, out int dLv))
+                ? dLv
+                : (Def != null ? Def.Level : 89);
             bool IWorldCombatTarget.IsMiniBoss => false;
             bool IWorldCombatTarget.IsFinalBoss => false;
             bool IWorldCombatTarget.IsBoss => false;

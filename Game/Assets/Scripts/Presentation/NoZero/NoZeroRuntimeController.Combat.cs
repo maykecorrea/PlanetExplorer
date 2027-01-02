@@ -498,7 +498,7 @@ namespace PlanetDiscover.Presentation.NoZero
                     DisplayNamePt = i % 2 == 0 ? "Espectro da Horda do Metrônomo" : "Caranguejo-Cristal da Horda",
                     DisplayNameEn = i % 2 == 0 ? "Metronome Horde Wraith" : "Horde Crystal Crab",
                     Zone = NoZeroZoneId.Zone04b_AvenidaDosReflexos,
-                    Level = 41 + (i % 2),
+                    Level = MapDepthLevelRules.ComputeRadialDepthLevel(px, pz, 0f, 0f, 420f, 140f, 30, 41),
                     IsHordeReinforcement = true,
                     PosX = px,
                     PosZ = pz,

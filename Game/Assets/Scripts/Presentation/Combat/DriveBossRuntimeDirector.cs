@@ -849,14 +849,16 @@ namespace PlanetDiscover.Presentation.Combat
                 return;
 
             bool reserveNorthForFinalBoss = totalCount >= 3 && finalBossCount == 1;
-            int nonFinalOrdinal = 0;
+            Dictionary<string, int> nonFinalSlotMap = BuildNonFinalSlotMap(validDefs, reserveNorthForFinalBoss, _anchorCenter);
             for (int i = 0; i < totalCount; i++)
             {
                 DriveBossDef def = validDefs[i];
-                int slotIndex = (reserveNorthForFinalBoss && !def.IsPhaseFinalBoss) ? nonFinalOrdinal++ : i;
                 string bossKey = def.BossId.Trim();
                 if (_bossById.ContainsKey(bossKey))
                     continue;
+                int slotIndex = (!def.IsPhaseFinalBoss && nonFinalSlotMap.TryGetValue(bossKey, out int mappedSlot))
+                    ? mappedSlot
+                    : i;
 
                 bool isFaltando = faltandoIds != null && faltandoIds.Contains(bossKey);
                 bool isMiniBoss = miniBossIds != null && miniBossIds.Contains(bossKey);
@@ -923,11 +925,14 @@ namespace PlanetDiscover.Presentation.Combat
 
             int count = validDefs.Count;
             bool reserveNorthForFinalBoss = count >= 3 && finalBossCount == 1;
-            int nonFinalOrdinal = 0;
+            Dictionary<string, int> nonFinalSlotMap = BuildNonFinalSlotMap(validDefs, reserveNorthForFinalBoss, anchorCenter);
             for (int i = 0; i < count; i++)
             {
                 DriveBossDef def = validDefs[i];
-                int slotIndex = (reserveNorthForFinalBoss && !def.IsPhaseFinalBoss) ? nonFinalOrdinal++ : i;
+                string bossKey = def.BossId.Trim();
+                int slotIndex = (!def.IsPhaseFinalBoss && nonFinalSlotMap.TryGetValue(bossKey, out int mappedSlot))
+                    ? mappedSlot
+                    : i;
                 bool isFaltando = faltandoIds != null && faltandoIds.Contains(def.BossId);
                 bool isMiniBoss = miniBossIds != null && miniBossIds.Contains(def.BossId);
 
@@ -946,6 +951,96 @@ namespace PlanetDiscover.Presentation.Combat
             _disposed = false;
         }
 
+        private Dictionary<string, int> BuildNonFinalSlotMap(
+            IReadOnlyList<DriveBossDef> validDefs,
+            bool reserveNorthForFinalBoss,
+            Vector3 anchorCenter)
+        {
+            int count = validDefs.Count;
+            var slotMap = new Dictionary<string, int>(count, StringComparer.OrdinalIgnoreCase);
+            var nonFinalDefs = new List<DriveBossDef>(count);
+            var nonFinalSlots = new List<int>(count);
+            int nonFinalOrdinal = 0;
+
+            for (int i = 0; i < count; i++)
+            {
+                DriveBossDef def = validDefs[i];
+                if (def.IsPhaseFinalBoss)
+                    continue;
+                int slotIndex = reserveNorthForFinalBoss ? nonFinalOrdinal++ : i;
+                nonFinalDefs.Add(def);
+                nonFinalSlots.Add(slotIndex);
+            }
+
+            if (nonFinalDefs.Count >= 2)
+            {
+                // Keep def.Level untouched (BossBuffWarningCatalog parity) and order ring slots
+                // so the highest-level non-final boss occupies the farthest slot from spawn
+                // (or smallest radius from (0,0) in NoZero).
+                nonFinalDefs.Sort((a, b) =>
+                {
+                    int cmp = a.Level.CompareTo(b.Level);
+                    if (cmp != 0)
+                        return cmp;
+                    return string.Compare(a.BossId, b.BossId, StringComparison.OrdinalIgnoreCase);
+                });
+
+                bool preferSmallestOriginRadius = _phaseId == DriveBossPhaseId.NoZero;
+                Vector3 refPos = Vector3.zero;
+                if (!preferSmallestOriginRadius && TryReadHeroPosition(out Vector3 heroPos))
+                    refPos = heroPos;
+
+                nonFinalSlots.Sort((slotA, slotB) =>
+                {
+                    Vector3 posA = ComputeRingRawPosition(slotA, count, reserveNorthForFinalBoss, anchorCenter);
+                    Vector3 posB = ComputeRingRawPosition(slotB, count, reserveNorthForFinalBoss, anchorCenter);
+                    float distSqA = HorizontalDistSq(posA, refPos);
+                    float distSqB = HorizontalDistSq(posB, refPos);
+                    int cmp = preferSmallestOriginRadius
+                        ? distSqB.CompareTo(distSqA)
+                        : distSqA.CompareTo(distSqB);
+                    if (cmp != 0)
+                        return cmp;
+                    return slotA.CompareTo(slotB);
+                });
+            }
+
+            for (int i = 0; i < nonFinalDefs.Count; i++)
+                slotMap[nonFinalDefs[i].BossId.Trim()] = nonFinalSlots[i];
+
+            return slotMap;
+        }
+
+        private static float HorizontalDistSq(Vector3 a, Vector3 b)
+        {
+            float dx = a.x - b.x;
+            float dz = a.z - b.z;
+            return dx * dx + dz * dz;
+        }
+
+        private static Vector3 ComputeRingRawPosition(
+            int index,
+            int totalCount,
+            bool reserveNorthForFinalBoss,
+            Vector3 center)
+        {
+            if (totalCount <= 1)
+                return center;
+
+            if (totalCount == 2)
+            {
+                float sign = index == 0 ? -1f : 1f;
+                return center + new Vector3(sign * MultiBossCircleRadiusTwo, 0f, 0f);
+            }
+
+            float radius = MultiBossCircleRadiusMany;
+            // Quando um boss ocupa o trono norte (angulo 0), distribui os demais
+            // nos slots 1..totalCount-1 para evitar colisao em (0, 0, +radius).
+            int angularSlot = reserveNorthForFinalBoss ? (index + 1) : index;
+            float angleRad = (angularSlot / (float)totalCount) * Mathf.PI * 2f;
+            return center + new Vector3(Mathf.Sin(angleRad) * radius, 0f, Mathf.Cos(angleRad) * radius);
+        }
+
         private Vector3 ComputeAnchorPositionForIndex(
             DriveBossDef def,
             int index,
@@ -959,32 +1054,9 @@ namespace PlanetDiscover.Presentation.Combat
                 return SampleGroundSafe(customOverride);
             }
 
-            Vector3 rawPos;
-            if (totalCount <= 1)
-            {
-                rawPos = center;
-            }
-            else if (totalCount == 2)
-            {
-                float sign = index == 0 ? -1f : 1f;
-                rawPos = center + new Vector3(sign * MultiBossCircleRadiusTwo, 0f, 0f);
-            }
-            else
-            {
-                float radius = MultiBossCircleRadiusMany;
-                if (reserveNorthForFinalBoss && def != null && def.IsPhaseFinalBoss)
-                {
-                    rawPos = center + new Vector3(0f, 0f, radius);
-                }
-                else
-                {
-                    // Quando um boss ocupa o trono norte (angulo 0), distribui os demais
-                    // nos slots 1..totalCount-1 para evitar colisao em (0, 0, +radius).
-                    int angularSlot = reserveNorthForFinalBoss ? (index + 1) : index;
-                    float angleRad = (angularSlot / (float)totalCount) * Mathf.PI * 2f;
-                    rawPos = center + new Vector3(Mathf.Sin(angleRad) * radius, 0f, Mathf.Cos(angleRad) * radius);
-                }
-            }
+            Vector3 rawPos = (totalCount >= 3 && reserveNorthForFinalBoss && def != null && def.IsPhaseFinalBoss)
+                ? center + new Vector3(0f, 0f, MultiBossCircleRadiusMany)
+                : ComputeRingRawPosition(index, totalCount, reserveNorthForFinalBoss, center);
 
             return SampleGroundSafe(rawPos);
         }

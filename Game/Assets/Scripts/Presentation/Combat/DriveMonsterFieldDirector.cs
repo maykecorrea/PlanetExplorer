@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using PlanetDiscover.Core;
+using PlanetDiscover.Core.Combat;
 using PlanetDiscover.Core.CoracaoAnu;
 using PlanetDiscover.Core.EclipsePerpetuo;
 using PlanetDiscover.Core.FendaDestrocos;
@@ -135,6 +136,7 @@ namespace PlanetDiscover.Presentation.Combat
 
             public DriveMonsterDef Def;
             public string MonsterId;
+            public int EffectiveLevel;
             public Color PrimaryColor;
             public Color SecondaryColor;
             public float ScaleMeters;
@@ -520,6 +522,153 @@ namespace PlanetDiscover.Presentation.Combat
             hp = (slot.Alive && !slot.IsDying && !slot.IsRespawning) ? Mathf.Max(0f, slot.CurrentHp) : 0f;
             maxHp = Mathf.Max(0f, slot.MaxHp);
             return true;
+        }
+
+        /// <summary>
+        /// Consulta o nivel efetivo (escalado por profundidade no mapa) do monstro no slot ativo.
+        /// Retorna false se desconhecido, nao inicializado ou sem nivel valido.
+        /// </summary>
+        public bool TryGetMonsterLevel(string monsterId, out int level)
+        {
+            level = 0;
+            if (!_initialized || _disposed || string.IsNullOrWhiteSpace(monsterId))
+                return false;
+            if (!_slotByMonsterId.TryGetValue(monsterId.Trim(), out MonsterSlotRuntime slot) || slot == null)
+                return false;
+
+            if (slot.EffectiveLevel > 0)
+            {
+                level = slot.EffectiveLevel;
+                return true;
+            }
+
+            if (slot.Def != null && slot.Def.Level > 0)
+            {
+                level = slot.Def.Level;
+                return true;
+            }
+
+            return false;
+        }
+
+        /// <summary>
+        /// Retorna a faixa de niveis [minLv, maxLv] de DriveMonsters por fase,
+        /// alinhada a hierarquia de MapDepthLevelRules.
+        /// </summary>
+        public static void GetPhaseDepthBand(DriveBossPhaseId phase, out int minLv, out int maxLv)
+        {
+            switch (phase)
+            {
+                case DriveBossPhaseId.FerrumIX:
+                    minLv = 24;
+                    maxLv = 29;
+                    break;
+                case DriveBossPhaseId.NoZero:
+                    minLv = 30;
+                    maxLv = 38;
+                    break;
+                case DriveBossPhaseId.MiragemDeVidro:
+                    minLv = 56;
+                    maxLv = 61;
+                    break;
+                case DriveBossPhaseId.SelvaVyr:
+                    minLv = 67;
+                    maxLv = 71;
+                    break;
+                case DriveBossPhaseId.FendaDestrocos:
+                    minLv = 76;
+                    maxLv = 78;
+                    break;
+                case DriveBossPhaseId.EclipsePerpetuo:
+                    minLv = 83;
+                    maxLv = 84;
+                    break;
+                case DriveBossPhaseId.MarDeNevoa:
+                    minLv = 86;
+                    maxLv = 88;
+                    break;
+                case DriveBossPhaseId.CoracaoAnu:
+                    minLv = 94;
+                    maxLv = 95;
+                    break;
+                default:
+                    minLv = 1;
+                    maxLv = 100;
+                    break;
+            }
+        }
+
+        /// <summary>
+        /// Calcula o nivel efetivo de um slot de DriveMonster pela profundidade espacial
+        /// da ancora dentro da faixa da fase usando <see cref="MapDepthLevelRules"/>.
+        /// </summary>
+        public static int ResolveSlotDepthLevel(DriveBossPhaseId phase, Vector3 anchorPos, int fallbackDefLevel)
+        {
+            GetPhaseDepthBand(phase, out int minLv, out int maxLv);
+            if (!IsFiniteVector3(anchorPos))
+                return Mathf.Clamp(fallbackDefLevel > 0 ? fallbackDefLevel : minLv, minLv, maxLv);
+
+            float spawnX;
+            float spawnZ;
+            float arenaX;
+            float arenaZ;
+
+            switch (phase)
+            {
+                case DriveBossPhaseId.NoZero:
+                    return Mathf.Clamp(
+                        MapDepthLevelRules.ComputeRadialDepthLevel(anchorPos.x, anchorPos.z, 0f, 0f, 420f, 140f, minLv, maxLv),
+                        minLv,
+                        maxLv);
+                case DriveBossPhaseId.FerrumIX:
+                    spawnX = FerrumIXWorldData.DefaultSpawnX;
+                    spawnZ = FerrumIXWorldData.DefaultSpawnZ;
+                    arenaX = FerrumIXWorldData.ArenaCenterX;
+                    arenaZ = FerrumIXWorldData.ArenaCenterZ;
+                    break;
+                case DriveBossPhaseId.MiragemDeVidro:
+                    spawnX = MiragemWorldData.DefaultSpawnX;
+                    spawnZ = MiragemWorldData.DefaultSpawnZ;
+                    arenaX = MiragemWorldData.ArenaCenterX;
+                    arenaZ = MiragemWorldData.ArenaCenterZ;
+                    break;
+                case DriveBossPhaseId.SelvaVyr:
+                    spawnX = SelvaVyrWorldData.DefaultSpawnX;
+                    spawnZ = SelvaVyrWorldData.DefaultSpawnZ;
+                    arenaX = SelvaVyrWorldData.ArenaCenterX;
+                    arenaZ = SelvaVyrWorldData.ArenaCenterZ;
+                    break;
+                case DriveBossPhaseId.FendaDestrocos:
+                    spawnX = FendaDestrocosWorldData.DefaultSpawnX;
+                    spawnZ = FendaDestrocosWorldData.DefaultSpawnZ;
+                    arenaX = FendaDestrocosWorldData.ArenaCenterX;
+                    arenaZ = FendaDestrocosWorldData.ArenaCenterZ;
+                    break;
+                case DriveBossPhaseId.EclipsePerpetuo:
+                    spawnX = EclipsePerpetuoWorldData.DefaultSpawnX;
+                    spawnZ = EclipsePerpetuoWorldData.DefaultSpawnZ;
+                    arenaX = EclipsePerpetuoWorldData.ArenaCenterX;
+                    arenaZ = EclipsePerpetuoWorldData.ArenaCenterZ;
+                    break;
+                case DriveBossPhaseId.MarDeNevoa:
+                    spawnX = MarDeNevoaWorldData.DefaultSpawnX;
+                    spawnZ = MarDeNevoaWorldData.DefaultSpawnZ;
+                    arenaX = MarDeNevoaWorldData.ArenaCenterX;
+                    arenaZ = MarDeNevoaWorldData.ArenaCenterZ;
+                    break;
+                case DriveBossPhaseId.CoracaoAnu:
+                    spawnX = CoracaoAnuWorldData.DefaultSpawnX;
+                    spawnZ = CoracaoAnuWorldData.DefaultSpawnZ;
+                    arenaX = CoracaoAnuWorldData.ArenaCenterX;
+                    arenaZ = CoracaoAnuWorldData.ArenaCenterZ;
+                    break;
+                default:
+                    return Mathf.Clamp(fallbackDefLevel > 0 ? fallbackDefLevel : minLv, minLv, maxLv);
+            }
+
+            float maxDist = Mathf.Max(100f, HorizontalDistanceXZ(spawnX, spawnZ, arenaX, arenaZ));
+            int lv = MapDepthLevelRules.ComputeLinearDepthLevel(anchorPos.x, anchorPos.z, spawnX, spawnZ, 50f, maxDist, minLv, maxLv);
+            return Mathf.Clamp(lv, minLv, maxLv);
         }
 
         /// <summary>
@@ -1146,6 +1295,7 @@ namespace PlanetDiscover.Presentation.Combat
 
             slot.Def = def;
             slot.MonsterId = def.MonsterId;
+            slot.EffectiveLevel = ResolveSlotDepthLevel(_phaseId, groundedAnchor, def.Level);
             slot.PatrolRadius = ComputePatrolRadius(def);
             slot.PrimaryColor = primary;
             slot.SecondaryColor = secondary;
@@ -1183,9 +1333,17 @@ namespace PlanetDiscover.Presentation.Combat
             }
         }
 
+        private static float ComputeDepthStatScale(MonsterSlotRuntime slot)
+        {
+            if (slot == null || slot.Def == null || slot.EffectiveLevel <= 0 || slot.Def.Level <= 0)
+                return 1f;
+            return 1f + Mathf.Clamp((slot.EffectiveLevel - slot.Def.Level) * 0.03f, -0.15f, 0.15f);
+        }
+
         private void ResetSlotCombatState(MonsterSlotRuntime slot)
         {
-            float maxHp = slot.Def != null ? Mathf.Max(40f, slot.Def.MaxHp) : 200f;
+            float statScale = ComputeDepthStatScale(slot);
+            float maxHp = slot.Def != null ? Mathf.Max(40f, slot.Def.MaxHp * statScale) : 200f;
             slot.MaxHp = maxHp;
             slot.CurrentHp = maxHp;
             slot.WardHp = 0f;
@@ -1240,6 +1398,7 @@ namespace PlanetDiscover.Presentation.Combat
             slot.HitCollider = null;
             slot.AnimDriver = null;
             slot.MonsterId = string.Empty;
+            slot.EffectiveLevel = 0;
             slot.BaseGroundY = 0f;
             slot.HasBaseGroundY = false;
 
@@ -1791,7 +1950,7 @@ namespace PlanetDiscover.Presentation.Combat
             float dist = HorizontalDistance(slot.Root.position, heroPos);
             if (dist <= slot.PreferredRange + 1.45f)
             {
-                float dmg = Mathf.Max(1f, slot.Def.Attack);
+                float dmg = Mathf.Max(1f, slot.Def.Attack * ComputeDepthStatScale(slot));
                 string source = isPt ? slot.Def.NameBr : slot.Def.NameEn;
                 if (string.IsNullOrWhiteSpace(source)) source = slot.MonsterId;
                 _applyHeroDamage?.Invoke(dmg, source);
@@ -1871,7 +2030,7 @@ namespace PlanetDiscover.Presentation.Combat
 
             if (heroAlive && HorizontalDistance(heroPos, slot.SkillCastOrigin) <= slot.SkillCastRadius + 0.55f)
             {
-                float dmg = Mathf.Max(1f, slot.Def.Attack * SignatureSkillDamageMult);
+                float dmg = Mathf.Max(1f, slot.Def.Attack * SignatureSkillDamageMult * ComputeDepthStatScale(slot));
                 string skillName = isPt ? slot.Def.SignatureSkillNameBr : slot.Def.SignatureSkillNameEn;
                 if (string.IsNullOrWhiteSpace(skillName))
                     skillName = isPt ? slot.Def.NameBr : slot.Def.NameEn;
@@ -1983,6 +2142,7 @@ namespace PlanetDiscover.Presentation.Combat
             slot.AnchorPos = groundedAnchor;
             slot.BaseGroundY = groundedAnchor.y;
             slot.HasBaseGroundY = true;
+            slot.EffectiveLevel = ResolveSlotDepthLevel(_phaseId, groundedAnchor, slot.Def != null ? slot.Def.Level : 1);
 
             if (slot.RootGo != null)
             {

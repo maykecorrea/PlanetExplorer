@@ -791,9 +791,15 @@ namespace PlanetDiscover.Presentation.Dream
             {
                 float echoDist = _hero != null ? Vector3.Distance(_hero.position, _dreamTargetEcho.position) : 0f;
                 string echoName = LocalizationCatalog.IsEnglishActive ? DreamLines.EchoName.En : DreamLines.EchoName.Pt;
-                int echoLv = (_session?.PlayerSquad != null && _session.PlayerSquad.Count > 0)
+                int baseHeroLv = (_session?.PlayerSquad != null && _session.PlayerSquad.Count > 0)
                     ? Mathf.Max(1, _session.PlayerSquad[0].Level)
                     : 1;
+                Vector3 echoPos = _dreamTargetEcho.position;
+                int echoLv = MapDepthLevelRules.ComputeLinearDepthLevel(
+                    echoPos.x, echoPos.z,
+                    DreamWorldBuilder.Hearth.x, DreamWorldBuilder.Hearth.z,
+                    17f, 235f,
+                    baseHeroLv, baseHeroLv + 4);
                 PlanetDiscover.Presentation.UI.WorldOverheadVitalsAndTargetOverlay.SetActiveSelectedTarget(
                     _dreamTargetEcho, echoName, echoLv, echoHp01, 2.0f, echoDist, isBossOrElite: false);
             }

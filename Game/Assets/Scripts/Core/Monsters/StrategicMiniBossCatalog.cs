@@ -174,7 +174,11 @@ namespace PlanetDiscover.Core.Monsters
             _allSkills.Clear();
             _byId.Clear();
 
-            // 1. Arconte-Escorpião Carmesim — Mirante do Oásis da Miragem (NO, Rota Norte) — Lv. 6
+            float hpScale = Math.Max(0.01f, ProgressionBalanceCurve.MonsterHpScaleMultiplier);
+
+            // 1. Arconte-Escorpião Carmesim — Mirante do Oásis da Miragem (NO, Rota Norte) — Lv. 4 (SSOT profundidade Cenário A)
+            int escorpiaoLv = MapDepthLevelRules.ComputeKharDunCenarioALevel(31, 6, isMiniBoss: true);
+            var escorpiaoStats = ProgressionBalanceCurve.EvaluateEnemyStatsForLevel(escorpiaoLv, MonsterCombatRank.UniqueBoss);
             Register(
                 speciesId: IdEscorpiaoCarmesim,
                 arenaId: "arena_mb_oasis_norte",
@@ -184,15 +188,17 @@ namespace PlanetDiscover.Core.Monsters
                 shortLabelEn: "SCORPION",
                 gridX: 31, gridY: 6, yawDeg: 215f,
                 patrolRadius: 6.5f, leashRadius: 28f,
-                level: 6,
+                level: escorpiaoLv,
                 namePt: "Arconte-Escorpião Carmesim", nameEn: "Crimson Scorpion Archon",
                 titlePt: "MINI-BOSS · FOICE DE SANGUE", titleEn: "MINI-BOSS · BLOOD SCYTHE",
                 habPt: "Guarda as margens turquesa do Oásis da Miragem na rota norte de Khar-Dûn.",
                 habEn: "Guards the turquoise rim of the Mirage Oasis along Khar-Dun's northern route.",
                 scale: 3.3f, hitR: 1.55f, sepR: 4.5f,
                 aggroR: 18f, prefR: 4.4f,
-                hp: 2450f, ward: 520f, atk: 62f, sp: 68f, def: 28f, speed: 5.2f, turnRate: 4.8f,
-                xp: 480, jp: 195, sov: 420,
+                hp: escorpiaoStats.MaxHp / hpScale, ward: ComputeScaledWard(escorpiaoStats.MaxHp),
+                atk: escorpiaoStats.Atk, sp: escorpiaoStats.Mag, def: escorpiaoStats.Def,
+                speed: 5.2f, turnRate: 4.8f,
+                xp: escorpiaoStats.XpReward, jp: escorpiaoStats.JobPointsReward, sov: escorpiaoStats.SovereignsReward,
                 priHex: "#FF2E4C", secHex: "#FF9E7A", sigil: SigilCarmesim,
                 BuildSkill(IdEscorpiaoCarmesim, 0,
                     "Foices de Sangue", "Blood Scythes",
@@ -226,7 +232,9 @@ namespace PlanetDiscover.Core.Monsters
                     "#FF2E4C", "#FF9E7A")
             );
 
-            // 2. Bicéfalo do Ossário — Clareira de Esporos / Ossário (SO) — Lv. 6
+            // 2. Bicéfalo do Ossário — Clareira de Esporos / Ossário (SO) — Lv. 3 (SSOT profundidade Cenário A)
+            int cerberoLv = MapDepthLevelRules.ComputeKharDunCenarioALevel(21, 35, isMiniBoss: true);
+            var cerberoStats = ProgressionBalanceCurve.EvaluateEnemyStatsForLevel(cerberoLv, MonsterCombatRank.UniqueBoss);
             Register(
                 speciesId: IdCerberoOssario,
                 arenaId: "arena_mb_clareira_so",
@@ -236,15 +244,17 @@ namespace PlanetDiscover.Core.Monsters
                 shortLabelEn: "TWIN-SKULL",
                 gridX: 21, gridY: 35, yawDeg: 45f,
                 patrolRadius: 6.5f, leashRadius: 28f,
-                level: 6,
+                level: cerberoLv,
                 namePt: "Bicéfalo do Ossário", nameEn: "Twin-Skull Ossuary Hound",
                 titlePt: "MINI-BOSS · DUPLO RUGIDO", titleEn: "MINI-BOSS · TWIN HOWL",
                 habPt: "Reivindica a bacia sudoeste entre esporos petrificados e restos calcificados.",
                 habEn: "Stalks the southwestern spore basin amidst calcified skeletal remains.",
                 scale: 3.2f, hitR: 1.55f, sepR: 4.5f,
                 aggroR: 18f, prefR: 4.2f,
-                hp: 2580f, ward: 540f, atk: 60f, sp: 66f, def: 30f, speed: 5.0f, turnRate: 4.5f,
-                xp: 500, jp: 205, sov: 440,
+                hp: cerberoStats.MaxHp / hpScale, ward: ComputeScaledWard(cerberoStats.MaxHp),
+                atk: cerberoStats.Atk, sp: cerberoStats.Mag, def: cerberoStats.Def,
+                speed: 5.0f, turnRate: 4.5f,
+                xp: cerberoStats.XpReward, jp: cerberoStats.JobPointsReward, sov: cerberoStats.SovereignsReward,
                 priHex: "#F2E2C4", secHex: "#D93B48", sigil: SigilOssario,
                 BuildSkill(IdCerberoOssario, 0,
                     "Mordida Gêmea", "Twin-Skull Bite",
@@ -278,7 +288,9 @@ namespace PlanetDiscover.Core.Monsters
                     "#F2E2C4", "#D93B48")
             );
 
-            // 3. Devorador das Mil Fauces — Praça do Obelisco Cósmico (NE) — Lv. 7
+            // 3. Devorador das Mil Fauces — Praça do Obelisco Cósmico (NE) — Lv. 5 (SSOT profundidade Cenário A)
+            int devoradorLv = MapDepthLevelRules.ComputeKharDunCenarioALevel(43, 8, isMiniBoss: true);
+            var devoradorStats = ProgressionBalanceCurve.EvaluateEnemyStatsForLevel(devoradorLv, MonsterCombatRank.UniqueBoss);
             Register(
                 speciesId: IdDevoradorFauces,
                 arenaId: "arena_mb_obelisco_ne",
@@ -288,15 +300,17 @@ namespace PlanetDiscover.Core.Monsters
                 shortLabelEn: "DEVOURER",
                 gridX: 43, gridY: 8, yawDeg: 240f,
                 patrolRadius: 7.0f, leashRadius: 30f,
-                level: 7,
+                level: devoradorLv,
                 namePt: "Devorador das Mil Fauces", nameEn: "Maw-Crowned Devourer",
                 titlePt: "MINI-BOSS · COROA ABISSAL", titleEn: "MINI-BOSS · ABYSSAL MAW",
                 habPt: "Vigia a praça circular de ruínas cósmicas onde o obelisco partido ainda pulsa.",
                 habEn: "Haunts the circular ruins where the fractured cosmic obelisk still pulses.",
                 scale: 3.4f, hitR: 1.65f, sepR: 4.8f,
                 aggroR: 19f, prefR: 4.5f,
-                hp: 2920f, ward: 640f, atk: 68f, sp: 74f, def: 32f, speed: 4.7f, turnRate: 4.2f,
-                xp: 560, jp: 230, sov: 510,
+                hp: devoradorStats.MaxHp / hpScale, ward: ComputeScaledWard(devoradorStats.MaxHp),
+                atk: devoradorStats.Atk, sp: devoradorStats.Mag, def: devoradorStats.Def,
+                speed: 4.7f, turnRate: 4.2f,
+                xp: devoradorStats.XpReward, jp: devoradorStats.JobPointsReward, sov: devoradorStats.SovereignsReward,
                 priHex: "#B855FF", secHex: "#FF6B9D", sigil: SigilFauces,
                 BuildSkill(IdDevoradorFauces, 0,
                     "Mordida da Coroa", "Crown Maw Crush",
@@ -330,7 +344,9 @@ namespace PlanetDiscover.Core.Monsters
                     "#B855FF", "#FF6B9D")
             );
 
-            // 4. Mastim de Basalto Vulcânico — Bastião Quebrado (SE) — Lv. 8
+            // 4. Mastim de Basalto Vulcânico — Bastião Quebrado (SE) — Lv. 5 (SSOT profundidade Cenário A)
+            int caoLv = MapDepthLevelRules.ComputeKharDunCenarioALevel(39, 37, isMiniBoss: true);
+            var caoStats = ProgressionBalanceCurve.EvaluateEnemyStatsForLevel(caoLv, MonsterCombatRank.UniqueBoss);
             Register(
                 speciesId: IdCaoBasaltoMagma,
                 arenaId: "arena_mb_bastiao_se",
@@ -340,15 +356,17 @@ namespace PlanetDiscover.Core.Monsters
                 shortLabelEn: "HELLHOUND",
                 gridX: 39, gridY: 37, yawDeg: 270f,
                 patrolRadius: 7.0f, leashRadius: 30f,
-                level: 8,
+                level: caoLv,
                 namePt: "Mastim de Basalto Vulcânico", nameEn: "Volcanic Basalt Hellhound",
                 titlePt: "MINI-BOSS · SEIS GARRAS ÍGNEAS", titleEn: "MINI-BOSS · SIX-CLAW MAGMA",
                 habPt: "Domina o Bastião Quebrado que antecede a Pedreira do General no extremo sudeste.",
                 habEn: "Rules the Broken Bastion guarding the approach to the Quarry in the southeast.",
                 scale: 3.1f, hitR: 1.65f, sepR: 4.8f,
                 aggroR: 20f, prefR: 4.6f,
-                hp: 3280f, ward: 720f, atk: 74f, sp: 80f, def: 35f, speed: 5.5f, turnRate: 4.8f,
-                xp: 640, jp: 260, sov: 580,
+                hp: caoStats.MaxHp / hpScale, ward: ComputeScaledWard(caoStats.MaxHp),
+                atk: caoStats.Atk, sp: caoStats.Mag, def: caoStats.Def,
+                speed: 5.5f, turnRate: 4.8f,
+                xp: caoStats.XpReward, jp: caoStats.JobPointsReward, sov: caoStats.SovereignsReward,
                 priHex: "#FF5A1F", secHex: "#FFD15C", sigil: SigilBasalto,
                 BuildSkill(IdCaoBasaltoMagma, 0,
                     "Sopro de Escória", "Molten Slag Breath",
@@ -382,7 +400,10 @@ namespace PlanetDiscover.Core.Monsters
                     "#FF5A1F", "#FFD15C")
             );
 
-            // 5. General Hidra-Dragão de 3 Cabeças — Pedreira do General (SE) — Lv. 7 (Mini-Boss promovido)
+            // 5. General Hidra-Dragão de 3 Cabeças — Pedreira do General (SE) — Lv. 7 (alinhado com BossEncounterCatalog 1x)
+            int hydraLv = MapDepthLevelRules.CenarioAGeneralDragonLevel;
+            var hydraTier = BossEncounterCatalog.GetStats(BossEncounterCatalog.IdDragao3Cabecas, BossEncounterTier.Encounter1x);
+            var hydraCurve = ProgressionBalanceCurve.EvaluateEnemyStatsForLevel(hydraLv, MonsterCombatRank.UniqueBoss);
             _quarryHydraPlacement = RegisterPlacement(
                 addToPlacements: false,
                 addToAllSkills: false,
@@ -394,15 +415,17 @@ namespace PlanetDiscover.Core.Monsters
                 shortLabelEn: "TRI-HYDRA",
                 gridX: 53, gridY: 37, yawDeg: 270f,
                 patrolRadius: 6.5f, leashRadius: 30f,
-                level: 7,
+                level: hydraLv,
                 namePt: "General Hidra-Dragão de 3 Cabeças", nameEn: "General Three-Headed Hydra Dragon",
                 titlePt: "MINI-BOSS · FORJA DAS TRÊS CABEÇAS", titleEn: "MINI-BOSS · TRI-HEAD FORGE",
                 habPt: "Guardião blindado de bronze e engrenagens no coração da Pedreira do General.",
                 habEn: "Armored bronze-and-clockwork guardian holding the heart of the General's Quarry.",
                 scale: 3.65f, hitR: 1.65f, sepR: 4.8f,
                 aggroR: 19f, prefR: 4.6f,
-                hp: 3200f, ward: 720f, atk: 78f, sp: 84f, def: 36f, speed: 4.6f, turnRate: 4.4f,
-                xp: 640, jp: 260, sov: 580,
+                hp: hydraTier.MaxHp / hpScale, ward: hydraTier.Ward,
+                atk: hydraTier.Atk, sp: hydraTier.Mag, def: hydraTier.Def,
+                speed: 4.6f, turnRate: 4.4f,
+                xp: hydraCurve.XpReward, jp: hydraCurve.JobPointsReward, sov: hydraCurve.SovereignsReward,
                 priHex: "#FF6B1A", secHex: "#FFD166", sigil: SigilHidraForja,
                 modelPathOverride: "Models/KharDun/monster_dragao_tres_cabecas",
                 texPrefixOverride: "Textures/KharDun/monster_dragao_tres_cabecas",
@@ -437,6 +460,11 @@ namespace PlanetDiscover.Core.Monsters
                     StatusEffectType.Stun, 2.2f, 1.55f, 16.5f, 10.5f, 2.10f, 0f, true,
                     "#FF6B1A", "#FFD166")
             );
+        }
+
+        private static float ComputeScaledWard(int finalMaxHp)
+        {
+            return (float)(Math.Round(finalMaxHp * 0.26 / 10.0) * 10.0);
         }
 
         private static void Register(
