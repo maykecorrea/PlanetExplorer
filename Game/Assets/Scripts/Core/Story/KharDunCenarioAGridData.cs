@@ -676,6 +676,25 @@ namespace PlanetDiscover.Core.Story
             new ZoneAPackDef { Id = "L4", CenterX = 20, CenterY = 39, Count = 1, MinLv = 2, MaxLv = 3, Assets = new[] { "monster_golem_cogumelo" }, Loose = true },
             new ZoneAPackDef { Id = "L5", CenterX = 33, CenterY = 37, Count = 1, MinLv = 4, MaxLv = 4, Assets = new[] { "monster_escorpiao_cristal" }, Loose = true },
             new ZoneAPackDef { Id = "L6", CenterX = 69, CenterY = 16, Count = 1, MinLv = 6, MaxLv = 7, Assets = new[] { "monster_dragaozinho_cristal" }, Loose = true },
+            // ==================== Expansão 2x de inimigos comuns da Fase 1 (+62 monstros em 13 novos bandos -> total 124) ====================
+            // Caminho Norte, bordas secas do Oásis e Ruínas Cósmicas Norte (N4..N6)
+            new ZoneAPackDef { Id = "N4", CenterX = 16, CenterY = 6,  Count = 5, MinLv = 1, MaxLv = 2, Assets = new[] { "monster_sapo_automato", "monster_garca_mecanica", "monster_sapo_automato", "monster_garca_mecanica" } },
+            new ZoneAPackDef { Id = "N5", CenterX = 30, CenterY = 5,  Count = 5, MinLv = 3, MaxLv = 3, Assets = new[] { "monster_garca_mecanica", "monster_sapo_automato", "monster_vespa_mecanica" } },
+            new ZoneAPackDef { Id = "N6", CenterX = 46, CenterY = 6,  Count = 4, MinLv = 4, MaxLv = 4, Assets = new[] { "monster_olho_cosmico", "monster_cavaleiro_espectral", "monster_olho_cosmico" } },
+            // Jardim Hostil, Clareira de Esporos e ligação Centro-Sul (S3..S5)
+            new ZoneAPackDef { Id = "S3", CenterX = 18, CenterY = 14, Count = 5, MinLv = 1, MaxLv = 1, Assets = new[] { "monster_planta_carnivora", "monster_escorpiao_cristal", "monster_planta_carnivora" } },
+            new ZoneAPackDef { Id = "S4", CenterX = 24, CenterY = 34, Count = 5, MinLv = 2, MaxLv = 2, Assets = new[] { "monster_golem_cogumelo", "monster_planta_carnivora", "monster_escorpiao_cristal" } },
+            new ZoneAPackDef { Id = "S5", CenterX = 24, CenterY = 28, Count = 5, MinLv = 1, MaxLv = 2, Assets = new[] { "monster_golem_cogumelo", "monster_escorpiao_cristal", "monster_planta_carnivora" } },
+            // Caminho do Meio, Pináculos de Cristal e Ruínas Cósmicas Leste (E3..E5)
+            new ZoneAPackDef { Id = "E3", CenterX = 29, CenterY = 21, Count = 5, MinLv = 2, MaxLv = 2, Assets = new[] { "monster_vespa_mecanica", "monster_dragaozinho_cristal", "monster_escorpiao_cristal" } },
+            new ZoneAPackDef { Id = "E4", CenterX = 39, CenterY = 21, Count = 5, MinLv = 3, MaxLv = 3, Assets = new[] { "monster_dragaozinho_cristal", "monster_vespa_mecanica", "monster_olho_cosmico" } },
+            new ZoneAPackDef { Id = "E5", CenterX = 46, CenterY = 15, Count = 5, MinLv = 4, MaxLv = 4, Assets = new[] { "monster_olho_cosmico", "monster_cavaleiro_espectral", "monster_juggernaut_blindado" } },
+            // Aproximação da Pedreira do General e rampa Sudeste (Q1..Q2)
+            new ZoneAPackDef { Id = "Q1", CenterX = 58, CenterY = 30, Count = 4, MinLv = 5, MaxLv = 6, Assets = new[] { "monster_juggernaut_blindado", "monster_escorpiao_cristal", "monster_dragaozinho_cristal" } },
+            new ZoneAPackDef { Id = "Q2", CenterX = 58, CenterY = 36, Count = 4, MinLv = 5, MaxLv = 6, Assets = new[] { "monster_juggernaut_blindado", "monster_cavaleiro_espectral", "monster_escorpiao_cristal" } },
+            // Aproximação Leste (Descida Nordeste e flanco da Boca da Caverna, fora do Pico de Valerius) (K2..K3)
+            new ZoneAPackDef { Id = "K2", CenterX = 59, CenterY = 13, Count = 5, MinLv = 5, MaxLv = 6, Assets = new[] { "monster_cavaleiro_espectral", "monster_juggernaut_blindado", "monster_dragaozinho_cristal" } },
+            new ZoneAPackDef { Id = "K3", CenterX = 68, CenterY = 19, Count = 5, MinLv = 7, MaxLv = 7, Assets = new[] { "monster_dragaozinho_cristal", "monster_cavaleiro_espectral", "monster_olho_cosmico" } },
         };
 
         private void RegisterZoneAMonsterPacks()
@@ -684,7 +703,7 @@ namespace PlanetDiscover.Core.Story
             foreach (var s in Sockets) taken.Add((s.GridX, s.GridY));
             // anel de busca determinístico em volta do centro (o centro primeiro)
             var ring = new List<(int dx, int dy)>();
-            for (int r = 0; r <= 3; r++)
+            for (int r = 0; r <= 4; r++)
             for (int dy = -r; dy <= r; dy++)
             for (int dx = -r; dx <= r; dx++)
                 if (Math.Max(Math.Abs(dx), Math.Abs(dy)) == r) ring.Add((dx, dy));

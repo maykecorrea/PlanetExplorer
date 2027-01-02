@@ -40,6 +40,9 @@ namespace PlanetDiscover.Presentation
             // 1. Garante o socket + modelo do General Dragão de 3 Cabeças (Lv. 7) na Pedreira
             EnsureGeneralDragonQuarrySpawned(socketsRoot, gridA);
 
+            // 1b. Garante em runtime os sockets de packs comuns da Zona A (caso a cena ainda não tenha sido re-assada)
+            EnsureZoneACommonPackSocketsPresent(socketsRoot, gridA);
+
             // 2. Instancia modelos rigados para todos os sockets da Zona A cujo asset pertença ao MonsterSkillCatalog
             var existing = CollectEnemyVisualCandidates();
             foreach (Transform socket in socketsRoot.transform)
@@ -65,7 +68,10 @@ namespace PlanetDiscover.Presentation
                     float d = Vector2.Distance(new Vector2(t.position.x, t.position.z), s2);
                     if (d >= ReplaceRadius) continue;
 
-                    if (t.name.IndexOf(profile.AssetId, System.StringComparison.OrdinalIgnoreCase) >= 0)
+                    bool isExactSocketMatch = t.name.EndsWith(socketSuffix, System.StringComparison.OrdinalIgnoreCase);
+                    bool isLegacySameSpot = t.name.IndexOf("_Socket_", System.StringComparison.OrdinalIgnoreCase) < 0 && d < 1.8f;
+                    if ((isExactSocketMatch || isLegacySameSpot) &&
+                        t.name.IndexOf(profile.AssetId, System.StringComparison.OrdinalIgnoreCase) >= 0)
                     {
                         alreadySpawned = true;
                         continue;
@@ -95,6 +101,37 @@ namespace PlanetDiscover.Presentation
                 inst.name = profile.AssetId + "_" + socket.name;
                 KharDunMonsterVisuals.ApplyKharDunMonsterTexturesIfUntextured(inst, profile.ModelResourcePath);
                 HeroRuntimeSpawnAndLocomotion.ScaleUprightToTargetHeight(inst.transform, profile.TargetHeightMeters);
+            }
+        }
+
+        private static void EnsureZoneACommonPackSocketsPresent(GameObject socketsRoot, KharDunCenarioAGridData gridA)
+        {
+            if (gridA == null || socketsRoot == null) return;
+
+            var existingNames = new System.Collections.Generic.HashSet<string>(System.StringComparer.Ordinal);
+            foreach (Transform child in socketsRoot.transform)
+            {
+                if (child != null && !string.IsNullOrEmpty(child.name))
+                    existingNames.Add(child.name);
+            }
+
+            foreach (var s in gridA.Sockets)
+            {
+                if (s == null || s.Category != KharDunSocketCategory.EncounterEnemy || string.IsNullOrEmpty(s.Name))
+                    continue;
+                if (!s.Name.StartsWith(KharDunCenarioAGridData.ZoneAPackPrefix, System.StringComparison.Ordinal))
+                    continue;
+                if (!existingNames.Add(s.Name))
+                    continue;
+
+                float wx = KharDunCenarioAGridData.GridToWorldX(s.GridX);
+                float wz = KharDunCenarioAGridData.GridToWorldZ(s.GridY);
+                float wy = KharDunPhase1BiomeEnvironmentBuilder.SampleUnifiedGroundY(gridA, wx, wz);
+
+                var go = new GameObject(s.Name);
+                go.transform.SetParent(socketsRoot.transform, false);
+                go.transform.position = new Vector3(wx, wy, wz);
+                go.transform.rotation = Quaternion.Euler(0f, s.YawDegrees, 0f);
             }
         }
 

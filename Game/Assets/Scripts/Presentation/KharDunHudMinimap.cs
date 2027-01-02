@@ -118,7 +118,7 @@ namespace PlanetDiscover.Presentation
         public const float MinViewMeters = 44f;
         public const float MaxViewMeters = 150f;
         public const float ExpandedWidth = 760f;
-        private const int MarkerPool = 64;
+        private const int MarkerPool = 160;
         private const int MissionPathDotPool = 36;
         private const string FogPrefPrefix = "PD_MinimapFogV2_";
 

@@ -22,6 +22,7 @@ namespace PlanetDiscover.Presentation
         public const float ChunkSize = 24f;
         public const int Magic = 0x4741565A; // "ZVAG"
         public const int Version = 1;
+        public const float CenarioADeclutterDensityMultiplier = 0.62f;
 
         [Serializable]
         public sealed class TypeDef
@@ -353,7 +354,8 @@ namespace PlanetDiscover.Presentation
             EnsureBuilt();
             if (_chunks == null) return;
             var qp = GameSettingsManager.ActiveQualityProfile;
-            float effDensity = DensityScale * qp.FoliageDensityScale;
+            float zoneScale = ShouldFilterCenarioACliffs() ? CenarioADeclutterDensityMultiplier : 1f;
+            float effDensity = DensityScale * qp.FoliageDensityScale * zoneScale;
             float effDistance = DistanceScale * qp.FoliageDistanceScale;
             GeometryUtility.CalculateFrustumPlanes(cam, _planes);
             Vector3 cp = cam.transform.position;

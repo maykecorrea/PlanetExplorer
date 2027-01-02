@@ -1725,42 +1725,20 @@ namespace PlanetDiscover.Presentation.Environment
                 (65.0f, 31.5f, 2.1f, true,  true),
                 (46.0f, 41.2f, 1.8f, false, true),
                 (14.5f, 22.5f, 1.8f, true,  true),
-                (30.5f,  7.0f, 1.9f, true,  true),
-                (34.5f,  6.2f, 1.8f, false, true),
                 (47.0f, 14.5f, 2.0f, true,  true),
-                (52.0f, 15.0f, 1.9f, true,  false),
                 (46.0f, 22.5f, 1.9f, true,  true),
                 (53.0f, 23.0f, 2.0f, true,  true),
-                (31.5f, 36.0f, 1.8f, true,  true),
                 (10.5f, 19.5f, 2.1f, true,  true),
                 (10.0f, 33.5f, 2.0f, true,  true),
                 (17.5f, 25.5f, 1.9f, true,  true),
-                (27.5f, 22.5f, 1.9f, true,  true),
-                (42.0f, 17.5f, 2.0f, true,  true),
-                (48.5f, 18.0f, 2.1f, true,  true),
-                (51.0f, 21.5f, 2.0f, true,  true),
                 (55.5f, 25.0f, 1.9f, true,  true),
                 (37.5f, 29.0f, 2.0f, true,  true),
-                (41.5f, 28.5f, 1.9f, true,  true),
                 (25.0f, 40.5f, 2.0f, true,  true),
                 (34.0f, 41.2f, 1.9f, false, true),
                 ( 9.5f, 10.5f, 2.0f, true,  true),
-                (11.0f, 16.5f, 1.9f, true,  true),
                 ( 8.8f, 26.8f, 2.1f, true,  true),
-                (13.5f, 39.5f, 1.9f, true,  true),
-                (19.5f, 26.8f, 1.8f, true,  true),
-                (29.8f, 18.5f, 1.7f, false, true),
-                (31.8f, 28.2f, 1.9f, true,  true),
-                (35.8f, 29.8f, 1.8f, true,  true),
-                (45.5f, 16.5f, 1.9f, true,  true),
-                (50.2f, 13.8f, 2.0f, true,  true),
                 (55.5f, 13.5f, 1.9f, true,  true),
-                (49.5f, 24.5f, 1.9f, true,  true),
-                (54.2f, 24.8f, 1.9f, true,  true),
                 (58.5f, 27.5f, 1.8f, true,  true),
-                (63.2f, 29.5f, 1.9f, true,  true),
-                (47.2f, 38.8f, 1.7f, false, true),
-                (30.2f, 40.2f, 1.8f, true,  true),
             };
             for (int i = 0; i < desertClusters.Length; i++)
             {
@@ -1768,13 +1746,12 @@ namespace PlanetDiscover.Presentation.Environment
                 if (IsBlockedForWorldProp(grid, d.gx, d.gy, clearanceTiles: 0, checkCaveForecourt: true, checkValeriusHill: true, socketClearTiles: 3.0f))
                     continue;
                 PlaceRockCluster(outcrops, $"DesertCluster_{i + 1:00}", d.gx, d.gy, 4100 + i * 37, d.sc, d.qv, d.suc);
-                if (i % 2 == 0 && !IsBlockedForWorldProp(grid, d.gx + 1.4f, d.gy - 0.8f, clearanceTiles: 0, checkCaveForecourt: true, checkValeriusHill: true, socketClearTiles: 2.5f))
+                if (i % 3 == 0 && !IsBlockedForWorldProp(grid, d.gx + 1.4f, d.gy - 0.8f, clearanceTiles: 0, checkCaveForecourt: true, checkValeriusHill: true, socketClearTiles: 2.5f))
                     PlaceGrounded(outcrops, "veg_rooibos_bush", $"DesertBush_{i + 1:00}", d.gx + 1.4f, d.gy - 0.8f, i * 47f, Vector3.one * 1.55f, sink: 0.08f, isFoliage: true);
             }
             // Transicoes naturais de bioma fora das arenas: cristais pequenos perto de Pinaculos/Ruinas + cogumelos pequenos perto de Esporos
             (float gx, float gy, float dim)[] bleedCrystals = {
-                (30.5f, 14.2f, 2.6f), (42.8f, 15.2f, 2.8f), (46.8f, 19.5f, 2.5f),
-                (37.2f, 28.2f, 2.7f), (49.2f, 22.8f, 2.4f), (54.2f, 16.4f, 2.6f),
+                (30.5f, 14.2f, 2.6f), (42.8f, 15.2f, 2.8f), (37.2f, 28.2f, 2.7f),
             };
             for (int i = 0; i < bleedCrystals.Length; i++)
             {
@@ -1783,14 +1760,12 @@ namespace PlanetDiscover.Presentation.Environment
             }
 
             (float gx, float gy, float dim)[] bleedShrooms = {
-                (13.2f, 33.8f, 2.6f), (15.0f, 28.6f, 2.4f), (27.8f, 37.8f, 2.5f),
-                (26.4f, 40.4f, 2.3f), (14.2f, 39.2f, 2.7f),
+                (13.2f, 33.8f, 2.6f), (27.8f, 37.8f, 2.5f), (14.2f, 39.2f, 2.7f),
             };
             for (int i = 0; i < bleedShrooms.Length; i++)
             {
                 if (IsBlockedForWorldProp(grid, bleedShrooms[i].gx, bleedShrooms[i].gy, clearanceTiles: 0, checkCaveForecourt: true, checkValeriusHill: true, socketClearTiles: 2.8f)) continue;
                 DriveProp(outcrops, 13, $"BleedShroom_{i + 1:00}", bleedShrooms[i].gx, bleedShrooms[i].gy, i * 75f, bleedShrooms[i].dim, 0.12f, true);
-                PlaceGrounded(outcrops, "veg_fern_02", $"BleedFern_{i + 1:00}", bleedShrooms[i].gx + 0.8f, bleedShrooms[i].gy - 0.6f, i * 50f, Vector3.one * 1.9f, sink: 0.06f, isFoliage: true);
             }
 
             // -----------------------------------------------------------------
@@ -1825,18 +1800,13 @@ namespace PlanetDiscover.Presentation.Environment
             DriveSlabFlush(jardim, 11, "Jardim_Laje_N",  21.0f, 16.2f, 95f, 2.6f, 0.09f);
             PlaceGrounded(jardim, "reeds_juncos_01", "Jardim_Reed_1", 19.4f, 18.4f,  25f, Vector3.one * 1.55f, sink: 0.06f, isFoliage: true);
             PlaceGrounded(jardim, "reeds_juncos_02", "Jardim_Reed_2", 22.5f, 17.2f, 145f, Vector3.one * 1.60f, sink: 0.06f, isFoliage: true);
-            PlaceGrounded(jardim, "reeds_juncos_03", "Jardim_Reed_3", 20.8f, 16.5f, 255f, Vector3.one * 1.50f, sink: 0.06f, isFoliage: true);
-            PlaceGrounded(jardim, "reeds_juncos_02", "Jardim_Reed_4", 21.6f, 19.3f, 320f, Vector3.one * 1.45f, sink: 0.06f, isFoliage: true);
 
-            // 14 grupos densos e GRANDES de flora alienigena (drive_prop_14, 3.6..4.8m!) formando canteiros cheios
+            // 8 grupos espacados de flora alienigena (drive_prop_14, 4.0..4.5m) emoldurando o perimetro do jardim
             (float gx, float gy, float yaw, float dim)[] jFerns = {
-                (17.8f, 15.8f,  35f, 4.4f), (18.8f, 15.2f, 125f, 3.6f),
-                (23.8f, 16.0f, 150f, 4.3f), (24.8f, 16.8f, 230f, 3.5f),
-                (24.2f, 20.2f, 240f, 4.5f), (23.2f, 21.2f, 320f, 3.6f),
-                (17.6f, 20.4f, 310f, 4.3f), (18.8f, 21.4f,  45f, 3.5f),
-                (21.2f, 14.2f,  90f, 4.0f), (21.4f, 21.8f, 195f, 4.1f),
-                (16.4f, 18.0f,  15f, 4.2f), (25.4f, 18.2f, 180f, 4.2f),
-                (16.8f, 22.0f, 265f, 3.8f), (25.2f, 22.0f,  75f, 3.8f),
+                (17.8f, 15.8f,  35f, 4.4f), (21.2f, 14.2f,  90f, 4.0f),
+                (23.8f, 16.0f, 150f, 4.3f), (25.4f, 18.2f, 180f, 4.2f),
+                (24.2f, 20.2f, 240f, 4.5f), (21.4f, 21.8f, 195f, 4.1f),
+                (17.6f, 20.4f, 310f, 4.3f), (16.4f, 18.0f,  15f, 4.2f),
             };
             for (int i = 0; i < jFerns.Length; i++)
                 DriveProp(jardim, 14, $"Jardim_FloraAlien_{i + 1:00}", jFerns[i].gx, jFerns[i].gy, jFerns[i].yaw, jFerns[i].dim, 0.12f);
@@ -1847,22 +1817,17 @@ namespace PlanetDiscover.Presentation.Environment
             PlaceGrounded(jardim, "palm_touceira",            "Jardim_Palm_SE", 25.6f, 22.1f, 260f, Vector3.one * 0.92f, sink: 0.10f, isPalm: true);
             PlaceGrounded(jardim, "palm_tamareira_jovem",     "Jardim_Palm_SW", 16.4f, 21.8f, 315f, Vector3.one * 0.88f, sink: 0.10f, isPalm: true);
             PlaceGrounded(jardim, "palm_tamareira_inclinada", "Jardim_Palm_N",  21.5f, 13.6f, 120f, Vector3.one * 0.80f, sink: 0.10f, isPalm: true);
-            PlaceGrounded(jardim, "palm_touceira",            "Jardim_Palm_W",  15.6f, 18.6f,  55f, Vector3.one * 0.94f, sink: 0.10f, isPalm: true);
-            PlaceGrounded(jardim, "palm_tamareira_jovem",     "Jardim_Palm_E",  26.0f, 18.0f, 215f, Vector3.one * 0.90f, sink: 0.10f, isPalm: true);
-            PlaceGrounded(jardim, "palm_touceira",            "Jardim_Palm_S",  19.8f, 22.8f, 145f, Vector3.one * 0.82f, sink: 0.10f, isPalm: true);
 
-            // Canteiros densos de samambaias grandes, arbustos verdes (shrub_02), grama viva e suculentas (sem iceplant solto!)
+            // Canteiros arejados de samambaias grandes, arbustos verdes (shrub_02), grama viva e suculentas (sem iceplant solto!)
             string[] livePlants = { "veg_fern_02", "veg_fern_02", "veg_shrub_02", "veg_grass_bermuda_01", "veg_succulent" };
             var rngJ = new System.Random(5200);
             (float gx, float gy)[] gardenBeds = {
                 (17.4f, 17.6f), (24.6f, 18.0f), (19.6f, 15.0f), (22.6f, 21.0f),
-                (18.2f, 21.8f), (24.0f, 14.6f), (16.4f, 19.6f), (23.6f, 22.2f),
-                (18.2f, 15.0f), (24.8f, 19.8f), (22.8f, 15.2f), (17.8f, 19.2f),
-                (20.6f, 22.4f), (23.8f, 17.0f)
+                (18.2f, 21.8f), (24.0f, 14.6f), (16.4f, 19.6f), (20.6f, 22.4f),
             };
             for (int b = 0; b < gardenBeds.Length; b++)
             {
-                for (int k = 0; k < 7; k++)
+                for (int k = 0; k < 4; k++)
                 {
                     float a = (float)rngJ.NextDouble() * Mathf.PI * 2f;
                     float d = 0.25f + (float)rngJ.NextDouble() * 1.40f;
@@ -1907,12 +1872,9 @@ namespace PlanetDiscover.Presentation.Environment
                 float rad = sg.yaw * Mathf.Deg2Rad;
                 DriveProp(esporos, 13, $"Esporos_Giant_{i + 1:00}",  sg.gx, sg.gy, sg.yaw, sg.hHero, 0.14f, true);
                 DriveProp(esporos, 13, $"Esporos_Mid_{i + 1:00}",    sg.gx + Mathf.Cos(rad) * 1.45f, sg.gy + Mathf.Sin(rad) * 1.45f, sg.yaw + 115f, sg.hMid, 0.12f, true);
-                DriveProp(esporos, 13, $"Esporos_Small_{i + 1:00}",  sg.gx - Mathf.Sin(rad) * 1.25f, sg.gy + Mathf.Cos(rad) * 1.25f, sg.yaw + 235f, sg.hSmall, 0.10f, true);
                 DriveProp(esporos, 14, $"Esporos_RootsA_{i + 1:00}", sg.gx + 0.5f, sg.gy - 1.0f, sg.yaw + 200f, 3.4f, 0.10f);
                 DriveProp(esporos, 5,  $"Esporos_MossBase_{i + 1:00}", sg.gx - 0.9f, sg.gy + 0.7f, sg.yaw + 45f, 2.1f, 0.22f);
                 PlaceGrounded(esporos, "veg_fern_02",          $"Esporos_FernA_{i + 1:00}",  sg.gx - 0.7f, sg.gy - 1.1f, sg.yaw,       Vector3.one * 2.1f, sink: 0.06f, isFoliage: true);
-                PlaceGrounded(esporos, "veg_fern_02",          $"Esporos_FernB_{i + 1:00}",  sg.gx + 1.4f, sg.gy - 0.4f, sg.yaw + 95f, Vector3.one * 1.95f, sink: 0.06f, isFoliage: true);
-                PlaceGrounded(esporos, "veg_grass_bermuda_01", $"Esporos_Grass_{i + 1:00}",  sg.gx + 0.2f, sg.gy + 1.3f, sg.yaw + 50f, Vector3.one * 1.8f, sink: 0.06f, isFoliage: true);
             }
             DriveProp(esporos, 2, "Esporos_Lanterna_N", 19.2f, 31.8f,  20f, 3.5f, 0.08f, true, true);
             DriveProp(esporos, 2, "Esporos_Lanterna_L", 25.0f, 35.2f, 260f, 3.5f, 0.08f, true, true);
@@ -1950,13 +1912,8 @@ namespace PlanetDiscover.Presentation.Environment
                 var ca = crystalAnchors[i];
                 float rad = ca.yaw * Mathf.Deg2Rad;
                 PlaceGrounded(pinaculos, pinRocks[i], $"Pinaculos_RockAnchor_{i + 1:00}", ca.gx, ca.gy, ca.yaw, Vector3.one * 1.85f, sink: 0.55f);
-                PlaceGrounded(pinaculos, (i % 2 == 0) ? "rock_09" : "rock_07", $"Pinaculos_RockSpire_{i + 1:00}",
-                    ca.gx + Mathf.Cos(rad) * 1.45f, ca.gy + Mathf.Sin(rad) * 1.45f, ca.yaw + 40f,
-                    new Vector3(1.70f, 2.55f + (i % 2) * 0.45f, 1.70f), sink: 0.60f);
                 DriveProp(pinaculos, 3, $"Pinaculos_HeroCrystal_{i + 1:00}",  ca.gx - Mathf.Cos(rad) * 0.85f, ca.gy - Mathf.Sin(rad) * 0.85f, ca.yaw + 180f, ca.heroDim, 0.18f, true);
                 DriveProp(pinaculos, 3, $"Pinaculos_MidCrystalA_{i + 1:00}",  ca.gx - Mathf.Sin(rad) * 1.45f, ca.gy + Mathf.Cos(rad) * 1.45f, ca.yaw + 85f,  ca.heroDim * 0.64f, 0.14f, true);
-                DriveProp(pinaculos, 3, $"Pinaculos_MidCrystalB_{i + 1:00}",  ca.gx + Mathf.Sin(rad) * 1.35f, ca.gy - Mathf.Cos(rad) * 1.35f, ca.yaw + 265f, ca.heroDim * 0.56f, 0.14f, true);
-                DriveProp(pinaculos, 3, $"Pinaculos_SmallCrystal_{i + 1:00}", ca.gx - Mathf.Cos(rad) * 1.85f, ca.gy - Mathf.Sin(rad) * 1.85f, ca.yaw + 40f,  2.3f, 0.10f);
             }
             DriveProp(pinaculos, 2, "Pinaculos_Lanterna_W",  30.4f, 21.0f,  90f, 3.5f, 0.08f, true, true);
             DriveProp(pinaculos, 2, "Pinaculos_Lanterna_S",  35.6f, 25.0f, 190f, 3.5f, 0.08f, true, true);
