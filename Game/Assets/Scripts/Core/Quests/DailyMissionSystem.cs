@@ -65,14 +65,19 @@ namespace PlanetDiscover.Core.Quests
         {
             get
             {
+                if (TodayMissions == null) return 0;
                 int c = 0;
-                foreach (var m in TodayMissions) if (m.Claimed) c++;
+                foreach (var m in TodayMissions)
+                {
+                    if (m == null) continue;
+                    if (m.Claimed) c++;
+                }
                 return c;
             }
         }
 
         public bool IsFullChestReady =>
-            TodayMissions.Count > 0 && !FullCompletionChestClaimed && ClaimedCountToday >= TodayMissions.Count;
+            TodayMissions != null && TodayMissions.Count > 0 && !FullCompletionChestClaimed && ClaimedCountToday >= TodayMissions.Count;
 
         /// <summary>Bônus de sequência diária: +10% Pó de Estrela por dia consecutivo (até +50%).</summary>
         public float StreakCrystalDustMultiplier => 1.0f + Math.Min(0.50f, Math.Max(0, DailyStreakDays) * 0.10f);
@@ -260,6 +265,8 @@ namespace PlanetDiscover.Core.Quests
         public static bool EnsureBoardForDay(DailyMissionBoardState state, int currentDay, int seedSalt = 7742)
         {
             if (state == null) return false;
+            if (state.TodayMissions == null)
+                state.TodayMissions = new List<DailyMissionInstance>();
             if (state.ActiveDayNumber == currentDay && state.TodayMissions.Count == MissionsPerDay)
                 return false;
 
@@ -325,6 +332,7 @@ namespace PlanetDiscover.Core.Quests
             int newlyReady = 0;
             foreach (var m in state.TodayMissions)
             {
+                if (m == null) continue;
                 if (m.Claimed || m.TaskType != type) continue;
                 bool wasReady = m.CurrentCount >= m.TargetCount;
                 m.CurrentCount = Math.Min(m.TargetCount, m.CurrentCount + amount);

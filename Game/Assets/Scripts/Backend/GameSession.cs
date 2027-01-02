@@ -11097,6 +11097,7 @@ namespace PlanetDiscover.Backend
             if (!ok) return ActionResult.Fail(msg);
             if (inCombat && u != null) u.ChargeTime = 0f;
             SideQuestCatalog.NotifyProgress(SideQuests, SideQuestObjectiveType.UseOrDrinkPotions, 1);
+            EnsureDailyBoardUpToDate();
             DailyMissionSystem.NotifyProgress(DailyMissions, DailyTaskType.DrinkOrUsePotions, 1);
             Log(msg);
             OnStateChanged?.Invoke();
@@ -11125,6 +11126,7 @@ namespace PlanetDiscover.Backend
 
             if (inCombat && u != null) u.ChargeTime = 0f;
             SideQuestCatalog.NotifyProgress(SideQuests, SideQuestObjectiveType.UseOrDrinkPotions, 1);
+            EnsureDailyBoardUpToDate();
             DailyMissionSystem.NotifyProgress(DailyMissions, DailyTaskType.DrinkOrUsePotions, 1);
 
             var potDef = PotionBuffSystem.Get(potionItemId);
@@ -11644,7 +11646,11 @@ namespace PlanetDiscover.Backend
             xp = Math.Max(1, (int)Math.Round(xp * xpMult));
             jp = Math.Max(1, (int)Math.Round(jp * jpMult));
 
-            Inventory.Gold += gold;
+            if (!MainStory.CompletedChapterIds.Contains(ch.ChapterId))
+                MainStory.CompletedChapterIds.Add(ch.ChapterId);
+
+            if (Inventory != null)
+                Inventory.Gold += gold;
             CrystalDust += dust;
             if (!string.IsNullOrEmpty(ch.RewardItemId) && ch.RewardItemQty > 0)
                 TryAddItemOrOverflow(ch.RewardItemId, ch.RewardItemQty, out _, out _);
@@ -11709,8 +11715,6 @@ namespace PlanetDiscover.Backend
             }
 
             // 9. Avança Linearmente para o Próximo Elo da Corrente Causal (e sincroniza Journey/Trilogy/Squad/Relíquias)
-            if (!MainStory.CompletedChapterIds.Contains(ch.ChapterId))
-                MainStory.CompletedChapterIds.Add(ch.ChapterId);
             bool korrAbandoned = CenarioCBossDilemma != null && CenarioCBossDilemma.KorrCityAbandoned;
             if (Journey != null)
             {
@@ -11843,6 +11847,7 @@ namespace PlanetDiscover.Backend
                 currentChapterProgress: capturedProgress);
 
             string msg = $"[{ch.ActLabel}] '{ch.Title}' concluído! +{gold:N0} SOB · +{dust} Pó de Estrela · +{xp} XP · +{jp} JP.{unlockExtra}{consequenceNote}";
+            TryAutoPersistActiveCampaignSlot();
             Log(msg);
             OnStateChanged?.Invoke();
             return ActionResult.Success(msg);
@@ -13608,7 +13613,7 @@ namespace PlanetDiscover.Backend
                 && DailyMissions.TodayMissions.Count > 0;
         }
 
-        private void EnsureDailyBoardUpToDate()
+        public void EnsureDailyBoardUpToDate()
         {
             if (DailyMissions == null) DailyMissions = new DailyMissionBoardState();
             if (IsSyncedDailyUtcBoardActiveForToday())
@@ -13779,7 +13784,15 @@ namespace PlanetDiscover.Backend
             int xp = (int)Math.Round(def.RewardXp * (leader != null ? leader.PotionXpMultiplier : 1.0f));
             int jp = (int)Math.Round(def.RewardJp * (leader != null ? leader.PotionJpMultiplier : 1.0f));
 
-            Inventory.Gold += gold;
+            var entry = SideQuests.AcceptedQuests?.Find(a => a != null && string.Equals(a.QuestId, questId, StringComparison.OrdinalIgnoreCase));
+            if (entry != null) entry.Completed = true;
+            if (SideQuests.CompletedQuestIds != null && !SideQuests.CompletedQuestIds.Exists(id => string.Equals(id, questId, StringComparison.OrdinalIgnoreCase)))
+                SideQuests.CompletedQuestIds.Add(questId);
+            if (string.Equals(SideQuests.TrackedSideQuestId, questId, StringComparison.OrdinalIgnoreCase))
+                SideQuests.TrackedSideQuestId = "";
+
+            if (Inventory != null)
+                Inventory.Gold += gold;
             CrystalDust += dust;
             if (!string.IsNullOrEmpty(def.RewardItemId) && def.RewardItemQty > 0)
                 TryAddItemOrOverflow(def.RewardItemId, def.RewardItemQty, out _, out _);
@@ -13804,13 +13817,6 @@ namespace PlanetDiscover.Backend
                 classMsg = $" [CLASSE DESBLOQUEADA: {def.UnlocksClassDisplayName}" +
                            (starterWpn != null ? $" + Arma Única: {starterWpn.Name}]" : "]");
             }
-
-            var entry = SideQuests.AcceptedQuests.Find(a => a.QuestId == questId);
-            if (entry != null) entry.Completed = true;
-            if (!SideQuests.CompletedQuestIds.Contains(questId))
-                SideQuests.CompletedQuestIds.Add(questId);
-            if (SideQuests.TrackedSideQuestId == questId)
-                SideQuests.TrackedSideQuestId = "";
 
             string accountId = ActiveAccountId ?? "";
             var acceptBody = new SideQuestAcceptBody
@@ -13870,6 +13876,7 @@ namespace PlanetDiscover.Backend
             }));
 
             string msg = $"Missão Secundária '{def.Title}' concluída! +{gold:N0} SOB · +{dust} Pó de Estrela · +{xp} XP · +{jp} JP.{classMsg}{bonusGearMsg}";
+            TryAutoPersistActiveCampaignSlot();
             Log(msg);
             OnStateChanged?.Invoke();
             return ActionResult.Success(msg);
@@ -14059,12 +14066,14 @@ namespace PlanetDiscover.Backend
         public ActionResult ClaimDailyMission(string templateId)
         {
             EnsureDailyBoardUpToDate();
-            var m = DailyMissions.TodayMissions.Find(x => x.TemplateId == templateId);
+            if (DailyMissions?.TodayMissions == null)
+                return ActionResult.Fail("Missão diária não encontrada no quadro de hoje.");
+            var m = DailyMissions.TodayMissions.Find(x => x != null && string.Equals(x.TemplateId, templateId, StringComparison.OrdinalIgnoreCase));
             if (m == null) return ActionResult.Fail("Missão diária não encontrada no quadro de hoje.");
             if (m.Claimed) return ActionResult.Fail($"A diária '{m.Title}' já foi resgatada hoje.");
             if (!m.IsReadyToClaim) return ActionResult.Fail($"Progresso insuficiente em '{m.Title}': {m.CurrentCount}/{m.TargetCount}.");
 
-            CombatUnitState leader = PlayerSquad.Count > 0 ? PlayerSquad[0] : null;
+            CombatUnitState leader = PlayerSquad != null && PlayerSquad.Count > 0 ? PlayerSquad[0] : null;
             float dustMult = DailyMissions.StreakCrystalDustMultiplier * (leader != null ? leader.PotionCrystalDustMultiplier : 1.0f);
             float goldMult = leader != null ? leader.PotionGoldMultiplier : 1.0f;
             float jpMult = leader != null ? leader.PotionJpMultiplier : 1.0f;
@@ -14073,16 +14082,23 @@ namespace PlanetDiscover.Backend
             int gold = Math.Max(1, (int)Math.Round(m.RewardGold * goldMult));
             int jp = Math.Max(1, (int)Math.Round(m.RewardJp * jpMult));
 
+            m.Claimed = true;
+            DailyMissions.TotalDailiesCompletedEver++;
+
             CrystalDust += dust;
-            Inventory.Gold += gold;
+            if (Inventory != null)
+                Inventory.Gold += gold;
             if (!string.IsNullOrEmpty(m.RewardItemId) && m.RewardItemQty > 0)
                 TryAddItemOrOverflow(m.RewardItemId, m.RewardItemQty, out _, out _);
 
-            foreach (var u in PlayerSquad)
-                ExperienceSystem.GrantJobPoints(u, u.ActiveJob, jp);
-
-            m.Claimed = true;
-            DailyMissions.TotalDailiesCompletedEver++;
+            if (PlayerSquad != null)
+            {
+                foreach (var u in PlayerSquad)
+                {
+                    if (u != null)
+                        ExperienceSystem.GrantJobPoints(u, u.ActiveJob, jp);
+                }
+            }
 
             var progressBody = new DailyProgressBody
             {
@@ -14096,10 +14112,24 @@ namespace PlanetDiscover.Backend
                 templateId = m.TemplateId
             };
             TrySyncStoryOnline((api, token) => api.ProgressDaily(token, progressBody, blocking: false, _ =>
-                TrySyncStoryOnline((api2, token2) => api2.ClaimDaily(token2, dailyBody, blocking: false, null))));
+                TrySyncStoryOnline((api2, token2) => api2.ClaimDaily(token2, dailyBody, blocking: false, claimRes =>
+                {
+                    bool alreadyClaimed = claimRes != null && claimRes.Status == 409 && claimRes.Body != null
+                        && string.Equals(claimRes.Body.code, "already_claimed", StringComparison.OrdinalIgnoreCase);
+                    bool ok = claimRes != null && claimRes.Ok && claimRes.Body != null && claimRes.Body.ok;
+                    if (!ok && !alreadyClaimed)
+                    {
+                        int status = claimRes != null ? claimRes.Status : 0;
+                        string code = claimRes?.Body != null ? (claimRes.Body.code ?? "") : "";
+                        string err = claimRes?.Body != null ? (claimRes.Body.error ?? "") : "";
+                        UnityEngine.Debug.LogWarning(
+                            $"[DailySync] ClaimDaily failed for {dailyBody.templateId}: status={status}, code={code}, error={err}");
+                    }
+                }))));
 
             string chestHint = DailyMissions.IsFullChestReady ? " [BAÚ CÓSMICO DIÁRIO 5/5 PRONTO!]" : "";
             string msg = $"[Diária Concluída] {m.Title}: +{dust} Pó de Estrela · +{gold:N0} SOB · +{jp} JP!{chestHint}";
+            TryAutoPersistActiveCampaignSlot();
             Log(msg);
             OnStateChanged?.Invoke();
             return ActionResult.Success(msg);
@@ -14108,6 +14138,8 @@ namespace PlanetDiscover.Backend
         public ActionResult ClaimDailyCompletionChest()
         {
             EnsureDailyBoardUpToDate();
+            if (DailyMissions == null || DailyMissions.TodayMissions == null)
+                return ActionResult.Fail("Quadro de missões diárias indisponível.");
             if (DailyMissions.FullCompletionChestClaimed)
                 return ActionResult.Fail("O Baú Cósmico Diário de hoje já foi resgatado.");
             if (!DailyMissions.IsFullChestReady)
@@ -14116,13 +14148,14 @@ namespace PlanetDiscover.Backend
             DailyMissions.DailyStreakDays++;
             DailyMissions.FullCompletionChestClaimed = true;
 
-            CombatUnitState leader = PlayerSquad.Count > 0 ? PlayerSquad[0] : null;
+            CombatUnitState leader = PlayerSquad != null && PlayerSquad.Count > 0 ? PlayerSquad[0] : null;
             float dustMult = DailyMissions.StreakCrystalDustMultiplier * (leader != null ? leader.PotionCrystalDustMultiplier : 1.0f);
             int dust = (int)Math.Round(DailyMissionSystem.DailyChestBaseCrystalDust * dustMult);
             int gold = DailyMissionSystem.DailyChestBaseGold;
 
             CrystalDust += dust;
-            Inventory.Gold += gold;
+            if (Inventory != null)
+                Inventory.Gold += gold;
             TryAddItemOrOverflow(DailyMissionSystem.DailyChestBonusItemId, 1, out _, out _);
 
             string accountId = ActiveAccountId ?? "";
@@ -14166,6 +14199,7 @@ namespace PlanetDiscover.Backend
                 })));
 
             string msg = $"[BAÚ CÓSMICO DIÁRIO 5/5] +{dust} Pó de Estrela · +{gold:N0} SOB · 1x Elixir Supremo da Borboleta de ANU! (Sequência: {DailyMissions.DailyStreakDays} dia(s)!)";
+            TryAutoPersistActiveCampaignSlot();
             Log(msg);
             OnStateChanged?.Invoke();
             return ActionResult.Success(msg);

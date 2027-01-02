@@ -66,7 +66,7 @@ namespace PlanetDiscover.Presentation.UI
 
         public static readonly Color ReadyTitle = new Color(0.66f, 1.00f, 0.84f, 1f);
         public static readonly Color ReadyAccent = new Color(0.26f, 0.95f, 0.68f, 1f);
-        public static readonly Color ReadyCardBg = new Color(0.032f, 0.145f, 0.125f, 0.94f);
+        public static readonly Color ReadyCardBg = new Color(0.045f, 0.055f, 0.048f, 0.88f);
         public static readonly Color ReadyCardBorder = new Color(0.32f, 0.96f, 0.72f, 0.78f);
 
         public static readonly Color MainCardBg = new Color(0.024f, 0.024f, 0.024f, 0.92f);
@@ -182,7 +182,7 @@ namespace PlanetDiscover.Presentation.UI
             if (session.DailyMissions != null && session.Clock != null && session.Galaxy != null
                 && session.DailyMissions.ActiveDayNumber != session.Clock.Day)
             {
-                DailyMissionSystem.EnsureBoardForDay(session.DailyMissions, session.Clock.Day, session.Galaxy.GalaxySeed);
+                session.EnsureDailyBoardUpToDate();
             }
 
             if (!string.IsNullOrWhiteSpace(sceneObjectiveTitle) && !string.IsNullOrWhiteSpace(sceneFallbackObjective))
@@ -772,7 +772,13 @@ namespace PlanetDiscover.Presentation.UI
         {
             var board = session.DailyMissions;
             if (board == null || !board.IsFullChestReady) return;
-            int dust = Math.Max(1, (int)Math.Round(DailyMissionSystem.DailyChestBaseCrystalDust * board.StreakCrystalDustMultiplier));
+            // GameSession.ClaimDailyCompletionChest() increments DailyStreakDays before applying StreakCrystalDustMultiplier.
+            int nextStreakDays = Math.Max(0, board.DailyStreakDays) + 1;
+            float streakMult = 1.0f + Math.Min(0.50f, nextStreakDays * 0.10f);
+            var leader = session.PlayerSquad != null && session.PlayerSquad.Count > 0 ? session.PlayerSquad[0] : null;
+            float potionMult = leader != null ? leader.PotionCrystalDustMultiplier : 1.0f;
+            float dustMult = streakMult * potionMult;
+            int dust = Math.Max(1, (int)Math.Round(DailyMissionSystem.DailyChestBaseCrystalDust * dustMult));
             list.Add(new HudQuestEntry
             {
                 Kind = HudQuestKind.Main,
@@ -830,7 +836,7 @@ namespace PlanetDiscover.Presentation.UI
                 for (int i = 0; i < board.TodayMissions.Count; i++)
                 {
                     var d = board.TodayMissions[i];
-                    if (d == null || d.Claimed) continue;
+                    if (d == null || d.Claimed || string.IsNullOrWhiteSpace(d.TemplateId)) continue;
                     if (d.IsReadyToClaim != wantReady) continue;
 
                     bool collection = HudQuestChrome.IsCollectionDaily(d.TaskType);
@@ -847,7 +853,7 @@ namespace PlanetDiscover.Presentation.UI
                         Required = d.TargetCount,
                         Ready = d.IsReadyToClaim,
                         CanDirectClaim = d.IsReadyToClaim,
-                        SourceId = string.IsNullOrEmpty(d.TemplateId) ? d.Title : d.TemplateId
+                        SourceId = d.TemplateId
                     });
                 }
             }
