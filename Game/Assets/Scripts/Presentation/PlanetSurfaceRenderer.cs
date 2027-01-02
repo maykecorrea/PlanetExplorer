@@ -599,7 +599,8 @@ namespace PlanetDiscover.Presentation
                         maxRunRef);
                 }
 
-                if (Application.isPlaying && _liveHeroIs3D && clampedJumpY <= 0.02f)
+                if (Application.isPlaying && _liveHeroIs3D && clampedJumpY <= 0.02f
+                    && (LiveHeroAnimator == null || !LiveHeroAnimator.IsMountedPoseActive))
                 {
                     _liveHeroFootOffsetY = HeroRuntimeSpawnAndLocomotion.RefineFootOffsetForCurrentPose(
                         _liveHeroObject.transform,

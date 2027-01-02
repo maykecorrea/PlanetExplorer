@@ -838,7 +838,10 @@ namespace PlanetDiscover.Presentation
             float safeCurrent = float.IsNaN(currentFootOffsetY) || float.IsInfinity(currentFootOffsetY) ? 0f : currentFootOffsetY;
             if (root == null) return safeCurrent;
             if (float.IsNaN(groundY) || float.IsInfinity(groundY)) return safeCurrent;
-            if (anim != null && (anim.IsDead || anim.CurrentState == HeroMotionState.Jump || anim.CurrentState == HeroMotionState.RunningJump))
+            if (anim != null && (anim.IsDead || anim.IsMountedPoseActive || anim.CurrentState == HeroMotionState.Jump || anim.CurrentState == HeroMotionState.RunningJump))
+                return safeCurrent;
+            var mountRig = root.GetComponent<PlanetDiscover.Presentation.Mounts.HeroMountRigController>();
+            if (mountRig != null && mountRig.IsMounted)
                 return safeCurrent;
 
             Vector3 p = root.position;
@@ -985,6 +988,10 @@ namespace PlanetDiscover.Presentation
                     || n.StartsWith("StatusIcon_", StringComparison.Ordinal)
                     || n.StartsWith("StatusHeadIcons_", StringComparison.Ordinal)
                     || n.StartsWith("LevelUpCelestialVfx", StringComparison.Ordinal)
+                    || n.StartsWith("MountVisualPivot", StringComparison.Ordinal)
+                    || n.StartsWith("MountModelVisual", StringComparison.Ordinal)
+                    || n.StartsWith("MountVfxRoot", StringComparison.Ordinal)
+                    || n.StartsWith("MountRiderOffsetPivot", StringComparison.Ordinal)
                     || n.IndexOf("WeaponBladeAura", StringComparison.OrdinalIgnoreCase) >= 0
                     || n.IndexOf("WeaponCombatHiltAura", StringComparison.OrdinalIgnoreCase) >= 0
                     || n.IndexOf("SwingEchoRibbon", StringComparison.OrdinalIgnoreCase) >= 0
