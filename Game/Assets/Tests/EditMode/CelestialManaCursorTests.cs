@@ -291,5 +291,187 @@ namespace PlanetDiscover.Tests.EditMode
             StringAssert.Contains("Aura de mana celestial", src);
             StringAssert.Contains("SetCursorManaAuraEnabled", src);
         }
+
+        [Test]
+        public void MenuElectricMode_UsesExpandedPadding_AndKeepsTipPixelExact()
+        {
+            Assert.AreEqual(76f, GameCursorTheme.MenuAuraPadding, 0.001f);
+            Assert.IsTrue(GameCursorTheme.IsMenuElectricMode(CursorVisualMode.UiHand));
+            Assert.IsTrue(GameCursorTheme.IsMenuElectricMode(CursorVisualMode.UiHandGrab));
+            Assert.IsFalse(GameCursorTheme.IsMenuElectricMode(CursorVisualMode.Combat));
+            Assert.IsFalse(GameCursorTheme.IsMenuElectricMode(CursorVisualMode.Move));
+            Assert.IsFalse(GameCursorTheme.IsMenuElectricMode(CursorVisualMode.Interact));
+
+            Assert.AreEqual(GameCursorTheme.MenuAuraPadding, GameCursorTheme.PaddingForMode(CursorVisualMode.UiHand), 0.001f);
+            Assert.AreEqual(GameCursorTheme.MenuAuraPadding, GameCursorTheme.PaddingForMode(CursorVisualMode.UiHandGrab), 0.001f);
+            Assert.AreEqual(GameCursorTheme.AuraPadding, GameCursorTheme.PaddingForMode(CursorVisualMode.Combat), 0.001f);
+            Assert.AreEqual(GameCursorTheme.AuraPadding, GameCursorTheme.PaddingForMode(CursorVisualMode.Move), 0.001f);
+            Assert.AreEqual(GameCursorTheme.AuraPadding, GameCursorTheme.PaddingForMode(CursorVisualMode.Interact), 0.001f);
+
+            float display = GameCursorTheme.HandDisplaySize;
+            float pad = GameCursorTheme.MenuAuraPadding;
+            float size = GameCursorTheme.OverlaySize(display, pad);
+            Assert.AreEqual(display + pad * 2f, size, 0.001f);
+
+            foreach (Vector2 tipUv in new[] { GameCursorTheme.HandTipUv, GameCursorTheme.HandGrabTipUv })
+            {
+                Vector2 pivot = GameCursorTheme.OverlayPivot(display, pad, tipUv);
+                float tipX = pad + tipUv.x * display;
+                float tipYFromTop = pad + tipUv.y * display;
+                float left = 500f - pivot.x * size;
+                float bottom = 300f - pivot.y * size;
+                float tipScreenX = left + tipX;
+                float tipScreenY = bottom + (size - tipYFromTop);
+                Assert.AreEqual(500f, tipScreenX, 0.01f);
+                Assert.AreEqual(300f, tipScreenY, 0.01f);
+            }
+        }
+
+        [Test]
+        public void AuraShader_ContainsMenuElectricAndClickSurgeProperties()
+        {
+            string path = Path.Combine(Application.dataPath, "Resources/Shaders/UI/UI_CelestialManaCursor.shader");
+            Assert.IsTrue(File.Exists(path), "Shader procedural da aura ausente: " + path);
+            string code = StripCStyleComments(File.ReadAllText(path));
+
+            StringAssert.Contains("_MenuElectric", code);
+            StringAssert.Contains("_ClickSurge", code);
+            StringAssert.Contains("SegDist", code);
+            StringAssert.Contains("saturate(_Aura)", code);
+            Assert.IsTrue(
+                code.Contains("aura >") || code.Contains("aura>")
+                || code.Contains("* aura") || code.Contains("*aura")
+                || code.Contains("aura *") || code.Contains("aura*"),
+                "O shader precisa mascarar a energia eletrica com _Aura.");
+
+            int depth = 0;
+            for (int i = 0; i < code.Length; i++)
+            {
+                char ch = code[i];
+                if (ch == '{') depth++;
+                else if (ch == '}')
+                {
+                    depth--;
+                    Assert.GreaterOrEqual(depth, 0, "Chave '}' sem abertura correspondente no shader.");
+                }
+            }
+            Assert.AreEqual(0, depth, "Chaves '{' e '}' desbalanceadas no shader.");
+        }
+
+        [Test]
+        public void Overlay_MenuElectricMode_SetsShaderUniformsAndClickSurge()
+        {
+            var overlay = CelestialManaCursorOverlay.Ensure();
+            Assert.IsNotNull(overlay);
+            Assert.IsTrue(overlay.HasAuraMaterial, "Overlay precisa do shader da aura.");
+            Assert.IsNotNull(overlay.AuraMaterial);
+
+            try
+            {
+                CelestialManaCursorOverlay.PreviewForceVisible = true;
+                CelestialManaCursorOverlay.PreviewVisualMode = CursorVisualMode.UiHand;
+                CelestialManaCursorOverlay.PreviewClickSurge = 0.85f;
+                CelestialManaCursorOverlay.PreviewPosition = new Vector2(640f, 360f);
+                CelestialManaCursorOverlay.PreviewTime = 1.25f;
+
+                overlay.Tick(0.016f, 1.25f);
+
+                Assert.IsTrue(overlay.IsShown);
+                Assert.AreEqual(1f, overlay.AuraMaterial.GetFloat("_MenuElectric"), 0.001f);
+                Assert.AreEqual(0.85f, overlay.AuraMaterial.GetFloat("_ClickSurge"), 0.001f);
+
+                Vector2 tip = overlay.TipScreenPosition();
+                Assert.That(Vector2.Distance(tip, new Vector2(640f, 360f)), Is.LessThanOrEqualTo(2f),
+                    $"Ponta em modo menu ficou em {tip}, longe de (640,360).");
+            }
+            finally
+            {
+                CelestialManaCursorOverlay.PreviewVisualMode = null;
+                CelestialManaCursorOverlay.PreviewClickSurge = -1f;
+            }
+        }
+
+        [Test]
+        public void TabHoverAura_RemovesBleedingConcentricCircles()
+        {
+            string path = Path.Combine(Application.dataPath, "Scripts/Presentation/UI/SplitCharacterModalPanel.cs");
+            Assert.IsTrue(File.Exists(path), "Arquivo ausente: " + path);
+            string code = StripCStyleComments(File.ReadAllText(path));
+
+            int sigIdx = code.IndexOf("private static void PaintTabHoverAura(", StringComparison.Ordinal);
+            Assert.GreaterOrEqual(sigIdx, 0, "Metodo PaintTabHoverAura nao encontrado.");
+
+            int openIdx = code.IndexOf('{', sigIdx);
+            Assert.Greater(openIdx, sigIdx, "Abertura de bloco de PaintTabHoverAura nao encontrada.");
+
+            int depth = 0;
+            int closeIdx = -1;
+            for (int i = openIdx; i < code.Length; i++)
+            {
+                if (code[i] == '{') depth++;
+                else if (code[i] == '}')
+                {
+                    depth--;
+                    if (depth == 0)
+                    {
+                        closeIdx = i;
+                        break;
+                    }
+                }
+            }
+            Assert.Greater(closeIdx, openIdx, "Fechamento de bloco de PaintTabHoverAura nao encontrado.");
+
+            string body = code.Substring(openIdx, closeIdx - openIdx + 1);
+            StringAssert.DoesNotContain("p.Arc(", body,
+                "PaintTabHoverAura nao deve desenhar circulos concentricos com p.Arc().");
+        }
+
+        private static string StripCStyleComments(string src)
+        {
+            var sb = new System.Text.StringBuilder(src.Length);
+            bool inLine = false;
+            bool inBlock = false;
+            for (int i = 0; i < src.Length; i++)
+            {
+                char c = src[i];
+                char next = i + 1 < src.Length ? src[i + 1] : '\0';
+                if (inLine)
+                {
+                    if (c == '\n')
+                    {
+                        inLine = false;
+                        sb.Append(c);
+                    }
+                    continue;
+                }
+                if (inBlock)
+                {
+                    if (c == '*' && next == '/')
+                    {
+                        inBlock = false;
+                        i++;
+                    }
+                    else if (c == '\n')
+                    {
+                        sb.Append(c);
+                    }
+                    continue;
+                }
+                if (c == '/' && next == '/')
+                {
+                    inLine = true;
+                    i++;
+                    continue;
+                }
+                if (c == '/' && next == '*')
+                {
+                    inBlock = true;
+                    i++;
+                    continue;
+                }
+                sb.Append(c);
+            }
+            return sb.ToString();
+        }
     }
 }
