@@ -1274,6 +1274,8 @@ namespace PlanetDiscover.Presentation
                 AlignCrashedShipAndClearNearbyFiresAndCrystals();
                 // Constrói terreno esculpido + biomas + colliders 1:1 ANTES do spawn do herói, skyline, navblocks e câmera inicial.
                 PlanetDiscover.Presentation.Environment.KharDunPhase1BiomeEnvironmentBuilder.EnsureBuiltForCurrentScene(_gridA);
+                // Substitui caixas inteiras de falésias com beiral pelos recortes da base real antes de RefreshPropNavigationBlocks().
+                PlanetDiscover.Presentation.Environment.OverhangingCliffColliderSanitizer.SanitizeForCenarioA();
             }
 
             // Cristais decorativos: aplica textura PBR real (albedo + normal) e encosta os cristais dos pilares nos cantos da caverna.
