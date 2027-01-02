@@ -2638,6 +2638,10 @@ namespace PlanetDiscover.Backend
         {
             Chapter01Trilogy = loaded ?? new Chapter01TrilogyProgressState();
             Chapter01Trilogy.EnsurePartyData();
+            if (Chapter01Trilogy != null && Chapter01Trilogy.KoorDwarfShopTutorialCompleted)
+                UserTutorialRegistry.MarkSeen(UserTutorialId.KoorDwarfShop, ActiveAccountId);
+            if (Chapter01Trilogy != null && Chapter01Trilogy.PartnerAiTutorialSeen)
+                UserTutorialRegistry.MarkSeen(UserTutorialId.PartnerAi, ActiveAccountId);
         }
 
         public void RestoreVaelMoraProgress(string serialized)
@@ -3091,6 +3095,10 @@ namespace PlanetDiscover.Backend
             Journey = loaded ?? new PlayerJourneyProgressState();
             BindActiveHeroPortrait();
             SyncJourneyConquestsToManager();
+            if (Journey.GameplayTutorialFinished)
+                UserTutorialRegistry.MarkSeen(UserTutorialId.GameplayIntro, ActiveAccountId);
+            if (Journey.ShipDwarfWorkshopTutorialCompleted)
+                UserTutorialRegistry.MarkSeen(UserTutorialId.ShipDwarfWorkshop, ActiveAccountId);
         }
 
         public void RestorePlanetConquestState(PlanetConquestManager loaded)
@@ -3103,6 +3111,8 @@ namespace PlanetDiscover.Backend
             if (completedColonyUpgrades != null && completedColonyUpgrades.Count > 0)
                 HandleCompletedPlanetColonyUpgrades(completedColonyUpgrades, persist: false);
             SyncJourneyConquestsToManager();
+            if (PlanetConquest != null && PlanetConquest.TerraNovaRtsTutorialCompleted)
+                UserTutorialRegistry.MarkSeen(UserTutorialId.TerraNovaRts, ActiveAccountId);
         }
 
         public void RestoreCosmicStoryState(CosmicStoryCampaignProgressState loaded)
@@ -3143,6 +3153,7 @@ namespace PlanetDiscover.Backend
             if (Journey == null) Journey = new PlayerJourneyProgressState();
             Journey.GameplayTutorialFinished = true;
             Journey.GameplayTutorialSkipped = skipped;
+            UserTutorialRegistry.MarkSeen(UserTutorialId.GameplayIntro, ActiveAccountId);
         }
 
         public bool HasAnySavedGame(string customDirectory = null)
@@ -7675,7 +7686,11 @@ namespace PlanetDiscover.Backend
             return TerraNovaFlowRules.MustLaunchConquestBattleFirst(id, won, conquered);
         }
 
-        public void MarkTerraNovaRtsTutorialCompleted() => PlanetConquest?.MarkTerraNovaRtsTutorialCompleted();
+        public void MarkTerraNovaRtsTutorialCompleted()
+        {
+            PlanetConquest?.MarkTerraNovaRtsTutorialCompleted();
+            UserTutorialRegistry.MarkSeen(UserTutorialId.TerraNovaRts, ActiveAccountId);
+        }
 
         /// <summary>Volta da superfície (Terra Nova ou outra colônia) para a Nave-Mãe no Voo Espacial 3D.</summary>
         public ActionResult ReturnToShipFromPlanet()
