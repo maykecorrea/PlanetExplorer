@@ -11,9 +11,16 @@ namespace PlanetDiscover.Tests.EditMode
 {
     public sealed class GameplayTutorialTests
     {
+        [SetUp]
+        public void SetUp()
+        {
+            UserTutorialPersistence.ClearAccountForTests();
+        }
+
         [TearDown]
         public void TearDown()
         {
+            UserTutorialPersistence.ClearAccountForTests();
             HudSafeArea.ResetForTests();
             GameCursorTheme.ResetUiPointerForTests();
             TutorialKeyLabels.ResetResolverForTests();

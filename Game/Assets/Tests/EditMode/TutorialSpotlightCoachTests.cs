@@ -10,6 +10,18 @@ namespace PlanetDiscover.Tests.EditMode
 {
     public sealed class TutorialSpotlightCoachTests
     {
+        [SetUp]
+        public void SetUp()
+        {
+            UserTutorialPersistence.ClearAccountForTests();
+        }
+
+        [TearDown]
+        public void TearDown()
+        {
+            UserTutorialPersistence.ClearAccountForTests();
+        }
+
         [Test]
         public void ComputeBestCardPosition_NeverOverlapsTarget_AcrossAllShopQuadrants()
         {
