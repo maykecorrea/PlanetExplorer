@@ -120,9 +120,12 @@ namespace PlanetDiscover.Presentation
             string env = null;
             string[] args = null;
             string gpu = null;
-            try { env = System.Environment.GetEnvironmentVariable(EnvLowSpec); } catch { }
-            try { args = System.Environment.GetCommandLineArgs(); } catch { }
-            try { gpu = SystemInfo.graphicsDeviceName; } catch { }
+            try { env = System.Environment.GetEnvironmentVariable(EnvLowSpec); }
+            catch { /* Acesso à variável de ambiente pode falhar em sandboxes; mantém env nulo. */ }
+            try { args = System.Environment.GetCommandLineArgs(); }
+            catch { /* Argumentos de linha de comando podem ser indisponíveis no host; mantém args nulo. */ }
+            try { gpu = SystemInfo.graphicsDeviceName; }
+            catch { /* SystemInfo pode falhar fora do runtime Unity (ex.: testes headless); mantém gpu nulo. */ }
             _lowSpec = Detect(env, args, gpu, out _reason);
             if (_lowSpec)
                 Debug.Log("[PerformanceProfile] MODO LEVE ativo: " + _reason);

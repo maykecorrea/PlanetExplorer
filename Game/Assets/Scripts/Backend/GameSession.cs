@@ -7056,7 +7056,10 @@ namespace PlanetDiscover.Backend
                 if (backend != null && backend.IsOnline && !string.IsNullOrWhiteSpace(backend.ActiveRemoteAccountId))
                     return backend.ActiveRemoteAccountId.Trim();
             }
-            catch { }
+            catch
+            {
+                // Fallback para ActiveAccountId local caso o backend VPS esteja indisponível.
+            }
             return string.IsNullOrWhiteSpace(ActiveAccountId) ? string.Empty : ActiveAccountId.Trim();
         }
 
@@ -7071,7 +7074,10 @@ namespace PlanetDiscover.Backend
                 if (backend != null && !string.IsNullOrWhiteSpace(backend.ActiveRemoteAccountId))
                     remoteAcc = backend.ActiveRemoteAccountId.Trim();
             }
-            catch { }
+            catch
+            {
+                // Mantém a limpeza das filas local e extraAccountId mesmo se a leitura do ID remoto falhar.
+            }
 
             if (!string.IsNullOrEmpty(activeAcc))
                 PlanetConquestApiClient.ClearPendingOpsFromPlayerPrefs(activeAcc);

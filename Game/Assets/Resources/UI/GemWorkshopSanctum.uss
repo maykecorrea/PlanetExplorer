@@ -1891,7 +1891,7 @@ Scroller .unity-repeat-button {
     flex-direction: column;
     overflow: hidden;
     border-radius: 6px;
-    background-color: #060910;
+    background-color: #090909;
 }
 
 .pd-gs-altar-bg {
@@ -1912,7 +1912,7 @@ Scroller .unity-repeat-button {
     top: 0;
     right: 0;
     bottom: 0;
-    background-color: rgba(6, 9, 16, 0.80);
+    background-color: rgba(9, 9, 9, 0.80);
 }
 
 .pd-gs-abs-fill {
@@ -1931,7 +1931,7 @@ Scroller .unity-repeat-button {
     justify-content: space-between;
     flex-shrink: 0;
     padding: 8px 12px 6px 12px;
-    background-color: rgba(8, 12, 20, 0.90);
+    background-color: rgba(12, 12, 12, 0.90);
     border-bottom-width: 1px;
     border-bottom-color: rgba(201, 152, 58, 0.28);
 }
@@ -1953,7 +1953,7 @@ Button.pd-gs-mode-tab {
     margin-bottom: 0;
     margin-left: 0;
     margin-right: 8px;
-    background-color: rgba(14, 20, 32, 0.92);
+    background-color: rgba(20, 20, 20, 0.92);
     border-width: 1px;
     border-color: rgba(110, 140, 180, 0.36);
     border-radius: 6px;
@@ -1966,7 +1966,7 @@ Button.pd-gs-mode-tab {
 
 .pd-gs-viewport Button.pd-gs-mode-tab:hover,
 .pd-gs-viewport Button.pd-gs-mode-tab:focus {
-    background-color: rgba(28, 36, 52, 0.96);
+    background-color: rgba(35, 35, 35, 0.96);
     border-color: rgba(224, 178, 86, 0.78);
     color: #fff3cf;
     translate: 0 0;
@@ -2018,7 +2018,7 @@ Button.pd-gs-mode-tab--active {
     padding: 1px 6px;
     min-width: 18px;
     border-radius: 4px;
-    background-color: rgba(24, 96, 56, 0.92);
+    background-color: rgba(24, 96, 26, 0.92);
     border-width: 1px;
     border-color: rgba(98, 232, 152, 0.72);
     color: #9dffbe;
@@ -2034,7 +2034,7 @@ Button.pd-gs-mode-tab--active {
     color: #82ffad;
     padding: 5px 12px;
     border-radius: 5px;
-    background-color: rgba(14, 42, 26, 0.92);
+    background-color: rgba(14, 42, 16, 0.92);
     border-width: 1px;
     border-color: rgba(86, 224, 148, 0.56);
     white-space: nowrap;
@@ -2067,7 +2067,7 @@ Button.pd-gs-mode-tab--active {
     min-height: 0;
     padding: 10px 11px;
     overflow: hidden;
-    background-color: rgba(8, 12, 20, 0.94);
+    background-color: rgba(12, 12, 12, 0.94);
     border-width: 1px;
     border-color: rgba(201, 152, 58, 0.30);
     border-radius: 8px;
@@ -2151,7 +2151,7 @@ Button.pd-gs-mode-tab--active {
     color: #eef4ff;
     padding: 2px 8px;
     border-radius: 4px;
-    background-color: rgba(20, 30, 48, 0.92);
+    background-color: rgba(29, 29, 29, 0.92);
     border-width: 1px;
     border-color: rgba(201, 152, 58, 0.42);
     white-space: nowrap;
@@ -2183,7 +2183,7 @@ Button.pd-gs-hero-pill {
     margin-left: 0;
     margin-right: 6px;
     margin-bottom: 5px;
-    background-color: rgba(14, 20, 32, 0.92);
+    background-color: rgba(20, 20, 20, 0.92);
     border-width: 1px;
     border-color: rgba(102, 134, 174, 0.34);
     border-radius: 6px;
@@ -2194,7 +2194,7 @@ Button.pd-gs-hero-pill {
 
 .pd-gs-viewport Button.pd-gs-hero-pill:hover,
 .pd-gs-viewport Button.pd-gs-hero-pill:focus {
-    background-color: rgba(24, 34, 52, 0.96);
+    background-color: rgba(33, 33, 33, 0.96);
     border-color: rgba(224, 178, 86, 0.72);
     translate: 0 0;
     scale: 1 1;
@@ -2254,7 +2254,7 @@ Button.pd-gs-hero-pill--active {
 .pd-gs-bonus-box {
     flex-direction: column;
     flex-shrink: 0;
-    background-color: rgba(12, 18, 28, 0.92);
+    background-color: rgba(17, 17, 17, 0.92);
     border-width: 1px;
     border-color: rgba(201, 152, 58, 0.28);
     border-radius: 6px;
@@ -2292,7 +2292,7 @@ Button.pd-gs-hero-pill--active {
     flex-direction: column;
     padding: 8px 9px;
     margin-bottom: 7px;
-    background-color: rgba(13, 19, 30, 0.94);
+    background-color: rgba(19, 19, 19, 0.94);
     border-width: 1px;
     border-color: rgba(102, 134, 174, 0.30);
     border-radius: 6px;
@@ -2306,7 +2306,7 @@ Button.pd-gs-hero-pill--active {
 }
 
 .pd-gs-eq-card--muted {
-    background-color: rgba(10, 14, 22, 0.78);
+    background-color: rgba(14, 14, 14, 0.78);
     border-color: rgba(92, 114, 144, 0.20);
     padding: 6px 8px;
     margin-bottom: 5px;
@@ -2323,7 +2323,7 @@ Button.pd-gs-hero-pill--active {
     width: 40px;
     height: 40px;
     border-radius: 5px;
-    background-color: rgba(6, 9, 16, 0.95);
+    background-color: rgba(9, 9, 9, 0.95);
     border-width: 1px;
     border-color: rgba(186, 150, 78, 0.52);
     align-items: center;
@@ -2365,7 +2365,7 @@ Button.pd-gs-hero-pill--active {
     padding: 2px 6px;
     margin-left: 6px;
     border-radius: 4px;
-    background-color: rgba(24, 30, 44, 0.92);
+    background-color: rgba(30, 30, 30, 0.92);
     border-width: 1px;
     border-color: rgba(201, 152, 58, 0.42);
     flex-shrink: 0;
@@ -2387,7 +2387,7 @@ Button.pd-gs-sock-chip {
     margin-left: 0;
     margin-right: 5px;
     margin-bottom: 5px;
-    background-color: rgba(10, 15, 24, 0.94);
+    background-color: rgba(15, 15, 15, 0.94);
     border-width: 1px;
     border-color: rgba(110, 138, 176, 0.38);
     border-radius: 5px;
@@ -2398,7 +2398,7 @@ Button.pd-gs-sock-chip {
 
 .pd-gs-viewport Button.pd-gs-sock-chip:hover,
 .pd-gs-viewport Button.pd-gs-sock-chip:focus {
-    background-color: rgba(26, 36, 52, 0.98);
+    background-color: rgba(35, 35, 35, 0.98);
     border-color: #f2cb6e;
     translate: 0 0;
     scale: 1 1;
@@ -2415,7 +2415,7 @@ Button.pd-gs-sock-chip {
 
 Button.pd-gs-sock-chip--empty {
     border-color: rgba(108, 198, 158, 0.52);
-    background-color: rgba(10, 24, 20, 0.90);
+    background-color: rgba(10, 24, 12, 0.90);
 }
 
 Button.pd-gs-sock-chip--filled {
@@ -2425,7 +2425,7 @@ Button.pd-gs-sock-chip--filled {
 
 Button.pd-gs-sock-chip--destiny {
     border-color: rgba(212, 166, 255, 0.56);
-    background-color: rgba(28, 18, 42, 0.92);
+    background-color: rgba(28, 18, 30, 0.92);
 }
 
 Button.pd-gs-sock-chip--selected {
@@ -2452,7 +2452,7 @@ Button.pd-gs-sock-chip--selected {
     border-radius: 5px;
     border-width: 1px;
     border-color: rgba(92, 114, 144, 0.28);
-    background-color: rgba(8, 12, 18, 0.72);
+    background-color: rgba(12, 12, 12, 0.72);
     color: #93a6be;
     font-size: 11px;
 }
@@ -2493,7 +2493,7 @@ Button.pd-gs-sock-chip--selected {
     flex-shrink: 0;
     padding: 8px 10px;
     margin-bottom: 10px;
-    background-color: rgba(14, 20, 32, 0.92);
+    background-color: rgba(20, 20, 20, 0.92);
     border-width: 1px;
     border-color: rgba(201, 152, 58, 0.34);
     border-radius: 6px;
@@ -2514,7 +2514,7 @@ Button.pd-gs-sock-chip--selected {
     margin-right: 9px;
     flex-shrink: 0;
     border-radius: 4px;
-    background-color: rgba(6, 9, 16, 0.95);
+    background-color: rgba(9, 9, 9, 0.95);
     border-width: 1px;
     border-color: rgba(201, 152, 58, 0.45);
     padding: 2px;
@@ -2547,7 +2547,7 @@ Button.pd-gs-sock-chip--selected {
     color: #eef4ff;
     padding: 4px 10px;
     border-radius: 5px;
-    background-color: rgba(22, 34, 52, 0.92);
+    background-color: rgba(33, 33, 33, 0.92);
     border-width: 1px;
     border-color: rgba(132, 174, 224, 0.46);
     white-space: nowrap;
@@ -2571,7 +2571,7 @@ Button.pd-gs-sock-chip--selected {
     flex-direction: column;
     align-items: center;
     padding: 12px 10px;
-    background-color: rgba(12, 18, 30, 0.94);
+    background-color: rgba(18, 18, 18, 0.94);
     border-width: 1px;
     border-color: rgba(110, 140, 180, 0.36);
     border-radius: 8px;
@@ -2598,7 +2598,7 @@ Button.pd-gs-sock-chip--selected {
     justify-content: center;
     margin-bottom: 6px;
     border-radius: 8px;
-    background-color: rgba(6, 9, 16, 0.92);
+    background-color: rgba(9, 9, 9, 0.92);
     border-width: 1px;
     border-color: rgba(201, 152, 58, 0.34);
 }
@@ -2647,7 +2647,7 @@ Button.pd-gs-sock-chip--selected {
     flex-shrink: 0;
     padding: 9px 11px;
     margin-bottom: 8px;
-    background-color: rgba(11, 16, 26, 0.94);
+    background-color: rgba(16, 16, 16, 0.94);
     border-width: 1px;
     border-color: rgba(110, 146, 192, 0.32);
     border-radius: 6px;
@@ -2673,7 +2673,7 @@ Button.pd-gs-sock-chip--selected {
     margin-right: 6px;
     margin-bottom: 5px;
     border-radius: 4px;
-    background-color: rgba(18, 26, 40, 0.92);
+    background-color: rgba(25, 25, 25, 0.92);
     border-width: 1px;
     border-color: rgba(120, 150, 188, 0.34);
     color: #eef4ff;
@@ -2681,7 +2681,7 @@ Button.pd-gs-sock-chip--selected {
 
 .pd-gs-delta-pos {
     color: #82ffad;
-    background-color: rgba(14, 42, 26, 0.90);
+    background-color: rgba(14, 42, 16, 0.90);
     border-color: rgba(86, 224, 148, 0.56);
 }
 
@@ -2798,7 +2798,7 @@ Button.pd-gs-sec-btn {
     margin-bottom: 4px;
     margin-left: 4px;
     margin-right: 4px;
-    background-color: rgba(18, 26, 40, 0.94);
+    background-color: rgba(25, 25, 25, 0.94);
     border-width: 1px;
     border-color: rgba(126, 158, 198, 0.48);
     border-radius: 6px;
@@ -2812,7 +2812,7 @@ Button.pd-gs-sec-btn {
 
 .pd-gs-viewport Button.pd-gs-sec-btn:hover,
 .pd-gs-viewport Button.pd-gs-sec-btn:focus {
-    background-color: rgba(30, 42, 62, 0.98);
+    background-color: rgba(41, 41, 41, 0.98);
     border-color: #ffe28c;
     color: #ffffff;
     translate: 0 0;
@@ -2821,7 +2821,7 @@ Button.pd-gs-sec-btn {
 }
 
 .pd-gs-viewport Button.pd-gs-sec-btn:active {
-    background-color: rgba(24, 32, 48, 0.98);
+    background-color: rgba(31, 31, 31, 0.98);
     border-color: #e4b652;
     translate: 0 1px;
     scale: 0.99 0.99;
@@ -2871,7 +2871,7 @@ Button.pd-gs-fam-btn {
     margin-bottom: 0;
     margin-left: 0;
     margin-right: 4px;
-    background-color: rgba(13, 19, 30, 0.92);
+    background-color: rgba(19, 19, 19, 0.92);
     border-width: 1px;
     border-color: rgba(102, 134, 174, 0.30);
     border-radius: 6px;
@@ -2881,7 +2881,7 @@ Button.pd-gs-fam-btn {
 
 .pd-gs-viewport Button.pd-gs-fam-btn:hover,
 .pd-gs-viewport Button.pd-gs-fam-btn:focus {
-    background-color: rgba(24, 34, 52, 0.96);
+    background-color: rgba(33, 33, 33, 0.96);
     border-color: rgba(224, 178, 86, 0.72);
     translate: 0 0;
     scale: 1 1;
@@ -2933,7 +2933,7 @@ Button.pd-gs-fam-btn--active {
     flex-shrink: 0;
     padding: 8px 6px;
     margin-bottom: 8px;
-    background-color: rgba(10, 14, 24, 0.88);
+    background-color: rgba(14, 14, 14, 0.88);
     border-width: 1px;
     border-color: rgba(201, 152, 58, 0.24);
     border-radius: 8px;
@@ -2947,7 +2947,7 @@ Button.pd-gs-fam-btn--active {
     flex-direction: column;
     align-items: center;
     padding: 8px 6px;
-    background-color: rgba(14, 20, 32, 0.92);
+    background-color: rgba(20, 20, 20, 0.92);
     border-width: 1px;
     border-color: rgba(110, 140, 180, 0.30);
     border-radius: 6px;
@@ -3085,7 +3085,7 @@ Button.pd-gs-evo-card {
     margin-bottom: 0;
     margin-left: 0;
     margin-right: 4px;
-    background-color: rgba(13, 19, 30, 0.92);
+    background-color: rgba(19, 19, 19, 0.92);
     border-width: 1px;
     border-color: rgba(102, 134, 174, 0.30);
     border-radius: 6px;
@@ -3095,7 +3095,7 @@ Button.pd-gs-evo-card {
 
 .pd-gs-viewport Button.pd-gs-evo-card:hover,
 .pd-gs-viewport Button.pd-gs-evo-card:focus {
-    background-color: rgba(26, 36, 54, 0.96);
+    background-color: rgba(35, 35, 35, 0.96);
     border-color: rgba(224, 178, 86, 0.78);
     translate: 0 0;
     scale: 1 1;
@@ -3143,7 +3143,7 @@ Button.pd-gs-evo-card--active {
     align-items: center;
     flex-shrink: 0;
     padding: 8px 10px;
-    background-color: rgba(11, 16, 26, 0.92);
+    background-color: rgba(16, 16, 16, 0.92);
     border-width: 1px;
     border-color: rgba(201, 152, 58, 0.26);
     border-radius: 6px;
@@ -3165,7 +3165,7 @@ Button.pd-gs-evo-card--active {
     margin-right: 6px;
     margin-bottom: 4px;
     border-radius: 5px;
-    background-color: rgba(18, 26, 40, 0.95);
+    background-color: rgba(25, 25, 25, 0.95);
     border-width: 1px;
     border-color: rgba(201, 152, 58, 0.46);
     white-space: nowrap;
@@ -3179,7 +3179,7 @@ Button.pd-gs-curr-btn {
     margin-left: 0;
     margin-right: 6px;
     margin-bottom: 4px;
-    background-color: rgba(14, 20, 32, 0.94);
+    background-color: rgba(20, 20, 20, 0.94);
     border-width: 1px;
     border-color: rgba(110, 140, 180, 0.36);
     border-radius: 5px;
@@ -3189,7 +3189,7 @@ Button.pd-gs-curr-btn {
 
 .pd-gs-viewport Button.pd-gs-curr-btn:hover,
 .pd-gs-viewport Button.pd-gs-curr-btn:focus {
-    background-color: rgba(26, 36, 52, 0.98);
+    background-color: rgba(35, 35, 35, 0.98);
     border-color: #e4b652;
     translate: 0 0;
     scale: 1 1;
@@ -3239,7 +3239,7 @@ Button.pd-gs-filter-pill {
     margin-left: 0;
     margin-right: 4px;
     margin-bottom: 4px;
-    background-color: rgba(14, 20, 32, 0.92);
+    background-color: rgba(20, 20, 20, 0.92);
     border-width: 1px;
     border-color: rgba(102, 134, 174, 0.34);
     border-radius: 4px;
@@ -3252,7 +3252,7 @@ Button.pd-gs-filter-pill {
 
 .pd-gs-viewport Button.pd-gs-filter-pill:hover,
 .pd-gs-viewport Button.pd-gs-filter-pill:focus {
-    background-color: rgba(26, 36, 52, 0.96);
+    background-color: rgba(35, 35, 35, 0.96);
     border-color: rgba(224, 178, 86, 0.72);
     color: #fff3cf;
     translate: 0 0;
@@ -3282,7 +3282,7 @@ Button.pd-gs-filter-pill--active {
     justify-content: center;
     padding: 18px 14px;
     min-height: 120px;
-    background-color: rgba(12, 17, 26, 0.92);
+    background-color: rgba(17, 17, 17, 0.92);
     border-width: 1px;
     border-color: rgba(110, 140, 180, 0.24);
     border-radius: 6px;
@@ -3319,7 +3319,7 @@ Button.pd-gs-vault-row {
     margin-left: 0;
     margin-right: 0;
     margin-bottom: 5px;
-    background-color: rgba(12, 18, 28, 0.94);
+    background-color: rgba(17, 17, 17, 0.94);
     border-width: 1px;
     border-color: rgba(102, 134, 174, 0.34);
     border-radius: 6px;
@@ -3329,7 +3329,7 @@ Button.pd-gs-vault-row {
 
 .pd-gs-viewport Button.pd-gs-vault-row:hover,
 .pd-gs-viewport Button.pd-gs-vault-row:focus {
-    background-color: rgba(24, 34, 52, 0.98);
+    background-color: rgba(33, 33, 33, 0.98);
     border-color: #f2cb6e;
     translate: 0 0;
     scale: 1 1;
@@ -3350,7 +3350,7 @@ Button.pd-gs-vault-row--selected {
 }
 
 Button.pd-gs-vault-row--destiny {
-    background-color: rgba(30, 18, 44, 0.94);
+    background-color: rgba(30, 18, 32, 0.94);
     border-color: rgba(212, 166, 255, 0.56);
 }
 
@@ -3496,7 +3496,7 @@ Button.pd-gs-vault-row--destiny {
     padding: 3px 6px;
     margin-bottom: 3px;
     border-radius: 4px;
-    background-color: rgba(13, 19, 30, 0.88);
+    background-color: rgba(19, 19, 19, 0.88);
     border-width: 1px;
     border-color: rgba(96, 124, 162, 0.20);
     transition-property: background-color, border-color;
@@ -3504,7 +3504,7 @@ Button.pd-gs-vault-row--destiny {
 }
 
 .pd-gs-ft-row:hover {
-    background-color: rgba(24, 34, 52, 0.96);
+    background-color: rgba(33, 33, 33, 0.96);
     border-color: rgba(224, 178, 86, 0.62);
 }
 
@@ -3571,7 +3571,7 @@ Button.pd-gs-vault-row--destiny {
     top: 0;
     right: 0;
     bottom: 0;
-    background-color: rgba(4, 6, 12, 0.86);
+    background-color: rgba(6, 6, 6, 0.86);
     align-items: center;
     justify-content: center;
 }
@@ -3582,7 +3582,7 @@ Button.pd-gs-vault-row--destiny {
     flex-direction: column;
     align-items: center;
     padding: 26px 28px 22px 28px;
-    background-color: rgba(10, 14, 24, 0.98);
+    background-color: rgba(14, 14, 14, 0.98);
     border-width: 2px;
     border-color: rgba(201, 152, 58, 0.72);
     border-radius: 10px;
@@ -3677,7 +3677,7 @@ Button.pd-gs-vault-row--destiny {
     width: 100%;
     flex-direction: column;
     align-items: center;
-    background-color: rgba(6, 10, 18, 0.92);
+    background-color: rgba(10, 10, 10, 0.92);
     border-top-width: 1px;
     border-bottom-width: 1px;
     border-left-width: 0;

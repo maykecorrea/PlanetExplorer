@@ -487,7 +487,10 @@ namespace PlanetDiscover.Presentation.UI
                 string k = GameInputBindings.KeycapOf(action);
                 if (!string.IsNullOrEmpty(k) && k.Length <= 5) return k;
             }
-            catch (Exception) { }
+            catch (Exception)
+            {
+                // GameInputBindings pode não estar inicializado (ex.: preview/testes); usa o rótulo fallback da tecla.
+            }
             return fallback;
         }
 

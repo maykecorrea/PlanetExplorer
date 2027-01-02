@@ -10,7 +10,7 @@ Operational runbook for deploying the Planet Discover authoritative Node.js back
 
 | Requirement | Verified Spec / Source | Notes |
 | :--- | :--- | :--- |
-| Node.js | `>=20` (`Server/package.json` `engines.node`) | ESM (`"type": "module"`). Verified with Node 22 (`node --test Server/tests/*.test.mjs`, `24` test files / **`166`** tests total, incl. `3` new tests in `game_database_pepper.test.mjs`). |
+| Node.js | `>=20` (`Server/package.json` `engines.node`) | ESM (`"type": "module"`). Verified with Node 22 (`node --test Server/tests/*.test.mjs`, `26` test files / **`200`** tests total, incl. `game_database_pepper.test.mjs` and `planet_conquest_loot.test.mjs`). |
 | npm dependencies | Strictly 2 production deps: `argon2` (`^0.45.2`) and `better-sqlite3` (`^12.11.1`) | Both are native addons listed in `allowScripts` (`Server/package.json`). No `devDependencies`. |
 | Build toolchain (if prebuilds unavailable) | `python3`, `make`, `g++` | Required only if `npm ci --omit=dev` needs to compile `argon2` or `better-sqlite3` from source on the VPS OS/arch. |
 | SSE / WebSocket dependencies | **Zero extra npm packages** | `/api/market/stream` (SSE) uses Node `http` response streaming (`Server/global_market.mjs`). `/ws/pvp` (RFC 6455 WebSocket) uses pure Node `node:crypto` + raw HTTP `upgrade` (`Server/pvp_websocket.mjs`). |
@@ -32,19 +32,20 @@ npm ci --omit=dev
 
 Deploy the contents of `Server/` to `/opt/planet-discover/server/` (excluding `node_modules/`, local `.env`, and runtime `data/` files).
 
-### 2.1 Core Runtime Modules (`Server/*.mjs` — 18 files)
+### 2.1 Core Runtime Modules (`Server/*.mjs` — 19 files)
 
 | File | Responsibility |
 | :--- | :--- |
 | `Server/server.mjs` | HTTP entrypoint (`:4180`), mounts all route handlers, `/api/health`, `/api/client/version`, legacy auth/checkpoint/codex/gems/base/PvP/cloud/voice routes, and attaches `/ws/pvp`. |
-| `Server/account_store.mjs` | SQLite WAL opener (`openAccountDatabase`), `argon2` auth, sessions, saves, `password_resets`, `checkpoint_history`, `migrateAccountsSchema`, rate limiter, CORS headers. |
+| `Server/account_store.mjs` | SQLite WAL opener (`openAccountDatabase`), `argon2` auth, sessions, saves, `password_resets`, `checkpoint_history`, `migrateAccountsSchema`, rate limiter, CORS headers (`Access-Control-Allow-Headers` includes `Content-Type, Authorization, Last-Event-ID, Idempotency-Key, X-Internal-Key`). |
 | `Server/aether_codex.mjs` | Codex REST data (25 status effects, 23 Arcana classes, 9 legendaries). |
 | `Server/elevenlabs_voice.mjs` | ElevenLabs TTS wrapper and 14 `CHARACTER_VOICE_PROFILES`; reads `Server/.env` lazily via `loadDotEnv()`. |
 | `Server/faction_conflict.mjs` | Faction seasons, sectors, influence, player factions, contributions, and clan wars (`/api/factions/*`, `/api/clans/*`). |
 | `Server/game_database.mjs` | Encrypted game DB vault (`AES-256-GCM` + `HMAC`), official activation keys, checkpoint discs. Includes `NODE_ENV=production` startup guard (`resolveMasterPepper()`): throws refusing boot if `ANU_DB_MASTER_PEPPER` is unset/empty/whitespace. |
 | `Server/gem_sockets.mjs` | Server-side gem socket rules mirror using `Server/catalog/gem_socket_catalog.json` + Premium venue validation (`PD_GEM_VALIDATION`). |
 | `Server/global_market.mjs` | Global Market store & HTTP handler (`/api/market/*`): listings, auctions, buy orders, wishlist, notifications, mailbox, merchant progress, and SSE `/api/market/stream`. |
-| `Server/planet_conquest.mjs` | Planetary conquest colonies, tributes, battles (nonce validation), and sieges (`/api/conquest/*`). |
+| `Server/planet_conquest.mjs` | Planetary conquest colonies, upgrade timers, idempotency (`Idempotency-Key`), tributes, battles (nonce validation + `planet_conquest_loot.mjs`), and sieges (`/api/conquest/*`). |
+| `Server/planet_conquest_loot.mjs` | Pure JS deterministic conquest battle loot & rank module (`BigInt` FNV-1a + SplitMix64 PRNG mirroring `SquadConquestLootCatalog.cs` 1:1; zero `Math.random`, zero DB deps). |
 | `Server/portal_store.mjs` | Web portal store, orders, titles, and account game profiles (`/api/store/*`, `/api/account/*`). |
 | `Server/pvp_websocket.mjs` | Pure Node RFC 6455 WebSocket server attached on `upgrade` at `/ws/pvp` (heartbeat, room subscriptions, action dispatch, connection caps). |
 | `Server/resend_email.mjs` | Password-recovery transactional email via Resend API; reads `Server/.env` lazily via `ensureServerDotEnvLoaded()`. |
@@ -90,12 +91,14 @@ Deploy the contents of `Server/` to `/opt/planet-discover/server/` (excluding `n
 
 ### 2.6 Package, Reference Schema, Migrations & Tests
 
-- `Server/package.json`, `Server/package-lock.json`, `Server/.gitignore`
+- `Server/package.json`, `Server/package-lock.json`, `Server/.gitignore`, `Server/.env.example` (name-only template; `server.mjs` does **not** auto-load `.env` — inject runtime env vars via PM2/systemd)
 - `Server/database_schema.sql` (full reference schema, including `10` `market_*` tables and `21` `idx_market_*` indexes)
-- `Server/migrations/20261215_gem_workbench_premium.sql`
-- `Server/migrations/20261225_campaign_and_open_world_habitats.sql`
-- `Server/migrations/20261228_story_integrity_and_cascades.sql`
-- `Server/tests/*.test.mjs` (`24` test files incl. `game_database_pepper.test.mjs`, optional on VPS; run in CI/dev before deploy)
+- `Server/migrations/*.sql` (`4` files):
+  - `Server/migrations/20261215_gem_workbench_premium.sql`
+  - `Server/migrations/20261225_campaign_and_open_world_habitats.sql`
+  - `Server/migrations/20261228_story_integrity_and_cascades.sql`
+  - `Server/migrations/20270101_conquest_timers_and_idempotency.sql`
+- `Server/tests/*.test.mjs` (`26` test files / `200` tests, incl. `game_database_pepper.test.mjs` and `planet_conquest_loot.test.mjs`; optional on VPS; run in CI/dev before deploy)
 
 ### 2.7 Runtime Data Directory (Do Not Overwrite)
 
@@ -108,6 +111,8 @@ Preserve `/opt/planet-discover/server/data/` during deploys:
 
 ## 3. Environment Variables (Names Only)
 
+> **Template:** See `Server/.env.example` (added in Batch A; zero real secrets) for the complete reference of environment variable names, defaults, and required-vs-optional flags.
+>
 > **CRITICAL `.env` CAVEAT:** `Server/server.mjs` does **NOT** load `Server/.env` (there is no `dotenv` dependency). **ONLY** these three files read `Server/.env`, and only lazily when invoked:
 > 1. `Server/elevenlabs_voice.mjs` (`loadDotEnv()`)
 > 2. `Server/resend_email.mjs` (`ensureServerDotEnvLoaded()`)
@@ -167,7 +172,7 @@ Every store module creates/migrates its own schema automatically during `startSt
 | `Server/world_ground_drops.mjs` | `ensureGroundDropsSchema` | `world_ground_drops`, `world_zone_presence`, `world_zone_revisions`. |
 | `Server/story_progression.mjs` | `ensureStoryProgressionSchema` | `account_story_progress`, `account_anchor_fates`, `account_quest_progress`, `account_daily_missions`, `account_daily_chest_claims`, `account_cosmic_acts`, `account_phase_progress`, `account_crew_scenes`, `account_habitat_discoveries`, `account_lore_shrines`, plus view `v_unified_cosmic_acts`. |
 | `Server/space_missions.mjs` | `ensureSpaceMissionsSchema` | `player_cosmic_acts`, `player_space_bounties`, `player_space_bounty_quotes`. |
-| `Server/planet_conquest.mjs` | `ensurePlanetConquestSchema` | `player_planet_conquests`, `conquest_battle_sessions`, `conquest_defeat_cooldowns`, `conquest_wallet_ledger`. |
+| `Server/planet_conquest.mjs` | `ensurePlanetConquestSchema` | `player_planet_conquests` (incl. `CHECK` constraints and additive `ALTER TABLE` columns `upgrading_target_level`, `upgrade_started_at_ms`, `upgrade_completes_at_ms`), `conquest_battle_sessions`, `conquest_defeat_cooldowns`, `conquest_wallet_ledger`, `conquest_idempotency_keys`. Indexes: `idx_planet_conquests_acc_stage`, `idx_planet_conquests_siege_exp`, `idx_conquest_battle_sessions_acc`, `idx_conquest_battle_sessions_exp`, `idx_conquest_idempotency_created`. |
 | `Server/global_market.mjs` | `ensureGlobalMarketSchema` | **10 `market_*` tables** and **21 `idx_market_*` indexes** (listed below). Also adds equipment columns (`equip_slot`, `rarity_tier`, `required_level`, `meta_json`) to `market_listings`, `market_sales_history`, and `market_mailbox` if missing, and drops 7 legacy indexes (`idx_market_listings_browse`, `idx_market_listings_seller`, `idx_market_listings_item`, `idx_market_sales_item`, `idx_market_sales_seller`, `idx_market_sales_buyer`, `idx_market_mailbox_account`). |
 
 **Exact 10 `market_*` tables (Task 3, `Server/global_market.mjs`):**
@@ -207,13 +212,14 @@ Every store module creates/migrates its own schema automatically during `startSt
 
 Note: No SQL migration needs to be run manually for Task 3 (`global_market.mjs`) or Task 4 (`pvp_websocket.mjs` uses in-memory rooms over `state.matches` + existing `accounts`/`sessions`).
 
-### 4.2 Manual / Legacy SQL Files (`Server/migrations/*.sql`)
+### 4.2 Manual / Legacy SQL Files (`Server/migrations/*.sql` — 4 files)
 
 | File | Idempotent? | Status vs Boot Code | Action |
 | :--- | :--- | :--- | :--- |
 | `Server/migrations/20261215_gem_workbench_premium.sql` | **No** (`ALTER TABLE ADD COLUMN` fails if columns exist) | `is_premium` and `premium_until` are already auto-applied by `migrateAccountsSchema()`. `idx_accounts_premium` exists only in this SQL file. | Audit reference only. Do **not** run blindly on an existing DB; check `PRAGMA table_info(accounts);` first. |
 | `Server/migrations/20261225_campaign_and_open_world_habitats.sql` | **Yes** (`CREATE TABLE/VIEW IF NOT EXISTS`) | All 14 tables and `v_unified_cosmic_acts` are already auto-applied by `story_progression.mjs`, `planet_conquest.mjs`, and `space_missions.mjs`. | Safe to run for audit/manual verification; redundant after normal boot. |
-| `Server/migrations/20261228_story_integrity_and_cascades.sql` | **Yes** (`IF NOT EXISTS`) | Adds **migration-only** extras not created on boot: 8 indexes (`idx_anchor_fates_acc_survived`, `idx_quest_progress_acc_kind_status`, `idx_daily_missions_acc_day`, `idx_cosmic_acts_acc_num`, `idx_planet_conquests_acc_stage`, `idx_space_bounties_acc_status`, `idx_habitat_disc_acc_planet`, `idx_lore_shrines_acc_planet`) and defensive trigger `trg_accounts_cascade_campaign_data` (`AFTER DELETE ON accounts`) for legacy DBs created before explicit FKs. | **Optional manual apply** after backup on legacy production DBs if you want the trigger and 8 indexes: `sqlite3 /opt/planet-discover/server/data/accounts.sqlite < Server/migrations/20261228_story_integrity_and_cascades.sql`. |
+| `Server/migrations/20261228_story_integrity_and_cascades.sql` | **Yes** (`IF NOT EXISTS`) | Adds **migration-only** extras not created on boot: 8 indexes (`idx_anchor_fates_acc_survived`, `idx_quest_progress_acc_kind_status`, `idx_daily_missions_acc_day`, `idx_cosmic_acts_acc_num`, `idx_planet_conquests_acc_stage`, `idx_space_bounties_acc_status`, `idx_habitat_disc_acc_planet`, `idx_lore_shrines_acc_planet`) and defensive trigger `trg_accounts_cascade_campaign_data` (`AFTER DELETE ON accounts`) for legacy DBs created before explicit FKs. | **Optional manual apply** after backup on legacy production DBs if you want the trigger and 8 indexes: `sqlite3 /opt/planet-discover/server/data/accounts.sqlite < Server/migrations/20261228_story_integrity_and_cascades.sql`. (If applying both, run `20270101` after `20261228` so the updated trigger is kept.) |
+| `Server/migrations/20270101_conquest_timers_and_idempotency.sql` | **Yes** (`IF NOT EXISTS` + `DROP/CREATE TRIGGER`) | All 5 conquest tables (incl. `conquest_idempotency_keys` and wallet `CHECK >= 0`), indexes (`idx_planet_conquests_acc_stage`, `idx_planet_conquests_siege_exp`, `idx_conquest_battle_sessions_*`, `idx_conquest_idempotency_created`), and the 3 PR `#99` upgrade-timer columns (`upgrading_target_level`, `upgrade_started_at_ms`, `upgrade_completes_at_ms` via `PRAGMA table_info` + additive `ALTER TABLE`) are auto-applied by `ensurePlanetConquestSchema()`. Updates `trg_accounts_cascade_campaign_data` to also clear the 4 auxiliary conquest tables (`conquest_battle_sessions`, `conquest_defeat_cooldowns`, `conquest_wallet_ledger`, `conquest_idempotency_keys`). | **Optional manual apply** after backup on legacy DBs without explicit FKs if you want the updated cascade trigger: `sqlite3 /opt/planet-discover/server/data/accounts.sqlite < Server/migrations/20270101_conquest_timers_and_idempotency.sql`. (Note: SQLite lacks `ALTER TABLE ... ADD COLUMN IF NOT EXISTS`; pre-PR `#99` DBs rely on boot-time `ensurePlanetConquestSchema()` for those 3 columns.) |
 
 Post-deploy SQLite check (counts must show `10` tables and `21` indexes):
 

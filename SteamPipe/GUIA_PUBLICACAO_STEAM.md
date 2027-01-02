@@ -11,7 +11,7 @@ Quando o jogador baixa e instala **Planet Discover** pelo **Steam Client**:
 ## Passo a Passo para Subir na Steam (SteamPipe)
 
 1. **Gerar o Build Nativo AAA no PC:**
-   - Na Unity 6 (`6000.3.28f1`): menu **`Planet Discover → Build Desktop → Windows x64 (Steam & Instalador AAA)`**
+   - Na Unity 6 (`6000.7.1f1`): menu **`Planet Discover → Build Desktop → Windows x64 (Steam & Instalador AAA)`**
    - Ou pelo PowerShell: `.\Installer\build_windows_installer.ps1`
    - O build limpo sai em: `Game\Builds\Windows64\Planet Discover.exe` (junto de `Planet Discover_Data\`, `UnityPlayer.dll`, `MonoBleedingEdge\` e `server_config.json`).
 
