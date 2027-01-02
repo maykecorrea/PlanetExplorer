@@ -111,7 +111,7 @@ namespace PlanetDiscover.Presentation
                 Upper = new[] { "Leg_FL", "Leg_FR", "Leg_BL", "Leg_BR" }, Lower = new[] { "Leg_FL_Lower", "Leg_FR_Lower", "Leg_BL_Lower", "Leg_BR_Lower" },
                 Foot = new[] { "Leg_FL_Foot", "Leg_FR_Foot", "Leg_BL_Foot", "Leg_BR_Foot" } },
             // Colosso Subterrâneo (round 7): malha estática ganhou rig por script no Blender (Hips → Spine → Chest → Neck → Head,
-            // UpperLeg → LowerLeg → Foot .L/.R; braços no Chest); sem clips → passos procedurais
+            // UpperLeg → LowerLeg → Foot .L/.R; UpperArm/LowerArm/Hand .L/.R sob Chest, Batch C); 6 clips embutidos (idle, walk, attack, skill, hit, death @ 30fps)
             new MonsterLegRigSpec { Key = "ColossoSubterraneo_Armature", Enabled = true, AnkleH = new[] { 0.13f, 0.13f }, RunCrouchFrac = 0.15f, Pelvis = "Hips",
                 Upper = new[] { "UpperLeg.L", "UpperLeg.R" }, Lower = new[] { "LowerLeg.L", "LowerLeg.R" }, Foot = new[] { "Foot.L", "Foot.R" } },
         };

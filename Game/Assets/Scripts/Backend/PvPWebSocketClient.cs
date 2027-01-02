@@ -418,7 +418,7 @@ namespace PlanetDiscover.Backend
             if (ctsToCancel != null)
             {
                 try { ctsToCancel.Cancel(); }
-                catch { }
+                catch { /* best-effort CTS cancel during teardown */ }
             }
 
             if (socketToClose != null)
@@ -429,7 +429,7 @@ namespace PlanetDiscover.Backend
             if (ctsToCancel != null)
             {
                 try { ctsToCancel.Dispose(); }
-                catch { }
+                catch { /* best-effort CTS dispose during teardown */ }
             }
 #endif
         }
@@ -660,7 +660,7 @@ namespace PlanetDiscover.Backend
                     if (socket != null)
                     {
                         try { socket.Dispose(); }
-                        catch { }
+                        catch { /* best-effort socket dispose; may already be disposed by CloseAndDisposeSocketAsync */ }
                     }
 
                     if (emitDisconnected)
@@ -740,7 +740,7 @@ namespace PlanetDiscover.Backend
                 catch (Exception ex) when (ex is PlatformNotSupportedException || ex is NotSupportedException || ex is ArgumentException)
                 {
                     headerUnsupported = true;
-                    try { headerSocket.Dispose(); } catch { }
+                    try { headerSocket.Dispose(); } catch { /* best-effort dispose before query-token fallback */ }
                     lock (_stateLock)
                     {
                         if (_connectionGeneration == generation)
@@ -757,7 +757,7 @@ namespace PlanetDiscover.Backend
                     }
                     catch
                     {
-                        try { headerSocket.Dispose(); } catch { }
+                        try { headerSocket.Dispose(); } catch { /* best-effort dispose before rethrowing connect failure */ }
                         throw;
                     }
                 }
@@ -773,7 +773,7 @@ namespace PlanetDiscover.Backend
             }
             catch
             {
-                try { querySocket.Dispose(); } catch { }
+                try { querySocket.Dispose(); } catch { /* best-effort dispose before rethrowing connect failure */ }
                 throw;
             }
         }
@@ -904,7 +904,7 @@ namespace PlanetDiscover.Backend
                 if (lockAcquired)
                 {
                     try { _sendLock.Release(); }
-                    catch (ObjectDisposedException) { }
+                    catch (ObjectDisposedException) { /* _sendLock disposed during shutdown */ }
                 }
             }
         }
@@ -931,11 +931,11 @@ namespace PlanetDiscover.Backend
             }
             catch
             {
-                try { socket.Abort(); } catch { }
+                try { socket.Abort(); } catch { /* best-effort abort after CloseOutputAsync failed */ }
             }
             finally
             {
-                try { socket.Dispose(); } catch { }
+                try { socket.Dispose(); } catch { /* best-effort socket dispose at end of cleanup */ }
             }
         }
 

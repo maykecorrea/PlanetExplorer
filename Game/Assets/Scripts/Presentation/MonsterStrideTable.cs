@@ -27,7 +27,7 @@ namespace PlanetDiscover.Presentation
             { "GrimtaashLOW#16085|Walk@1000", 0.4689f }, // Models/Monsters/monster_anu_titan (B)
             { "KintanLOW.001#14495|Walk@1000", 0.3112f }, // Models/Monsters/monster_iron_general (A+B)
             { "LOW#21715|Walk@1000", 0.1800f }, // Models/Monsters/monster_void_beetle (B)
-            { "MechanicalHydra_Mesh#20214|Walk@1625", 0.1001f }, // Models/Monsters/monster_mechanical_dragon (C; r7: reexportado com Lower/Foot, 20262 → 20214 vértices)
+            { "MechanicalHydra_Mesh#20214|Walk@1625", 0.1001f }, // Models/Monsters/monster_mechanical_dragon (C; r7: reexportado com Lower/Foot, 20262 → 20214 vértices; Batch C: re-rigged, pendente re-bake MonsterStrideMeasure)
             { "Monnok_LOW#16242|Walk@1000", 0.2000f }, // Models/Monsters/monster_rift_reaper (R4 visual x0.25 da heuristica (contact sheet))
             { "PhotonScorpion_Mesh#6660|Walk@1000", 0.2000f }, // Models/Monsters/monster_photon_scorpion (R4 visual x0.25 da heuristica (contact sheet))
             { "Pug#1389|Run@542", 3.9446f }, // Models/Pets/pet_pug (A+B+C)
@@ -36,8 +36,8 @@ namespace PlanetDiscover.Presentation
             { "ShroomWarden_Mesh#7236|Walk@1000", 0.2000f }, // Models/Monsters/monster_shroom_warden (R4 visual x0.25 da heuristica (contact sheet))
             { "crown_n_horns#2452|Walk@1625", 0.4690f }, // Models/Monsters/monster_abyssal_paladin (A+B)
             { "houjix Low#14552|Walk@1000", 0.2000f }, // Models/Monsters/monster_slag_hound (R4 visual x0.25 da heuristica (contact sheet))
-            { "model#35669|Armature|lizard_000000_Armature@333", 3.2240f }, // Models/KharDun/boss_colosso_caranguejo_cosmico (C(named feet))
-            { "model#35669|Armature|lizard_000002_Armature@500", 2.8022f }, // Models/KharDun/boss_colosso_caranguejo_cosmico (C(named feet) vs B=1.308)
+            { "model#35669|Armature|lizard_000000_Armature@333", 3.2240f }, // Models/KharDun/boss_colosso_caranguejo_cosmico (C(named feet)) — OBSOLETO: lizard_000000 removido (6 clipes limpos: idle/walk/attack/skill/hit/death), pendente re-bake MonsterStrideMeasure
+            { "model#35669|Armature|lizard_000002_Armature@500", 2.8022f }, // Models/KharDun/boss_colosso_caranguejo_cosmico (C(named feet) vs B=1.308) — OBSOLETO: lizard_000002 removido (6 clipes limpos: idle/walk/attack/skill/hit/death), pendente re-bake MonsterStrideMeasure
             { "ngokLOW#14685|Walk@1000", 0.2000f }, // Models/Monsters/monster_venom_stalker (R4 visual x0.25 da heuristica (contact sheet))
         };
 

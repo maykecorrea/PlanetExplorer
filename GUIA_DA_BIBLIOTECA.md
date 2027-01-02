@@ -1634,3 +1634,15 @@ Expansão do catálogo de `14` para `24` montarias (`3` `HoverVehicle` + `21` `B
 | `Game/Assets/Scripts/Core/Items/HistoricalItemRules.cs` + `Game/Assets/Scripts/Core/Items/BlacksmithEnchantAndDismantleSystem.cs` | Proteção das `9` `wpn_leg_*` via `HistoricalItemRules.IsProtected` e trava de desmonte/sacrifício (fodder) na forja, mantendo `HistoricalIds = 25`; correções de vazamentos de atributos não escalados em combate/UI, deduplicação de `wpn_leg_gemeos` dos Gêmeos e chamada de recrutamento de Aurelia Vael-Mora. |
 | `Game/Assets/Scripts/Core/Items/UniqueWeaponPassiveEffects.cs` | Novo módulo registrado para efeitos passivos das armas únicas. |
 | `Game/Assets/Tests/EditMode/SovereignSwordAndUniqueWeaponBalanceTests.cs` | Nova suíte EditMode registrada cobrindo Corte Soberano (3D), escala convexa, rebalanceamento e proteção das armas únicas. |
+
+### Batch C - Rigs Hydra/Colosso, 12 Normais Conquest, XP CH/AR, Catches e Localizacao FR/AL/CH/AR (2027-01-02)
+
+| Arquivo / Pasta | Papel |
+| :--- | :--- |
+| `Game/Assets/Resources/Models/Monsters/monster_mechanical_dragon.fbx` | Rig Hydra reparado com `26` ossos intactos, `0` vazamento entre ramos (cross-branch bleed) e estiramento máximo de aresta reduzido de `11.80x -> <=2.00x`. |
+| `Game/Assets/Resources/Models/KharDun/boss_colosso_subterraneo.fbx` | Rig Colosso Subterrâneo expandido de `11->17` ossos (`UpperArm/LowerArm/Hand .L/.R`), `3` caminhos `.fbm` quebrados removidos e estiramento máximo de aresta `<=2.151x`. |
+| `Game/Assets/Resources/Textures/SquadBattle/Models/*_normal.png` (`12` PNGs) | `12` normal maps fracos da Conquista re-assados em OpenGL Y+ com vetores de comprimento unitário, preservando os GUIDs dos respectivos `.png.meta`. |
+| `Game/Assets/Scripts/Presentation/UI/XpGainPopupController.cs` | Fontes de fallback de sistema operacional para `CH` e `AR` no popup de ganho de XP. |
+| Runtime C# (`16` blocos `catch`) e `Game/Assets/Resources/UI/*.uss` (`4` estilos) | `16` blocos `catch` vazios em runtime corrigidos (`12` comentários justificativos + `4` `Debug.LogWarning`) e `4` pontos/divisores micro-chrome azul-ardósia suavizado (slate-blue) em USS neutralizados. |
+| `Game/Docs/UI_STYLE_PLAN.md`, `docs/CONQUISTA_PLANETARIA_ASSETS_E_PROMPTS.md`, `Game/Assets/Scripts/Presentation/{KharDunCrabBossController,MonsterLegRigCatalog,MonsterStrideTable}.cs` | Documentação e comentários sincronizados com os rigs e padrões atuais. |
+| `Game/Assets/Scripts/Core/Localization/MultiLanguageTextCatalog.{FR,AL,CH,AR}.cs` | Adicionadas as `250` chaves de UI ativa mais ausentes nos catálogos `FR`, `AL`, `CH` e `AR`. |
