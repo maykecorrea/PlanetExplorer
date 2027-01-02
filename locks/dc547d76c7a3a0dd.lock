@@ -1,0 +1,6 @@
+path=Game/Assets/Scripts/Presentation/BaseBuildingMotionAndPileController.cs
+agent=mira
+task=fix-conquest-unit-textures-and-attacks
+branch=agent/mira/fix-conquest-unit-textures-and-attacks
+since=2027-01-02T04:31:03Z
+expires=1798893063
