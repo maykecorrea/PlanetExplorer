@@ -384,8 +384,13 @@ namespace PlanetDiscover.Presentation
 
                 var lbl = GetOrCreateSubLabel(used, labelFont);
                 used++;
-                if (!string.Equals(lbl.text, upper, StringComparison.Ordinal))
-                    lbl.text = upper;
+                lbl.supportRichText = true;
+                lbl.horizontalOverflow = HorizontalWrapMode.Overflow;
+                lbl.verticalOverflow = VerticalWrapMode.Overflow;
+                string lvlLine = TryFormatRegionalSubZoneLevelLine(item.WorldX, item.WorldZ);
+                string finalText = string.IsNullOrEmpty(lvlLine) ? upper : string.Concat(upper, "\n", lvlLine);
+                if (!string.Equals(lbl.text, finalText, StringComparison.Ordinal))
+                    lbl.text = finalText;
                 lbl.fontSize = fontSize;
                 lbl.color = SubLabelAntiqueGold;
                 ((RectTransform)lbl.transform).anchoredPosition = p;

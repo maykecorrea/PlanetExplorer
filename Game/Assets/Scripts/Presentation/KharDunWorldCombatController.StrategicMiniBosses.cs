@@ -1264,6 +1264,7 @@ namespace PlanetDiscover.Presentation
                     WorldX = pos.x,
                     WorldZ = pos.z,
                     Label = label,
+                    Level = e.Level,
                     AlwaysVisible = true
                 });
             }

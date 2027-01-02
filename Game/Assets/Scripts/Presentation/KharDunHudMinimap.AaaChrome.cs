@@ -751,6 +751,7 @@ namespace PlanetDiscover.Presentation
 
             _lastScaleMeters = -1;
             _scaleBarHost.gameObject.SetActive(false);
+            BuildAaaEnemyLevelBadge();
         }
 
         private void ApplyAaaChromeMode(bool expanded)
@@ -845,6 +846,7 @@ namespace PlanetDiscover.Presentation
             if (_zoomHost != null)
                 _zoomHost.anchoredPosition = expanded ? new Vector2(-14f, 14f) : new Vector2(-6f, 6f);
 
+            ApplyAaaEnemyLevelBadgeMode(expanded);
             OrderRootChromeLayers();
         }
 
@@ -912,6 +914,8 @@ namespace PlanetDiscover.Presentation
                     _scaleBarLabel.text = chosenMeters + "m";
                 }
             }
+
+            UpdateAaaEnemyLevelBadgeTick(tNow, expanded);
         }
 
         private void ApplyMissionBarMode(bool expanded)
