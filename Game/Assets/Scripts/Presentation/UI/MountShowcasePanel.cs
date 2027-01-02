@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Globalization;
 using PlanetDiscover.Backend;
 using PlanetDiscover.Core;
+using PlanetDiscover.Core.Combat;
 using PlanetDiscover.Core.Mounts;
 using PlanetDiscover.Presentation.Mounts;
 using UnityEngine;
@@ -121,6 +122,10 @@ namespace PlanetDiscover.Presentation.UI
 
         private ShowcaseFilter _activeFilter = ShowcaseFilter.All;
         private string _selectedMountId = string.Empty;
+        private string _selectedCharacterUnitId = string.Empty;
+        private VisualElement _characterSelectorRow;
+        private readonly Dictionary<string, Button> _characterChipButtons = new Dictionary<string, Button>(StringComparer.OrdinalIgnoreCase);
+        private string _lastCharacterRosterKey = string.Empty;
         private bool _isFlightPreview;
         private float _previewSpeedNorm = PreviewSpeedGallop;
 
@@ -179,6 +184,7 @@ namespace PlanetDiscover.Presentation.UI
             if (refreshState)
             {
                 RefreshLocalizedStaticText();
+                RefreshCharacterSelectorRow();
                 RefreshCatalog();
                 SyncControlButtonStates();
                 SyncInspector();
@@ -188,11 +194,13 @@ namespace PlanetDiscover.Presentation.UI
         public void SetSession(GameSession session)
         {
             _session = session;
+            _lastCharacterRosterKey = string.Empty;
             _lastEquippedId = ResolveEquippedMountId();
             if (!_isInitialized)
                 return;
 
             RefreshLocalizedStaticText();
+            RefreshCharacterSelectorRow();
             RefreshCatalog();
             SyncInspector();
         }
@@ -259,6 +267,7 @@ namespace PlanetDiscover.Presentation.UI
         public void OpenShowcase(string initialMountId = null)
         {
             EnsurePanelBuiltCore(refreshState: false);
+            RefreshCharacterSelectorRow();
 
             MountDefinition resolved = ResolveInitialMount(initialMountId);
             if (resolved != null)
@@ -317,9 +326,16 @@ namespace PlanetDiscover.Presentation.UI
             if (lang != _lastLanguage)
             {
                 RefreshLocalizedStaticText();
+                RefreshCharacterSelectorRow();
                 RefreshCatalog();
                 SyncInspector();
                 return;
+            }
+
+            string rosterKey = BuildCharacterRosterKey();
+            if (!string.Equals(rosterKey, _lastCharacterRosterKey, StringComparison.Ordinal))
+            {
+                RefreshCharacterSelectorRow();
             }
 
             int catalogCount = MountCatalog.All != null ? MountCatalog.All.Count : 0;
@@ -347,6 +363,7 @@ namespace PlanetDiscover.Presentation.UI
                 _root.styleSheets.Add(sheet);
 
             BuildHeader(_root);
+            BuildCharacterSelectorRow(_root);
 
             var body = new VisualElement { name = "MountShowcaseBody" };
             body.AddToClassList("mount-showcase-body");
@@ -391,6 +408,317 @@ namespace PlanetDiscover.Presentation.UI
                 OnCloseRequested?.Invoke();
             });
             header.Add(_backButton);
+        }
+
+        private void BuildCharacterSelectorRow(VisualElement parent)
+        {
+            _characterSelectorRow = new VisualElement { name = "MountShowcaseCharacterRow" };
+            _characterSelectorRow.style.flexDirection = FlexDirection.Row;
+            _characterSelectorRow.style.alignItems = Align.Center;
+            _characterSelectorRow.style.justifyContent = Justify.FlexStart;
+            _characterSelectorRow.style.flexWrap = Wrap.Wrap;
+            _characterSelectorRow.style.flexShrink = 0f;
+            _characterSelectorRow.style.width = Length.Percent(100f);
+            _characterSelectorRow.style.minHeight = 36f;
+            _characterSelectorRow.style.paddingLeft = 22f;
+            _characterSelectorRow.style.paddingRight = 22f;
+            _characterSelectorRow.style.paddingTop = 4f;
+            _characterSelectorRow.style.paddingBottom = 4f;
+            _characterSelectorRow.style.backgroundColor = new Color(0.031f, 0.031f, 0.031f, 1f);
+            _characterSelectorRow.style.borderBottomWidth = 1f;
+            _characterSelectorRow.style.borderBottomColor = new Color(0.133f, 0.133f, 0.133f, 1f);
+            _characterSelectorRow.style.display = DisplayStyle.None;
+            parent.Add(_characterSelectorRow);
+        }
+
+        private void RefreshCharacterSelectorRow()
+        {
+            if (_characterSelectorRow == null)
+                return;
+
+            List<CombatUnitState> roster = CollectRosterUnits();
+            _lastCharacterRosterKey = BuildCharacterRosterKey(roster);
+            _characterSelectorRow.Clear();
+            _characterChipButtons.Clear();
+
+            if (roster.Count == 0)
+            {
+                _characterSelectorRow.style.display = DisplayStyle.None;
+                return;
+            }
+
+            _characterSelectorRow.style.display = DisplayStyle.Flex;
+
+            CombatUnitState selected = ResolveSelectedUnit(out _);
+            if (selected != null && !string.IsNullOrWhiteSpace(selected.UnitId))
+                _selectedCharacterUnitId = selected.UnitId.Trim();
+
+            GameLanguage lang = ResolveLanguage();
+            string labelText = MountLocalization.Get(lang, "mount.showcase.party_label", "PERSONAGEM:", "CHARACTER:");
+            Label rowLabel = CreateGuardedLabel(labelText, "mount-showcase-card-meta", "MountShowcaseCharacterLabel");
+            rowLabel.style.fontSize = 10f;
+            rowLabel.style.color = new Color(0.65f, 0.635f, 0.604f, 1f);
+            rowLabel.style.marginRight = 8f;
+            rowLabel.style.flexShrink = 0f;
+            rowLabel.style.unityFontStyleAndWeight = FontStyle.Bold;
+            _characterSelectorRow.Add(rowLabel);
+
+            int activeCount = (_session != null && _session.PlayerSquad != null) ? _session.PlayerSquad.Count : 0;
+            for (int i = 0; i < roster.Count; i++)
+            {
+                CombatUnitState unit = roster[i];
+                if (unit == null)
+                    continue;
+
+                string unitId = !string.IsNullOrWhiteSpace(unit.UnitId) ? unit.UnitId.Trim() : string.Empty;
+                if (string.IsNullOrEmpty(unitId))
+                    continue;
+
+                bool isActiveSquad = IsUnitInPlayerSquad(unitId, activeCount);
+                string shortName = FormatCharacterDisplayName(unit, i);
+                string chipText = isActiveSquad ? shortName : (shortName + " [R]");
+
+                string capturedId = unitId;
+                Button chip = CreateGuardedButton(
+                    chipText,
+                    "mount-showcase-filter-btn",
+                    "MountShowcaseCharChip_" + unitId,
+                    () => SelectCharacterUnit(capturedId));
+                chip.style.height = 24f;
+                chip.style.minHeight = 22f;
+                chip.style.paddingLeft = 10f;
+                chip.style.paddingRight = 10f;
+                chip.style.marginRight = 6f;
+                chip.style.marginTop = 2f;
+                chip.style.marginBottom = 2f;
+                chip.style.fontSize = 10f;
+                chip.style.borderTopLeftRadius = 12f;
+                chip.style.borderTopRightRadius = 12f;
+                chip.style.borderBottomLeftRadius = 12f;
+                chip.style.borderBottomRightRadius = 12f;
+                chip.style.borderTopWidth = 1f;
+                chip.style.borderBottomWidth = 1f;
+                chip.style.borderLeftWidth = 1f;
+                chip.style.borderRightWidth = 1f;
+                _characterChipButtons[unitId] = chip;
+                _characterSelectorRow.Add(chip);
+            }
+
+            UpdateCharacterChipVisuals();
+        }
+
+        private void SelectCharacterUnit(string unitId)
+        {
+            if (string.IsNullOrWhiteSpace(unitId))
+                return;
+
+            _selectedCharacterUnitId = unitId.Trim();
+            UpdateCharacterChipVisuals();
+
+            string currentId = ResolveEquippedMountId();
+            _lastEquippedId = currentId;
+            UpdateCardEquippedBadges(currentId);
+            UpdateEquipButtonState(currentId);
+
+            if (!string.IsNullOrEmpty(currentId) && MountCatalog.Get(currentId) != null)
+            {
+                SelectMount(currentId);
+            }
+            else
+            {
+                SyncInspector();
+            }
+        }
+
+        private void UpdateCharacterChipVisuals()
+        {
+            CombatUnitState selected = ResolveSelectedUnit(out _);
+            string selectedId = selected != null && !string.IsNullOrWhiteSpace(selected.UnitId)
+                ? selected.UnitId.Trim()
+                : _selectedCharacterUnitId;
+
+            Color activeBg = new Color(0.094f, 0.082f, 0.047f, 1f);
+            Color idleBg = new Color(0.071f, 0.071f, 0.071f, 1f);
+            Color activeBorder = new Color(0.831f, 0.686f, 0.216f, 1f);
+            Color idleBorder = new Color(0.165f, 0.165f, 0.165f, 1f);
+            Color activeText = new Color(0.898f, 0.773f, 0.392f, 1f);
+            Color idleText = new Color(0.651f, 0.635f, 0.604f, 1f);
+
+            foreach (KeyValuePair<string, Button> kv in _characterChipButtons)
+            {
+                Button chip = kv.Value;
+                if (chip == null)
+                    continue;
+
+                bool isSelected = !string.IsNullOrEmpty(selectedId)
+                    && string.Equals(kv.Key, selectedId, StringComparison.OrdinalIgnoreCase);
+                SetClassEnabled(chip, "mount-showcase-filter-btn--active", isSelected);
+                chip.style.backgroundColor = isSelected ? activeBg : idleBg;
+                Color border = isSelected ? activeBorder : idleBorder;
+                chip.style.borderTopColor = border;
+                chip.style.borderBottomColor = border;
+                chip.style.borderLeftColor = border;
+                chip.style.borderRightColor = border;
+                chip.style.color = isSelected ? activeText : idleText;
+            }
+        }
+
+        private List<CombatUnitState> CollectRosterUnits()
+        {
+            var result = new List<CombatUnitState>(8);
+            if (_session == null)
+                return result;
+
+            AppendUniqueUnits(result, _session.PlayerSquad);
+            AppendUniqueUnits(result, _session.ReserveSquad);
+            return result;
+        }
+
+        private static void AppendUniqueUnits(List<CombatUnitState> target, List<CombatUnitState> source)
+        {
+            if (source == null)
+                return;
+
+            for (int i = 0; i < source.Count; i++)
+            {
+                CombatUnitState unit = source[i];
+                if (unit == null)
+                    continue;
+
+                bool duplicate = false;
+                for (int j = 0; j < target.Count; j++)
+                {
+                    CombatUnitState existing = target[j];
+                    if (ReferenceEquals(existing, unit))
+                    {
+                        duplicate = true;
+                        break;
+                    }
+                    if (!string.IsNullOrWhiteSpace(unit.UnitId)
+                        && !string.IsNullOrWhiteSpace(existing.UnitId)
+                        && string.Equals(existing.UnitId.Trim(), unit.UnitId.Trim(), StringComparison.OrdinalIgnoreCase))
+                    {
+                        duplicate = true;
+                        break;
+                    }
+                }
+
+                if (!duplicate)
+                    target.Add(unit);
+            }
+        }
+
+        private CombatUnitState ResolveSelectedUnit(out int squadIndex)
+        {
+            squadIndex = 0;
+            if (_session == null)
+                return null;
+
+            List<CombatUnitState> roster = CollectRosterUnits();
+            if (roster.Count == 0)
+                return null;
+
+            if (!string.IsNullOrWhiteSpace(_selectedCharacterUnitId))
+            {
+                string targetId = _selectedCharacterUnitId.Trim();
+                for (int i = 0; i < roster.Count; i++)
+                {
+                    CombatUnitState u = roster[i];
+                    if (u != null && !string.IsNullOrWhiteSpace(u.UnitId)
+                        && string.Equals(u.UnitId.Trim(), targetId, StringComparison.OrdinalIgnoreCase))
+                    {
+                        squadIndex = ResolveSquadIndex(u, i);
+                        return u;
+                    }
+                }
+            }
+
+            if (_session.PlayerSquad != null && _session.PlayerSquad.Count > 0 && _session.PlayerSquad[0] != null)
+            {
+                squadIndex = 0;
+                return _session.PlayerSquad[0];
+            }
+
+            squadIndex = ResolveSquadIndex(roster[0], 0);
+            return roster[0];
+        }
+
+        private int ResolveSquadIndex(CombatUnitState unit, int fallbackRosterIndex)
+        {
+            if (_session != null && _session.PlayerSquad != null && unit != null)
+            {
+                for (int i = 0; i < _session.PlayerSquad.Count; i++)
+                {
+                    CombatUnitState active = _session.PlayerSquad[i];
+                    if (active == null)
+                        continue;
+                    if (ReferenceEquals(active, unit))
+                        return i;
+                    if (!string.IsNullOrWhiteSpace(unit.UnitId)
+                        && !string.IsNullOrWhiteSpace(active.UnitId)
+                        && string.Equals(active.UnitId.Trim(), unit.UnitId.Trim(), StringComparison.OrdinalIgnoreCase))
+                    {
+                        return i;
+                    }
+                }
+            }
+
+            return fallbackRosterIndex;
+        }
+
+        private bool IsUnitInPlayerSquad(string unitId, int playerSquadCount)
+        {
+            if (_session == null || _session.PlayerSquad == null || playerSquadCount <= 0 || string.IsNullOrEmpty(unitId))
+                return false;
+
+            for (int i = 0; i < playerSquadCount; i++)
+            {
+                CombatUnitState u = _session.PlayerSquad[i];
+                if (u != null && !string.IsNullOrWhiteSpace(u.UnitId)
+                    && string.Equals(u.UnitId.Trim(), unitId, StringComparison.OrdinalIgnoreCase))
+                {
+                    return true;
+                }
+            }
+
+            return false;
+        }
+
+        private string BuildCharacterRosterKey()
+        {
+            return BuildCharacterRosterKey(CollectRosterUnits());
+        }
+
+        private string BuildCharacterRosterKey(List<CombatUnitState> roster)
+        {
+            if (roster == null || roster.Count == 0)
+                return string.Empty;
+
+            int activeCount = (_session != null && _session.PlayerSquad != null) ? _session.PlayerSquad.Count : 0;
+            var sb = new System.Text.StringBuilder(128);
+            sb.Append(activeCount).Append('|');
+            for (int i = 0; i < roster.Count; i++)
+            {
+                CombatUnitState u = roster[i];
+                if (u == null)
+                    continue;
+                sb.Append(u.UnitId ?? string.Empty).Append(':').Append(u.Name ?? string.Empty).Append('|');
+            }
+            return sb.ToString();
+        }
+
+        private static string FormatCharacterDisplayName(CombatUnitState unit, int index)
+        {
+            string raw = unit != null ? unit.Name : null;
+            if (string.IsNullOrWhiteSpace(raw))
+                raw = (unit != null && !string.IsNullOrWhiteSpace(unit.UnitId)) ? unit.UnitId : ("Hero " + (index + 1));
+
+            string clean = raw.Trim();
+            if (string.Equals(clean, "Koor", StringComparison.OrdinalIgnoreCase))
+                clean = "Korr";
+            else if (clean.Contains("Valerius Koor"))
+                clean = clean.Replace("Valerius Koor", "Valerius Korr");
+            return clean;
         }
 
         private void AddFilterButton(VisualElement parent, ShowcaseFilter filter, string elementName)
@@ -820,9 +1148,36 @@ namespace PlanetDiscover.Presentation.UI
             if (_session == null)
                 return;
 
-            bool equipped = _session.EquipMount(_selectedMountId);
-            if (!equipped)
-                return;
+            CombatUnitState selectedUnit = ResolveSelectedUnit(out int squadIndex);
+            bool equipped;
+            if (selectedUnit == null || squadIndex == 0)
+            {
+                equipped = _session.EquipMount(_selectedMountId);
+                if (!equipped)
+                    return;
+                PartyMountAssignmentRules.AssignMountToUnit(
+                    _session.Inventory,
+                    selectedUnit != null ? selectedUnit.UnitId : null,
+                    _selectedMountId,
+                    syncLegacyLeaderField: true);
+            }
+            else
+            {
+                _session.EnsureStarterMountsOwned();
+                equipped = PartyMountAssignmentRules.AssignMountToUnit(
+                    _session.Inventory,
+                    selectedUnit.UnitId,
+                    _selectedMountId,
+                    syncLegacyLeaderField: false);
+                if (!equipped)
+                    return;
+            }
+
+            HeroMountRigController liveRig = FindFirstObjectByType<HeroMountRigController>();
+            if (liveRig != null)
+            {
+                liveRig.EquipForUnit(selectedUnit, _selectedMountId);
+            }
 
             string currentId = ResolveEquippedMountId();
             _lastEquippedId = currentId;
@@ -1126,7 +1481,12 @@ namespace PlanetDiscover.Presentation.UI
         {
             if (_session == null)
                 return string.Empty;
-            return _session.EquippedMountId ?? string.Empty;
+            CombatUnitState selectedUnit = ResolveSelectedUnit(out int squadIndex);
+            return PartyMountAssignmentRules.ResolveMountIdForUnit(
+                _session.Inventory,
+                selectedUnit != null ? selectedUnit.UnitId : null,
+                squadIndex,
+                _session.EquippedMountId) ?? string.Empty;
         }
 
         private GameLanguage ResolveLanguage()

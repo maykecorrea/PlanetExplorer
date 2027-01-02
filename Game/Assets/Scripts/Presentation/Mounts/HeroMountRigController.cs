@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using PlanetDiscover.Backend;
 using PlanetDiscover.Core;
+using PlanetDiscover.Core.Combat;
 using PlanetDiscover.Core.Mounts;
 using PlanetDiscover.Presentation.Input;
 using PlanetDiscover.Presentation.UI;
@@ -138,6 +139,9 @@ namespace PlanetDiscover.Presentation.Mounts
         // Cached hero Animator / Hips and measured rider proportions (world meters).
         private Animator _heroAnimator;
         private Transform _heroHipsBone;
+        private Transform _heroHeadBone;
+        private MountFlightCameraAndVitalsFollower _flightFollower;
+        private PartyCompanionMountCoordinator _partyMountCoordinator;
         private Animator _cachedRiderAnimator;
         private float _cachedRiderScaleY = 1f;
         private float _riderHipToSocketMeters = DefaultHeroHipToSocketMeters;
@@ -168,10 +172,38 @@ namespace PlanetDiscover.Presentation.Mounts
         public float CurrentSpeedMetersPerSec =>
             _isMounted ? MountCatalog.ResolveSpeedMetersPerSec(_activeDefinition, _activeMode) : 0f;
         public float CurrentHoverHeightMeters => _isMounted ? _currentHoverHeight : 0f;
+        public float CurrentFlightBlend => _isMounted ? _flightBlend : 0f;
+        public float CurrentCameraLiftMeters =>
+            PartyMountAssignmentRules.ComputeFlightCameraLiftMeters(
+                _isMounted,
+                _currentHoverHeight,
+                _activeDefinition != null ? _activeDefinition.GroundHoverHeightMeters : 0f,
+                MountSeatCatalog.GetForMount(_activeDefinition != null ? _activeDefinition.Id : GetEquippedMountId()).SeatLocalY,
+                _flightBlend);
         public float MeasuredPlanarSpeedMetersPerSec => _measuredPlanarSpeed;
         public MountDefinition ActiveDefinition => _activeDefinition;
         public string SceneName => _sceneName;
         public GameSession Session => _session;
+
+        public bool TryGetRiderHeadWorldPosition(out Vector3 headWorldPos)
+        {
+            headWorldPos = Vector3.zero;
+            if (!_isMounted)
+                return false;
+            if (_heroAnimator == null)
+                CacheHeroAnimator();
+            if (_heroHeadBone == null && _heroAnimator != null && _heroAnimator.isHuman)
+                _heroHeadBone = _heroAnimator.GetBoneTransform(HumanBodyBones.Head);
+            if (_heroHeadBone != null)
+            {
+                headWorldPos = _heroHeadBone.position + Vector3.up * 0.24f;
+                return true;
+            }
+
+            MountSeatProfile seat = MountSeatCatalog.GetForMount(_activeDefinition != null ? _activeDefinition.Id : GetEquippedMountId());
+            headWorldPos = transform.position + Vector3.up * (_currentHoverHeight + seat.SeatLocalY + 1.05f);
+            return true;
+        }
 
         public static HeroMountRigController AttachOrGet(GameObject heroGo, GameSession session, string sceneName)
         {
@@ -208,7 +240,7 @@ namespace PlanetDiscover.Presentation.Mounts
                     return false;
                 }
 
-                ApplyMountVisualState(_session.IsMounted, _session.ActiveMountMode, _session.EquippedMountId, playSfx: true);
+                ApplyMountVisualState(_session.IsMounted, _session.ActiveMountMode, GetEquippedMountId(), playSfx: true);
             }
             else
             {
@@ -261,6 +293,11 @@ namespace PlanetDiscover.Presentation.Mounts
                 {
                     return false;
                 }
+
+                if (_session.PlayerSquad != null && _session.PlayerSquad.Count > 0 && _session.PlayerSquad[0] != null)
+                {
+                    PartyMountAssignmentRules.AssignMountToUnit(_session.Inventory, _session.PlayerSquad[0].UnitId, def.Id, syncLegacyLeaderField: true);
+                }
             }
             else
             {
@@ -280,6 +317,34 @@ namespace PlanetDiscover.Presentation.Mounts
 
             PlaySfx(MountAudioCatalog.Equip, null, 0.70f);
             TryPlayFamilySignature(def.Id, SignatureEquipVolumeScale);
+            RefreshHud();
+            return true;
+        }
+
+        public bool EquipForUnit(CombatUnitState targetUnit, string mountId)
+        {
+            MountDefinition def = MountCatalog.Get(mountId);
+            if (def == null)
+                return false;
+
+            bool isLeader = targetUnit == null
+                || (_session != null && _session.PlayerSquad != null && _session.PlayerSquad.Count > 0
+                    && (ReferenceEquals(targetUnit, _session.PlayerSquad[0])
+                        || string.Equals(targetUnit.UnitId, _session.PlayerSquad[0]?.UnitId, StringComparison.OrdinalIgnoreCase)));
+            if (isLeader)
+                return EquipAndRefresh(def.Id);
+
+            if (_session == null || _session.Inventory == null)
+                return false;
+
+            _session.EnsureStarterMountsOwned();
+            bool assigned = PartyMountAssignmentRules.AssignMountToUnit(_session.Inventory, targetUnit.UnitId, def.Id, syncLegacyLeaderField: false);
+            if (!assigned)
+                return false;
+
+            PlaySfx(MountAudioCatalog.Equip, null, 0.70f);
+            TryPlayFamilySignature(def.Id, SignatureEquipVolumeScale);
+            _partyMountCoordinator?.SyncNow();
             RefreshHud();
             return true;
         }
@@ -546,7 +611,7 @@ namespace PlanetDiscover.Presentation.Mounts
                 return;
             }
 
-            string equipped = _session.EquippedMountId;
+            string equipped = GetEquippedMountId();
             bool sessionMounted = _session.IsMounted;
             MountTravelMode sessionMode = _session.ActiveMountMode;
 
@@ -677,6 +742,7 @@ namespace PlanetDiscover.Presentation.Mounts
                 }
             }
 
+            _partyMountCoordinator?.SyncNow();
             RefreshHud();
         }
 
@@ -1270,6 +1336,19 @@ namespace PlanetDiscover.Presentation.Mounts
                 _loopAudioSource.spatialBlend = 0f;
                 _loopAudioSource.volume = 0f;
             }
+
+            if (this != null && gameObject != null)
+            {
+                if (_flightFollower == null)
+                {
+                    _flightFollower = GetComponent<MountFlightCameraAndVitalsFollower>() ?? gameObject.AddComponent<MountFlightCameraAndVitalsFollower>();
+                }
+
+                if (_partyMountCoordinator == null)
+                {
+                    _partyMountCoordinator = GetComponent<PartyCompanionMountCoordinator>() ?? gameObject.AddComponent<PartyCompanionMountCoordinator>();
+                }
+            }
         }
 
         private void EnsureMountModelLoaded(MountDefinition def, bool forceReload)
@@ -1629,9 +1708,15 @@ namespace PlanetDiscover.Presentation.Mounts
                 }
             }
 
+            Animator prevHeroAnimator = _heroAnimator;
             if (_heroAnimator == null)
             {
                 _heroAnimator = FindHeroAnimator();
+            }
+
+            if (!ReferenceEquals(prevHeroAnimator, _heroAnimator))
+            {
+                _heroHeadBone = null;
             }
 
             if (_heroHipsBone == null && _heroAnimator != null && _heroAnimator.isHuman)
@@ -1901,7 +1986,10 @@ namespace PlanetDiscover.Presentation.Mounts
         {
             if (_session != null)
             {
-                return _session.EquippedMountId;
+                string leaderId = (_session.PlayerSquad != null && _session.PlayerSquad.Count > 0 && _session.PlayerSquad[0] != null)
+                    ? _session.PlayerSquad[0].UnitId
+                    : null;
+                return PartyMountAssignmentRules.ResolveMountIdForUnit(_session.Inventory, leaderId, 0, _session.EquippedMountId);
             }
 
             return _fallbackEquippedMountId;

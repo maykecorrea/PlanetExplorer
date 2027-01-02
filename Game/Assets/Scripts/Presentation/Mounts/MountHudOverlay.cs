@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Reflection;
 using PlanetDiscover.Backend;
 using PlanetDiscover.Core;
+using PlanetDiscover.Core.Combat;
 using PlanetDiscover.Core.Mounts;
 using PlanetDiscover.Presentation.Input;
 using PlanetDiscover.Presentation.Party;
@@ -45,6 +46,8 @@ namespace PlanetDiscover.Presentation.Mounts
         private const float PopoverTopSafeMargin = 36f;
         private const float PopoverSideSafeMargin = 12f;
         private const float PopoverHeaderHeight = 46f;
+        private const float PopoverPartyRowHeight = 30f;
+        private const int MaxPartySelectorChips = 5;
         private const float PopoverFooterHeight = 20f;
         private const float PopoverCardHeight = 86f;
         private const float PopoverCardGap = 6f;
@@ -154,6 +157,8 @@ namespace PlanetDiscover.Presentation.Mounts
         private Sprite _equipReadyFlightSprite;
         private Sprite _equipActiveGoldSprite;
         private Sprite _equipActiveCyanSprite;
+        private Sprite _partyChipIdleSprite;
+        private Sprite _partyChipActiveSprite;
         private Sprite _scrollTrackSprite;
         private Sprite _scrollHandleSprite;
 
@@ -186,6 +191,11 @@ namespace PlanetDiscover.Presentation.Mounts
         private Text _popoverTitleText;
         private Text _popoverCountText;
         private Button _popoverCloseBtn;
+        private string _selectedCharacterUnitId = string.Empty;
+        private string _lastPartyRosterSignature = string.Empty;
+        private GameObject _partySelectorGo;
+        private RectTransform _partySelectorRect;
+        private readonly List<PartyChipRefs> _partyChipRefs = new List<PartyChipRefs>(MaxPartySelectorChips);
         private ScrollRect _scrollRect;
         private RectTransform _scrollRectTransform;
         private RectTransform _viewportRect;
@@ -194,6 +204,15 @@ namespace PlanetDiscover.Presentation.Mounts
         private GameObject _footerHintGo;
         private Text _footerHintText;
         private readonly List<MountCardRefs> _cardRefs = new List<MountCardRefs>();
+
+        private sealed class PartyChipRefs
+        {
+            public string UnitId;
+            public int SquadIndex;
+            public Button Btn;
+            public Image Bg;
+            public Text Label;
+        }
 
         private sealed class MountCardRefs
         {
@@ -370,6 +389,7 @@ namespace PlanetDiscover.Presentation.Mounts
             GameLanguage currentLang = LocalizationCatalog.ActiveLanguage;
             bool mounted = ResolveIsMounted();
             MountTravelMode mode = ResolveTravelMode();
+            string partySig = BuildPartyRosterSignature();
             string equippedId = ResolveEquippedMountId();
             float speed = ResolveDisplaySpeed(mounted, mode, equippedId);
             bool combatBlocked = ResolveIsCombatBlocked(mounted);
@@ -380,6 +400,7 @@ namespace PlanetDiscover.Presentation.Mounts
                 || mode != _lastMode
                 || combatBlocked != _lastCombatBlocked
                 || combatLockWholeSec != _lastCombatLockWholeSec
+                || !string.Equals(partySig, _lastPartyRosterSignature, StringComparison.Ordinal)
                 || !string.Equals(equippedId, _lastEquippedId, StringComparison.Ordinal)
                 || Mathf.Abs(speed - _lastSpeed) > 0.05f
                 || _cardRefs.Count != MountCatalog.All.Count)
@@ -426,6 +447,8 @@ namespace PlanetDiscover.Presentation.Mounts
             bool mounted = ResolveIsMounted();
             MountTravelMode mode = ResolveTravelMode();
             bool isFlight = mounted && mode == MountTravelMode.Flight;
+            Font bodyFont = ResolveFontForLanguage(lang);
+            EnsurePartySelectorRow(bodyFont);
             string equippedId = ResolveEquippedMountId();
             float speed = ResolveDisplaySpeed(mounted, mode, equippedId);
             bool combatBlocked = ResolveIsCombatBlocked(mounted);
@@ -439,7 +462,7 @@ namespace PlanetDiscover.Presentation.Mounts
             _lastCombatBlocked = combatBlocked;
             _lastCombatLockWholeSec = combatLockWholeSec;
 
-            Font bodyFont = ResolveFontForLanguage(lang);
+            UpdatePartyChipVisuals(bodyFont);
             EnsureCardsMatchCatalog(bodyFont);
             UpdatePopoverLayout();
 
@@ -742,11 +765,114 @@ namespace PlanetDiscover.Presentation.Mounts
             return _session != null ? _session.ActiveMountMode : MountTravelMode.GroundHover;
         }
 
+        private CombatUnitState ResolveSelectedUnit(out int squadIndex)
+        {
+            squadIndex = 0;
+            if (_session == null || _session.PlayerSquad == null || _session.PlayerSquad.Count == 0)
+            {
+                return null;
+            }
+
+            List<CombatUnitState> squad = _session.PlayerSquad;
+            int maxCount = Mathf.Min(squad.Count, MaxPartySelectorChips);
+            if (!string.IsNullOrWhiteSpace(_selectedCharacterUnitId))
+            {
+                string targetId = _selectedCharacterUnitId.Trim();
+                for (int i = 0; i < maxCount; i++)
+                {
+                    CombatUnitState unit = squad[i];
+                    if (unit != null
+                        && !string.IsNullOrWhiteSpace(unit.UnitId)
+                        && string.Equals(unit.UnitId.Trim(), targetId, StringComparison.OrdinalIgnoreCase))
+                    {
+                        squadIndex = i;
+                        return unit;
+                    }
+                }
+            }
+
+            for (int i = 0; i < maxCount; i++)
+            {
+                if (squad[i] != null)
+                {
+                    squadIndex = i;
+                    return squad[i];
+                }
+            }
+
+            return null;
+        }
+
+        private string BuildPartyRosterSignature()
+        {
+            if (_session == null || _session.PlayerSquad == null || _session.PlayerSquad.Count == 0)
+            {
+                return string.Empty;
+            }
+
+            List<CombatUnitState> squad = _session.PlayerSquad;
+            int maxCount = Mathf.Min(squad.Count, MaxPartySelectorChips);
+            var sb = new System.Text.StringBuilder(96);
+            sb.Append(maxCount).Append('|');
+            for (int i = 0; i < maxCount; i++)
+            {
+                CombatUnitState unit = squad[i];
+                if (unit == null)
+                {
+                    continue;
+                }
+                sb.Append(i)
+                    .Append(':')
+                    .Append(unit.UnitId ?? string.Empty)
+                    .Append(':')
+                    .Append(FormatShortPartyMemberName(unit, i))
+                    .Append('|');
+            }
+            return sb.ToString();
+        }
+
+        private static string FormatShortPartyMemberName(CombatUnitState unit, int squadIndex)
+        {
+            string raw = unit != null ? unit.Name : null;
+            if (string.IsNullOrWhiteSpace(raw))
+            {
+                raw = (unit != null && !string.IsNullOrWhiteSpace(unit.UnitId))
+                    ? unit.UnitId
+                    : ("P" + (squadIndex + 1).ToString());
+            }
+
+            string clean = raw.Trim();
+            if (string.Equals(clean, "Koor", StringComparison.OrdinalIgnoreCase))
+            {
+                clean = "Korr";
+            }
+            else if (clean.Contains("Valerius Koor"))
+            {
+                clean = clean.Replace("Valerius Koor", "Valerius Korr");
+            }
+
+            if (clean.Length > 10)
+            {
+                int spaceIdx = clean.IndexOf(' ');
+                if (spaceIdx > 0)
+                {
+                    clean = clean.Substring(0, spaceIdx);
+                }
+            }
+
+            return clean;
+        }
+
         private string ResolveEquippedMountId()
         {
-            if (_session != null && !string.IsNullOrEmpty(_session.EquippedMountId))
+            if (_session != null)
             {
-                return _session.EquippedMountId;
+                CombatUnitState selectedUnit = ResolveSelectedUnit(out int squadIndex);
+                return PartyMountAssignmentRules.ResolveMountIdForUnit(
+                    _session.Inventory,
+                    selectedUnit != null ? selectedUnit.UnitId : null,
+                    squadIndex,
+                    _session.EquippedMountId);
             }
             return MountCatalog.DefaultStarterMountId;
         }
@@ -914,6 +1040,18 @@ namespace PlanetDiscover.Presentation.Mounts
                 "mount_hud_v2_equip_cyan", 32, 6f, 0f, 1.0f,
                 new Color(0.36f, 0.91f, 1.00f, 0.98f), new Color(0.14f, 0.66f, 0.86f, 0.98f),
                 new Color(0.80f, 0.98f, 1.00f, 0.95f),
+                new Color(0f, 0f, 0f, 0f), new Color(0f, 0f, 0f, 0f));
+
+            _partyChipIdleSprite = HudRightRailStyle.Rounded(
+                "mount_hud_v2_party_chip_idle", 24, 6f, 0f, 1.0f,
+                ObsidianCardTop, ObsidianCardBottom,
+                new Color(0.28f, 0.28f, 0.28f, 0.78f),
+                new Color(0f, 0f, 0f, 0f), new Color(0f, 0f, 0f, 0f));
+
+            _partyChipActiveSprite = HudRightRailStyle.Rounded(
+                "mount_hud_v2_party_chip_active", 24, 6f, 0f, 1.2f,
+                GoldTintTop, GoldTintBottom,
+                GoldAccent,
                 new Color(0f, 0f, 0f, 0f), new Color(0f, 0f, 0f, 0f));
 
             _scrollTrackSprite = HudRightRailStyle.Rounded(
@@ -1244,6 +1382,17 @@ namespace PlanetDiscover.Presentation.Mounts
             divImg.color = SubtleDivider;
             divImg.raycastTarget = false;
 
+            // Compact horizontal party member selector row directly below the header
+            _partySelectorGo = new GameObject("PartySelectorRow", typeof(RectTransform));
+            _partySelectorGo.transform.SetParent(_popoverGo.transform, false);
+            _partySelectorRect = (RectTransform)_partySelectorGo.transform;
+            _partySelectorRect.anchorMin = new Vector2(0f, 1f);
+            _partySelectorRect.anchorMax = new Vector2(1f, 1f);
+            _partySelectorRect.pivot = new Vector2(0.5f, 1f);
+            _partySelectorRect.offsetMin = new Vector2(10f, -(PopoverHeaderHeight + PopoverPartyRowHeight));
+            _partySelectorRect.offsetMax = new Vector2(-10f, -(PopoverHeaderHeight + 4f));
+            _partySelectorGo.SetActive(false);
+
             // ScrollRect container (transparent raycast surface for wheel input)
             var scrollGo = new GameObject("MountScrollRect", typeof(RectTransform), typeof(Image), typeof(ScrollRect));
             scrollGo.transform.SetParent(_popoverGo.transform, false);
@@ -1344,9 +1493,142 @@ namespace PlanetDiscover.Presentation.Mounts
             Stretch(_footerHintText.rectTransform, 0f, 0f, 0f, 0f);
             _footerHintGo.SetActive(false);
 
+            EnsurePartySelectorRow(initFont, forceRebuild: true);
             EnsureCardsMatchCatalog(initFont, forceRebuild: true);
             UpdatePopoverLayout();
             _scrollRect.verticalNormalizedPosition = 1f;
+        }
+
+        private void EnsurePartySelectorRow(Font font, bool forceRebuild = false)
+        {
+            if (_partySelectorGo == null || _partySelectorRect == null)
+            {
+                return;
+            }
+
+            string signature = BuildPartyRosterSignature();
+            if (!forceRebuild && string.Equals(signature, _lastPartyRosterSignature, StringComparison.Ordinal))
+            {
+                return;
+            }
+
+            _lastPartyRosterSignature = signature;
+
+            for (int i = _partySelectorGo.transform.childCount - 1; i >= 0; i--)
+            {
+                Destroy(_partySelectorGo.transform.GetChild(i).gameObject);
+            }
+            _partyChipRefs.Clear();
+
+            if (_session == null || _session.PlayerSquad == null || _session.PlayerSquad.Count == 0)
+            {
+                _partySelectorGo.SetActive(false);
+                return;
+            }
+
+            List<CombatUnitState> squad = _session.PlayerSquad;
+            int maxCount = Mathf.Min(squad.Count, MaxPartySelectorChips);
+            var activeMembers = new List<KeyValuePair<int, CombatUnitState>>(maxCount);
+            for (int i = 0; i < maxCount; i++)
+            {
+                if (squad[i] != null)
+                {
+                    activeMembers.Add(new KeyValuePair<int, CombatUnitState>(i, squad[i]));
+                }
+            }
+
+            if (activeMembers.Count == 0)
+            {
+                _partySelectorGo.SetActive(false);
+                return;
+            }
+
+            CombatUnitState selected = ResolveSelectedUnit(out _);
+            if (selected != null && !string.IsNullOrWhiteSpace(selected.UnitId))
+            {
+                _selectedCharacterUnitId = selected.UnitId.Trim();
+            }
+
+            float countF = activeMembers.Count;
+            const float chipGap = 4f;
+            float halfGap = chipGap * 0.5f;
+
+            for (int idx = 0; idx < activeMembers.Count; idx++)
+            {
+                int squadIndex = activeMembers[idx].Key;
+                CombatUnitState unit = activeMembers[idx].Value;
+                string unitId = !string.IsNullOrWhiteSpace(unit.UnitId) ? unit.UnitId.Trim() : string.Empty;
+                string shortName = FormatShortPartyMemberName(unit, squadIndex);
+
+                var chipGo = new GameObject("PartyChip_" + squadIndex.ToString() + "_" + unitId, typeof(RectTransform), typeof(Image), typeof(Button));
+                chipGo.transform.SetParent(_partySelectorGo.transform, false);
+                var chipRt = (RectTransform)chipGo.transform;
+                float minX = idx / countF;
+                float maxX = (idx + 1) / countF;
+                chipRt.anchorMin = new Vector2(minX, 0f);
+                chipRt.anchorMax = new Vector2(maxX, 1f);
+                chipRt.pivot = new Vector2(0.5f, 0.5f);
+                chipRt.offsetMin = new Vector2(idx == 0 ? 0f : halfGap, 0f);
+                chipRt.offsetMax = new Vector2(idx == activeMembers.Count - 1 ? 0f : -halfGap, 0f);
+
+                var bg = chipGo.GetComponent<Image>();
+                bg.sprite = _partyChipIdleSprite;
+                bg.type = Image.Type.Sliced;
+                bg.color = Color.white;
+
+                var btn = chipGo.GetComponent<Button>();
+                ConfigureButtonTint(btn, bg);
+
+                string capturedId = unitId;
+                btn.onClick.AddListener(() =>
+                {
+                    if (!string.IsNullOrEmpty(capturedId))
+                    {
+                        _selectedCharacterUnitId = capturedId;
+                        RefreshVisuals();
+                    }
+                });
+
+                Text lbl = CreateLabel(chipGo.transform, "Label", shortName, font, 9, FontStyle.Bold, TextMuted, TextAnchor.MiddleCenter, 7, 9);
+                lbl.horizontalOverflow = HorizontalWrapMode.Overflow;
+                Stretch(lbl.rectTransform, 3f, 0f, 3f, 0f);
+
+                _partyChipRefs.Add(new PartyChipRefs
+                {
+                    UnitId = unitId,
+                    SquadIndex = squadIndex,
+                    Btn = btn,
+                    Bg = bg,
+                    Label = lbl
+                });
+            }
+
+            _partySelectorGo.SetActive(true);
+            UpdatePartyChipVisuals(font);
+        }
+
+        private void UpdatePartyChipVisuals(Font font)
+        {
+            if (_partyChipRefs.Count == 0)
+            {
+                return;
+            }
+
+            ResolveSelectedUnit(out int selectedSquadIdx);
+            for (int i = 0; i < _partyChipRefs.Count; i++)
+            {
+                PartyChipRefs chip = _partyChipRefs[i];
+                bool isSelected = chip.SquadIndex == selectedSquadIdx;
+                if (chip.Bg != null)
+                {
+                    chip.Bg.sprite = isSelected ? _partyChipActiveSprite : _partyChipIdleSprite;
+                }
+                if (chip.Label != null)
+                {
+                    chip.Label.font = font;
+                    chip.Label.color = isSelected ? GoldAccent : TextMuted;
+                }
+            }
         }
 
         private void EnsureCardsMatchCatalog(Font font, bool forceRebuild = false)
@@ -1425,8 +1707,17 @@ namespace PlanetDiscover.Presentation.Mounts
             float availableHeight = Mathf.Max(PopoverMinHeight, canvasHeight - bottomOffset - PopoverTopSafeMargin);
             float maxHeight = Mathf.Min(PopoverMaxHeight, availableHeight);
 
+            bool showPartyRow = _partySelectorGo != null && _partyChipRefs.Count > 0;
+            if (_partySelectorGo != null && _partySelectorGo.activeSelf != showPartyRow)
+            {
+                _partySelectorGo.SetActive(showPartyRow);
+            }
+
+            float partyRowOffset = showPartyRow ? (PopoverPartyRowHeight + 2f) : 0f;
+            float chromeTop = PopoverHeaderHeight + 4f + partyRowOffset;
+
             float contentHeight = _contentRect.sizeDelta.y;
-            float chromeWithoutFooter = PopoverHeaderHeight + 4f + 10f;
+            float chromeWithoutFooter = chromeTop + 10f;
             bool needsScroll = (chromeWithoutFooter + contentHeight) > (maxHeight + 0.5f);
             float targetHeight = needsScroll
                 ? maxHeight
@@ -1441,7 +1732,7 @@ namespace PlanetDiscover.Presentation.Mounts
             _popoverRect.sizeDelta = new Vector2(targetWidth, targetHeight);
 
             float scrollBottom = needsScroll ? (PopoverFooterHeight + 8f) : 10f;
-            Stretch(_scrollRectTransform, 8f, scrollBottom, 8f, PopoverHeaderHeight + 4f);
+            Stretch(_scrollRectTransform, 8f, scrollBottom, 8f, chromeTop);
 
             float viewportRightInset = needsScroll ? (ScrollbarWidth + ScrollbarGutter) : 0f;
             Stretch(_viewportRect, 0f, 0f, viewportRightInset, 0f);
@@ -1815,13 +2106,31 @@ namespace PlanetDiscover.Presentation.Mounts
                 return;
             }
 
+            CombatUnitState selectedUnit = ResolveSelectedUnit(out int squadIndex);
             if (_rig != null)
             {
-                _rig.EquipAndRefresh(mountId);
+                _rig.EquipForUnit(selectedUnit, mountId);
             }
             else if (_session != null)
             {
-                _session.EquipMount(mountId);
+                if (selectedUnit == null || squadIndex == 0)
+                {
+                    _session.EquipMount(mountId);
+                    PartyMountAssignmentRules.AssignMountToUnit(
+                        _session.Inventory,
+                        selectedUnit != null ? selectedUnit.UnitId : null,
+                        mountId,
+                        syncLegacyLeaderField: true);
+                }
+                else
+                {
+                    _session.EnsureStarterMountsOwned();
+                    PartyMountAssignmentRules.AssignMountToUnit(
+                        _session.Inventory,
+                        selectedUnit.UnitId,
+                        mountId,
+                        syncLegacyLeaderField: false);
+                }
             }
 
             RefreshVisuals();
