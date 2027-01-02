@@ -3248,9 +3248,19 @@ namespace PlanetDiscover.Presentation.VaelMora
             if (_atkCd > 0f) return false;
 
             int pressedSlot = SkillHotbarInput.TryReadPressedSlot();
-            if (pressedSlot >= 0) return BeginSkill(pressedSlot);
+            if (pressedSlot >= 0)
+            {
+                bool started = BeginSkill(pressedSlot);
+                if (started) Session?.NotifyHeroEnteredCombat();
+                return started;
+            }
 
-            if (GameInputBindings.WasPressed(GameInputAction.WeaponCombo)) return BeginBasic(true);
+            if (GameInputBindings.WasPressed(GameInputAction.WeaponCombo))
+            {
+                bool started = BeginBasic(true);
+                if (started) Session?.NotifyHeroEnteredCombat();
+                return started;
+            }
 
             bool attackPressed = GameInputBindings.WasPressed(GameInputAction.Attack)
                               || DesktopInputRouter.IsPrimaryAttackKeyOrGamepadHeld()
@@ -3259,7 +3269,9 @@ namespace PlanetDiscover.Presentation.VaelMora
             if (attackPressed)
             {
                 _pendingMouseAttack = false;
-                return BeginBasic(false);
+                bool started = BeginBasic(false);
+                if (started) Session?.NotifyHeroEnteredCombat();
+                return started;
             }
             return false;
         }

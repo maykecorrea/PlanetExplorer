@@ -47,6 +47,10 @@ namespace PlanetDiscover.Presentation
                 if (!signal && _sinceLastBasic <= 1.5f && (HasLiveTarget || anyHostileNearby))
                     signal = true;
 
+                // Mantém a trava de combate da montaria ativa enquanto há dano, engajamento ou inimigo agressivo por perto.
+                if (tookDamage || IsInCombat || anyHostileNearby)
+                    Session?.NotifyHeroEnteredCombat();
+
                 // Vitória limpa (sem alvo vivo, sem inimigo agressivo por perto e fora de engajamento):
                 // reduz a cauda residual para sair rapidamente da postura de combate ao invés de ficar 5.5s em guarda pós-batalha.
                 if (!signal && _combatReadyLinger > 0.55f)

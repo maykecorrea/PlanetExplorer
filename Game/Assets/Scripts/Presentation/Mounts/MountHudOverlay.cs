@@ -25,6 +25,7 @@ namespace PlanetDiscover.Presentation.Mounts
     {
         public const string IconMountToggleResource = "Textures/UI/Mounts/icon_mount_toggle";
         public const string IconMountModeResource = "Textures/UI/Mounts/icon_mount_mode";
+        public const string IconCombatLockResource = "Textures/UI/AureaNexo/icon_aurea_lock";
 
         private const string IconWingTraitPrimaryResource = "Textures/Mounts/Vfx/vfx_feather_energy";
         private const string IconTrailTraitPrimaryResource = "Textures/Mounts/Vfx/vfx_arcane_rune_ring";
@@ -82,11 +83,16 @@ namespace PlanetDiscover.Presentation.Mounts
         private static readonly Color ScrollbarHandleBottom = new Color(0.22f, 0.22f, 0.22f, 0.92f);
         private static readonly Color ScrollbarHandleRim = new Color(0.54f, 0.54f, 0.54f, 0.82f);
 
+        private static readonly Color CombatLockAccent = new Color(0.95f, 0.28f, 0.28f, 0.98f);
+        private static readonly Color CombatLockTintTop = new Color(0.24f, 0.045f, 0.045f, 0.98f);
+        private static readonly Color CombatLockTintBottom = new Color(0.08f, 0.014f, 0.014f, 0.99f);
+
         private static readonly Color TextBright = CosmicTheme.TextTitle;
         private static readonly Color TextBody = new Color(0.90f, 0.90f, 0.90f, 0.96f);
         private static readonly Color TextMuted = new Color(0.64f, 0.64f, 0.64f, 0.95f);
         private static readonly Color TextGoldSoft = new Color(1.00f, 0.92f, 0.70f, 0.98f);
         private static readonly Color TextCyanSoft = new Color(0.74f, 0.95f, 1.00f, 0.98f);
+        private static readonly Color TextCrimsonSoft = new Color(1.00f, 0.72f, 0.70f, 0.98f);
         private static readonly Color TextOnAccentDark = new Color(0.06f, 0.04f, 0.01f, 0.98f);
 
         private static readonly PropertyInfo MountHasWingsProperty =
@@ -111,9 +117,12 @@ namespace PlanetDiscover.Presentation.Mounts
         private float _lastCanvasWidth = -1f;
         private float _lastCanvasHeight = -1f;
         private bool _lastScrollNeeded;
+        private bool _lastCombatBlocked;
+        private int _lastCombatLockWholeSec = -1;
 
         private Texture2D _toggleIconTex;
         private Texture2D _modeIconTex;
+        private Texture2D _combatLockIconTex;
         private Sprite _toggleIconSprite;
         private Sprite _modeIconSprite;
         private Sprite _wingTraitSprite;
@@ -129,6 +138,7 @@ namespace PlanetDiscover.Presentation.Mounts
         private Sprite _btnNeutralSprite;
         private Sprite _btnGroundSprite;
         private Sprite _btnFlightSprite;
+        private Sprite _btnCombatLockedSprite;
         private Sprite _cardNeutralSprite;
         private Sprite _cardGroundEquippedSprite;
         private Sprite _cardFlightEquippedSprite;
@@ -354,10 +364,14 @@ namespace PlanetDiscover.Presentation.Mounts
             MountTravelMode mode = ResolveTravelMode();
             string equippedId = ResolveEquippedMountId();
             float speed = ResolveDisplaySpeed(mounted, mode, equippedId);
+            bool combatBlocked = ResolveIsCombatBlocked(mounted);
+            int combatLockWholeSec = ResolveCombatLockWholeSeconds(combatBlocked);
 
             if (currentLang != _lastLanguage
                 || mounted != _lastMounted
                 || mode != _lastMode
+                || combatBlocked != _lastCombatBlocked
+                || combatLockWholeSec != _lastCombatLockWholeSec
                 || !string.Equals(equippedId, _lastEquippedId, StringComparison.Ordinal)
                 || Mathf.Abs(speed - _lastSpeed) > 0.05f
                 || _cardRefs.Count != MountCatalog.All.Count)
@@ -393,12 +407,16 @@ namespace PlanetDiscover.Presentation.Mounts
             bool isFlight = mounted && mode == MountTravelMode.Flight;
             string equippedId = ResolveEquippedMountId();
             float speed = ResolveDisplaySpeed(mounted, mode, equippedId);
+            bool combatBlocked = ResolveIsCombatBlocked(mounted);
+            int combatLockWholeSec = ResolveCombatLockWholeSeconds(combatBlocked);
 
             _lastLanguage = lang;
             _lastMounted = mounted;
             _lastMode = mode;
             _lastEquippedId = equippedId;
             _lastSpeed = speed;
+            _lastCombatBlocked = combatBlocked;
+            _lastCombatLockWholeSec = combatLockWholeSec;
 
             Font bodyFont = ResolveFontForLanguage(lang);
             EnsureCardsMatchCatalog(bodyFont);
@@ -412,38 +430,70 @@ namespace PlanetDiscover.Presentation.Mounts
 
             if (_pillBottomAccent != null)
             {
-                if (!mounted) _pillBottomAccent.color = new Color(0.32f, 0.32f, 0.32f, 0.50f);
-                else _pillBottomAccent.color = isFlight
-                    ? new Color(CyanAccent.r, CyanAccent.g, CyanAccent.b, 0.90f)
-                    : new Color(GoldAccent.r, GoldAccent.g, GoldAccent.b, 0.90f);
+                if (combatBlocked)
+                    _pillBottomAccent.color = new Color(CombatLockAccent.r, CombatLockAccent.g, CombatLockAccent.b, 0.78f);
+                else if (!mounted)
+                    _pillBottomAccent.color = new Color(0.32f, 0.32f, 0.32f, 0.50f);
+                else
+                    _pillBottomAccent.color = isFlight
+                        ? new Color(CyanAccent.r, CyanAccent.g, CyanAccent.b, 0.90f)
+                        : new Color(GoldAccent.r, GoldAccent.g, GoldAccent.b, 0.90f);
             }
 
-            // [F7] Mount / Dismount button
+            // [F7] Mount / Dismount button (remains interactive when combat-locked so click triggers Blocked SFX + toast)
+            if (_mountBtn != null)
+            {
+                _mountBtn.interactable = true;
+            }
             if (_mountBtnBg != null)
             {
-                if (!mounted) _mountBtnBg.sprite = _btnNeutralSprite;
+                if (combatBlocked) _mountBtnBg.sprite = _btnCombatLockedSprite;
+                else if (!mounted) _mountBtnBg.sprite = _btnNeutralSprite;
                 else _mountBtnBg.sprite = isFlight ? _btnFlightSprite : _btnGroundSprite;
+                _mountBtnBg.color = Color.white;
             }
             if (_mountBtnIcon != null)
             {
-                _mountBtnIcon.texture = _toggleIconTex;
-                _mountBtnIcon.enabled = _toggleIconTex != null;
-                if (!mounted) _mountBtnIcon.color = IconDimTint;
-                else _mountBtnIcon.color = isFlight ? TextCyanSoft : TextGoldSoft;
+                if (combatBlocked)
+                {
+                    Texture2D lockTex = _combatLockIconTex != null ? _combatLockIconTex : _toggleIconTex;
+                    _mountBtnIcon.texture = lockTex;
+                    _mountBtnIcon.enabled = lockTex != null;
+                    _mountBtnIcon.color = _combatLockIconTex != null ? TextCrimsonSoft : CombatLockAccent;
+                }
+                else
+                {
+                    _mountBtnIcon.texture = _toggleIconTex;
+                    _mountBtnIcon.enabled = _toggleIconTex != null;
+                    if (!mounted) _mountBtnIcon.color = IconDimTint;
+                    else _mountBtnIcon.color = isFlight ? TextCyanSoft : TextGoldSoft;
+                }
             }
             if (_mountBtnKeyText != null)
             {
                 _mountBtnKeyText.font = bodyFont;
                 _mountBtnKeyText.text = "[F7]";
-                _mountBtnKeyText.color = mounted ? (isFlight ? CyanAccent : GoldAccent) : TextMuted;
+                if (combatBlocked) _mountBtnKeyText.color = CombatLockAccent;
+                else _mountBtnKeyText.color = mounted ? (isFlight ? CyanAccent : GoldAccent) : TextMuted;
             }
             if (_mountBtnActionText != null)
             {
                 _mountBtnActionText.font = bodyFont;
-                _mountBtnActionText.text = mounted
-                    ? MountLocalization.Get(lang, "mount.hud.dismount", "Desmontar", "Dismount")
-                    : MountLocalization.Get(lang, "mount.hud.mount", "Montar", "Mount");
-                _mountBtnActionText.color = mounted ? TextBright : TextBody;
+                if (combatBlocked)
+                {
+                    string combatLabel = MountLocalization.Get(lang, "mount.hud.combat_locked", "COMBATE", "COMBAT");
+                    _mountBtnActionText.text = combatLockWholeSec > 0
+                        ? string.Concat(combatLabel, " ", combatLockWholeSec.ToString(), "s")
+                        : combatLabel;
+                    _mountBtnActionText.color = TextCrimsonSoft;
+                }
+                else
+                {
+                    _mountBtnActionText.text = mounted
+                        ? MountLocalization.Get(lang, "mount.hud.dismount", "Desmontar", "Dismount")
+                        : MountLocalization.Get(lang, "mount.hud.mount", "Montar", "Mount");
+                    _mountBtnActionText.color = mounted ? TextBright : TextBody;
+                }
             }
 
             // [F8] Ground / Flight mode button
@@ -644,6 +694,27 @@ namespace PlanetDiscover.Presentation.Mounts
             return _session != null && _session.IsMounted;
         }
 
+        private bool ResolveIsCombatBlocked(bool mounted)
+        {
+            return !mounted && _session != null && _session.IsMountBlockedByCombat;
+        }
+
+        private int ResolveCombatLockWholeSeconds(bool combatBlocked)
+        {
+            if (!combatBlocked || _session == null)
+            {
+                return 0;
+            }
+
+            float remaining = _session.MountCombatLockRemainingSeconds;
+            if (float.IsNaN(remaining) || float.IsInfinity(remaining) || remaining <= 0f)
+            {
+                return 0;
+            }
+
+            return Mathf.CeilToInt(remaining);
+        }
+
         private MountTravelMode ResolveTravelMode()
         {
             if (_rig != null) return _rig.ActiveMode;
@@ -740,6 +811,11 @@ namespace PlanetDiscover.Presentation.Mounts
                 "mount_hud_v2_btn_flight", 48, 7f, 0f, 1.15f,
                 FlightTintTop, FlightTintBottom,
                 CyanAccent, new Color(0f, 0f, 0f, 0f), new Color(0f, 0f, 0f, 0f));
+
+            _btnCombatLockedSprite = HudRightRailStyle.Rounded(
+                "mount_hud_v2_btn_combat_locked", 48, 7f, 0f, 1.25f,
+                CombatLockTintTop, CombatLockTintBottom,
+                CombatLockAccent, new Color(0f, 0f, 0f, 0f), new Color(0f, 0f, 0f, 0f));
 
             _cardNeutralSprite = HudRightRailStyle.Rounded(
                 "mount_hud_v2_card_neutral", 48, 8f, 0f, 1.0f,
@@ -839,6 +915,10 @@ namespace PlanetDiscover.Presentation.Mounts
             if (_modeIconTex == null)
             {
                 _modeIconTex = LoadCachedTexture(IconMountModeResource);
+            }
+            if (_combatLockIconTex == null)
+            {
+                _combatLockIconTex = LoadCachedTexture(IconCombatLockResource);
             }
             if (_toggleIconSprite == null)
             {
@@ -1050,9 +1130,9 @@ namespace PlanetDiscover.Presentation.Mounts
             _mountBtn = CreatePillButton(_pillGo.transform, "MountToggleBtn", 5f, 88f, _btnNeutralSprite, OnMountButtonClicked, out _mountBtnBg);
             _mountBtnIcon = CreateRawIcon(_mountBtn.transform, "MountToggleIcon", _toggleIconTex, 4f, 0f, 26f, 26f);
             _mountBtnKeyText = CreateLabel(_mountBtn.transform, "MountKeyLabel", "[F7]", initFont, 10, FontStyle.Bold, TextMuted, TextAnchor.MiddleLeft, 7, 10);
-            PositionRect(_mountBtnKeyText.rectTransform, 33f, 5f, 51f, 14f, topAnchored: true);
-            _mountBtnActionText = CreateLabel(_mountBtn.transform, "MountActionLabel", "Mount", initFont, 10, FontStyle.Bold, TextBody, TextAnchor.MiddleLeft, 7, 10);
-            PositionRect(_mountBtnActionText.rectTransform, 33f, 19f, 51f, 18f, topAnchored: true);
+            PositionRect(_mountBtnKeyText.rectTransform, 32f, 5f, 53f, 14f, topAnchored: true);
+            _mountBtnActionText = CreateLabel(_mountBtn.transform, "MountActionLabel", "Mount", initFont, 10, FontStyle.Bold, TextBody, TextAnchor.MiddleLeft, 6, 10);
+            PositionRect(_mountBtnActionText.rectTransform, 32f, 19f, 53f, 18f, topAnchored: true);
 
             // [F8] Ground / Flight mode button: x=97, w=92, h=42
             _modeBtn = CreatePillButton(_pillGo.transform, "MountModeBtn", 97f, 92f, _btnNeutralSprite, OnModeButtonClicked, out _modeBtnBg);

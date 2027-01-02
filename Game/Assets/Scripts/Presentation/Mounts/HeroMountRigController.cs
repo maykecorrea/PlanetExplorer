@@ -1,8 +1,10 @@
 using System;
 using System.Collections.Generic;
 using PlanetDiscover.Backend;
+using PlanetDiscover.Core;
 using PlanetDiscover.Core.Mounts;
 using PlanetDiscover.Presentation.Input;
+using PlanetDiscover.Presentation.UI;
 using UnityEngine;
 using UnityEngine.EventSystems;
 using UnityEngine.InputSystem;
@@ -62,13 +64,20 @@ namespace PlanetDiscover.Presentation.Mounts
         private const float LoopVolumeLerpSpeed = 6.0f;
         private const float LoopFadeOutSpeed = 2.5f;
 
+        private const string WarningIconResourcePath = "Textures/UI/PlanetaryConquest/Icons/icon_pc_warning";
+        private const string LockIconResourcePath = "Textures/UI/AureaNexo/icon_aurea_lock";
+
         private static readonly Color AntiGravSapphireColor = new Color(0.24f, 0.72f, 1.0f, 1.0f);
         private static readonly Dictionary<string, AudioClip> SfxCache =
             new Dictionary<string, AudioClip>(StringComparer.Ordinal);
+        private static readonly Dictionary<string, Texture2D> ToastIconCache =
+            new Dictionary<string, Texture2D>(StringComparer.Ordinal);
         private static readonly HashSet<string> MissingModelWarnings =
             new HashSet<string>(StringComparer.Ordinal);
 
         private GameSession _session;
+        private GameSession _subscribedSession;
+        private CombatFloatingFeedbackController _feedbackController;
         private string _sceneName = string.Empty;
         private bool _isMounted;
         private MountTravelMode _activeMode = MountTravelMode.GroundHover;
@@ -169,7 +178,7 @@ namespace PlanetDiscover.Presentation.Mounts
             {
                 if (!_session.SetMounted(targetMounted, activeScene))
                 {
-                    PlaySfx(MountAudioCatalog.Blocked, null, 0.55f);
+                    // OnMountActionBlocked already triggers HandleMountActionBlocked (SFX, toast, HUD refresh).
                     return false;
                 }
 
@@ -279,6 +288,7 @@ namespace PlanetDiscover.Presentation.Mounts
 
         private void Update()
         {
+            _session?.StepMountCombatLock(Time.deltaTime);
             SyncFromSession(playSfxOnChange: false);
 
             var kb = Keyboard.current;
@@ -323,13 +333,20 @@ namespace PlanetDiscover.Presentation.Mounts
             ApplyRiderSeatOffset();
         }
 
+        private void OnEnable()
+        {
+            BindSessionEvents(_session);
+        }
+
         private void OnDisable()
         {
+            UnsubscribeSessionEvents();
             StopLoopAudioImmediate();
         }
 
         private void OnDestroy()
         {
+            UnsubscribeSessionEvents();
             StopLoopAudioImmediate();
 
             if (_isMounted)
@@ -353,6 +370,7 @@ namespace PlanetDiscover.Presentation.Mounts
         private void Configure(GameSession session, string sceneName)
         {
             _session = session;
+            BindSessionEvents(_session);
             _sceneName = string.IsNullOrWhiteSpace(sceneName)
                 ? ResolveSceneName()
                 : sceneName.Trim();
@@ -372,6 +390,121 @@ namespace PlanetDiscover.Presentation.Mounts
 
             EnsureHudAttached();
             RefreshHud();
+        }
+
+        private void BindSessionEvents(GameSession session)
+        {
+            if (ReferenceEquals(_subscribedSession, session))
+            {
+                return;
+            }
+
+            UnsubscribeSessionEvents();
+            if (session == null)
+            {
+                return;
+            }
+
+            session.OnKnockedOffMount += HandleKnockedOffMount;
+            session.OnMountActionBlocked += HandleMountActionBlocked;
+            _subscribedSession = session;
+        }
+
+        private void UnsubscribeSessionEvents()
+        {
+            if (_subscribedSession == null)
+            {
+                return;
+            }
+
+            _subscribedSession.OnKnockedOffMount -= HandleKnockedOffMount;
+            _subscribedSession.OnMountActionBlocked -= HandleMountActionBlocked;
+            _subscribedSession = null;
+        }
+
+        private void HandleKnockedOffMount(int damage, int maxHp, float chance01)
+        {
+            ApplyMountVisualState(false, MountTravelMode.GroundHover, GetEquippedMountId(), playSfx: false);
+            PlaySfx(MountAudioCatalog.Dismiss, null, 0.75f);
+            PlaySfx(MountAudioCatalog.Blocked, null, 0.55f);
+
+            CacheHeroAnimator();
+            if (_heroAnim != null)
+            {
+                _heroAnim.TriggerTimedHitReact(transform.position + transform.forward, 0.42f);
+            }
+
+            GameLanguage lang = LocalizationCatalog.ActiveLanguage;
+            int chancePct = MountCombatRules.ToWholePercent(chance01);
+            string toastMessage = MountLocalization.FormatLang(
+                lang,
+                "mount.msg.knocked_off",
+                "Derrubado da montaria! ({0}% de chance pelo dano recebido)",
+                "Knocked off your mount! ({0}% chance from damage taken)",
+                chancePct);
+            ShowMountToast(toastMessage, CombatFeedbackStyle.AchievementToast, 3.0f, LoadToastIconCached(WarningIconResourcePath));
+            RefreshHud();
+        }
+
+        private void HandleMountActionBlocked(MountBlockReason reason, float remainingSec)
+        {
+            PlaySfx(MountAudioCatalog.Blocked, null, 0.65f);
+
+            if (reason == MountBlockReason.InCombat)
+            {
+                GameLanguage lang = LocalizationCatalog.ActiveLanguage;
+                string toastMessage = remainingSec > 0.05f
+                    ? MountLocalization.FormatLang(
+                        lang,
+                        "mount.msg.blocked_combat",
+                        "Em combate: não é possível montar ({0}s)",
+                        "In combat: cannot mount ({0}s)",
+                        Mathf.CeilToInt(remainingSec))
+                    : MountLocalization.Get(
+                        lang,
+                        "mount.msg.blocked_combat_now",
+                        "Em combate: não é possível montar agora",
+                        "In combat: cannot mount right now");
+                ShowMountToast(toastMessage, CombatFeedbackStyle.AchievementToast, 2.4f, LoadToastIconCached(LockIconResourcePath));
+            }
+
+            RefreshHud();
+        }
+
+        private void ShowMountToast(string message, CombatFeedbackStyle style, float duration, Texture2D icon)
+        {
+            if (string.IsNullOrEmpty(message))
+            {
+                return;
+            }
+
+            if (_feedbackController == null)
+            {
+                _feedbackController = FindFirstObjectByType<CombatFloatingFeedbackController>();
+            }
+
+            if (_feedbackController != null)
+            {
+                _feedbackController.ShowToast(message, style, duration, icon);
+            }
+        }
+
+        private static Texture2D LoadToastIconCached(string resourcePath)
+        {
+            if (string.IsNullOrEmpty(resourcePath))
+            {
+                return null;
+            }
+
+            Texture2D cached;
+            if (ToastIconCache.TryGetValue(resourcePath, out cached) && cached != null)
+            {
+                return cached;
+            }
+
+            Texture2D loaded = Resources.Load<Texture2D>(resourcePath);
+            ToastIconCache[resourcePath] = loaded;
+            return loaded;
         }
 
         private void SyncFromSession(bool playSfxOnChange)

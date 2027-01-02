@@ -2200,6 +2200,8 @@ namespace PlanetDiscover.Presentation.SecretPlanets
                                 float mult = _guardBuffTimer > 0f ? 0.25f : 1.0f;
                                 int dmg = Mathf.Max(6, Mathf.RoundToInt(_guardianAtk * 0.68f * mult));
                                 HeroResonance = Mathf.Max(0, HeroResonance - dmg);
+                                if (dmg > 0)
+                                    _session?.NotifyHeroDamagedAndRollMountKnockOff(dmg, Mathf.Max(1, HeroMaxResonance), allowKnockOff: HeroResonance > 0);
                                 if (HeroResonance <= 0)
                                 {
                                     HandleHeroDefeatReset();
@@ -2280,6 +2282,8 @@ namespace PlanetDiscover.Presentation.SecretPlanets
                         float mult = _guardBuffTimer > 0f ? 0.25f : 1.0f;
                         int dmg = Mathf.Max(5, Mathf.RoundToInt(_guardianAtk * 0.42f * mult));
                         HeroResonance = Mathf.Max(0, HeroResonance - dmg);
+                        if (dmg > 0)
+                            _session?.NotifyHeroDamagedAndRollMountKnockOff(dmg, Mathf.Max(1, HeroMaxResonance), allowKnockOff: HeroResonance > 0);
                         if (HeroResonance <= 0)
                         {
                             HandleHeroDefeatReset();
@@ -2334,6 +2338,7 @@ namespace PlanetDiscover.Presentation.SecretPlanets
             _cryoStormTelegraphTimer = 0f;
             _lastCombatTime = -999f;
             _recoveryInvulnTimer = DefeatRecoveryInvulnSec;
+            _session?.ClearMountCombatLock();
 
             if (_guardianTelegraphRingGo != null) _guardianTelegraphRingGo.SetActive(false);
             if (_guardianTelegraphFillGo != null) _guardianTelegraphFillGo.SetActive(false);
@@ -2646,6 +2651,8 @@ namespace PlanetDiscover.Presentation.SecretPlanets
         private void ApplyDamageToGuardian(int dmg, bool isBurst, bool interrupted)
         {
             _lastCombatTime = _sceneClock;
+            if (dmg > 0)
+                _session?.NotifyHeroEnteredCombat();
             GuardianHp = Mathf.Max(0, GuardianHp - Mathf.Max(1, dmg));
             _guardianHitFlashTimer = 0.28f;
             GameAudioManager.Instance?.PlaySfx(isBurst ? GameSfxKind.SkillchainBurst : GameSfxKind.SwordSlash, 0.9f);

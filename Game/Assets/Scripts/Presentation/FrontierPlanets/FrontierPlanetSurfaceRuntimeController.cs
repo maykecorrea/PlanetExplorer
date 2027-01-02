@@ -2313,6 +2313,7 @@ namespace PlanetDiscover.Presentation.FrontierPlanets
             if (_heroGo == null || _attackCd > 0f || _loreModalOpen) return;
             _attackCd = AttackCooldownSec;
             _heroSwingAnimTimer = 0.34f;
+            _session?.NotifyHeroEnteredCombat();
 
             if (_heroAnim != null)
             {
@@ -2684,6 +2685,8 @@ namespace PlanetDiscover.Presentation.FrontierPlanets
                     {
                         int dmg = Mathf.Max(10, Mathf.RoundToInt(_guardianAtk * (_guardianTelegraphIsPulse ? 0.92f : 0.68f)));
                         HeroHp = Mathf.Max(0, HeroHp - dmg);
+                        if (dmg > 0)
+                            _session?.NotifyHeroDamagedAndRollMountKnockOff(dmg, Mathf.Max(1, HeroMaxHp), allowKnockOff: HeroHp > 0);
                         if (HeroHp <= 0)
                         {
                             HandleHeroRecoverToPad();
@@ -2830,6 +2833,7 @@ namespace PlanetDiscover.Presentation.FrontierPlanets
             HeroHp = HeroMaxHp;
             _recoveryInvulnTimer = RecoveryInvulnSec;
             _guardianTelegraphTimer = 0f;
+            _session?.ClearMountCombatLock();
             float ly = SampleHeightLocal(HeroSpawnLocalXZ.x, HeroSpawnLocalXZ.y);
             _floorLocalY = ly;
             if (_heroGo != null)
@@ -2890,12 +2894,11 @@ namespace PlanetDiscover.Presentation.FrontierPlanets
                 GameCursorTheme.SetUiPointerRequired(CursorOwnerKey, false);
 
             // Cleanly dismount hero rig pivot before destroying root
-            if (_heroGo != null)
-            {
-                var mountRig = _heroGo.GetComponent<HeroMountRigController>();
-                if (mountRig != null && mountRig.IsMounted)
-                    mountRig.ToggleMount();
-            }
+            var mountRig = _heroGo != null ? _heroGo.GetComponent<HeroMountRigController>() : null;
+            if (mountRig != null && (mountRig.IsMounted || (_session != null && _session.IsMounted)))
+                mountRig.ForceDismount();
+            else if (_session != null && _session.IsMounted)
+                _session.SetMounted(false);
 
             PlaySfxSafe(SfxModalClosePath, GameSfxKind.UiCloseModal, 0.65f);
 
