@@ -79,14 +79,14 @@ namespace PlanetDiscover.Presentation
         /// <summary>Folga de cada lado para o halo, os fios e as estrelinhas.</summary>
         public const float AuraPadding = 44f;
         /// <summary>
-        /// Folga expandida de cada lado para ampliar o quad dos arcos elétricos que irradiam
-        /// atrás das manoplas de cursor nos menus (<see cref="CursorVisualMode.UiHand"/> e
+        /// Folga expandida de cada lado para ampliar o quad das partículas de luz azul ascendentes
+        /// que flutuam acima e em torno das manoplas de cursor nos menus (<see cref="CursorVisualMode.UiHand"/> e
         /// <see cref="CursorVisualMode.UiHandGrab"/>), mantendo <see cref="AuraPadding"/> intacta
         /// para o cursor de espada no mundo.
         /// </summary>
         public const float MenuAuraPadding = 76f;
-        public static bool IsMenuElectricMode(CursorVisualMode mode) => mode == CursorVisualMode.UiHand || mode == CursorVisualMode.UiHandGrab;
-        public static float PaddingForMode(CursorVisualMode mode) => IsMenuElectricMode(mode) ? MenuAuraPadding : AuraPadding;
+        public static bool IsMenuParticleMode(CursorVisualMode mode) => mode == CursorVisualMode.UiHand || mode == CursorVisualMode.UiHandGrab;
+        public static float PaddingForMode(CursorVisualMode mode) => IsMenuParticleMode(mode) ? MenuAuraPadding : AuraPadding;
         /// <summary>
         /// Canvas do cursor por software / aura: o mesmo 32000 de
         /// <c>KharDunWorldCombatController.SoftwareCursorSortingOrder</c> (fix/modal-input-block).
@@ -456,7 +456,7 @@ namespace PlanetDiscover.Presentation
 
         public static bool IsAuraShader(Shader shader)
         {
-            return shader != null && shader.name == AuraShaderName;
+            return shader != null && shader.name == AuraShaderName && shader.isSupported;
         }
 
         /// <summary>Pivô certo para a textura devolvida por <see cref="LoadSoftwareCursorTexture"/> (quad justo, sem folga de aura).</summary>

@@ -23,8 +23,8 @@ namespace PlanetDiscover.Presentation.UI
     public sealed class DreamSleepPreludeOverlay : MonoBehaviour
     {
         public const string StyleSheetResourcePath = "UI/DreamSleepPrelude";
-        /// <summary>Acima de GlobalMapLoadingCanvas (32650) e abaixo do cursor celestial (32767).</summary>
-        public const int OverlaySortingOrder = 32660;
+        /// <summary>Acima de GlobalMapLoadingCanvas (31900) e abaixo do cursor celestial (32000).</summary>
+        public const int OverlaySortingOrder = 31910;
 
         public const float FadeToBlackSeconds = 0.90f;
         public const float TitleHoldSeconds = 2.25f;

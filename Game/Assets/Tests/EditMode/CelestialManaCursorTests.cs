@@ -293,14 +293,14 @@ namespace PlanetDiscover.Tests.EditMode
         }
 
         [Test]
-        public void MenuElectricMode_UsesExpandedPadding_AndKeepsTipPixelExact()
+        public void MenuParticleMode_UsesExpandedPadding_AndKeepsTipPixelExact()
         {
             Assert.AreEqual(76f, GameCursorTheme.MenuAuraPadding, 0.001f);
-            Assert.IsTrue(GameCursorTheme.IsMenuElectricMode(CursorVisualMode.UiHand));
-            Assert.IsTrue(GameCursorTheme.IsMenuElectricMode(CursorVisualMode.UiHandGrab));
-            Assert.IsFalse(GameCursorTheme.IsMenuElectricMode(CursorVisualMode.Combat));
-            Assert.IsFalse(GameCursorTheme.IsMenuElectricMode(CursorVisualMode.Move));
-            Assert.IsFalse(GameCursorTheme.IsMenuElectricMode(CursorVisualMode.Interact));
+            Assert.IsTrue(GameCursorTheme.IsMenuParticleMode(CursorVisualMode.UiHand));
+            Assert.IsTrue(GameCursorTheme.IsMenuParticleMode(CursorVisualMode.UiHandGrab));
+            Assert.IsFalse(GameCursorTheme.IsMenuParticleMode(CursorVisualMode.Combat));
+            Assert.IsFalse(GameCursorTheme.IsMenuParticleMode(CursorVisualMode.Move));
+            Assert.IsFalse(GameCursorTheme.IsMenuParticleMode(CursorVisualMode.Interact));
 
             Assert.AreEqual(GameCursorTheme.MenuAuraPadding, GameCursorTheme.PaddingForMode(CursorVisualMode.UiHand), 0.001f);
             Assert.AreEqual(GameCursorTheme.MenuAuraPadding, GameCursorTheme.PaddingForMode(CursorVisualMode.UiHandGrab), 0.001f);
@@ -328,21 +328,24 @@ namespace PlanetDiscover.Tests.EditMode
         }
 
         [Test]
-        public void AuraShader_ContainsMenuElectricAndClickSurgeProperties()
+        public void AuraShader_UsesCleanRisingBlueParticles_WithoutJaggedBolts()
         {
             string path = Path.Combine(Application.dataPath, "Resources/Shaders/UI/UI_CelestialManaCursor.shader");
             Assert.IsTrue(File.Exists(path), "Shader procedural da aura ausente: " + path);
             string code = StripCStyleComments(File.ReadAllText(path));
 
-            StringAssert.Contains("_MenuElectric", code);
-            StringAssert.Contains("_ClickSurge", code);
-            StringAssert.Contains("SegDist", code);
+            StringAssert.Contains("_MenuParticles", code);
+            StringAssert.Contains("_ClickPulse", code);
+            StringAssert.Contains("fmod", code);
+            StringAssert.Contains("pow(max(saturate(tightG), 1e-4), 1.3)", code);
             StringAssert.Contains("saturate(_Aura)", code);
-            Assert.IsTrue(
-                code.Contains("aura >") || code.Contains("aura>")
-                || code.Contains("* aura") || code.Contains("*aura")
-                || code.Contains("aura *") || code.Contains("aura*"),
-                "O shader precisa mascarar a energia eletrica com _Aura.");
+
+            StringAssert.DoesNotContain("_MenuElectric", code);
+            StringAssert.DoesNotContain("_ClickSurge", code);
+            StringAssert.DoesNotContain("SegDist", code);
+            StringAssert.DoesNotContain("eCoronaA", code);
+            StringAssert.DoesNotContain("eSheathSum", code);
+            StringAssert.DoesNotContain("eCoreSum", code);
 
             int depth = 0;
             for (int i = 0; i < code.Length; i++)
@@ -359,7 +362,7 @@ namespace PlanetDiscover.Tests.EditMode
         }
 
         [Test]
-        public void Overlay_MenuElectricMode_SetsShaderUniformsAndClickSurge()
+        public void Overlay_MenuParticleMode_SetsShaderUniformsAndClickPulse()
         {
             var overlay = CelestialManaCursorOverlay.Ensure();
             Assert.IsNotNull(overlay);
@@ -370,25 +373,57 @@ namespace PlanetDiscover.Tests.EditMode
             {
                 CelestialManaCursorOverlay.PreviewForceVisible = true;
                 CelestialManaCursorOverlay.PreviewVisualMode = CursorVisualMode.UiHand;
-                CelestialManaCursorOverlay.PreviewClickSurge = 0.85f;
+                CelestialManaCursorOverlay.PreviewClickPulse = 0.85f;
                 CelestialManaCursorOverlay.PreviewPosition = new Vector2(640f, 360f);
                 CelestialManaCursorOverlay.PreviewTime = 1.25f;
 
                 overlay.Tick(0.016f, 1.25f);
 
                 Assert.IsTrue(overlay.IsShown);
-                Assert.AreEqual(1f, overlay.AuraMaterial.GetFloat("_MenuElectric"), 0.001f);
-                Assert.AreEqual(0.85f, overlay.AuraMaterial.GetFloat("_ClickSurge"), 0.001f);
+                Assert.AreEqual(1f, overlay.AuraMaterial.GetFloat("_MenuParticles"), 0.001f);
+                Assert.AreEqual(0.85f, overlay.AuraMaterial.GetFloat("_ClickPulse"), 0.001f);
 
                 Vector2 tip = overlay.TipScreenPosition();
                 Assert.That(Vector2.Distance(tip, new Vector2(640f, 360f)), Is.LessThanOrEqualTo(2f),
                     $"Ponta em modo menu ficou em {tip}, longe de (640,360).");
+
+                CelestialManaCursorOverlay.PreviewVisualMode = CursorVisualMode.Combat;
+                CelestialManaCursorOverlay.PreviewTime = 1.27f;
+                overlay.Tick(0.016f, 1.27f);
+
+                Assert.AreEqual(0f, overlay.AuraMaterial.GetFloat("_MenuParticles"), 0.001f);
             }
             finally
             {
                 CelestialManaCursorOverlay.PreviewVisualMode = null;
-                CelestialManaCursorOverlay.PreviewClickSurge = -1f;
+                CelestialManaCursorOverlay.PreviewClickPulse = -1f;
             }
+        }
+
+        [Test]
+        public void Overlay_SortsAboveLoadingAndDreamOverlays()
+        {
+            string loadingPath = Path.Combine(Application.dataPath, "Scripts/Presentation/UI/MapTransitionLoadingController.cs");
+            Assert.IsTrue(File.Exists(loadingPath), "Arquivo ausente: " + loadingPath);
+            string loadingCode = StripCStyleComments(File.ReadAllText(loadingPath));
+
+            var match = System.Text.RegularExpressions.Regex.Match(
+                loadingCode,
+                @"_globalCanvas\.sortingOrder\s*=\s*(\d+)\s*;");
+            Assert.IsTrue(match.Success, "Atribuicao _globalCanvas.sortingOrder nao encontrada em MapTransitionLoadingController.cs.");
+            int loadingSortingOrder = int.Parse(match.Groups[1].Value, System.Globalization.CultureInfo.InvariantCulture);
+
+            Assert.AreEqual(31900, loadingSortingOrder,
+                "MapTransitionLoadingController deve usar sortingOrder 31900 para manter o cursor celestial visivel.");
+            Assert.Greater(GameCursorTheme.OverlaySortingOrder, loadingSortingOrder,
+                "Cursor celestial precisa ficar acima do loading global.");
+
+            Assert.AreEqual(31910, DreamSleepPreludeOverlay.OverlaySortingOrder,
+                "DreamSleepPreludeOverlay deve usar sortingOrder 31910 para manter o cursor celestial visivel.");
+            Assert.Greater(GameCursorTheme.OverlaySortingOrder, DreamSleepPreludeOverlay.OverlaySortingOrder,
+                "Cursor celestial precisa ficar acima do preludio do Mundo dos Sonhos.");
+            Assert.Greater(DreamSleepPreludeOverlay.OverlaySortingOrder, loadingSortingOrder,
+                "Preludio do Mundo dos Sonhos precisa ficar acima do loading global.");
         }
 
         [Test]

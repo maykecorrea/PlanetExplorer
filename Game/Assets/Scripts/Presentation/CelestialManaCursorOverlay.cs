@@ -29,8 +29,8 @@ namespace PlanetDiscover.Presentation
         public static bool PreviewForceVisible;
         /// <summary>Opcional em testes/capturas: força um modo visual específico (null = automático).</summary>
         public static CursorVisualMode? PreviewVisualMode;
-        /// <summary>Opcional em testes/capturas: se &gt;= 0, força o surto elétrico de clique (0–1).</summary>
-        public static float PreviewClickSurge = -1f;
+        /// <summary>Opcional em testes/capturas: se &gt;= 0, força o pulso suave de luz azul ao clicar (0–1).</summary>
+        public static float PreviewClickPulse = -1f;
 
         private Canvas _canvas;
         private RectTransform _cursorRt;
@@ -55,7 +55,7 @@ namespace PlanetDiscover.Presentation
         private CursorHoverKind _appliedHover = (CursorHoverKind)(-1);
         private CursorVisualMode _appliedVisualMode = (CursorVisualMode)(-1);
         private float _clickScale = 1f;
-        private float _clickSurge;
+        private float _clickPulse;
         private bool _wasLeftHeld;
         private bool _hasContextualOverride;
         private Texture2D _overrideTex;
@@ -164,9 +164,9 @@ namespace PlanetDiscover.Presentation
             PreviewVelocity = new Vector2(float.NaN, float.NaN);
             PreviewForceVisible = false;
             PreviewVisualMode = null;
-            PreviewClickSurge = -1f;
+            PreviewClickPulse = -1f;
             if (Instance == null) return;
-            Instance._clickSurge = 0f;
+            Instance._clickPulse = 0f;
             Instance._wasLeftHeld = false;
             var go = Instance.gameObject;
             Instance = null;
@@ -281,7 +281,14 @@ namespace PlanetDiscover.Presentation
             {
                 _mat = null;
                 RestoreOsCursorIfNeeded();
-                Debug.LogError("[CelestialManaCursor] Shader UI/CelestialManaCursor ausente — a aura não pode cair no RawImage estático.");
+                if (_shader != null && !_shader.isSupported)
+                {
+                    Debug.LogError($"[CelestialManaCursor] Shader '{_shader.name}' não é suportado neste hardware/API gráfica (isSupported=false; possível erro de compilação ou FallBack UI/Default) — a aura não pode cair no RawImage estático.");
+                }
+                else
+                {
+                    Debug.LogError("[CelestialManaCursor] Shader UI/CelestialManaCursor ausente — a aura não pode cair no RawImage estático.");
+                }
             }
             LayoutCursor();
             ApplyAuraFlag(true);
@@ -314,7 +321,7 @@ namespace PlanetDiscover.Presentation
             float pad = GameCursorTheme.PaddingForMode(mode);
             float size = GameCursorTheme.OverlaySize(display, pad);
             Vector2 tipUv = GameCursorTheme.TipUvForMode(mode);
-            bool isMenuElectric = GameCursorTheme.IsMenuElectricMode(mode);
+            bool isMenuParticles = GameCursorTheme.IsMenuParticleMode(mode);
 
             _tex = GameCursorTheme.LoadCursorTextureForMode(mode);
             if (_cursorImg != null)
@@ -337,10 +344,11 @@ namespace PlanetDiscover.Presentation
                 _mat.SetFloat("_Px", 1f / Mathf.Max(1f, display));
                 _mat.SetFloat("_SizePx", size);
                 _mat.SetColor("_Color", Color.white);
-                _mat.SetFloat("_MenuElectric", isMenuElectric ? 1f : 0f);
+                _mat.SetFloat("_MenuParticles", isMenuParticles ? 1f : 0f);
+                _mat.SetFloat("_ClickPulse", PreviewClickPulse >= 0f ? Mathf.Clamp01(PreviewClickPulse) : _clickPulse);
 
                 // Paleta harmônica da aura por contexto:
-                // Combate / Movimento = ciano/violeta celestial | Mão UI = ciano-safira etéreo (combina com a gema da luva) | Interação = ciano/ouro luminoso
+                // Combate / Movimento = ciano/violeta celestial | Mão UI = azul-celeste/safira etéreo (combina com a gema da luva) | Interação = ciano/ouro luminoso
                 switch (mode)
                 {
                     case CursorVisualMode.Combat:
@@ -348,12 +356,12 @@ namespace PlanetDiscover.Presentation
                         _mat.SetColor("_AccentColor", GameCursorTheme.AccentMana);
                         break;
                     case CursorVisualMode.UiHand:
-                        _mat.SetColor("_CoreColor", new Color(0.32f, 0.86f, 1.00f, 1f));
-                        _mat.SetColor("_AccentColor", new Color(0.36f, 0.48f, 1.00f, 1f));
+                        _mat.SetColor("_CoreColor", new Color(0.34f, 0.84f, 1.00f, 1f));
+                        _mat.SetColor("_AccentColor", new Color(0.20f, 0.48f, 1.00f, 1f));
                         break;
                     case CursorVisualMode.UiHandGrab:
-                        _mat.SetColor("_CoreColor", new Color(0.44f, 0.92f, 1.00f, 1f));
-                        _mat.SetColor("_AccentColor", new Color(0.48f, 0.54f, 1.00f, 1f));
+                        _mat.SetColor("_CoreColor", new Color(0.48f, 0.90f, 1.00f, 1f));
+                        _mat.SetColor("_AccentColor", new Color(0.28f, 0.56f, 1.00f, 1f));
                         break;
                     case CursorVisualMode.Interact:
                         _mat.SetColor("_CoreColor", new Color(0.45f, 0.96f, 1.00f, 1f));
@@ -453,8 +461,8 @@ namespace PlanetDiscover.Presentation
                 _mat.SetColor("_CoreColor", core);
                 _mat.SetColor("_AccentColor", accent);
                 _mat.SetFloat("_HoverKind", 0f);
-                _mat.SetFloat("_MenuElectric", 0f);
-                _mat.SetFloat("_ClickSurge", 0f);
+                _mat.SetFloat("_MenuParticles", 0f);
+                _mat.SetFloat("_ClickPulse", 0f);
             }
         }
 
@@ -585,24 +593,24 @@ namespace PlanetDiscover.Presentation
             if (_cursorRt != null)
                 _cursorRt.localScale = new Vector3(_clickScale, _clickScale, 1f);
 
-            // Surto elétrico de descarga ao clicar/segurar no modo menu (override contextual mantém 0).
+            // Pulso suave de luz azul ao clicar/segurar no modo menu (override contextual mantém 0).
             bool activeOverride = _hasContextualOverride && _overrideTex != null;
-            bool isMenuElectric = !activeOverride && GameCursorTheme.IsMenuElectricMode(mode);
-            if (isMenuElectric)
+            bool isMenuParticles = !activeOverride && GameCursorTheme.IsMenuParticleMode(mode);
+            if (isMenuParticles)
             {
                 if (leftHeld && !_wasLeftHeld)
                 {
-                    _clickSurge = 1f;
+                    _clickPulse = 1f;
                 }
                 else
                 {
-                    float targetFloor = leftHeld ? 0.38f : 0f;
-                    _clickSurge = dt > 0f ? Mathf.MoveTowards(_clickSurge, targetFloor, dt * 2.4f) : targetFloor;
+                    float targetFloor = leftHeld ? 0.32f : 0f;
+                    _clickPulse = dt > 0f ? Mathf.MoveTowards(_clickPulse, targetFloor, dt * 2.2f) : targetFloor;
                 }
             }
             else
             {
-                _clickSurge = dt > 0f ? Mathf.MoveTowards(_clickSurge, 0f, dt * 2.4f) : 0f;
+                _clickPulse = dt > 0f ? Mathf.MoveTowards(_clickPulse, 0f, dt * 2.2f) : 0f;
             }
             _wasLeftHeld = leftHeld;
 
@@ -627,12 +635,13 @@ namespace PlanetDiscover.Presentation
 
             if (_mat != null)
             {
-                float effectiveSurge = activeOverride
+                float effectivePulse = activeOverride
                     ? 0f
-                    : (PreviewClickSurge >= 0f ? Mathf.Clamp01(PreviewClickSurge) : _clickSurge);
+                    : (PreviewClickPulse >= 0f ? Mathf.Clamp01(PreviewClickPulse) : _clickPulse);
                 _mat.SetFloat("_AnimTime", t);
                 _mat.SetVector("_Velocity", new Vector4(vel.x, vel.y, 0f, 0f));
-                _mat.SetFloat("_ClickSurge", effectiveSurge);
+                _mat.SetFloat("_MenuParticles", isMenuParticles ? 1f : 0f);
+                _mat.SetFloat("_ClickPulse", effectivePulse);
             }
 
             UpdateTrail(pos, vel, t, dt);
