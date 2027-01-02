@@ -1486,3 +1486,9 @@ Pasta: `Game/Assets/Scripts/Core/` e `Core/Story/`
 | `Game/Assets/Resources/UI/XpGainPopup.uss` (`+ .meta`, GUID `ae5b3624f064413b963627dfa9c317a9`) | Estilo UI Toolkit obsidiana translúcida sem borda com paleta ciano-dourada e tipografia `PlanetDiscoverCosmicTitle` para o brasão flutuante de XP. |
 | `Game/Assets/Scripts/Presentation/UI/XpGainPopupController.cs` (`+ .meta`, GUID `60403b89c22240db970e216c68434421`) | Controlador global (hook automático em `ExperienceSystem.OnExperienceAwarded`) com asas celestiais `Painter2D`, ícone PNG `icon_xp`, deduplicação de esquadrão e supressão anti-duplicação no Espaço. |
 | `Game/Assets/Tests/EditMode/XpGainPopupTests.cs` (`+ .meta`, GUID `a0249211c6fa49afb09adc7fa57ad27f`) | Testes EditMode puro-Core validando disparo do evento `OnExperienceAwarded`, acúmulo/expiração, curvas de animação, clamping seguro, USS sem azul-escuro e wiring nas cenas. |
+
+### Remoção de Escadas Perdidas na Fase 1 (Khar-Dûn) (2027-01-01)
+
+| Arquivo / Pasta | Papel |
+| :--- | :--- |
+| `Game/Assets/Tests/EditMode/KharDunNoStrayStairsGuardTests.cs` (`+ .meta`, GUID `4d8a2faebb2f46579917adff5d7be9ae`) | Trava permanente EditMode puro-Core impedindo retorno das 4 escadas `drive_prop_08` e 2 escadas de madeira `quarry_wooden_ladder` soltas em `KharDunPhase1BiomeEnvironmentBuilder`, preservando as 2 escadarias funcionais (colina de Valerius e entrada do Cenário B). |
