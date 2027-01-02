@@ -460,13 +460,13 @@ namespace PlanetDiscover.Tests.EditMode
             }
 
             Assert.AreEqual(3, vehicleCount);
-            Assert.AreEqual(11, creatureCount);
+            Assert.AreEqual(21, creatureCount);
         }
 
         [Test]
         public void MountVfxProfileCatalog_VehiclesAreDampedAndCreaturesStayExpressive()
         {
-            Assert.AreEqual(14, MountVfxProfileCatalog.All.Count);
+            Assert.AreEqual(24, MountVfxProfileCatalog.All.Count);
 
             var expectedVehicles = new HashSet<string>(HoverVehicleIds, StringComparer.OrdinalIgnoreCase);
             int vehicleProfiles = 0;
@@ -504,13 +504,13 @@ namespace PlanetDiscover.Tests.EditMode
             }
 
             Assert.AreEqual(3, vehicleProfiles);
-            Assert.AreEqual(11, creatureProfiles);
+            Assert.AreEqual(21, creatureProfiles);
         }
 
         [Test]
         public void MountCatalog_HoverVehicles_HaveRefinedMaxTiltDegrees()
         {
-            Assert.AreEqual(14, MountCatalog.All.Count);
+            Assert.AreEqual(24, MountCatalog.All.Count);
 
             for (int i = 0; i < HoverVehicleIds.Length; i++)
             {

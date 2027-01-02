@@ -1568,4 +1568,34 @@ Pasta: `Game/Assets/Scripts/Core/` e `Core/Story/`
 | :--- | :--- |
 | `Game/Assets/Tests/EditMode/KorrAndAllWeaponsHolsterAuditTests.cs` (`+ .meta`, GUID `d69405814faf4a72a8b4b04fd63e1241`) | Suíte EditMode puro-Core (`3` testes) validando a bainha dorsal de Valerius Korr (`party_valerius` -> `valerius_korr`, `BackDepthZ > 0,22m`, escala `1,15x`, punho para cima e folga rente `[0,006; 0,025]m`), cobertura `84/84` armas em disco vs `WeaponMountMetricsCatalog` e geometria de bainha nos rigs `valerius_korr`/`hero_male`/`hero_female`/`avatar_m01`/`avatar_f01` (incluindo os `7` espadões `BackGreatswordHiltUp`), além de guardas estruturais em `HeroAnimationController`, `ValeriusKnightIntroDirector`, `CharacterWeaponAttachmentController`, `KharDunSceneRuntimeController`, `HeroRuntimeSpawnAndLocomotion` e `CompanionEscortService`. |
 
+### Expansão de Montarias do Google Drive: 14 -> 24 (2027-01-02)
+
+Expansão do catálogo de `14` para `24` montarias (`3` `HoverVehicle` + `21` `BioCyberCreature`; `10` especialistas terrestres + `14` aéreos) a partir dos pacotes `MONTARIAS/3D` do Google Drive (`18.zip` a `27.zip`; `17.zip` identificado como duplicata de `4a7ff999` e descartado).
+
+**10 novos IDs adicionados (`zip` -> `id` / `rig` / especialidade):**
+- `18` -> `mount_amethyst_wyvern` (`quad_winged2`, ar)
+- `19` -> `mount_crystal_rhino` (`quad_heavy`, solo, emissivo `uv_masked`)
+- `20` -> `mount_abyssal_eel_serpent` (`serpent_fins`, ar)
+- `21` -> `mount_celestial_quadwing_dragon` (`quad_winged4`, ar)
+- `22` -> `mount_chitin_stalker` (`hexapod`, solo, emissivo `uv_masked`)
+- `23` -> `mount_crimson_void_drake` (`quad_winged2`, ar)
+- `24` -> `mount_seraphic_sixwing_griffin` (`biped_winged6`, ar, emissivo `uv_masked`)
+- `25` -> `mount_astral_kraken_glider` (`kraken_glider`, ar)
+- `26` -> `mount_obsidian_arachnid` (`hexapod_wide`, solo, emissivo `uv_masked`)
+- `27` -> `mount_glacial_aegis_bear` (`quad_halo`, solo)
+
+| Arquivo / Pasta | Papel |
+| :--- | :--- |
+| `BlenderSource/Scripts/build_new_10_mounts_aaa.py` | Pipeline Blender 4.0.2 headless reproduzível (CLI `--only <id>` / `--all`) gerando as 10 montarias dos zips `18..27`: emissivos mascarados por UV (`uv_masked`) para `19`, `22`, `24` e `26`, rigs anatômicos multi-junta com osso de sela `Spine_Mid` e clipes Legacy `Idle`/`Run`/`Fly`, materiais `URP/Lit` dupla face (`_Cull: 0`), ícones de UI Cycles transparentes `256×256` e JSON de medição de assento (`/tmp/pe_mounts_stage/<id>_seat.json`). |
+| `Game/Assets/Resources/Models/Mounts/mount_*.fbx` (`+ .meta`) | `10` novos FBXs com `Spine_Mid` e clipes Legacy `Idle`/`Run`/`Fly`. |
+| `Game/Assets/Resources/Materials/Mounts/Mat_mount_*.mat` (`+ .meta`) | `10` novos materiais `URP/Lit` com `_Cull: 0` (dupla face). |
+| `Game/Assets/Resources/Textures/Mounts/mount_*_{albedo,normal,metallic,emissive}.png` (`+ .meta`) | Texturas PBR das `10` novas montarias (incluindo emissivos `uv_masked` para `19/22/24/26`). |
+| `Game/Assets/Resources/Textures/UI/Mounts/mount_*.png` (`+ .meta`) | `10` ícones Sprite RGBA `256×256` transparentes renderizados via Cycles. |
+| `Game/Assets/Scripts/Core/Mounts/MountCatalog.cs` | Catálogo atualizado de `14` -> `24` montarias (`3` `HoverVehicle` + `21` `BioCyberCreature`; `10` solo + `14` ar) com estatísticas, fallbacks e offsets alinhados ao assento medido. |
+| `Game/Assets/Scripts/Core/Mounts/MountSeatCatalog.cs` | `ExpectedMountCount = 24` e `10` novos `MountSeatProfile` com âncora `Spine_Mid`, coordenadas locais medidas no Blender e bounds de referência. |
+| `Game/Assets/Scripts/Core/Mounts/MountVfxProfileCatalog.cs` | `10` novos estilos em `MountVfxStyle` (`17..26`), `10` rastros em `MountGroundTrailKind` (`15..24`) e `10` perfis `MountVfxProfile` de criatura. |
+| `Game/Assets/Scripts/Core/Mounts/MountLocalization.cs` | `30` novas chaves (`mount.name.*`, `mount.vfx.*`, `mount.vfx.trail.*`) nos `7` idiomas (`EN`, `BR`, `PT`, `CH`, `FR`, `AL`, `AR`), atualizando de `14` -> `24` montarias sem ícones Unicode proibidos. |
+| `Game/Assets/Scripts/Presentation/Mounts/MountAudioCatalog.cs` | `10` novos `MountAudioProfile` reutilizando famílias/SFX existentes (`RoarAvian`, `RoarDrake`, `ChimeArcane`, `HowlSolarLupine`). |
+| `Game/Assets/Scripts/Presentation/UI/MountShowcasePanel.cs` | `10` novos casos em `ResolveGroundTrailTitle` mapeando `MountGroundTrailKind` para `mount.vfx.trail.*`. |
+| `Game/Assets/Tests/EditMode/{DualModeMountSystemTests,DriveMountsAndPendingFixesTests,ConquestMountsFrontierCompletionTests,MountRiderSeatFitTests,MountVisualIntegrityTests,HoverVehicleSmoothMotionTests,MountAnatomyAndSmoothGlideTests}.cs` e `Game/Assets/Tests/PlayMode/CoreSystems/CoreSystemsPlayModeSmokeTests.cs` | `8` suítes atualizadas para `14` -> `24` montarias (`3` `HoverVehicle` + `21` `BioCyberCreature`, `10` especialistas terrestres + `14` aéreos), incluindo os `10` `Mat_mount_*.mat` em `MountVisualIntegrityTests` e os `10` novos IDs de criatura em `MountAnatomyAndSmoothGlideTests`. |
 

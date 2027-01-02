@@ -1305,6 +1305,26 @@ namespace PlanetDiscover.Presentation.UI
                     return MountLocalization.Get(lang, "mount.vfx.trail.feather", "Penas Douradas", "Golden Feathers");
                 case MountGroundTrailKind.CyberSlipstream:
                     return MountLocalization.Get(lang, "mount.vfx.trail.cyber", "Fluxo Ciber", "Cyber Slipstream");
+                case MountGroundTrailKind.AmethystWingSparks:
+                    return MountLocalization.Get(lang, "mount.vfx.trail.amethyst_wyvern", "Centelhas Ametista", "Amethyst Sparks");
+                case MountGroundTrailKind.CrystalGeoRunes:
+                    return MountLocalization.Get(lang, "mount.vfx.trail.crystal_rhino", "Runas Cristalinas", "Crystal Runes");
+                case MountGroundTrailKind.AbyssalTideGlyphs:
+                    return MountLocalization.Get(lang, "mount.vfx.trail.abyssal_eel_serpent", "Glifos da Maré", "Tide Glyphs");
+                case MountGroundTrailKind.OpalStarlightWake:
+                    return MountLocalization.Get(lang, "mount.vfx.trail.celestial_quadwing_dragon", "Rastro de Opala", "Opal Starlight");
+                case MountGroundTrailKind.ChitinVenomTrack:
+                    return MountLocalization.Get(lang, "mount.vfx.trail.chitin_stalker", "Trilha Quitina", "Chitin Track");
+                case MountGroundTrailKind.CrimsonRiftEmbers:
+                    return MountLocalization.Get(lang, "mount.vfx.trail.crimson_void_drake", "Brasas Carmesins", "Crimson Embers");
+                case MountGroundTrailKind.SeraphicHaloFeathers:
+                    return MountLocalization.Get(lang, "mount.vfx.trail.seraphic_sixwing_griffin", "Penas Serafins", "Seraph Feathers");
+                case MountGroundTrailKind.AstralTentacleMist:
+                    return MountLocalization.Get(lang, "mount.vfx.trail.astral_kraken_glider", "Bruma Astral", "Astral Mist");
+                case MountGroundTrailKind.ObsidianWebRunes:
+                    return MountLocalization.Get(lang, "mount.vfx.trail.obsidian_arachnid", "Runas Obsidiana", "Obsidian Runes");
+                case MountGroundTrailKind.GlacialAegisSeals:
+                    return MountLocalization.Get(lang, "mount.vfx.trail.glacial_aegis_bear", "Selos Glaciais", "Glacial Seals");
                 default:
                     return string.Empty;
             }

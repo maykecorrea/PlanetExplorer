@@ -10,7 +10,7 @@ using PlanetDiscover.Core.Mounts;
 namespace PlanetDiscover.Tests.EditMode
 {
     /// <summary>
-    /// Pure-Core EditMode suite for the Dual-Mode ANU Mount system (14-mount AAA Drive catalog):
+    /// Pure-Core EditMode suite for the Dual-Mode ANU Mount system (24-mount AAA Drive catalog):
     /// catalog integrity, unique VFX profiles, disk models and PNG icons, ground/flight asymmetry,
     /// scene allowlist, 7-language localization without broken Unicode icon glyphs,
     /// zero-weight / zero-slot inventory behavior, and source-wiring guards.
@@ -37,7 +37,11 @@ namespace PlanetDiscover.Tests.EditMode
             "mount_chrono_prism_steed",
             "mount_mycelium_stag",
             "mount_eclipse_strider",
-            "mount_spectral_aurora_steed"
+            "mount_spectral_aurora_steed",
+            "mount_crystal_rhino",
+            "mount_chitin_stalker",
+            "mount_obsidian_arachnid",
+            "mount_glacial_aegis_bear"
         };
 
         private static readonly string[] AirSpecialistIds =
@@ -49,7 +53,13 @@ namespace PlanetDiscover.Tests.EditMode
             "mount_void_prism_drill",
             "mount_cosmic_macaw",
             "mount_capy_serafim",
-            "mount_astral_siren_leviathan"
+            "mount_astral_siren_leviathan",
+            "mount_amethyst_wyvern",
+            "mount_abyssal_eel_serpent",
+            "mount_celestial_quadwing_dragon",
+            "mount_crimson_void_drake",
+            "mount_seraphic_sixwing_griffin",
+            "mount_astral_kraken_glider"
         };
 
         private static readonly Regex UnicodeEscapeRx = new Regex(
@@ -191,7 +201,7 @@ namespace PlanetDiscover.Tests.EditMode
 
             IReadOnlyList<MountDefinition> all = MountCatalog.All;
             Assert.IsNotNull(all);
-            Assert.AreEqual(14, all.Count, "MountCatalog must define exactly 14 ANU mounts.");
+            Assert.AreEqual(24, all.Count, "MountCatalog must define exactly 24 ANU mounts.");
 
             var seenIds = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             var seenModelPaths = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
@@ -236,7 +246,7 @@ namespace PlanetDiscover.Tests.EditMode
             }
 
             Assert.AreEqual(3, hoverVehicleCount, "Catalog must include 3 HoverVehicle mounts.");
-            Assert.AreEqual(11, bioCyberCount, "Catalog must include 11 BioCyberCreature mounts.");
+            Assert.AreEqual(21, bioCyberCount, "Catalog must include 21 BioCyberCreature mounts.");
             Assert.IsNotNull(MountCatalog.Get(MountCatalog.DefaultStarterMountId));
             Assert.IsNull(MountCatalog.Get(""));
             Assert.IsNull(MountCatalog.Get("mount_nonexistent_id"));
@@ -249,7 +259,7 @@ namespace PlanetDiscover.Tests.EditMode
         {
             IReadOnlyList<MountVfxProfile> profiles = MountVfxProfileCatalog.All;
             Assert.IsNotNull(profiles);
-            Assert.AreEqual(14, profiles.Count, "MountVfxProfileCatalog must define exactly 14 VFX profiles.");
+            Assert.AreEqual(24, profiles.Count, "MountVfxProfileCatalog must define exactly 24 VFX profiles.");
 
             var seenIds = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             var seenStyles = new HashSet<MountVfxStyle>();
@@ -297,8 +307,8 @@ namespace PlanetDiscover.Tests.EditMode
                 }
             }
 
-            Assert.AreEqual(5, wingedCount, "Catalog must have exactly 5 winged mounts.");
-            Assert.AreEqual(9, winglessCount, "Catalog must have exactly 9 wingless mounts.");
+            Assert.AreEqual(9, wingedCount, "Catalog must have exactly 9 winged mounts.");
+            Assert.AreEqual(15, winglessCount, "Catalog must have exactly 15 wingless mounts.");
         }
 
         [Test]
@@ -412,7 +422,7 @@ namespace PlanetDiscover.Tests.EditMode
         [Test]
         public void MountLocalization_CoversAllSevenLanguages_WithZeroForbiddenUnicodeGlyphs()
         {
-            Assert.GreaterOrEqual(MountLocalization.KeyCount, 108, "MountLocalization must register at least 108 keys for the 14-mount catalog.");
+            Assert.GreaterOrEqual(MountLocalization.KeyCount, 138, "MountLocalization must register at least 138 keys for the 24-mount catalog.");
             Assert.AreEqual(MountLocalization.KeyCount, MountLocalization.AllKeys.Count);
 
             var keySet = new HashSet<string>(MountLocalization.AllKeys, StringComparer.Ordinal);
@@ -433,8 +443,8 @@ namespace PlanetDiscover.Tests.EditMode
                 Assert.IsTrue(keySet.Contains(profile.SummaryKey), $"Mount VFX SummaryKey missing in MountLocalization: '{profile.SummaryKey}'.");
             }
 
-            Assert.AreEqual(14, seenNameKeys.Count, "All 14 mounts must have distinct mount.name.* keys.");
-            Assert.AreEqual(14, seenVfxKeys.Count, "All 14 mounts must have distinct mount.vfx.* keys.");
+            Assert.AreEqual(24, seenNameKeys.Count, "All 24 mounts must have distinct mount.name.* keys.");
+            Assert.AreEqual(24, seenVfxKeys.Count, "All 24 mounts must have distinct mount.vfx.* keys.");
 
             var issues = new List<string>();
             foreach (string key in MountLocalization.AllKeys)
@@ -506,7 +516,7 @@ namespace PlanetDiscover.Tests.EditMode
             }
             inv.EquippedMountId = MountCatalog.DefaultStarterMountId;
 
-            Assert.AreEqual(14, inv.OwnedMountIds.Count);
+            Assert.AreEqual(24, inv.OwnedMountIds.Count);
             Assert.AreEqual(MountCatalog.DefaultStarterMountId, inv.EquippedMountId);
             Assert.AreEqual(weightBefore, inv.CurrentWeight, 0.0001f, "Adding mounts must add 0 weight.");
             Assert.AreEqual(cellsBefore, inv.UsedGridCells, "Adding mounts must consume 0 grid bag cells.");

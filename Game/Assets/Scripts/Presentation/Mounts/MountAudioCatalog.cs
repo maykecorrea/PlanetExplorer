@@ -51,7 +51,7 @@ namespace PlanetDiscover.Presentation.Mounts
     }
 
     /// <summary>
-    /// Pure static mapping of all 14 mounts to dedicated Resources/Audio/SFX/Mounts clips.
+    /// Pure static mapping of all 24 mounts to dedicated Resources/Audio/SFX/Mounts clips.
     /// Zero UnityEngine dependencies; resource paths omit file extensions for Resources.Load.
     /// </summary>
     public static class MountAudioCatalog
@@ -199,7 +199,7 @@ namespace PlanetDiscover.Presentation.Mounts
                     stepIntervalSeconds: 0.40f,
                     wingbeatIntervalSeconds: 0.78f),
 
-                // Avian (3) - Wingbeat cadence.
+                // Avian (4) - Wingbeat cadence.
                 new MountAudioProfile(
                     "mount_cosmic_macaw",
                     MountAudioFamily.Avian,
@@ -224,8 +224,16 @@ namespace PlanetDiscover.Presentation.Mounts
                     HoverMysticLoop,
                     stepIntervalSeconds: 0.40f,
                     wingbeatIntervalSeconds: 0.78f),
+                new MountAudioProfile(
+                    "mount_seraphic_sixwing_griffin",
+                    MountAudioFamily.Avian,
+                    MountLocomotionCadence.Wingbeat,
+                    RoarAvian,
+                    HoverMysticLoop,
+                    stepIntervalSeconds: 0.38f,
+                    wingbeatIntervalSeconds: 0.72f),
 
-                // Drake (2) - Draco Seraph winged, Eclipse Strider organic ground.
+                // Drake (8) - Winged drakes, organic heavy ground, and mechanical hexapods.
                 new MountAudioProfile(
                     "mount_anu_draco_seraph",
                     MountAudioFamily.Drake,
@@ -242,8 +250,56 @@ namespace PlanetDiscover.Presentation.Mounts
                     HoverMysticLoop,
                     stepIntervalSeconds: 0.36f,
                     wingbeatIntervalSeconds: 0.80f),
+                new MountAudioProfile(
+                    "mount_amethyst_wyvern",
+                    MountAudioFamily.Drake,
+                    MountLocomotionCadence.Wingbeat,
+                    RoarDrake,
+                    HoverMysticLoop,
+                    stepIntervalSeconds: 0.42f,
+                    wingbeatIntervalSeconds: 0.82f),
+                new MountAudioProfile(
+                    "mount_celestial_quadwing_dragon",
+                    MountAudioFamily.Drake,
+                    MountLocomotionCadence.Wingbeat,
+                    RoarDrake,
+                    HoverMysticLoop,
+                    stepIntervalSeconds: 0.43f,
+                    wingbeatIntervalSeconds: 0.84f),
+                new MountAudioProfile(
+                    "mount_crimson_void_drake",
+                    MountAudioFamily.Drake,
+                    MountLocomotionCadence.Wingbeat,
+                    RoarDrake,
+                    HoverMysticLoop,
+                    stepIntervalSeconds: 0.42f,
+                    wingbeatIntervalSeconds: 0.80f),
+                new MountAudioProfile(
+                    "mount_crystal_rhino",
+                    MountAudioFamily.Drake,
+                    MountLocomotionCadence.OrganicStep,
+                    RoarDrake,
+                    HoverMysticLoop,
+                    stepIntervalSeconds: 0.42f,
+                    wingbeatIntervalSeconds: 0.84f),
+                new MountAudioProfile(
+                    "mount_chitin_stalker",
+                    MountAudioFamily.Drake,
+                    MountLocomotionCadence.MechanicalStep,
+                    RoarDrake,
+                    HoverMysticLoop,
+                    stepIntervalSeconds: 0.32f,
+                    wingbeatIntervalSeconds: 0.76f),
+                new MountAudioProfile(
+                    "mount_obsidian_arachnid",
+                    MountAudioFamily.Drake,
+                    MountLocomotionCadence.MechanicalStep,
+                    RoarDrake,
+                    HoverMysticLoop,
+                    stepIntervalSeconds: 0.30f,
+                    wingbeatIntervalSeconds: 0.74f),
 
-                // Arcane (4) - Chrono Prism mechanical, remaining organic ground.
+                // Arcane (6) - Chrono Prism mechanical, remaining organic ground/glide.
                 new MountAudioProfile(
                     "mount_chrono_prism_steed",
                     MountAudioFamily.Arcane,
@@ -276,8 +332,24 @@ namespace PlanetDiscover.Presentation.Mounts
                     HoverMysticLoop,
                     stepIntervalSeconds: 0.46f,
                     wingbeatIntervalSeconds: 0.88f),
+                new MountAudioProfile(
+                    "mount_abyssal_eel_serpent",
+                    MountAudioFamily.Arcane,
+                    MountLocomotionCadence.OrganicStep,
+                    ChimeArcane,
+                    HoverMysticLoop,
+                    stepIntervalSeconds: 0.42f,
+                    wingbeatIntervalSeconds: 0.84f),
+                new MountAudioProfile(
+                    "mount_astral_kraken_glider",
+                    MountAudioFamily.Arcane,
+                    MountLocomotionCadence.OrganicStep,
+                    ChimeArcane,
+                    HoverMysticLoop,
+                    stepIntervalSeconds: 0.45f,
+                    wingbeatIntervalSeconds: 0.86f),
 
-                // Solar / Lupine (2) - Khor Lupine mechanical, Solar Comet Steed organic ground.
+                // Solar / Lupine (3) - Khor Lupine mechanical, remaining organic ground.
                 new MountAudioProfile(
                     "mount_anu_khor_lupine",
                     MountAudioFamily.SolarLupine,
@@ -293,7 +365,15 @@ namespace PlanetDiscover.Presentation.Mounts
                     HowlSolarLupine,
                     HoverMysticLoop,
                     stepIntervalSeconds: 0.33f,
-                    wingbeatIntervalSeconds: 0.74f)
+                    wingbeatIntervalSeconds: 0.74f),
+                new MountAudioProfile(
+                    "mount_glacial_aegis_bear",
+                    MountAudioFamily.SolarLupine,
+                    MountLocomotionCadence.OrganicStep,
+                    HowlSolarLupine,
+                    HoverMysticLoop,
+                    stepIntervalSeconds: 0.40f,
+                    wingbeatIntervalSeconds: 0.84f)
             };
         }
 

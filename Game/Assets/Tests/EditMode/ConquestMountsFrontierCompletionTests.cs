@@ -16,7 +16,7 @@ namespace PlanetDiscover.Tests.EditMode
     /// guarding all 3 completion blocks:
     /// 1) Conquest 18 3D models (12 units + 6 Archon Generals) + SquadEntityView general model loader.
     /// 2) Conquest 53 dedicated SFX + amb_glacial_loop.ogg + SquadRtsAudioRouter / SquadBattleController hooks.
-    /// 3) Mounts 3D (14 emissive PNGs + 14 .mat _EMISSION + 14 rigged Legacy .fbx.meta clips + 16 SFX
+    /// 3) Mounts 3D (24 emissive PNGs + 24 .mat _EMISSION + 24 rigged Legacy .fbx.meta clips + 16 SFX
     ///    + MountAudioCatalog / HeroMountRigController / HeroAnimationController.Mount / AudioImportPostprocessor).
     /// 4) 11 Frontier Planets (FrontierPlanetSurfaceCatalog, 7-lang localization, Resources FBX resolution,
     ///    zero overlap with SecretPlanetSceneCatalog, StarGalaxySystem.Planets.Count == 11 preserved,
@@ -25,7 +25,7 @@ namespace PlanetDiscover.Tests.EditMode
     /// </summary>
     public sealed class ConquestMountsFrontierCompletionTests
     {
-        private const int ExpectedMountCount = 14;
+        private const int ExpectedMountCount = 24;
         private const int ExpectedConquestModelCount = 18;
         private const int ExpectedConquestSfxCount = 53;
         private const int ExpectedMountSfxCount = 16;
@@ -793,7 +793,7 @@ namespace PlanetDiscover.Tests.EditMode
 
             IReadOnlyList<MountDefinition> mounts = MountCatalog.All;
             Assert.IsNotNull(mounts);
-            Assert.AreEqual(ExpectedMountCount, mounts.Count, "MountCatalog must define exactly 14 mounts.");
+            Assert.AreEqual(ExpectedMountCount, mounts.Count, "MountCatalog must define exactly 24 mounts.");
 
             var seenEmissiveGuids = new HashSet<string>(StringComparer.Ordinal);
 

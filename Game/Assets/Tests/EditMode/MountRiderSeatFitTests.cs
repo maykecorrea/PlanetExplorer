@@ -11,18 +11,18 @@ namespace PlanetDiscover.Tests.EditMode
 {
     /// <summary>
     /// Pure C# EditMode verification suite (zero Unity engine or editor dependencies) guarding:
-    /// 1) MountSeatCatalog covers all 14 mounts with valid geometry, finite angles, follow factors,
+    /// 1) MountSeatCatalog covers all 24 mounts with valid geometry, finite angles, follow factors,
     ///    and hero-scale-invariant ComputeTargetHipsAboveSeat behavior with NaN/Inf/negative guards.
     /// 2) MountCatalog SeatOffsetY/SeatOffsetZ/SeatYawOffsetDegrees stay synchronized with MountSeatCatalog.
     /// 3) Hover vehicles and key creatures clear hull/fairing/crest/barrel geometry.
     /// 4) Source guards confirm unified Hips anchoring, SetMountedPoseProfile, hero-scale neutralization,
     ///    LateUpdate IsMountedPoseActive safety guards, pure LF, and zero forbidden Unicode glyphs.
-    /// 5) All 14 SaddleAnchorBoneName entries exist as actual LimbNode bones inside each binary FBX.
+    /// 5) All 24 SaddleAnchorBoneName entries exist as actual LimbNode bones inside each binary FBX.
     /// </summary>
     [TestFixture]
     public sealed class MountRiderSeatFitTests
     {
-        private const int ExpectedMountCount = 14;
+        private const int ExpectedMountCount = 24;
         private const float CatalogSyncTolerance = 0.02f;
         private const float FallbackHipsToUpLegMeters = 0.06f;
         private const float FallbackThighLengthMeters = 0.39f;
@@ -578,11 +578,11 @@ namespace PlanetDiscover.Tests.EditMode
         public void All14Mounts_HaveExactSeatProfile_WithValidGeometry()
         {
             Assert.AreEqual(ExpectedMountCount, MountSeatCatalog.ExpectedMountCount,
-                "MountSeatCatalog.ExpectedMountCount must be 14.");
+                "MountSeatCatalog.ExpectedMountCount must be 24.");
             Assert.AreEqual(ExpectedMountCount, MountSeatCatalog.All.Count,
-                "MountSeatCatalog.All must contain exactly 14 mount seat profiles.");
+                "MountSeatCatalog.All must contain exactly 24 mount seat profiles.");
             Assert.AreEqual(ExpectedMountCount, MountCatalog.All.Count,
-                "MountCatalog.All must contain exactly 14 mount definitions.");
+                "MountCatalog.All must contain exactly 24 mount definitions.");
 
             var seatIds = new HashSet<string>(StringComparer.Ordinal);
             var seatIdsIgnoreCase = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
@@ -644,7 +644,7 @@ namespace PlanetDiscover.Tests.EditMode
             }
 
             Assert.IsTrue(seatIds.SetEquals(catalogIds),
-                "MountSeatCatalog and MountCatalog must contain the exact same 14 mount IDs.");
+                "MountSeatCatalog and MountCatalog must contain the exact same 24 mount IDs.");
 
             MountSeatProfile starter = MountSeatCatalog.GetForMount(MountCatalog.DefaultStarterMountId);
             Assert.AreEqual(MountCatalog.DefaultStarterMountId, starter.MountId);
@@ -866,7 +866,7 @@ namespace PlanetDiscover.Tests.EditMode
         {
             string assetsRoot = ResolveGameAssetsRoot();
             Assert.AreEqual(ExpectedMountCount, MountSeatCatalog.All.Count,
-                "MountSeatCatalog.All must contain 14 mount profiles.");
+                "MountSeatCatalog.All must contain 24 mount profiles.");
 
             var failures = new List<string>();
             for (int i = 0; i < MountSeatCatalog.All.Count; i++)

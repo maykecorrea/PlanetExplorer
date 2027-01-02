@@ -119,7 +119,7 @@ namespace PlanetDiscover.Tests.CoreSystems.PlayMode
         public IEnumerator MountCatalog_AllFourteenMountsAndAudioResources_LoadInPlayMode()
         {
             Assert.IsNotNull(MountCatalog.All);
-            Assert.AreEqual(14, MountCatalog.All.Count, "Expected exactly 14 mount definitions.");
+            Assert.AreEqual(24, MountCatalog.All.Count, "Expected exactly 24 mount definitions.");
             Assert.AreEqual(16, MountAudioCatalog.AllClipPaths.Count, "Expected exactly 16 mount audio clip paths.");
 
             var seenIds = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
