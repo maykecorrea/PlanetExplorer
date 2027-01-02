@@ -1,3 +1,4 @@
+using System;
 using UnityEngine;
 
 namespace PlanetDiscover.Presentation
@@ -75,6 +76,115 @@ namespace PlanetDiscover.Presentation
 
         private static readonly RaycastHit[] SurfaceHit = new RaycastHit[1];
 
+        private static readonly string[] NonWalkableObstacleTokens =
+        {
+            "altar", "drive_prop_16", "pedestal", "dais", "bacia", "basin",
+            "pillar", "pilar", "statue", "estatua", "cliff", "rock", "rocha",
+            "boulder", "crystal", "cristal", "serpent_wall", "wall", "muro",
+            "obelisk", "lantern", "brazier", "tree", "arvore", "wreckage",
+            "ship", "nave", "crate", "chest", "barrel",
+            "railing", "corrimao", "handrail", "guardrail",
+            "pd_archsidejambs", "pd_trunkcollider"
+        };
+
+        private static readonly string[] WalkableRampOrStairTokens =
+        {
+            "walkablebridgedeck", "bridgewalkabledeck",
+            "prop_stone_stairs", "arch_stairs", "stairs", "stair", "escada",
+            "ramp", "rampa", "bridge", "ponte", "patio", "passarela", "boardwalk"
+        };
+
+        private static readonly string[] SolidPropObstaclePrefixes =
+        {
+            "pd_solidcollider",
+            "pd_solidpropcol",
+            "pd_archsidejambs",
+            "cavbcol_",
+            "frontiercol_",
+            "shrinecol_"
+        };
+
+        private static bool HasAnyToken(string normalized, string[] tokens)
+        {
+            if (string.IsNullOrEmpty(normalized)) return false;
+            for (int i = 0; i < tokens.Length; i++)
+            {
+                if (normalized.IndexOf(tokens[i], StringComparison.Ordinal) >= 0) return true;
+            }
+            return false;
+        }
+
+        private static bool HasSolidPropObstaclePrefix(string normalized)
+        {
+            if (string.IsNullOrEmpty(normalized)) return false;
+            for (int i = 0; i < SolidPropObstaclePrefixes.Length; i++)
+            {
+                if (normalized.StartsWith(SolidPropObstaclePrefixes[i], StringComparison.Ordinal)) return true;
+            }
+            return false;
+        }
+
+        private static bool IsExplicitWalkableDeckName(string normalized)
+        {
+            if (string.IsNullOrEmpty(normalized)) return false;
+            return normalized.IndexOf("walkablebridgedeck", StringComparison.Ordinal) >= 0
+                || normalized.IndexOf("bridgewalkabledeck", StringComparison.Ordinal) >= 0;
+        }
+
+        private static bool ScanHierarchyNoObstacle(Transform start, ref bool sawWalkable, bool checkVisualLinks)
+        {
+            for (Transform t = start; t != null; t = t.parent)
+            {
+                string norm = SolidWorldPropColliders.NormalizePropName(t.name);
+                if (HasAnyToken(norm, NonWalkableObstacleTokens)) return false;
+                if (!sawWalkable && HasAnyToken(norm, WalkableRampOrStairTokens)) sawWalkable = true;
+                if (checkVisualLinks && t.TryGetComponent<ColliderVisualRootLink>(out var link) && link.VisualRoot != null)
+                {
+                    if (!ScanHierarchyNoObstacle(link.VisualRoot, ref sawWalkable, checkVisualLinks: false))
+                        return false;
+                }
+            }
+            return true;
+        }
+
+        /// <summary>
+        /// True para terreno, pontes, escadas, rampas, pátios, passarelas ou decks caminháveis reais
+        /// (verificando <see cref="SolidWorldPropColliders.IsWalkableGroundCollider"/>, hierarquia de nomes
+        /// e <see cref="ColliderVisualRootLink"/>). Nunca retorna true para props sólidos como altares,
+        /// pedestais, rochas, cristais, pilares, estátuas, muros, árvores, caixas ou corrimãos.
+        /// </summary>
+        public static bool IsRealWalkableRampOrStairCollider(Collider col)
+        {
+            if (col == null) return false;
+            if (col is TerrainCollider) return true;
+            string selfNorm = SolidWorldPropColliders.NormalizePropName(col.gameObject.name);
+            if (HasAnyToken(selfNorm, NonWalkableObstacleTokens))
+                return false;
+            if (IsExplicitWalkableDeckName(selfNorm))
+                return true;
+            if (SolidWorldPropColliders.IsWalkableGroundCollider(col)) return true;
+
+            bool sawWalkable = false;
+            if (!ScanHierarchyNoObstacle(col.transform, ref sawWalkable, checkVisualLinks: true))
+                return false;
+            return sawWalkable;
+        }
+
+        /// <summary>
+        /// True quando o collider pertence a um obstáculo sólido de cenário que NÃO pode servir de piso
+        /// (nem em <c>SampleGroundY</c> nem em <see cref="IsWalkableSurfaceUnder"/>), evitando que inimigos
+        /// e personagens subam em altares escalonados (<c>drive_prop_16</c>), rochas ou pedestais.
+        /// </summary>
+        public static bool IsSolidPropObstacleForGrounding(Collider col)
+        {
+            if (col == null || !col.enabled || col.isTrigger || col is TerrainCollider) return false;
+            if (IsRealWalkableRampOrStairCollider(col)) return false;
+            int obstacleLayer = SolidWorldPropColliders.ObstacleLayerIndex;
+            if (obstacleLayer > 0 && col.gameObject.layer == obstacleLayer) return true;
+            string norm = SolidWorldPropColliders.NormalizePropName(col.gameObject.name);
+            return HasSolidPropObstaclePrefix(norm);
+        }
+
         /// <summary>
         /// O collider tem bounds altos (rampa, laje ou rocha em camadas: o AABB sobe até o ponto mais alto), mas a SUPERFÍCIE
         /// sob a cápsula está a no máximo um degrau do chão do herói e o ponto central não é paredão? Raios para baixo no
@@ -84,7 +194,7 @@ namespace PlanetDiscover.Presentation
         public static bool IsWalkableSurfaceUnder(
             Collider col, Vector3 position, float groundY, float radius, float height, float maxStepUp)
         {
-            if (col == null) return false;
+            if (col == null || IsSolidPropObstacleForGrounding(col)) return false;
             float r = Mathf.Max(0.05f, radius) * 0.9f;
             float originY = groundY + Mathf.Max(height, maxStepUp + 0.5f);
             float limitY = groundY + maxStepUp + 0.02f;

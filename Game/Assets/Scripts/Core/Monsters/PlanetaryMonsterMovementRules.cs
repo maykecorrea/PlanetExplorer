@@ -100,6 +100,25 @@ namespace PlanetDiscover.Core.Monsters
         private const float GoldenAngleRad = 2.39996323f;
         private const float TwoPi = 6.283185307179586f;
         private const float MaxAntiClumpAccel = 96f;
+        private const float DegToRad = 0.017453292519943295f;
+
+        private static readonly float[] WallSlideFanCos =
+        {
+            (float)Math.Cos(28f * DegToRad),
+            (float)Math.Cos(56f * DegToRad),
+            (float)Math.Cos(84f * DegToRad),
+            (float)Math.Cos(112f * DegToRad),
+            (float)Math.Cos(140f * DegToRad)
+        };
+
+        private static readonly float[] WallSlideFanSin =
+        {
+            (float)Math.Sin(28f * DegToRad),
+            (float)Math.Sin(56f * DegToRad),
+            (float)Math.Sin(84f * DegToRad),
+            (float)Math.Sin(112f * DegToRad),
+            (float)Math.Sin(140f * DegToRad)
+        };
 
         private struct HabitatSector
         {
@@ -783,17 +802,17 @@ namespace PlanetDiscover.Core.Monsters
             if (agents == null || index < 0 || index >= agents.Count) return;
 
             var self = agents[index];
-            if (self == null || !self.Alive) return;
+            if (self == null || !self.Alive || !IsFinite(self.X) || !IsFinite(self.Z)) return;
 
-            float sepA = Math.Max(0.5f, self.SeparationRadius);
+            float sepA = IsFinite(self.SeparationRadius) ? Math.Max(0.5f, self.SeparationRadius) : 0.5f;
 
             for (int j = 0; j < agents.Count; j++)
             {
                 if (j == index) continue;
                 var other = agents[j];
-                if (other == null || !other.Alive) continue;
+                if (other == null || !other.Alive || !IsFinite(other.X) || !IsFinite(other.Z)) continue;
 
-                float sepB = Math.Max(0.5f, other.SeparationRadius);
+                float sepB = IsFinite(other.SeparationRadius) ? Math.Max(0.5f, other.SeparationRadius) : 0.5f;
                 float hardDist = sepA + sepB;
                 float softDist = hardDist * SoftRepulsionMultiplier;
 
@@ -902,13 +921,15 @@ namespace PlanetDiscover.Core.Monsters
         {
             if (agents == null || index < 0 || index >= agents.Count) return;
             var a = agents[index];
-            if (a == null || !a.Alive) return;
+            if (a == null || !a.Alive || !IsFinite(a.X) || !IsFinite(a.Z)) return;
             if (dt <= 0f || !IsFinite(dt)) return;
             if (dt > 0.1f) dt = 0.1f;
 
+            if (!IsFinite(a.Vx)) a.Vx = 0f;
+            if (!IsFinite(a.Vz)) a.Vz = 0f;
             if (rngState == 0u) rngState = 0x9E3779B9u;
 
-            float maxSpeed = Math.Max(0.5f, a.MoveSpeed);
+            float maxSpeed = IsFinite(a.MoveSpeed) ? Math.Max(0.5f, a.MoveSpeed) : 4.6f;
             bool isAirborne = a.LocomotionMode != PlanetaryMonsterLocomotionMode.Grounded;
 
             a.BobPhase += dt * (a.LocomotionMode == PlanetaryMonsterLocomotionMode.Floating3D ? 1.55f : 1.95f);
@@ -928,7 +949,7 @@ namespace PlanetDiscover.Core.Monsters
                 desiredVx = 0f;
                 desiredVz = 0f;
             }
-            else if (combatActive && isAggroed)
+            else if (combatActive && isAggroed && IsFinite(heroX) && IsFinite(heroZ))
             {
                 float toX = heroX - a.X;
                 float toZ = heroZ - a.Z;
@@ -1026,25 +1047,43 @@ namespace PlanetDiscover.Core.Monsters
                 }
             }
 
-            // Desvio suave de keep-outs durante exploração/idle
-            if (!isAggroed && keepOuts != null)
+            // Desvio suave de keep-outs: amplo fora de combate; em aggro, apenas empurrão suave se já estiver dentro do núcleo
+            if (keepOuts != null)
             {
                 for (int i = 0; i < keepOuts.Count; i++)
                 {
                     var z = keepOuts[i];
-                    float avoidR = z.Radius + KeepOutClearanceMargin + 6.0f;
+                    if (!IsFinite(z.X) || !IsFinite(z.Z) || !IsFinite(z.Radius) || z.Radius < 0f)
+                        continue;
+
+                    float coreR = z.Radius + KeepOutClearanceMargin;
                     float dx = a.X - z.X;
                     float dz = a.Z - z.Z;
                     float dSq = dx * dx + dz * dz;
-                    if (dSq >= avoidR * avoidR) continue;
 
-                    float d = dSq > 1e-5f ? (float)Math.Sqrt(dSq) : 0.01f;
-                    float nx = dSq > 1e-5f ? dx / d : 1f;
-                    float nz = dSq > 1e-5f ? dz / d : 0f;
-                    float pen = Clamp01((avoidR - d) / 10.0f);
-                    float push = pen * (d < z.Radius + KeepOutClearanceMargin ? 24f : 9f);
-                    repX += nx * push;
-                    repZ += nz * push;
+                    if (!isAggroed)
+                    {
+                        float avoidR = coreR + 6.0f;
+                        if (dSq >= avoidR * avoidR) continue;
+
+                        float d = dSq > 1e-5f ? (float)Math.Sqrt(dSq) : 0.01f;
+                        float nx = dSq > 1e-5f ? dx / d : (float)Math.Cos(index * GoldenAngleRad);
+                        float nz = dSq > 1e-5f ? dz / d : (float)Math.Sin(index * GoldenAngleRad);
+                        float pen = Clamp01((avoidR - d) / 10.0f);
+                        float push = pen * (d < coreR ? 24f : 9f);
+                        repX += nx * push;
+                        repZ += nz * push;
+                    }
+                    else if (dSq < coreR * coreR)
+                    {
+                        float d = dSq > 1e-5f ? (float)Math.Sqrt(dSq) : 0.01f;
+                        float nx = dSq > 1e-5f ? dx / d : (float)Math.Cos(index * GoldenAngleRad);
+                        float nz = dSq > 1e-5f ? dz / d : (float)Math.Sin(index * GoldenAngleRad);
+                        float pen = Clamp01((coreR - d) / Math.Max(1.0f, coreR));
+                        float push = 4f + pen * 10f;
+                        repX += nx * push;
+                        repZ += nz * push;
+                    }
                 }
             }
 
@@ -1053,6 +1092,12 @@ namespace PlanetDiscover.Core.Monsters
             float accelZ = (desiredVz - a.Vz) * 3.8f + repZ;
             a.Vx += accelX * dt;
             a.Vz += accelZ * dt;
+
+            if (!IsFinite(a.Vx) || !IsFinite(a.Vz))
+            {
+                a.Vx = 0f;
+                a.Vz = 0f;
+            }
 
             float speed = (float)Math.Sqrt(a.Vx * a.Vx + a.Vz * a.Vz);
             if (speed > maxSpeed)
@@ -1073,49 +1118,19 @@ namespace PlanetDiscover.Core.Monsters
             float nextZ = a.Z + a.Vz * dt;
             bool moved = false;
 
-            if (sampleFloor == null)
+            if (CanStepTo(a.X, a.Z, nextX, nextZ, keepOuts, sampleFloor, isGateBlocked, out float fy))
             {
                 a.X = nextX;
                 a.Z = nextZ;
+                if (sampleFloor != null && IsFinite(fy))
+                    a.FloorY = fy;
                 moved = true;
             }
             else
             {
-                bool gateOk = isGateBlocked == null || !isGateBlocked(a.X, a.Z, nextX, nextZ);
-                if (gateOk && IsWalkableWithMargin(nextX, nextZ, sampleFloor, out float fy))
-                {
-                    a.X = nextX;
-                    a.Z = nextZ;
-                    a.FloorY = fy;
-                    moved = true;
-                }
-                else
-                {
-                    // Tenta deslizar em X ou Z antes de inverter o waypoint
-                    bool gateX = isGateBlocked == null || !isGateBlocked(a.X, a.Z, nextX, a.Z);
-                    bool gateZ = isGateBlocked == null || !isGateBlocked(a.X, a.Z, a.X, nextZ);
-                    if (gateX && IsWalkableWithMargin(nextX, a.Z, sampleFloor, out float fyX))
-                    {
-                        a.X = nextX;
-                        a.FloorY = fyX;
-                        a.Vz *= -0.25f;
-                        moved = true;
-                    }
-                    else if (gateZ && IsWalkableWithMargin(a.X, nextZ, sampleFloor, out float fyZ))
-                    {
-                        a.Z = nextZ;
-                        a.FloorY = fyZ;
-                        a.Vx *= -0.25f;
-                        moved = true;
-                    }
-                    else
-                    {
-                        a.Vx *= -0.35f;
-                        a.Vz *= -0.35f;
-                        if (!isAggroed)
-                            PickNextWanderTarget(a, mapId, keepOuts, sampleFloor, isGateBlocked, ref rngState);
-                    }
-                }
+                moved = TrySlideOrDetour(
+                    a, index, dt, nextX, nextZ, speed, desiredVx, desiredVz, maxSpeed,
+                    isAggroed, mapId, keepOuts, sampleFloor, isGateBlocked, ref rngState);
             }
 
             // Atualiza altura vertical com bob suave 3D para criaturas levitantes/flutuantes
@@ -1187,14 +1202,14 @@ namespace PlanetDiscover.Core.Monsters
                 for (int i = 0; i < count; i++)
                 {
                     var a = agents[i];
-                    if (a == null || !a.Alive) continue;
-                    float rA = Math.Max(0.5f, a.SeparationRadius);
+                    if (a == null || !a.Alive || !IsFinite(a.X) || !IsFinite(a.Z)) continue;
+                    float rA = IsFinite(a.SeparationRadius) ? Math.Max(0.5f, a.SeparationRadius) : 0.5f;
 
                     for (int j = i + 1; j < count; j++)
                     {
                         var b = agents[j];
-                        if (b == null || !b.Alive) continue;
-                        float rB = Math.Max(0.5f, b.SeparationRadius);
+                        if (b == null || !b.Alive || !IsFinite(b.X) || !IsFinite(b.Z)) continue;
+                        float rB = IsFinite(b.SeparationRadius) ? Math.Max(0.5f, b.SeparationRadius) : 0.5f;
 
                         float minDist = rA + rB;
                         float dx = a.X - b.X;
@@ -1252,11 +1267,57 @@ namespace PlanetDiscover.Core.Monsters
                             else
                                 ApplyRelaxedPosition(b, bNextX, bNextZ, bFy);
                         }
+                        else
+                        {
+                            // Quando ambos falham na normal reta (ex.: parede diagonal/corredor estreito),
+                            // tenta separar deslizando em leque (+-28, +-56, +-84 graus) sem violar piso/portão/keep-out.
+                            float prefSign = ((i + j) & 1) == 0 ? 1f : -1f;
+                            if (!TryRelaxAlongFan(a, nx, nz, overlap, prefSign, keepOuts, sampleFloor, isGateBlocked)
+                                && !TryRelaxAlongFan(b, -nx, -nz, overlap, -prefSign, keepOuts, sampleFloor, isGateBlocked))
+                            {
+                                TryRelaxAlongFan(a, nx, nz, half, prefSign, keepOuts, sampleFloor, isGateBlocked);
+                                TryRelaxAlongFan(b, -nx, -nz, half, -prefSign, keepOuts, sampleFloor, isGateBlocked);
+                            }
+                        }
                     }
                 }
 
                 if (!anyOverlap) break;
             }
+        }
+
+        private static bool TryRelaxAlongFan(
+            PlanetaryMotionAgent agent,
+            float nx,
+            float nz,
+            float distance,
+            float preferredSide,
+            IReadOnlyList<PlanetaryKeepOutZone> keepOuts,
+            PlanetaryFloorSampler sampleFloor,
+            PlanetaryBoundaryBlocker isGateBlocked)
+        {
+            // Usa somente os 3 primeiros ângulos (28, 56, 84 graus): cos > 0 garante afastamento líquido na normal
+            for (int k = 0; k < 3; k++)
+            {
+                float cos = WallSlideFanCos[k];
+                float sinBase = WallSlideFanSin[k];
+                for (int s = 0; s < 2; s++)
+                {
+                    float side = s == 0 ? preferredSide : -preferredSide;
+                    float sin = sinBase * side;
+                    float rdx = nx * cos - nz * sin;
+                    float rdz = nx * sin + nz * cos;
+                    float candX = agent.X + rdx * distance;
+                    float candZ = agent.Z + rdz * distance;
+                    if (!CanRelaxTo(agent.X, agent.Z, candX, candZ, keepOuts, sampleFloor, isGateBlocked, out float fy))
+                        continue;
+
+                    ApplyRelaxedPosition(agent, candX, candZ, fy);
+                    return true;
+                }
+            }
+
+            return false;
         }
 
         /// <summary>
@@ -1291,8 +1352,8 @@ namespace PlanetDiscover.Core.Monsters
                 }
             }
 
-            bool[] ready = new bool[count];
-            bool[] isWard = new bool[count];
+            uint readyMask = 0u;
+            uint wardMask = 0u;
             int readyCount = 0;
             int ultimateIdx = -1;
             int defendIdx = -1;
@@ -1316,8 +1377,9 @@ namespace PlanetDiscover.Core.Monsters
                     continue;
                 }
 
-                ready[i] = true;
-                isWard[i] = selfWard;
+                uint bit = 1u << i;
+                readyMask |= bit;
+                if (selfWard) wardMask |= bit;
                 readyCount++;
                 if (sk.IsUltimate || (!hasExplicitUltimate && i == count - 1))
                     ultimateIdx = i;
@@ -1328,26 +1390,29 @@ namespace PlanetDiscover.Core.Monsters
             if (readyCount == 0) return -1;
 
             // Prioriza Ultimate quando HP <= 45% (ou <= 65% se não houver defensiva mais urgente)
-            if (ultimateIdx >= 0 && ready[ultimateIdx] && safeHp <= 0.45f)
+            if (ultimateIdx >= 0 && (readyMask & (1u << ultimateIdx)) != 0u && safeHp <= 0.45f)
                 return ultimateIdx;
 
             // Prioriza habilidade defensiva/ward quando HP <= 72%
-            if (defendIdx >= 0 && ready[defendIdx] && safeHp <= 0.72f)
+            if (defendIdx >= 0 && (readyMask & (1u << defendIdx)) != 0u && safeHp <= 0.72f)
                 return defendIdx;
 
-            if (ultimateIdx >= 0 && ready[ultimateIdx] && safeHp <= 0.65f)
+            if (ultimateIdx >= 0 && (readyMask & (1u << ultimateIdx)) != 0u && safeHp <= 0.65f)
                 return ultimateIdx;
 
             // Prefere skill tática de slot mais alto (ex.: slots 4..1) sobre abertura (slot 0), sem desperdiçar ward em HP alto (> 72%)
             for (int i = count - 1; i >= 0; i--)
             {
-                if (ready[i] && i != ultimateIdx && !(isWard[i] && safeHp > 0.72f))
+                uint bit = 1u << i;
+                if ((readyMask & bit) != 0u && i != ultimateIdx && !((wardMask & bit) != 0u && safeHp > 0.72f))
                     return i;
             }
 
             for (int i = 0; i < count; i++)
             {
-                if (ready[i] && !(isWard[i] && safeHp > 0.72f)) return i;
+                uint bit = 1u << i;
+                if ((readyMask & bit) != 0u && !((wardMask & bit) != 0u && safeHp > 0.72f))
+                    return i;
             }
 
             return -1;
@@ -1703,6 +1768,200 @@ namespace PlanetDiscover.Core.Monsters
             }
         }
 
+        private static bool TrySlideOrDetour(
+            PlanetaryMotionAgent a,
+            int index,
+            float dt,
+            float nextX,
+            float nextZ,
+            float speed,
+            float desiredVx,
+            float desiredVz,
+            float maxSpeed,
+            bool isAggroed,
+            PlanetaryMonsterMapId? mapId,
+            IReadOnlyList<PlanetaryKeepOutZone> keepOuts,
+            PlanetaryFloorSampler sampleFloor,
+            PlanetaryBoundaryBlocker isGateBlocked,
+            ref uint rngState)
+        {
+            float stepDx = nextX - a.X;
+            float stepDz = nextZ - a.Z;
+            float stepLen = IsFinite(stepDx) && IsFinite(stepDz)
+                ? (float)Math.Sqrt(stepDx * stepDx + stepDz * stepDz)
+                : 0f;
+            float desiredLen = IsFinite(desiredVx) && IsFinite(desiredVz)
+                ? (float)Math.Sqrt(desiredVx * desiredVx + desiredVz * desiredVz)
+                : 0f;
+
+            if (stepLen <= 1e-5f && desiredLen <= 1e-3f)
+                return false;
+
+            float dirX, dirZ, probeLen;
+            if (stepLen > 1e-5f)
+            {
+                dirX = stepDx / stepLen;
+                dirZ = stepDz / stepLen;
+                probeLen = stepLen;
+            }
+            else
+            {
+                dirX = desiredVx / desiredLen;
+                dirZ = desiredVz / desiredLen;
+                probeLen = Math.Min(maxSpeed, Math.Max(1.0f, desiredLen * 0.65f)) * dt;
+            }
+
+            float preferredSide = ChoosePreferredDetourSide(index, a.Vx, a.Vz, desiredVx, desiredVz);
+
+            // Tenta primeiro o leque tangencial (+-28, +-56, +-84, +-112, +-140) em passo cheio e depois meio passo
+            if (TryFanDetourAtScale(
+                a, dirX, dirZ, probeLen, 1.0f, preferredSide, speed, desiredLen, maxSpeed,
+                keepOuts, sampleFloor, isGateBlocked))
+            {
+                return true;
+            }
+
+            if (probeLen > 0.02f && TryFanDetourAtScale(
+                a, dirX, dirZ, probeLen, 0.5f, preferredSide, speed, desiredLen, maxSpeed,
+                keepOuts, sampleFloor, isGateBlocked))
+            {
+                return true;
+            }
+
+            // Fallback de eixo X / Z apenas se todo o leque tangencial falhar
+            if (Math.Abs(nextX - a.X) > 1e-5f
+                && CanStepTo(a.X, a.Z, nextX, a.Z, keepOuts, sampleFloor, isGateBlocked, out float fyX))
+            {
+                a.X = nextX;
+                if (sampleFloor != null && IsFinite(fyX))
+                    a.FloorY = fyX;
+                a.Vx *= 0.92f;
+                a.Vz *= 0.15f;
+                return true;
+            }
+
+            if (Math.Abs(nextZ - a.Z) > 1e-5f
+                && CanStepTo(a.X, a.Z, a.X, nextZ, keepOuts, sampleFloor, isGateBlocked, out float fyZ))
+            {
+                a.Z = nextZ;
+                if (sampleFloor != null && IsFinite(fyZ))
+                    a.FloorY = fyZ;
+                a.Vz *= 0.92f;
+                a.Vx *= 0.15f;
+                return true;
+            }
+
+            if (!isAggroed)
+            {
+                a.Vx *= 0.25f;
+                a.Vz *= 0.25f;
+                PickNextWanderTarget(a, mapId, keepOuts, sampleFloor, isGateBlocked, ref rngState);
+            }
+            else
+            {
+                // Em aggro e bloqueado: gira a velocidade para a tangente preferida para contornar no próximo tick
+                float tx = -dirZ * preferredSide;
+                float tz = dirX * preferredSide;
+                float turnSpeed = Math.Min(maxSpeed, Math.Max(speed * 0.65f, desiredLen * 0.55f));
+                a.Vx = tx * turnSpeed;
+                a.Vz = tz * turnSpeed;
+            }
+
+            return false;
+        }
+
+        private static bool TryFanDetourAtScale(
+            PlanetaryMotionAgent a,
+            float dirX,
+            float dirZ,
+            float probeLen,
+            float scale,
+            float preferredSide,
+            float speed,
+            float desiredLen,
+            float maxSpeed,
+            IReadOnlyList<PlanetaryKeepOutZone> keepOuts,
+            PlanetaryFloorSampler sampleFloor,
+            PlanetaryBoundaryBlocker isGateBlocked)
+        {
+            float dist = probeLen * scale;
+            float baseSpeed = Math.Max(speed, desiredLen * 0.55f);
+            float scaleSpeedMult = scale < 1f ? 0.85f : 1f;
+
+            for (int k = 0; k < WallSlideFanCos.Length; k++)
+            {
+                float cos = WallSlideFanCos[k];
+                float sinBase = WallSlideFanSin[k];
+                float speedKeep = cos >= 0f ? (0.70f + 0.30f * cos) : 0.68f;
+
+                for (int s = 0; s < 2; s++)
+                {
+                    float side = s == 0 ? preferredSide : -preferredSide;
+                    float sin = sinBase * side;
+                    float rdx = dirX * cos - dirZ * sin;
+                    float rdz = dirX * sin + dirZ * cos;
+                    float candX = a.X + rdx * dist;
+                    float candZ = a.Z + rdz * dist;
+
+                    if (!CanStepTo(a.X, a.Z, candX, candZ, keepOuts, sampleFloor, isGateBlocked, out float candFy))
+                        continue;
+
+                    a.X = candX;
+                    a.Z = candZ;
+                    if (sampleFloor != null && IsFinite(candFy))
+                        a.FloorY = candFy;
+
+                    float slideSpeed = Math.Min(maxSpeed, baseSpeed * speedKeep * scaleSpeedMult);
+                    a.Vx = rdx * slideSpeed;
+                    a.Vz = rdz * slideSpeed;
+                    return true;
+                }
+            }
+
+            return false;
+        }
+
+        private static float ChoosePreferredDetourSide(
+            int index,
+            float vx,
+            float vz,
+            float desiredVx,
+            float desiredVz)
+        {
+            float desiredLenSq = desiredVx * desiredVx + desiredVz * desiredVz;
+            if (IsFinite(desiredLenSq) && desiredLenSq > 0.0001f && IsFinite(vx) && IsFinite(vz))
+            {
+                float inv = 1f / (float)Math.Sqrt(desiredLenSq);
+                float ddx = desiredVx * inv;
+                float ddz = desiredVz * inv;
+                // Mesmo sinal da rotação (+theta -> (-ddz, ddx)): mantém o lado que o agente já está contornando
+                float cross = ddx * vz - ddz * vx;
+                if (Math.Abs(cross) > 0.08f)
+                    return cross > 0f ? 1f : -1f;
+            }
+
+            return (index & 1) == 0 ? 1f : -1f;
+        }
+
+        private static bool CanStepTo(
+            float curX,
+            float curZ,
+            float nextX,
+            float nextZ,
+            IReadOnlyList<PlanetaryKeepOutZone> keepOuts,
+            PlanetaryFloorSampler sampleFloor,
+            PlanetaryBoundaryBlocker isGateBlocked,
+            out float floorY)
+        {
+            floorY = 0f;
+            if (!IsFinite(curX) || !IsFinite(curZ) || !IsFinite(nextX) || !IsFinite(nextZ)) return false;
+            if (isGateBlocked != null && isGateBlocked(curX, curZ, nextX, nextZ)) return false;
+            if (keepOuts != null && ViolatesKeepOutStep(curX, curZ, nextX, nextZ, keepOuts, KeepOutClearanceMargin))
+                return false;
+            if (sampleFloor == null) return true;
+            return IsWalkableWithMargin(nextX, nextZ, sampleFloor, out floorY);
+        }
+
         private static bool IsWalkableWithMargin(float x, float z, PlanetaryFloorSampler sampleFloor, out float floorY)
         {
             floorY = 0f;
@@ -1713,17 +1972,23 @@ namespace PlanetDiscover.Core.Monsters
             float fy = sampleFloor(x, z, out bool centerOk);
             if (!centerOk || !IsFinite(fy)) return false;
 
-            float[] ox = { EdgeSafetyMarginMeters, -EdgeSafetyMarginMeters, 0f, 0f };
-            float[] oz = { 0f, 0f, EdgeSafetyMarginMeters, -EdgeSafetyMarginMeters };
-            for (int i = 0; i < 4; i++)
+            if (!SampleMarginOffsetOk(x + EdgeSafetyMarginMeters, z, fy, sampleFloor)
+                || !SampleMarginOffsetOk(x - EdgeSafetyMarginMeters, z, fy, sampleFloor)
+                || !SampleMarginOffsetOk(x, z + EdgeSafetyMarginMeters, fy, sampleFloor)
+                || !SampleMarginOffsetOk(x, z - EdgeSafetyMarginMeters, fy, sampleFloor))
             {
-                float oy = sampleFloor(x + ox[i], z + oz[i], out bool ok);
-                if (!ok || !IsFinite(oy) || Math.Abs(oy - fy) > EdgeMaxHeightDelta)
-                    return false;
+                return false;
             }
 
             floorY = fy;
             return true;
+        }
+
+        private static bool SampleMarginOffsetOk(float px, float pz, float centerY, PlanetaryFloorSampler sampleFloor)
+        {
+            if (!IsFinite(px) || !IsFinite(pz)) return false;
+            float oy = sampleFloor(px, pz, out bool ok);
+            return ok && IsFinite(oy) && Math.Abs(oy - centerY) <= EdgeMaxHeightDelta;
         }
 
         private static bool CanRelaxTo(
@@ -1736,34 +2001,58 @@ namespace PlanetDiscover.Core.Monsters
             PlanetaryBoundaryBlocker isGateBlocked,
             out float floorY)
         {
-            floorY = 0f;
-            if (!IsFinite(nextX) || !IsFinite(nextZ)) return false;
-            if (isGateBlocked != null && isGateBlocked(curX, curZ, nextX, nextZ)) return false;
-            if (keepOuts != null
-                && IsInsideKeepOut(nextX, nextZ, keepOuts, KeepOutClearanceMargin)
-                && !IsInsideKeepOut(curX, curZ, keepOuts, KeepOutClearanceMargin))
-                return false;
-            if (sampleFloor == null) return true;
-            return IsWalkableWithMargin(nextX, nextZ, sampleFloor, out floorY);
+            return CanStepTo(curX, curZ, nextX, nextZ, keepOuts, sampleFloor, isGateBlocked, out floorY);
         }
 
         private static void ApplyRelaxedPosition(PlanetaryMotionAgent a, float nx, float nz, float fy)
         {
+            if (a == null || !IsFinite(nx) || !IsFinite(nz) || !IsFinite(fy))
+                return;
+
             a.X = nx;
             a.Z = nz;
-            if (IsFinite(fy))
+            a.FloorY = fy;
+            if (a.LocomotionMode != PlanetaryMonsterLocomotionMode.Grounded)
             {
-                a.FloorY = fy;
-                if (a.LocomotionMode != PlanetaryMonsterLocomotionMode.Grounded)
-                {
-                    float bobAmp = a.LocomotionMode == PlanetaryMonsterLocomotionMode.Floating3D ? 0.28f : 0.18f;
-                    a.Y = a.FloorY + a.HoverHeight + (float)Math.Sin(a.BobPhase) * bobAmp;
-                }
-                else
-                {
-                    a.Y = a.FloorY;
-                }
+                float bobAmp = a.LocomotionMode == PlanetaryMonsterLocomotionMode.Floating3D ? 0.28f : 0.18f;
+                a.Y = a.FloorY + a.HoverHeight + (float)Math.Sin(a.BobPhase) * bobAmp;
             }
+            else
+            {
+                a.Y = a.FloorY;
+            }
+        }
+
+        private static bool ViolatesKeepOutStep(
+            float curX,
+            float curZ,
+            float nextX,
+            float nextZ,
+            IReadOnlyList<PlanetaryKeepOutZone> keepOuts,
+            float margin)
+        {
+            if (keepOuts == null) return false;
+            for (int i = 0; i < keepOuts.Count; i++)
+            {
+                var k = keepOuts[i];
+                if (!IsFinite(k.X) || !IsFinite(k.Z) || !IsFinite(k.Radius)) continue;
+                float r = k.Radius + margin;
+                if (r <= 0f) continue;
+
+                float rSq = r * r;
+                float nextDx = nextX - k.X;
+                float nextDz = nextZ - k.Z;
+                float nextDistSq = nextDx * nextDx + nextDz * nextDz;
+                if (nextDistSq >= rSq) continue;
+
+                float curDx = curX - k.X;
+                float curDz = curZ - k.Z;
+                float curDistSq = curDx * curDx + curDz * curDz;
+                // Bloqueia entrada de fora; se já estiver dentro, permite apenas passos que aumentem a distância (escape)
+                if (curDistSq >= rSq || nextDistSq <= curDistSq + 1e-6f)
+                    return true;
+            }
+            return false;
         }
 
         private static bool IsInsideKeepOut(float x, float z, IReadOnlyList<PlanetaryKeepOutZone> keepOuts, float margin)
@@ -1772,7 +2061,9 @@ namespace PlanetDiscover.Core.Monsters
             for (int i = 0; i < keepOuts.Count; i++)
             {
                 var k = keepOuts[i];
+                if (!IsFinite(k.X) || !IsFinite(k.Z) || !IsFinite(k.Radius)) continue;
                 float r = k.Radius + margin;
+                if (r <= 0f) continue;
                 float dx = x - k.X;
                 float dz = z - k.Z;
                 if (dx * dx + dz * dz < r * r)

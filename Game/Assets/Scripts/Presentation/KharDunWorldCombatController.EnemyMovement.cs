@@ -577,10 +577,11 @@ namespace PlanetDiscover.Presentation
                 float spd = EnemyCrowdSteering.ArrivalSpeed(patrolSpeed, d - 0.1f, EnemyDecel * 0.5f);
                 EnemySeparation(e, out float sx, out float sz);
                 Vector3 desired = Vector3.ClampMagnitude(dir * spd + new Vector3(sx, 0f, sz) * (patrolSpeed * EnemySeparationWeight * 0.45f), patrolSpeed);
+                bool hadPreAvoidIntent = desired.sqrMagnitude > 0.01f;
                 desired = ComputeSmartObstacleAvoidanceVelocity(e, desired, e.WanderTarget, patrolSpeed, dt);
                 Vector3 moved = MoveEnemyWithVelocity(e, desired, dt, true);
                 if ((_lastSlideWasBlocked && moved.sqrMagnitude < desired.sqrMagnitude * dt * dt * 0.06f)
-                    || (moved.sqrMagnitude < 1e-8f && desired.sqrMagnitude > 0.01f && e.Velocity.sqrMagnitude < 1e-6f))
+                    || (moved.sqrMagnitude < 1e-8f && (desired.sqrMagnitude > 0.01f || hadPreAvoidIntent) && e.Velocity.sqrMagnitude < 1e-6f))
                 {
                     // Bloqueado num trecho: inverte o sentido do perímetro e escolhe novo ponto livre rapidamente
                     e.Wandering = false;
@@ -744,18 +745,25 @@ namespace PlanetDiscover.Presentation
 
         private void BrakeEnemy(WorldEnemy e, float dt) => MoveEnemyWithVelocity(e, Vector3.zero, dt, true);
 
+        private static bool IsFiniteMovementFloat(float v) => !float.IsNaN(v) && !float.IsInfinity(v);
+
         /// <summary>
         /// Acelera/desacelera até `desiredVel` e anda só por chão andável (desliza na parede, nunca célula 0/penhasco).
         /// A animação recebe a velocidade REAL. Retorna o deslocamento feito neste frame.
         /// </summary>
         private Vector3 MoveEnemyWithVelocity(WorldEnemy e, Vector3 desiredVel, float dt, bool faceMove)
         {
+            if (e == null || e.T == null) return Vector3.zero;
             if (_moveFrame - e.LastMoveFrame > 1) e.Velocity = Vector3.zero; // ficou parado (telegrafado/knockback): parte do zero
             e.LastMoveFrame = _moveFrame;
             _lastSlideWasBlocked = false;
             _lastSlideOverlapEscaped = false;
             e.LastSlideWasBlocked = false;
-            if (dt <= 0f) { DriveEnemyAnim(e, e.Velocity, dt, faceMove); return Vector3.zero; }
+            if (!IsFiniteMovementFloat(e.Velocity.x) || !IsFiniteMovementFloat(e.Velocity.z))
+                e.Velocity = Vector3.zero;
+            if (!IsFiniteMovementFloat(desiredVel.x) || !IsFiniteMovementFloat(desiredVel.z))
+                desiredVel = Vector3.zero;
+            if (!IsFiniteMovementFloat(dt) || dt <= 0f) { DriveEnemyAnim(e, e.Velocity, 0f, faceMove); return Vector3.zero; }
 
             Vector3 steerVel = desiredVel;
             bool isSidewaysCrab = e.Crab != null && !e.Crab.WalkForward;
@@ -777,12 +785,44 @@ namespace PlanetDiscover.Presentation
             float vx = e.Velocity.x, vz = e.Velocity.z;
             EnemyCrowdSteering.Accelerate(ref vx, ref vz, steerVel.x, steerVel.z, EnemyAccel, EnemyDecel, dt);
             Vector3 p = e.T.position;
+            if (!IsFiniteMovementFloat(p.x) || !IsFiniteMovementFloat(p.z))
+            {
+                e.Velocity = Vector3.zero;
+                DriveEnemyAnim(e, e.Velocity, dt, faceMove);
+                return Vector3.zero;
+            }
             float dx = vx * dt, dz = vz * dt;
             var nav = Nav;
             float nx = p.x, nz = p.z;
             if (dx * dx + dz * dz < 1e-10f)
             {
-                // Passo minúsculo (hit-stop / dt pequeno): não anda, mas não perde a velocidade
+                // Passo minúsculo (hit-stop / dt pequeno): não anda, mas não perde a velocidade.
+                // Se estiver preso/sobreposto a um prop sólido, ainda tenta escape não-alocante.
+                if (dt > 1e-4f)
+                {
+                    if (TryEscapeOverlapWhenStationary(e, p.x, p.z, dt, out float ex, out float ez))
+                    {
+                        Vector3 escMoved = new Vector3(ex - p.x, 0f, ez - p.z);
+                        if (escMoved.sqrMagnitude > 1e-10f)
+                        {
+                            SetEnemyGroundPos(e, ex, ez, dt);
+                            e.Velocity = new Vector3(vx, 0f, vz);
+                            DriveEnemyAnim(e, e.Velocity, dt, faceMove);
+                            return escMoved;
+                        }
+                    }
+                    else if (nav != null && nav.WorldToCell(p.x, p.z, out int sgx, out int sgz))
+                    {
+                        float sGridY = nav.CellWorldY(sgx, sgz);
+                        float footOff = IsFiniteMovementFloat(e.FootOffsetY) ? e.FootOffsetY : 0f;
+                        if (IsFiniteMovementFloat(sGridY)
+                            && IsFiniteMovementFloat(p.y)
+                            && p.y > sGridY + footOff + CharacterCollisionSweep.DefaultMaxStepUpMeters + 0.05f)
+                        {
+                            SetEnemyGroundPos(e, p.x, p.z, dt);
+                        }
+                    }
+                }
                 e.Velocity = new Vector3(vx, 0f, vz);
                 DriveEnemyAnim(e, e.Velocity, dt, faceMove);
                 return Vector3.zero;
@@ -824,11 +864,66 @@ namespace PlanetDiscover.Presentation
         }
 
 
+        private void GetEnemyPropCollisionDimensions(WorldEnemy e, out float bodyR, out float bodyH)
+        {
+            float safeR = GetSafeBodyRadius(e);
+            bodyR = Mathf.Clamp(
+                IsFiniteMovementFloat(safeR) && safeR > 0.05f ? safeR : CharacterCollisionSweep.DefaultRadius,
+                CharacterCollisionSweep.DefaultRadius, 2.2f);
+            bool isBrood = KharDunCrabRules.IsCrystalBeetleBroodSocketOrSpecies(e.SpeciesId)
+                || KharDunCrabRules.IsCrystalBeetleBroodSocketOrSpecies(e.SocketName);
+            float fallbackH = isBrood ? 0.85f : CharacterCollisionSweep.DefaultHeight;
+            float rawH = IsFiniteMovementFloat(e.Height) && e.Height > 0.2f
+                ? e.Height
+                : (isBrood ? fallbackH : GetSafeBodyHeight(e));
+            bodyH = Mathf.Clamp(IsFiniteMovementFloat(rawH) ? rawH : fallbackH, 0.8f, 5.5f);
+        }
+
+        private float ResolveEnemyFeetGroundY(WorldEnemy e, float x, float z)
+        {
+            float sampled = SampleEnemyGroundY(e, x, z);
+            if (IsFiniteMovementFloat(sampled))
+                return sampled;
+            if (e != null && IsFiniteMovementFloat(e.GroundY))
+                return e.GroundY;
+            return 0f;
+        }
+
+        private bool TryEscapeOverlapWhenStationary(WorldEnemy e, float fromX, float fromZ, float dt, out float escX, out float escZ)
+        {
+            escX = fromX;
+            escZ = fromZ;
+            if (e == null || e.T == null || !IsFiniteMovementFloat(fromX) || !IsFiniteMovementFloat(fromZ))
+                return false;
+
+            GetEnemyPropCollisionDimensions(e, out float bodyR, out float bodyH);
+            float maxStepUp = CharacterCollisionSweep.DefaultMaxStepUpMeters;
+            Transform hero = _scene != null ? _scene.HeroTransform : null;
+            Transform partner = _scene != null ? _scene.PartnerTransform : null;
+            Transform extraAlly = _scene != null ? _scene.ExtraAllyTransform : null;
+            float escapeGy = ResolveEnemyFeetGroundY(e, fromX, fromZ);
+            if (!CharacterCollisionSweep.IsBlockedAt(
+                    new Vector3(fromX, escapeGy, fromZ), escapeGy, bodyR, bodyH, maxStepUp, e.T, hero, partner, extraAlly))
+                return false;
+
+            _lastSlideWasBlocked = true;
+            e.LastSlideWasBlocked = true;
+            float effDt = IsFiniteMovementFloat(dt) && dt >= 0f ? dt : Time.deltaTime;
+            float dtStep = effDt > 1e-4f ? Mathf.Clamp(effDt * 4.5f, 0.04f, 0.25f) : 0.08f;
+            if (TryApplyPropOverlapEscape(e, fromX, fromZ, escapeGy, bodyR, bodyH, maxStepUp,
+                    hero, partner, extraAlly, dtStep, out escX, out escZ))
+            {
+                _lastSlideOverlapEscaped = true;
+                return true;
+            }
+            return false;
+        }
+
         /// <summary>
         /// Desliza no eixo ou em tangentes rotacionadas (±35°, ±70°) se o passo no grid cair dentro de um prop solido,
         /// usando o tamanho real do corpo do monstro e a altura do chao amostrada no candidato XZ. Quando o monstro ja
         /// estiver sobreposto a um prop/coluna e todos os slides falharem, aplica escape curto via
-        /// <see cref="CharacterCollisionSweep.TryGetOverlapEscapeDirectionXZ"/> validado por <c>nav.CanMoveWorld</c>.
+        /// <see cref="CharacterCollisionSweep.TryGetOverlapEscapeDirectionXZ"/> (com fallback tangencial ±35°/±70°).
         /// </summary>
         private void ApplyPropCollisionSlide(WorldEnemy e, float fromX, float fromZ, ref float nx, ref float nz, float dt = -1f)
         {
@@ -836,47 +931,34 @@ namespace PlanetDiscover.Presentation
             _lastSlideOverlapEscaped = false;
             if (e == null) return;
             e.LastSlideWasBlocked = false;
+            if (!IsFiniteMovementFloat(fromX) || !IsFiniteMovementFloat(fromZ))
+                return;
+            if (!IsFiniteMovementFloat(nx) || !IsFiniteMovementFloat(nz))
+            {
+                nx = fromX;
+                nz = fromZ;
+            }
 
-            float effDt = dt >= 0f ? dt : Time.deltaTime;
-            float safeR = GetSafeBodyRadius(e);
-            float bodyR = Mathf.Clamp(
-                safeR > 0.05f ? safeR : CharacterCollisionSweep.DefaultRadius,
-                CharacterCollisionSweep.DefaultRadius, 2.2f);
-            bool isBrood = KharDunCrabRules.IsCrystalBeetleBroodSocketOrSpecies(e.SpeciesId)
-                || KharDunCrabRules.IsCrystalBeetleBroodSocketOrSpecies(e.SocketName);
-            float fallbackH = isBrood ? 0.85f : CharacterCollisionSweep.DefaultHeight;
-            float rawH = e.Height > 0.2f ? e.Height : (isBrood ? fallbackH : GetSafeBodyHeight(e));
-            float bodyH = Mathf.Clamp(rawH, 0.8f, 5.5f);
-            float maxStepUp = CharacterCollisionSweep.DefaultMaxStepUpMeters;
-            Transform hero = _scene != null ? _scene.HeroTransform : null;
-            Transform partner = _scene != null ? _scene.PartnerTransform : null;
-            Transform extraAlly = _scene != null ? _scene.ExtraAllyTransform : null;
-
+            float effDt = IsFiniteMovementFloat(dt) && dt >= 0f ? dt : Time.deltaTime;
             float ddx = nx - fromX;
             float ddz = nz - fromZ;
             bool hasX = Mathf.Abs(ddx) >= 1e-6f;
             bool hasZ = Mathf.Abs(ddz) >= 1e-6f;
             if (!hasX && !hasZ)
             {
-                float dtStep = effDt > 1e-4f ? Mathf.Clamp(effDt * 4.5f, 0.04f, 0.25f) : 0.08f;
-                float escapeGy = Mathf.Max(e.GroundY, SampleEnemyGroundY(e, fromX, fromZ));
-                if (TryApplyPropOverlapEscape(e, fromX, fromZ, escapeGy, bodyR, bodyH, maxStepUp,
-                        hero, partner, extraAlly, dtStep, out float ex, out float ez))
+                if (TryEscapeOverlapWhenStationary(e, fromX, fromZ, effDt, out float ex, out float ez))
                 {
                     nx = ex;
                     nz = ez;
-                    _lastSlideOverlapEscaped = true;
-                    _lastSlideWasBlocked = true;
-                    e.LastSlideWasBlocked = true;
-                }
-                else if (CharacterCollisionSweep.IsBlockedAt(
-                    new Vector3(fromX, escapeGy, fromZ), escapeGy, bodyR, bodyH, maxStepUp, e.T, hero, partner, extraAlly))
-                {
-                    _lastSlideWasBlocked = true;
-                    e.LastSlideWasBlocked = true;
                 }
                 return;
             }
+
+            GetEnemyPropCollisionDimensions(e, out float bodyR, out float bodyH);
+            float maxStepUp = CharacterCollisionSweep.DefaultMaxStepUpMeters;
+            Transform hero = _scene != null ? _scene.HeroTransform : null;
+            Transform partner = _scene != null ? _scene.PartnerTransform : null;
+            Transform extraAlly = _scene != null ? _scene.ExtraAllyTransform : null;
 
             float gy = ResolveEnemySweepGroundY(e, fromX, fromZ, nx, nz);
             if (!CharacterCollisionSweep.IsMoveBlockedBySolid(
@@ -888,12 +970,17 @@ namespace PlanetDiscover.Presentation
             e.LastSlideWasBlocked = true;
 
             var nav = Nav;
-            bool startWalkable = nav == null || (nav.WorldToCell(fromX, fromZ, out int fgx, out int fgz) && nav.IsWalkable(fgx, fgz));
+            int fgx = 0, fgz = 0;
+            bool startInGrid = nav != null && nav.WorldToCell(fromX, fromZ, out fgx, out fgz);
+            bool startWalkable = nav == null || (startInGrid && nav.IsWalkable(fgx, fgz));
+            bool startTerrainWalkable = nav != null && startInGrid && nav.IsTerrainWalkable(fgx, fgz);
             bool CanStepGridCand(float cx, float cz)
             {
                 if (nav == null) return true;
                 if (startWalkable) return nav.CanMoveWorld(fromX, fromZ, cx, cz);
-                return nav.WorldToCell(cx, cz, out int cgx, out int cgy) && nav.IsWalkable(cgx, cgy);
+                if (!nav.WorldToCell(cx, cz, out int cgx, out int cgz)) return false;
+                return nav.IsWalkable(cgx, cgz)
+                    || (startTerrainWalkable && nav.CanMoveWorld(fromX, fromZ, cx, cz, true));
             }
 
             bool preferX = Mathf.Abs(ddx) >= Mathf.Abs(ddz);
@@ -959,7 +1046,7 @@ namespace PlanetDiscover.Presentation
             float preferredStep = stepLen > 0.01f
                 ? Mathf.Clamp(stepLen, 0.04f, 0.25f)
                 : (effDt > 1e-4f ? Mathf.Clamp(effDt * 4.5f, 0.04f, 0.25f) : 0.08f);
-            float curEscapeGy = Mathf.Max(e.GroundY, SampleEnemyGroundY(e, fromX, fromZ));
+            float curEscapeGy = ResolveEnemyFeetGroundY(e, fromX, fromZ);
             if (TryApplyPropOverlapEscape(e, fromX, fromZ, curEscapeGy, bodyR, bodyH, maxStepUp,
                     hero, partner, extraAlly, preferredStep, out float escX, out float escZ))
             {
@@ -981,19 +1068,37 @@ namespace PlanetDiscover.Presentation
         {
             escX = fromX;
             escZ = fromZ;
+            if (e == null || !IsFiniteMovementFloat(fromX) || !IsFiniteMovementFloat(fromZ) || !IsFiniteMovementFloat(groundY))
+                return false;
             Vector3 cur = new Vector3(fromX, groundY, fromZ);
             if (!CharacterCollisionSweep.TryGetOverlapEscapeDirectionXZ(
                     cur, groundY, out Vector3 escDir, bodyR, bodyH, maxStepUp, e.T, hero, partner, extraAlly))
                 return false;
+            if (!IsFiniteMovementFloat(escDir.x) || !IsFiniteMovementFloat(escDir.z))
+                return false;
 
-            float primary = Mathf.Clamp(preferredStep, 0.04f, 0.25f);
+            float primary = Mathf.Clamp(IsFiniteMovementFloat(preferredStep) ? preferredStep : 0.08f, 0.04f, 0.25f);
             if (TryAcceptOverlapEscapeStep(e, fromX, fromZ, escDir, primary, bodyR, bodyH, maxStepUp,
                     hero, partner, extraAlly, out escX, out escZ))
                 return true;
-            if (primary > 0.10f)
+            if (primary > 0.10f && TryAcceptOverlapEscapeStep(e, fromX, fromZ, escDir, 0.08f, bodyR, bodyH, maxStepUp,
+                    hero, partner, extraAlly, out escX, out escZ))
+                return true;
+
+            int side = e.ProgressState.DetourSide < 0 ? -1 : 1;
+            float tangentStep = Mathf.Min(primary, 0.16f);
+            for (int i = 0; i < PropSlideTangentAnglesDeg.Length; i++)
             {
-                return TryAcceptOverlapEscapeStep(e, fromX, fromZ, escDir, 0.08f, bodyR, bodyH, maxStepUp,
-                    hero, partner, extraAlly, out escX, out escZ);
+                float rad = (PropSlideTangentAnglesDeg[i] * side) * Mathf.Deg2Rad;
+                float cosA = Mathf.Cos(rad);
+                float sinA = Mathf.Sin(rad);
+                Vector3 rotDir = new Vector3(escDir.x * cosA - escDir.z * sinA, 0f, escDir.x * sinA + escDir.z * cosA);
+                if (TryAcceptOverlapEscapeStep(e, fromX, fromZ, rotDir, tangentStep, bodyR, bodyH, maxStepUp,
+                        hero, partner, extraAlly, out escX, out escZ))
+                    return true;
+                if (tangentStep > 0.10f && TryAcceptOverlapEscapeStep(e, fromX, fromZ, rotDir, 0.08f, bodyR, bodyH, maxStepUp,
+                        hero, partner, extraAlly, out escX, out escZ))
+                    return true;
             }
             return false;
         }
@@ -1008,9 +1113,31 @@ namespace PlanetDiscover.Presentation
             escZ = fromZ;
             float candX = fromX + escDir.x * stepDist;
             float candZ = fromZ + escDir.z * stepDist;
-            var nav = Nav;
-            if (nav != null && !nav.CanMoveWorld(fromX, fromZ, candX, candZ))
+            if (!IsFiniteMovementFloat(candX) || !IsFiniteMovementFloat(candZ))
                 return false;
+
+            var nav = Nav;
+            if (nav != null)
+            {
+                int fgx = 0, fgz = 0;
+                bool startInGrid = nav.WorldToCell(fromX, fromZ, out fgx, out fgz);
+                bool startWalkable = startInGrid && nav.IsWalkable(fgx, fgz);
+                if (startWalkable)
+                {
+                    if (!nav.CanMoveWorld(fromX, fromZ, candX, candZ))
+                        return false;
+                }
+                else
+                {
+                    if (!nav.WorldToCell(candX, candZ, out int cgx, out int cgz))
+                        return false;
+                    bool startTerrainWalkable = startInGrid && nav.IsTerrainWalkable(fgx, fgz);
+                    bool gridOk = nav.IsWalkable(cgx, cgz)
+                        || (startTerrainWalkable && nav.CanMoveWorld(fromX, fromZ, candX, candZ, true));
+                    if (!gridOk)
+                        return false;
+                }
+            }
 
             float candGroundY = ResolveEnemySweepGroundY(e, fromX, fromZ, candX, candZ);
             if (CharacterCollisionSweep.IsMoveBlockedBySolid(
@@ -1027,22 +1154,43 @@ namespace PlanetDiscover.Presentation
         private float SampleEnemyGroundY(WorldEnemy e, float x, float z)
         {
             var nav = Nav;
-            float fallback = e != null ? e.GroundY : 0f;
-            float gridY = nav != null && nav.WorldToCell(x, z, out int gx, out int gz) ? nav.CellWorldY(gx, gz) : fallback;
+            float rawGroundY = e != null ? e.GroundY : 0f;
+            bool hasRawGroundY = IsFiniteMovementFloat(rawGroundY);
+            float safeFallback = hasRawGroundY ? rawGroundY : 0f;
+            if (!IsFiniteMovementFloat(x) || !IsFiniteMovementFloat(z))
+                return safeFallback;
+
+            bool onGrid = nav != null && nav.WorldToCell(x, z, out int gx, out int gz);
+            float gridY = onGrid ? nav.CellWorldY(gx, gz) : safeFallback;
+            if (!IsFiniteMovementFloat(gridY))
+                gridY = safeFallback;
+            float fallback = hasRawGroundY ? rawGroundY : gridY;
+            float probeY = Mathf.Max(gridY, fallback);
             Transform hero = _scene != null ? _scene.HeroTransform : null;
-            return HeroRuntimeSpawnAndLocomotion.SampleGroundY(
-                new Vector3(x, Mathf.Max(gridY, fallback), z),
+            float sampled = HeroRuntimeSpawnAndLocomotion.SampleGroundY(
+                new Vector3(x, probeY, z),
                 gridY, e != null ? e.T : null, hero, CharacterCollisionSweep.DefaultMaxStepUpMeters, fallback);
+            return IsFiniteMovementFloat(sampled) ? sampled : gridY;
         }
 
         private float ResolveSlotSampleGroundY(WorldEnemy e, float refY, float x, float z)
         {
             var nav = Nav;
-            float gridY = nav != null && nav.WorldToCell(x, z, out int gx, out int gz) ? nav.CellWorldY(gx, gz) : refY;
+            float safeRef = IsFiniteMovementFloat(refY)
+                ? refY
+                : (e != null && IsFiniteMovementFloat(e.GroundY) ? e.GroundY : 0f);
+            if (!IsFiniteMovementFloat(x) || !IsFiniteMovementFloat(z))
+                return safeRef;
+
+            bool onGrid = nav != null && nav.WorldToCell(x, z, out int gx, out int gz);
+            float gridY = onGrid ? nav.CellWorldY(gx, gz) : safeRef;
+            if (!IsFiniteMovementFloat(gridY))
+                gridY = safeRef;
             Transform hero = _scene != null ? _scene.HeroTransform : null;
-            return HeroRuntimeSpawnAndLocomotion.SampleGroundY(
-                new Vector3(x, Mathf.Max(gridY, refY), z),
+            float sampled = HeroRuntimeSpawnAndLocomotion.SampleGroundY(
+                new Vector3(x, Mathf.Max(gridY, safeRef), z),
                 gridY, e != null ? e.T : null, hero, CharacterCollisionSweep.DefaultMaxStepUpMeters, gridY);
+            return IsFiniteMovementFloat(sampled) ? sampled : gridY;
         }
 
         private Vector3 ResolveTargetFeetPos(WorldEnemy e, Vector3 pos, Transform targetTf)
@@ -1062,45 +1210,115 @@ namespace PlanetDiscover.Presentation
         private float ResolveEnemySweepGroundY(WorldEnemy e, float fromX, float fromZ, float candX, float candZ)
         {
             float candY = SampleEnemyGroundY(e, candX, candZ);
-            float curY = e.GroundY;
-            bool hasCur = !float.IsNaN(curY) && !float.IsInfinity(curY);
-            bool hasCand = !float.IsNaN(candY) && !float.IsInfinity(candY);
+            float curY = e != null ? e.GroundY : float.NaN;
+            bool hasCur = IsFiniteMovementFloat(curY);
+            bool hasCand = IsFiniteMovementFloat(candY);
             if (!hasCand) return hasCur ? curY : 0f;
             if (!hasCur) return candY;
 
+            float maxStep = CharacterCollisionSweep.DefaultMaxStepUpMeters;
             var nav = Nav;
             if (nav != null
+                && IsFiniteMovementFloat(fromX) && IsFiniteMovementFloat(fromZ)
+                && IsFiniteMovementFloat(candX) && IsFiniteMovementFloat(candZ)
                 && nav.WorldToCell(fromX, fromZ, out int fgx, out int fgz)
                 && nav.WorldToCell(candX, candZ, out int cgx, out int cgz))
             {
                 float fromGridY = nav.CellWorldY(fgx, fgz);
                 float toGridY = nav.CellWorldY(cgx, cgz);
-                if (toGridY < fromGridY - 0.02f)
+                if (IsFiniteMovementFloat(fromGridY) && IsFiniteMovementFloat(toGridY))
                 {
-                    float drop = fromGridY - toGridY;
-                    if (drop <= CharacterCollisionSweep.DefaultMaxStepUpMeters + 0.05f)
-                        return Mathf.Max(candY, curY - drop);
+                    bool curElevatedAboveGrid = curY > fromGridY + maxStep + 0.05f;
+                    bool candElevatedAboveGrid = candY > toGridY + maxStep + 0.05f;
+
+                    // Descida real ou recuperação para baixo a partir de altura elevada:
+                    // acompanha candY diretamente em vez de travar em Mathf.Max(curY, candY).
+                    if (candY < curY - 0.02f)
+                    {
+                        if (!curElevatedAboveGrid && toGridY < fromGridY - 0.02f)
+                        {
+                            float drop = fromGridY - toGridY;
+                            if (drop <= maxStep + 0.05f)
+                                return Mathf.Max(candY, curY - drop);
+                        }
+                        return candY;
+                    }
+
+                    // Já estava elevado acima de fromGridY + maxStep (ex.: topo de prop):
+                    // nunca ratcheta mais para cima.
+                    if (curElevatedAboveGrid)
+                    {
+                        if (candElevatedAboveGrid && candY > curY + 0.02f)
+                            return Mathf.Min(toGridY, curY);
+                        return Mathf.Min(candY, curY);
+                    }
+
+                    // Subida acima de um degrau real ou acima de toGridY + maxStep vindo do piso plano:
+                    // mantém a varredura em curY para que o obstáculo bloqueie em vez de levantar a cápsula.
+                    if (candY > curY + maxStep + 0.02f)
+                        return curY;
+                    if (candElevatedAboveGrid && curY <= fromGridY + 0.05f)
+                        return curY;
+
+                    return Mathf.Min(candY, curY + maxStep);
                 }
             }
-            return Mathf.Max(curY, candY);
+
+            if (candY < curY - 0.02f)
+                return candY;
+            if (candY > curY + maxStep + 0.02f)
+                return curY;
+            return Mathf.Min(candY, curY + maxStep);
         }
 
         private const float GroundSmoothRate = 18f, GroundSmoothMaxStep = 0.45f;
 
         private void SetEnemyGroundPos(WorldEnemy e, float nx, float nz, float dt = -1f)
         {
+            if (e == null || e.T == null || !IsFiniteMovementFloat(nx) || !IsFiniteMovementFloat(nz))
+                return;
+
+            var nav = Nav;
+            bool onGrid = nav != null && nav.WorldToCell(nx, nz, out int gx, out int gz);
+            float gridY = onGrid ? nav.CellWorldY(gx, gz) : float.NaN;
+            bool hasGridY = onGrid && IsFiniteMovementFloat(gridY);
+
             float groundY = SampleEnemyGroundY(e, nx, nz);
+            if (!IsFiniteMovementFloat(groundY))
+            {
+                if (hasGridY) groundY = gridY;
+                else if (IsFiniteMovementFloat(e.GroundY)) groundY = e.GroundY;
+                else if (IsFiniteMovementFloat(e.T.position.y)) groundY = e.T.position.y;
+                else groundY = 0f;
+            }
             e.GroundY = groundY;
-            float y = groundY + e.FootOffsetY;
+
+            float footOffset = IsFiniteMovementFloat(e.FootOffsetY) ? e.FootOffsetY : 0f;
+            float targetY = groundY + footOffset;
+            float y = targetY;
             // Sem "degrau seco" andando (t410u): pequenas variações do terreno são suavizadas (~55 ms);
             // nunca acima do chão por mais que um frame de descida, e quedas/subidas grandes continuam imediatas.
             if (Application.isPlaying)
             {
-                float effDt = dt >= 0f ? dt : Time.deltaTime;
-                float cur = e.T.position.y, d = y - cur;
-                if (Mathf.Abs(d) > 0.01f && Mathf.Abs(d) < GroundSmoothMaxStep)
-                    y = cur + d * (1f - Mathf.Exp(-GroundSmoothRate * effDt));
-                if (y > groundY + e.FootOffsetY + 0.04f) y = groundY + e.FootOffsetY + 0.04f; // nunca flutua
+                float effDt = IsFiniteMovementFloat(dt) && dt >= 0f ? dt : Time.deltaTime;
+                float cur = e.T.position.y;
+                if (IsFiniteMovementFloat(cur))
+                {
+                    bool strandedAboveGrid = hasGridY
+                        && cur > gridY + footOffset + CharacterCollisionSweep.DefaultMaxStepUpMeters + 0.05f
+                        && targetY < cur - 0.02f;
+                    float d = targetY - cur;
+                    if (strandedAboveGrid)
+                    {
+                        // Preso acima do gridY + maxStep (ex.: topo de prop): volta direto ao piso caminhável real.
+                        y = targetY;
+                    }
+                    else if (Mathf.Abs(d) > 0.01f && Mathf.Abs(d) < GroundSmoothMaxStep)
+                    {
+                        y = cur + d * (1f - Mathf.Exp(-GroundSmoothRate * effDt));
+                    }
+                }
+                if (y > targetY + 0.04f) y = targetY + 0.04f; // nunca flutua
             }
             e.T.position = new Vector3(nx, y, nz);
             SyncSteerAgent(e);
@@ -1229,17 +1447,21 @@ namespace PlanetDiscover.Presentation
             EnemySeparation(e, out float sx, out float sz);
             Vector3 desired = to / len * spd + new Vector3(sx, 0f, sz) * (speed * EnemySeparationWeight);
             desired = Vector3.ClampMagnitude(desired, speed);
+            float preAvoidSpeed = desired.magnitude;
             desired = ComputeSmartObstacleAvoidanceVelocity(e, desired, goal, speed, dt);
             Vector3 moved = MoveEnemyWithVelocity(e, desired, dt, true);
 
             float desiredSpeed = new Vector2(desired.x, desired.z).magnitude;
+            bool avoidanceBlocked = preAvoidSpeed > 0.35f && desiredSpeed <= 0.01f;
             float intendedDist = desiredSpeed * dt;
             float movedAlongDesired = desiredSpeed > 0.01f
                 ? (moved.x * desired.x + moved.z * desired.z) / desiredSpeed
                 : 0f;
             bool blockedByPhysics = _lastSlideWasBlocked
+                || avoidanceBlocked
                 || (desiredSpeed > 0.35f && intendedDist > 1e-4f && movedAlongDesired < intendedDist * 0.25f);
-            TryProcessStuckProgressAndRecover(e, goal, desiredSpeed, blockedByPhysics, dt);
+            float progressSpeed = avoidanceBlocked ? preAvoidSpeed : desiredSpeed;
+            TryProcessStuckProgressAndRecover(e, goal, progressSpeed, blockedByPhysics, dt);
             return false;
         }
 

@@ -12,9 +12,74 @@ namespace PlanetDiscover.Presentation
     /// </summary>
     public sealed partial class KharDunSceneRuntimeController
     {
+        private const float SolidBodyYBandMeters = 2.2f;
+        private const float ArmoredActorBodyHeight = 2.00f;
+        private const float MaxActorBodyHeight = 4.50f;
+        private const float DescentBaseClampSlackMeters = 0.08f;
+
         private readonly List<Transform> _worldNpcActors = new List<Transform>(16);
         private readonly List<SolidBodyCircle> _bodyConflictScratch = new List<SolidBodyCircle>(32);
         private readonly List<WorldBodyHandle> _bodyHandleScratch = new List<WorldBodyHandle>(32);
+
+        private static bool IsFiniteFloat(float v) => !float.IsNaN(v) && !float.IsInfinity(v);
+
+        private static bool IsWithinSolidBodyYBand(float bodyY, float refY, bool hasRefY)
+        {
+            if (!hasRefY) return true;
+            if (!IsFiniteFloat(bodyY)) return false;
+            return Mathf.Abs(bodyY - refY) <= SolidBodyYBandMeters;
+        }
+
+        private float ResolveActorFootAndJumpOffset(Transform actor)
+        {
+            if (actor == null) return 0f;
+            if (actor == _heroActor) return _heroFootOffsetY + _heroJumpOffsetY;
+            if (actor == _extraAllyActor) return _extraAllyFootOffsetY;
+            if (actor == _partnerActor) return _partnerFootOffsetY;
+            return 0f;
+        }
+
+        private static float ResolveActorBodyHeight(Transform actor, float radius)
+        {
+            if (actor == null) return CharacterCollisionSweep.DefaultHeight;
+            if (radius > CharacterBodyConflictRules.ArmoredCompanionBodyRadius + 0.05f)
+                return Mathf.Clamp(radius * 3.2f, ArmoredActorBodyHeight, MaxActorBodyHeight);
+            if (radius >= CharacterBodyConflictRules.ArmoredCompanionBodyRadius - 0.005f)
+                return Mathf.Max(CharacterCollisionSweep.DefaultHeight, ArmoredActorBodyHeight);
+            return CharacterCollisionSweep.DefaultHeight;
+        }
+
+        /// <summary>
+        /// Resolve o Y base da cápsula para varreduras de conflito/passo usando <see cref="HeroRuntimeSpawnAndLocomotion.SampleGroundY"/>
+        /// (que rejeita topos de props sólidos): acompanha descidas reais mesmo maiores que 0,65 m e impede a cápsula
+        /// de permanecer artificialmente elevada sobre obstáculos baixos.
+        /// </summary>
+        private float ResolveBodyConflictSweepGroundY(
+            Vector3 toPos,
+            float toGridY,
+            float currentFeetY,
+            Transform movingActor,
+            out float toGroundY)
+        {
+            bool hasCurrent = IsFiniteFloat(currentFeetY);
+            bool hasToGrid = IsFiniteFloat(toGridY);
+            float fallbackGridY = hasToGrid ? toGridY : (hasCurrent ? currentFeetY : 0f);
+
+            Transform ignoreOther = movingActor == _heroActor ? _partnerActor : _heroActor;
+            float sampledToY = HeroRuntimeSpawnAndLocomotion.SampleGroundY(
+                new Vector3(toPos.x, fallbackGridY, toPos.z),
+                fallbackGridY,
+                movingActor,
+                ignoreOther,
+                ExplorationMaxStepUpMeters,
+                hasCurrent ? currentFeetY : fallbackGridY);
+            toGroundY = IsFiniteFloat(sampledToY) ? sampledToY : fallbackGridY;
+
+            if (!hasCurrent)
+                return toGroundY;
+
+            return Mathf.Min(currentFeetY, toGroundY);
+        }
 
         private void RegisterWorldNpcActor(Transform actor)
         {
@@ -61,47 +126,69 @@ namespace PlanetDiscover.Presentation
         {
             dst.Clear();
 
+            bool hasRefY = IsFiniteFloat(nearPos.y);
+            float refY = nearPos.y;
+            if (!hasRefY && movingActor != null && IsFiniteFloat(movingActor.position.y))
+            {
+                refY = movingActor.position.y;
+                hasRefY = true;
+            }
+
             if (_heroActor != null && _heroActor != movingActor && IsActorAliveForBodyConflict(_heroActor))
             {
                 Vector3 hp = _heroActor.position;
-                dst.Add(new SolidBodyCircle(hp.x, hp.z, CharacterBodyConflictRules.HeroBodyRadius, movable: true, weight: 1.35f));
+                if (IsWithinSolidBodyYBand(hp.y, refY, hasRefY))
+                    dst.Add(new SolidBodyCircle(hp.x, hp.z, CharacterBodyConflictRules.HeroBodyRadius, movable: true, weight: 1.35f));
             }
             if (_partnerActor != null && _partnerActor != movingActor && IsActorAliveForBodyConflict(_partnerActor))
             {
                 Vector3 pp = _partnerActor.position;
-                dst.Add(new SolidBodyCircle(pp.x, pp.z, WorldCharacterBodyConflictResolver.ResolveCompanionRadius(_partnerActor), movable: true, weight: 1.0f));
+                if (IsWithinSolidBodyYBand(pp.y, refY, hasRefY))
+                    dst.Add(new SolidBodyCircle(pp.x, pp.z, WorldCharacterBodyConflictResolver.ResolveCompanionRadius(_partnerActor), movable: true, weight: 1.0f));
             }
             if (_extraAllyActor != null && _extraAllyActor != movingActor && IsActorAliveForBodyConflict(_extraAllyActor))
             {
                 Vector3 ep = _extraAllyActor.position;
-                dst.Add(new SolidBodyCircle(ep.x, ep.z, WorldCharacterBodyConflictResolver.ResolveCompanionRadius(_extraAllyActor), movable: true, weight: 1.0f));
+                if (IsWithinSolidBodyYBand(ep.y, refY, hasRefY))
+                    dst.Add(new SolidBodyCircle(ep.x, ep.z, WorldCharacterBodyConflictResolver.ResolveCompanionRadius(_extraAllyActor), movable: true, weight: 1.0f));
             }
 
-            AppendWorldNpcSolidBodies(movingActor, dst);
+            AppendWorldNpcSolidBodies(movingActor, dst, refY, hasRefY);
 
             if (includeEnemies && _worldCombat != null)
-                _worldCombat.AppendLivingEnemyBodies(dst, nearPos, maxDistMeters: 12f);
+            {
+                Vector3 enemyNearPos = hasRefY ? new Vector3(nearPos.x, refY, nearPos.z) : nearPos;
+                _worldCombat.AppendLivingEnemyBodies(dst, enemyNearPos, maxDistMeters: 12f);
+            }
         }
 
         private void AppendWorldNpcSolidBodies(Transform excludeActor, List<SolidBodyCircle> dst)
+        {
+            AppendWorldNpcSolidBodies(excludeActor, dst, float.NaN, hasRefY: false);
+        }
+
+        private void AppendWorldNpcSolidBodies(Transform excludeActor, List<SolidBodyCircle> dst, float refY, bool hasRefY)
         {
             Transform medMentor = _meditationHill != null ? _meditationHill.Mentor : null;
             if (IsDistinctActiveNpc(medMentor, excludeActor))
             {
                 Vector3 mp = medMentor.position;
-                dst.Add(new SolidBodyCircle(mp.x, mp.z, CharacterBodyConflictRules.ArmoredCompanionBodyRadius, movable: false, weight: 0f));
+                if (IsWithinSolidBodyYBand(mp.y, refY, hasRefY))
+                    dst.Add(new SolidBodyCircle(mp.x, mp.z, CharacterBodyConflictRules.ArmoredCompanionBodyRadius, movable: false, weight: 0f));
             }
             if (IsDistinctActiveNpc(_cenarioAReturnDwarfActor, excludeActor) && _cenarioAReturnDwarfActor != medMentor)
             {
                 Vector3 dp = _cenarioAReturnDwarfActor.position;
-                dst.Add(new SolidBodyCircle(dp.x, dp.z, CharacterBodyConflictRules.NpcBodyRadius, movable: false, weight: 0f));
+                if (IsWithinSolidBodyYBand(dp.y, refY, hasRefY))
+                    dst.Add(new SolidBodyCircle(dp.x, dp.z, CharacterBodyConflictRules.NpcBodyRadius, movable: false, weight: 0f));
             }
             for (int i = 0; i < _worldNpcActors.Count; i++)
             {
                 var npc = _worldNpcActors[i];
                 if (!IsDistinctActiveNpc(npc, excludeActor) || npc == medMentor || npc == _cenarioAReturnDwarfActor) continue;
                 Vector3 np = npc.position;
-                dst.Add(new SolidBodyCircle(np.x, np.z, CharacterBodyConflictRules.NpcBodyRadius, movable: false, weight: 0f));
+                if (IsWithinSolidBodyYBand(np.y, refY, hasRefY))
+                    dst.Add(new SolidBodyCircle(np.x, np.z, CharacterBodyConflictRules.NpcBodyRadius, movable: false, weight: 0f));
             }
         }
 
@@ -159,12 +246,41 @@ namespace PlanetDiscover.Presentation
         {
             if (!IsWorldPointWalkable(to, out groundY)) return false;
             if (!CanMoveOnCenarioAOrNav(from, to, groundY, terrainOnly: true)) return false;
-            float footOff = movingActor == _extraAllyActor ? _extraAllyFootOffsetY : _partnerFootOffsetY;
-            float baseY = Mathf.Max(groundY, from.y - footOff);
-            return !CharacterCollisionSweep.IsBlockedAt(
-                to, baseY,
-                CharacterCollisionSweep.DefaultRadius, CharacterCollisionSweep.DefaultHeight,
-                ExplorationMaxStepUpMeters, _heroActor, _partnerActor, _extraAllyActor);
+
+            float fromFeetY = from.y - ResolveActorFootAndJumpOffset(movingActor);
+            float baseY = ResolveBodyConflictSweepGroundY(to, groundY, fromFeetY, movingActor, out float toGroundY);
+            float refFloorY = IsFiniteFloat(toGroundY) ? toGroundY : groundY;
+            if (IsFiniteFloat(refFloorY))
+                baseY = Mathf.Min(baseY, refFloorY + DescentBaseClampSlackMeters);
+
+            float radius = ResolveActorBodyRadius(movingActor);
+            float height = ResolveActorBodyHeight(movingActor, radius);
+
+            if (CharacterCollisionSweep.IsMoveBlockedBySolid(
+                    from, to, baseY,
+                    radius, height,
+                    ExplorationMaxStepUpMeters, _heroActor, _partnerActor, _extraAllyActor))
+                return false;
+
+            float destBaseY = IsFiniteFloat(toGroundY) ? toGroundY : baseY;
+            if (CharacterCollisionSweep.IsBlockedAt(
+                    to, destBaseY,
+                    radius, height,
+                    ExplorationMaxStepUpMeters, _heroActor, _partnerActor, _extraAllyActor))
+            {
+                bool escapingFromOverlap = CharacterCollisionSweep.IsBlockedAt(
+                        from, baseY,
+                        radius, height,
+                        ExplorationMaxStepUpMeters, _heroActor, _partnerActor, _extraAllyActor)
+                    && !CharacterCollisionSweep.IsMoveBlockedBySolid(
+                        from, to, destBaseY,
+                        radius, height,
+                        ExplorationMaxStepUpMeters, _heroActor, _partnerActor, _extraAllyActor);
+                if (!escapingFromOverlap)
+                    return false;
+            }
+
+            return true;
         }
 
         /// <summary>Ajusta um destino de blink/teleporte curto do herói para não cair dentro de Valerius, aliado, NPC ou monstro.</summary>
@@ -257,23 +373,32 @@ namespace PlanetDiscover.Presentation
 
         private bool CanActorOccupySeparationSpot(int idx, int heroIdx, int partnerIdx, int extraIdx, Vector3 from, Vector3 to)
         {
+            if (idx < 0 || idx >= _bodyHandleScratch.Count) return false;
+            var tr = _bodyHandleScratch[idx].Transform;
+            if (tr == null) return false;
+
             if (!IsWorldPointWalkable(to, out float gy)) return false;
             if (!CanMoveOnCenarioAOrNav(from, to, gy, terrainOnly: true))
                 return false;
 
-            float footOff = idx == heroIdx ? _heroFootOffsetY
-                : (idx == extraIdx ? _extraAllyFootOffsetY : _partnerFootOffsetY);
+            float footOff = idx == heroIdx ? (_heroFootOffsetY + _heroJumpOffsetY)
+                : (idx == extraIdx ? _extraAllyFootOffsetY
+                    : (idx == partnerIdx ? _partnerFootOffsetY : 0f));
             float fromFeetY = from.y - footOff;
-            float baseY = ResolveObstacleSweepGroundY(from, gy, fromFeetY);
+            float baseY = ResolveBodyConflictSweepGroundY(to, gy, fromFeetY, tr, out float toGroundY);
+
+            float radius = Mathf.Max(ResolveActorBodyRadius(tr), _bodyHandleScratch[idx].Radius);
+            float height = ResolveActorBodyHeight(tr, radius);
 
             if (CharacterCollisionSweep.IsMoveBlockedBySolid(
                     from, to, baseY,
-                    CharacterCollisionSweep.DefaultRadius, CharacterCollisionSweep.DefaultHeight,
+                    radius, height,
                     ExplorationMaxStepUpMeters, _heroActor, _partnerActor, _extraAllyActor))
                 return false;
 
-            var tr = _bodyHandleScratch[idx].Transform;
-            return CombatLineOfSightAndDetour.HasClearBodyStep(from, to, tr);
+            Vector3 fromFeet = new Vector3(from.x, baseY, from.z);
+            Vector3 toFeet = new Vector3(to.x, toGroundY, to.z);
+            return CombatLineOfSightAndDetour.HasClearBodyStep(fromFeet, toFeet, tr, bodyRadius: radius);
         }
 
         private void ApplySeparatedActorPosition(int idx, int heroIdx, int partnerIdx, int extraIdx, Vector3 newPos)

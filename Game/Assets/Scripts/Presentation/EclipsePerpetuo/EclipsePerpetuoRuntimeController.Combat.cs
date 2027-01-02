@@ -92,6 +92,7 @@ namespace PlanetDiscover.Presentation.EclipsePerpetuo
                 if (HitCollider != null) HitCollider.enabled = true;
                 if (Root != null)
                 {
+                    Owner?._enemyDetourSides.Remove(Root);
                     Root.position = HomePos;
                     if (Alive) Root.gameObject.SetActive(true);
                 }
@@ -239,6 +240,18 @@ namespace PlanetDiscover.Presentation.EclipsePerpetuo
         private float _lastEnemyClickTime;
         private string _lastEnemyClickId = "";
         private int _legacyAutoDetourSide = 1;
+        private readonly Dictionary<Transform, int> _enemyDetourSides = new Dictionary<Transform, int>();
+        private readonly Transform[] _enemyMoveIgnoreScratch = new Transform[4];
+        private readonly Transform[] _enemySeparationIgnoreScratch = new Transform[5];
+        private readonly List<Transform> _staleDetourKeyScratch = new List<Transform>();
+        private Func<float, float, bool> _enemyIsWalkableFn;
+        private static readonly Func<float, float, float> EnemySampleFloorFn = SampleEclipseEnemyFloorY;
+        private Vector3 _activeEnemyFromPos;
+        private Vector3 _activeEnemyHomePos;
+        private bool _activeEnemyIsDilemmaWave;
+        private float _activeEnemyMaxLeashSq;
+        private float _activeEnemyCurHomeSq;
+        private const float EnemyMaxStepUpMeters = 0.75f;
         private Transform _overheadBarsParent;
         private readonly System.Random _combatRng = new System.Random(8089);
 
@@ -305,6 +318,7 @@ namespace PlanetDiscover.Presentation.EclipsePerpetuo
                     if (e.HitCollider != null) e.HitCollider.enabled = true;
                     if (e.Root != null)
                     {
+                        _enemyDetourSides.Remove(e.Root);
                         e.Root.position = e.HomePos;
                         e.Root.gameObject.SetActive(true);
                     }
@@ -846,7 +860,14 @@ namespace PlanetDiscover.Presentation.EclipsePerpetuo
                 return;
             }
 
-            Vector3 heroPos = _heroActor.position;
+            Transform heroRoot = _heroActor;
+            if (heroRoot == null) return;
+            Vector3 heroPos = heroRoot.position;
+
+            if (_enemyIsWalkableFn == null)
+                _enemyIsWalkableFn = EvaluateActiveEnemyWalkableXZ;
+            if (_enemyDetourSides.Count > _enemies.Count)
+                PruneStaleEnemyDetourSides();
 
             for (int i = 0; i < _enemies.Count; i++)
             {
@@ -873,6 +894,7 @@ namespace PlanetDiscover.Presentation.EclipsePerpetuo
                             e.DeathHideTimer = -1f;
                             e.Hp = e.MaxHp;
                             e.Statuses.Clear();
+                            _enemyDetourSides.Remove(e.Root);
                             e.Root.position = e.HomePos;
                             if (e.HitCollider != null) e.HitCollider.enabled = true;
                             e.Root.gameObject.SetActive(true);
@@ -899,7 +921,7 @@ namespace PlanetDiscover.Presentation.EclipsePerpetuo
                 Vector3 toHero = heroPos - ePos;
                 toHero.y = 0f;
                 float distToHero = toHero.magnitude;
-                float aggroRadius = e.Spec.IsFinalBoss ? 36f : (e.Spec.IsDilemmaWave ? 30f : (e.Spec.IsMiniBoss ? 24f : 16f));
+                float aggroRadius = GetEnemyAggroRadius(e);
 
                 if (!BossBuffWarningModalOverlay.IsAnyOpen
                     && !_isRewindingDeath
@@ -965,24 +987,66 @@ namespace PlanetDiscover.Presentation.EclipsePerpetuo
 
                 if (distToHero <= aggroRadius)
                 {
-                    if (toHero.sqrMagnitude > 0.01f)
-                        e.Root.rotation = Quaternion.Slerp(e.Root.rotation, Quaternion.LookRotation(toHero.normalized, Vector3.up), 8f * dt);
-
                     e.Animator?.SetCombatAlert(true);
                     bool moved = false;
                     float moveSpd = 0f;
+                    Vector3 faceDir = toHero.sqrMagnitude > 0.01f ? toHero.normalized : Vector3.zero;
+                    float turnRate = 8f;
                     float desiredRange = e.Spec.IsFinalBoss ? 9.0f : 3.4f;
                     if (distToHero > desiredRange)
                     {
                         float spd = e.Spec.IsFinalBoss ? 4.5f : (e.Spec.IsDilemmaWave ? 5.2f : 4.8f);
-                        Vector3 next = ePos + toHero.normalized * (spd * dt);
-                        float ny = EclipsePerpetuoWorldData.SampleWalkableFloorY(next.x, next.z, out bool ok);
-                        if (ok && (e.Spec.IsDilemmaWave || Vector3.Distance(next, e.HomePos) <= aggroRadius + 16f))
+                        Vector3 desiredDir = distToHero > 0.0001f ? toHero / distToHero : Vector3.zero;
+                        if (!_enemyDetourSides.TryGetValue(e.Root, out int preferredDetourSide) || preferredDetourSide == 0)
+                            preferredDetourSide = (i & 1) == 0 ? 1 : -1;
+
+                        GetEnemyBodyDimensions(e, out float bodyRadius, out float bodyHeight);
+                        _activeEnemyFromPos = ePos;
+                        _activeEnemyHomePos = e.HomePos;
+                        _activeEnemyIsDilemmaWave = e.Spec.IsDilemmaWave;
+                        float maxLeash = aggroRadius + 16f;
+                        _activeEnemyMaxLeashSq = maxLeash * maxLeash;
+                        _activeEnemyCurHomeSq = (ePos - e.HomePos).sqrMagnitude;
+
+                        _enemyMoveIgnoreScratch[0] = e.Root;
+                        _enemyMoveIgnoreScratch[1] = heroRoot;
+                        _enemyMoveIgnoreScratch[2] = _seleneFollowActor;
+                        _enemyMoveIgnoreScratch[3] = _noxianFollowActor;
+
+                        if (desiredDir.sqrMagnitude > 0.0001f
+                            && CombatLineOfSightAndDetour.TryComputeObstacleAvoidanceStep(
+                                ePos,
+                                desiredDir,
+                                spd * dt,
+                                bodyRadius,
+                                bodyHeight,
+                                EnemyMaxStepUpMeters,
+                                ref preferredDetourSide,
+                                _enemyIsWalkableFn,
+                                EnemySampleFloorFn,
+                                out Vector3 outFeet,
+                                out Vector3 outDirXZ,
+                                _enemyMoveIgnoreScratch)
+                            && IsFiniteVec3(outFeet))
                         {
-                            e.Root.position = new Vector3(next.x, ny, next.z);
-                            moved = true;
-                            moveSpd = spd;
+                            float stepDx = outFeet.x - ePos.x;
+                            float stepDz = outFeet.z - ePos.z;
+                            e.Root.position = outFeet;
+                            if (stepDx * stepDx + stepDz * stepDz > 1e-6f)
+                            {
+                                moved = true;
+                                moveSpd = spd;
+                            }
+
+                            Vector3 detourFace = new Vector3(outDirXZ.x, 0f, outDirXZ.z);
+                            if (detourFace.sqrMagnitude > 0.0001f)
+                            {
+                                faceDir = detourFace.normalized;
+                                turnRate = 10f;
+                            }
                         }
+
+                        _enemyDetourSides[e.Root] = preferredDetourSide;
                     }
                     else
                     {
@@ -1008,14 +1072,197 @@ namespace PlanetDiscover.Presentation.EclipsePerpetuo
                             ApplyDamageToHero(dmg, null, DamagePopupKind.Dark);
                         }
                     }
+
+                    if (faceDir.sqrMagnitude > 0.0001f)
+                        e.Root.rotation = Quaternion.Slerp(e.Root.rotation, Quaternion.LookRotation(faceDir, Vector3.up), turnRate * dt);
                     e.Animator?.SetMoving(moved, moveSpd);
                 }
                 else
                 {
+                    _enemyDetourSides.Remove(e.Root);
                     e.Animator?.SetCombatAlert(false);
                     e.Animator?.SetMoving(false, 0f);
                 }
             }
+
+            ApplyEnemyToEnemySeparation(dt, heroRoot);
+        }
+
+        private static float GetEnemyAggroRadius(EclipseEnemyRuntime e)
+        {
+            if (e == null || e.Spec == null) return 16f;
+            return e.Spec.IsFinalBoss ? 36f : (e.Spec.IsDilemmaWave ? 30f : (e.Spec.IsMiniBoss ? 24f : 16f));
+        }
+
+        private static void GetEnemyBodyDimensions(EclipseEnemyRuntime e, out float bodyRadius, out float bodyHeight)
+        {
+            float visualH = e != null && e.Spec != null && e.Spec.VisualHeightMeters > 0.5f ? e.Spec.VisualHeightMeters : 2.2f;
+            bodyRadius = Mathf.Clamp(ComputeTargetBodyRadius(e), 0.45f, 1.35f);
+            bodyHeight = Mathf.Clamp(visualH, CharacterCollisionSweep.DefaultHeight, 2.6f);
+        }
+
+        private static float GetEnemySeparationRadius(EclipseEnemyRuntime e)
+        {
+            if (e != null && e.HitCollider != null)
+                return Mathf.Clamp(e.HitCollider.radius, 0.45f, 1.65f);
+            return Mathf.Clamp(ComputeTargetBodyRadius(e), 0.45f, 1.35f);
+        }
+
+        private static float SampleEclipseEnemyFloorY(float x, float z)
+            => EclipsePerpetuoWorldData.SampleWalkableFloorY(x, z, out _);
+
+        private bool EvaluateActiveEnemyWalkableXZ(float x, float z)
+        {
+            if (float.IsNaN(x) || float.IsNaN(z) || float.IsInfinity(x) || float.IsInfinity(z))
+                return false;
+            float ny = EclipsePerpetuoWorldData.SampleWalkableFloorY(x, z, out bool ok);
+            if (!ok || float.IsNaN(ny) || float.IsInfinity(ny))
+                return false;
+            if (Mathf.Abs(ny - _activeEnemyFromPos.y) > 2.8f)
+                return false;
+            if (IsEclipseObsidianGateBlocked(_activeEnemyFromPos, x, z))
+                return false;
+            if (!_activeEnemyIsDilemmaWave)
+            {
+                float dx = x - _activeEnemyHomePos.x;
+                float dy = ny - _activeEnemyHomePos.y;
+                float dz = z - _activeEnemyHomePos.z;
+                float candHomeSq = dx * dx + dy * dy + dz * dz;
+                if (candHomeSq > _activeEnemyMaxLeashSq && candHomeSq >= _activeEnemyCurHomeSq)
+                    return false;
+            }
+            return true;
+        }
+
+        private static bool IsFiniteVec3(Vector3 v)
+            => !float.IsNaN(v.x) && !float.IsNaN(v.y) && !float.IsNaN(v.z)
+               && !float.IsInfinity(v.x) && !float.IsInfinity(v.y) && !float.IsInfinity(v.z);
+
+        private void PruneStaleEnemyDetourSides()
+        {
+            _staleDetourKeyScratch.Clear();
+            foreach (var kv in _enemyDetourSides)
+            {
+                if (kv.Key == null)
+                    _staleDetourKeyScratch.Add(kv.Key);
+            }
+            for (int i = 0; i < _staleDetourKeyScratch.Count; i++)
+                _enemyDetourSides.Remove(_staleDetourKeyScratch[i]);
+            _staleDetourKeyScratch.Clear();
+        }
+
+        private void ApplyEnemyToEnemySeparation(float dt, Transform heroRoot)
+        {
+            if (dt <= 0f || _enemies.Count < 2) return;
+
+            float maxStep = Mathf.Min(0.25f, 4.5f * dt);
+            for (int i = 0; i < _enemies.Count; i++)
+            {
+                var a = _enemies[i];
+                if (a == null || !a.Alive || a.Root == null || a.Spec == null || !a.Root.gameObject.activeInHierarchy)
+                    continue;
+                float ra = GetEnemySeparationRadius(a);
+
+                for (int j = i + 1; j < _enemies.Count; j++)
+                {
+                    var b = _enemies[j];
+                    if (b == null || !b.Alive || b.Root == null || b.Spec == null || !b.Root.gameObject.activeInHierarchy)
+                        continue;
+
+                    Vector3 pa = a.Root.position;
+                    Vector3 pb = b.Root.position;
+                    if (Mathf.Abs(pa.y - pb.y) > 2.0f) continue;
+
+                    float rb = GetEnemySeparationRadius(b);
+                    float minDist = ra + rb;
+                    float dx = pb.x - pa.x;
+                    float dz = pb.z - pa.z;
+                    float distSq = dx * dx + dz * dz;
+                    if (distSq >= minDist * minDist) continue;
+
+                    float nx;
+                    float nz;
+                    float overlap;
+                    if (distSq > 1e-6f)
+                    {
+                        float dist = Mathf.Sqrt(distSq);
+                        nx = dx / dist;
+                        nz = dz / dist;
+                        overlap = minDist - dist;
+                    }
+                    else
+                    {
+                        float ang = ((i * 7 + j * 13) & 15) * (Mathf.PI * 2f / 16f);
+                        nx = Mathf.Cos(ang);
+                        nz = Mathf.Sin(ang);
+                        overlap = minDist;
+                    }
+
+                    bool aCanMove = a.TelegraphTimer <= 0f;
+                    bool bCanMove = b.TelegraphTimer <= 0f;
+                    if (!aCanMove && !bCanMove) continue;
+
+                    float aWeight;
+                    float bWeight;
+                    if (!aCanMove) { aWeight = 0f; bWeight = 1f; }
+                    else if (!bCanMove) { aWeight = 1f; bWeight = 0f; }
+                    else if (a.Spec.IsFinalBoss && !b.Spec.IsFinalBoss) { aWeight = 0.15f; bWeight = 0.85f; }
+                    else if (b.Spec.IsFinalBoss && !a.Spec.IsFinalBoss) { aWeight = 0.85f; bWeight = 0.15f; }
+                    else if (a.Spec.IsMiniBoss && !b.Spec.IsMiniBoss) { aWeight = 0.25f; bWeight = 0.75f; }
+                    else if (b.Spec.IsMiniBoss && !a.Spec.IsMiniBoss) { aWeight = 0.75f; bWeight = 0.25f; }
+                    else { aWeight = 0.5f; bWeight = 0.5f; }
+
+                    float pushTotal = Mathf.Min(overlap, maxStep);
+                    if (aWeight > 0f)
+                        TryApplyEnemySeparationStep(a, b, -nx * (pushTotal * aWeight), -nz * (pushTotal * aWeight), heroRoot);
+                    if (bWeight > 0f)
+                        TryApplyEnemySeparationStep(b, a, nx * (pushTotal * bWeight), nz * (pushTotal * bWeight), heroRoot);
+                }
+            }
+        }
+
+        private bool TryApplyEnemySeparationStep(
+            EclipseEnemyRuntime mover,
+            EclipseEnemyRuntime other,
+            float dx,
+            float dz,
+            Transform heroRoot)
+        {
+            if (mover == null || mover.Root == null) return false;
+            if (Mathf.Abs(dx) <= 1e-5f && Mathf.Abs(dz) <= 1e-5f) return false;
+
+            Vector3 cur = mover.Root.position;
+            float candX = cur.x + dx;
+            float candZ = cur.z + dz;
+            float cy = EclipsePerpetuoWorldData.SampleWalkableFloorY(candX, candZ, out bool ok);
+            if (!ok || float.IsNaN(cy) || float.IsInfinity(cy) || Mathf.Abs(cy - cur.y) > EnemyMaxStepUpMeters)
+                return false;
+            if (IsEclipseObsidianGateBlocked(cur, candX, candZ))
+                return false;
+
+            Vector3 cand = new Vector3(candX, cy, candZ);
+            if (!mover.Spec.IsDilemmaWave)
+            {
+                float maxLeash = GetEnemyAggroRadius(mover) + 16f;
+                float maxLeashSq = maxLeash * maxLeash;
+                float candHomeSq = (cand - mover.HomePos).sqrMagnitude;
+                float curHomeSq = (cur - mover.HomePos).sqrMagnitude;
+                if (candHomeSq > maxLeashSq && candHomeSq >= curHomeSq)
+                    return false;
+            }
+
+            GetEnemyBodyDimensions(mover, out float bodyRadius, out float bodyHeight);
+            _enemySeparationIgnoreScratch[0] = mover.Root;
+            _enemySeparationIgnoreScratch[1] = heroRoot;
+            _enemySeparationIgnoreScratch[2] = _seleneFollowActor;
+            _enemySeparationIgnoreScratch[3] = _noxianFollowActor;
+            _enemySeparationIgnoreScratch[4] = other != null ? other.Root : null;
+
+            if (CharacterCollisionSweep.IsBlockedAt(cand, cy, bodyRadius, bodyHeight, EnemyMaxStepUpMeters, _enemySeparationIgnoreScratch))
+                return false;
+
+            mover.Root.position = cand;
+            return true;
         }
 
         private void DealDamageToEnemy(EclipseEnemyRuntime e, int rawDmg, bool isCrit, string skillTag, ElementType element = ElementType.Physical, RelativeArc? attackArc = null)
@@ -1050,7 +1297,11 @@ namespace PlanetDiscover.Presentation.EclipsePerpetuo
             Vector3 deathPos = e.Root != null ? e.Root.position : _heroActor.position;
             if (e.HitCollider != null) e.HitCollider.enabled = false;
             e.Animator?.PlayDeath();
-            if (e.Root != null) e.DeathHideTimer = DeathAnimHideDelaySeconds;
+            if (e.Root != null)
+            {
+                _enemyDetourSides.Remove(e.Root);
+                e.DeathHideTimer = DeathAnimHideDelaySeconds;
+            }
 
             float respawn = EnsureCombatService().AwardEnemyDefeatRewards(e, deathPos, _combatRng);
             e.RespawnTimer = e.Spec.IsDilemmaWave ? -1f : respawn;

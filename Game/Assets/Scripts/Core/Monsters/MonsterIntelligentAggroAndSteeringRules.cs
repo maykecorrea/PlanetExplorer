@@ -17,6 +17,7 @@ namespace PlanetDiscover.Core.Monsters
         public int DetourSide;
         public float DetourLockSeconds, RecoveryCooldownSeconds;
         public EnemyStuckRecoveryStage LastStage;
+        internal float WindowBlockedSeconds;
     }
 
     public struct DetourRayProbe
@@ -82,6 +83,10 @@ namespace PlanetDiscover.Core.Monsters
 
         private const float DefaultDetourLockSeconds = 0.85f;
         private const float DefaultRecoveryCooldownSeconds = 1.1f;
+        private const float GoalProgressResetMarginMeters = 0.12f;
+        private const float GoalRetreatMarginMeters = 0.05f;
+        private const float GoalCloseBypassMeters = 1.5f;
+        private const float MaxStepClearanceBonus = 1.5f;
 
         public static void ResetProgress(
             ref EnemyProgressState state,
@@ -99,6 +104,7 @@ namespace PlanetDiscover.Core.Monsters
             state.AnchorZ = sz;
             state.AnchorGoalDist = DistanceXZ(sx, sz, gx, gz);
             state.WindowElapsed = 0f;
+            state.WindowBlockedSeconds = 0f;
             state.LowProgressSeconds = 0f;
             state.TotalStuckSeconds = 0f;
             state.DetourSide = 1;
@@ -144,16 +150,22 @@ namespace PlanetDiscover.Core.Monsters
                 state.AnchorZ = sz;
                 state.AnchorGoalDist = DistanceXZ(sx, sz, gx, gz);
                 state.DetourSide = 1;
+                state.WindowBlockedSeconds = 0f;
             }
             else if (state.DetourSide == 0)
             {
                 state.DetourSide = 1;
             }
 
+            if (state.WindowElapsed <= 0f || !IsFinite(state.WindowBlockedSeconds) || state.WindowBlockedSeconds < 0f)
+                state.WindowBlockedSeconds = 0f;
+
             if (state.DetourLockSeconds > 0f)
                 state.DetourLockSeconds = Math.Max(0f, state.DetourLockSeconds - dt);
             if (state.RecoveryCooldownSeconds > 0f)
                 state.RecoveryCooldownSeconds = Math.Max(0f, state.RecoveryCooldownSeconds - dt);
+
+            EnemyStuckRecoveryStage prevStage = state.LastStage;
 
             if (speed <= 0.35f)
             {
@@ -163,39 +175,81 @@ namespace PlanetDiscover.Core.Monsters
                 state.AnchorZ = sz;
                 state.AnchorGoalDist = DistanceXZ(sx, sz, gx, gz);
                 state.WindowElapsed = 0f;
-                return state.LastStage;
-            }
+                state.WindowBlockedSeconds = 0f;
 
-            EnemyStuckRecoveryStage prevStage = state.LastStage;
+                float decayedStuck = Math.Max(state.LowProgressSeconds, state.TotalStuckSeconds);
+                EnemyStuckRecoveryStage decayedStage;
+                // Never arm a new physical de-wedge snap while desired speed is low/stopped.
+                if (decayedStuck >= Stage2StuckThresholdSeconds)
+                    decayedStage = EnemyStuckRecoveryStage.WideDetourRepath;
+                else if (decayedStuck >= Stage1StuckThresholdSeconds)
+                    decayedStage = EnemyStuckRecoveryStage.LocalTangentBypass;
+                else
+                    decayedStage = EnemyStuckRecoveryStage.None;
+
+                stageChanged = decayedStage != prevStage;
+                state.LastStage = decayedStage;
+                return decayedStage;
+            }
 
             if (blockedThisTick)
             {
                 state.LowProgressSeconds += dt * 1.35f;
                 state.TotalStuckSeconds += dt;
+                state.WindowBlockedSeconds += dt;
             }
 
             state.WindowElapsed += dt;
             if (state.WindowElapsed >= ProgressWindowSeconds)
             {
                 float moved = DistanceXZ(sx, sz, state.AnchorX, state.AnchorZ);
+                float goalDist = DistanceXZ(sx, sz, gx, gz);
                 float expected = speed * state.WindowElapsed * 0.24f;
+                float prevGoalDist = state.AnchorGoalDist;
+                float unblockedWindow = Math.Max(0f, state.WindowElapsed - state.WindowBlockedSeconds);
+                bool hasValidAnchorGoal = IsFinite(prevGoalDist) && prevGoalDist > 0f;
+                bool madeGoalProgress = !hasValidAnchorGoal
+                    || goalDist <= GoalCloseBypassMeters
+                    || goalDist <= prevGoalDist - GoalProgressResetMarginMeters;
+                bool updateAnchorGoalDist = true;
+
                 if (moved < Math.Max(0.14f, expected))
                 {
-                    state.LowProgressSeconds += state.WindowElapsed;
-                    if (!blockedThisTick)
-                        state.TotalStuckSeconds += state.WindowElapsed;
+                    state.LowProgressSeconds += unblockedWindow;
+                    state.TotalStuckSeconds += unblockedWindow;
+                    updateAnchorGoalDist = !hasValidAnchorGoal;
                 }
                 else if (moved >= Math.Max(0.32f, expected * 1.3f))
                 {
-                    state.LowProgressSeconds = 0f;
-                    state.TotalStuckSeconds = 0f;
-                    state.LastStage = EnemyStuckRecoveryStage.None;
+                    if (madeGoalProgress)
+                    {
+                        state.LowProgressSeconds = 0f;
+                        state.TotalStuckSeconds = 0f;
+                        state.LastStage = EnemyStuckRecoveryStage.None;
+                    }
+                    else
+                    {
+                        // Moved >= 0.32m without shrinking AnchorGoalDist (oscillation or detour):
+                        // retain stuck timers and AnchorGoalDist so back-and-forth loops escalate
+                        // instead of wiping progress back to None.
+                        float penaltyFactor = goalDist >= prevGoalDist + GoalRetreatMarginMeters ? 0.5f : 0.35f;
+                        state.TotalStuckSeconds += unblockedWindow * penaltyFactor;
+                        updateAnchorGoalDist = false;
+                    }
+                }
+                else if (!madeGoalProgress)
+                {
+                    if (goalDist >= prevGoalDist + GoalRetreatMarginMeters)
+                        state.TotalStuckSeconds += unblockedWindow * 0.5f;
+                    updateAnchorGoalDist = false;
                 }
 
                 state.AnchorX = sx;
                 state.AnchorZ = sz;
-                state.AnchorGoalDist = DistanceXZ(sx, sz, gx, gz);
+                if (updateAnchorGoalDist)
+                    state.AnchorGoalDist = goalDist;
                 state.WindowElapsed = 0f;
+                state.WindowBlockedSeconds = 0f;
             }
 
             float stuckSeconds = Math.Max(state.LowProgressSeconds, state.TotalStuckSeconds);
@@ -208,7 +262,10 @@ namespace PlanetDiscover.Core.Monsters
             else if (stuckSeconds >= Stage2StuckThresholdSeconds)
             {
                 nextStage = EnemyStuckRecoveryStage.WideDetourRepath;
-                if (prevStage < EnemyStuckRecoveryStage.WideDetourRepath && state.DetourLockSeconds <= 0f)
+                bool cooledDownFromSnap = prevStage == EnemyStuckRecoveryStage.PhysicalDeWedgeSnap
+                    && state.RecoveryCooldownSeconds > 0f;
+                if (cooledDownFromSnap
+                    || (prevStage < EnemyStuckRecoveryStage.WideDetourRepath && state.DetourLockSeconds <= 0f))
                 {
                     state.DetourSide = state.DetourSide >= 0 ? -1 : 1;
                     state.DetourLockSeconds = DefaultDetourLockSeconds;
@@ -267,33 +324,53 @@ namespace PlanetDiscover.Core.Monsters
                     continue;
 
                 float clear = Clamp01(p.ClearFraction01);
-                float stepBonus = IsFinite(p.StepClearanceBonus) ? p.StepClearanceBonus : 0f;
+                float stepBonus = IsFinite(p.StepClearanceBonus) ? Clamp(p.StepClearanceBonus, 0f, MaxStepClearanceBonus) : 0f;
                 float dot = hasGoalDir ? (ux * gx + uz * gz) : 1f;
+                float absAngle = Math.Min(180f, Math.Abs(p.AngleDeg));
                 int angSign = Math.Abs(p.AngleDeg) > 1e-3f ? (p.AngleDeg > 0f ? 1 : -1) : 0;
                 float sideCommitmentBonus = (angSign != 0 && angSign == pref) ? 0.55f : 0f;
                 float baseScore =
                     dot * 1.35f
                     + sideCommitmentBonus
-                    - Math.Abs(p.AngleDeg) * 0.003f
+                    - absAngle * 0.003f
                     + stepBonus * 0.4f;
+                if (!IsFinite(baseScore))
+                    continue;
 
-                float score;
+                // Smooth ramps inside each clearance tier soften the 0.45 / 0.55 / 0.99 steps
+                // while keeping strict tier dominance even across worst-case baseScore deltas (~4.4).
+                float tierScore;
+                float baseWeight;
+                float forwardBonus = 0f;
                 if (clear >= 0.99f)
                 {
-                    score = 100f + baseScore + (angSign == 0 ? 0.60f : 0f);
+                    tierScore = 100f;
+                    baseWeight = 1f;
+                    if (angSign == 0)
+                        forwardBonus = 0.60f;
                 }
                 else if (clear >= 0.55f)
                 {
-                    score = 50f + baseScore;
+                    float s = SmoothStep01((clear - 0.55f) / 0.44f);
+                    tierScore = 50f + s * 24f;
+                    baseWeight = 1f;
                 }
                 else if (clear >= 0.45f)
                 {
-                    score = 20f + baseScore;
+                    float s = SmoothStep01((clear - 0.45f) / 0.10f);
+                    tierScore = 20f + s * 16f;
+                    baseWeight = 0.65f + s * 0.35f;
                 }
                 else
                 {
-                    score = clear * 4.0f + baseScore * 0.25f;
+                    float t = clear / 0.45f;
+                    tierScore = t * 10f;
+                    baseWeight = 0.25f + SmoothStep01(t) * 0.40f;
                 }
+
+                float score = tierScore + baseScore * baseWeight + forwardBonus;
+                if (!IsFinite(score))
+                    continue;
 
                 if (!hasBest || score > bestScore)
                 {
@@ -467,13 +544,23 @@ namespace PlanetDiscover.Core.Monsters
 
         private static float Sanitize(float v) => IsFinite(v) ? v : 0f;
 
-        private static float Clamp01(float v) => v <= 0f ? 0f : (v >= 1f ? 1f : v);
+        private static float Clamp(float v, float min, float max) => v <= min ? min : (v >= max ? max : v);
+
+        private static float Clamp01(float v) => Clamp(v, 0f, 1f);
+
+        private static float SmoothStep01(float v)
+        {
+            float t = Clamp01(v);
+            return t * t * (3f - 2f * t);
+        }
 
         private static float DistanceXZ(float ax, float az, float bx, float bz)
         {
-            float dx = bx - ax;
-            float dz = bz - az;
-            return (float)Math.Sqrt(dx * dx + dz * dz);
+            double dx = (double)bx - ax;
+            double dz = (double)bz - az;
+            double dist = Math.Sqrt(dx * dx + dz * dz);
+            float f = (float)dist;
+            return IsFinite(f) ? f : float.MaxValue;
         }
 
         private static bool TryNormalizeXZ(float x, float z, out float nx, out float nz)
@@ -482,12 +569,16 @@ namespace PlanetDiscover.Core.Monsters
             nz = 0f;
             if (!IsFinite(x) || !IsFinite(z))
                 return false;
-            float lenSq = x * x + z * z;
-            if (lenSq < 1e-6f)
+            double lenSq = (double)x * x + (double)z * z;
+            if (lenSq < 1e-6 || double.IsNaN(lenSq) || double.IsInfinity(lenSq))
                 return false;
-            float inv = 1f / (float)Math.Sqrt(lenSq);
-            nx = x * inv;
-            nz = z * inv;
+            double inv = 1.0 / Math.Sqrt(lenSq);
+            float rx = (float)(x * inv);
+            float rz = (float)(z * inv);
+            if (!IsFinite(rx) || !IsFinite(rz))
+                return false;
+            nx = rx;
+            nz = rz;
             return true;
         }
     }

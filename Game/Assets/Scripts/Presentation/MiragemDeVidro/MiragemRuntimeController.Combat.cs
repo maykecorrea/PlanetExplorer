@@ -120,6 +120,16 @@ namespace PlanetDiscover.Presentation.MiragemDeVidro
         private float _lastEnemyClickTime;
         private string _lastEnemyClickId = "";
         private Transform _overheadBarsParent;
+        private const float EnemyMaxStepUpMeters = 0.75f;
+        private readonly Dictionary<Transform, int> _enemyDetourSides = new Dictionary<Transform, int>();
+        private Transform[] _enemySweepIgnoreBuffer = new Transform[16];
+        private int _enemySweepIgnoreUsedCount;
+        private Vector3 _enemyStepFromPos;
+        private Vector3 _enemyStepHomePos;
+        private float _enemyStepMaxLeashSq;
+        private bool _enemyStepSealOpened;
+        private Func<float, float, bool> _enemyWalkableFn;
+        private Func<float, float, float> _enemySampleFloorFn;
         private readonly System.Random _combatRng = new System.Random(5017);
 
         private UnifiedWorldCombatService EnsureCombatService()
@@ -190,6 +200,7 @@ namespace PlanetDiscover.Presentation.MiragemDeVidro
                     if (e.HitCollider != null) e.HitCollider.enabled = true;
                     if (e.Root != null)
                     {
+                        _enemyDetourSides.Remove(e.Root);
                         e.Root.position = e.HomePos;
                         e.Root.gameObject.SetActive(true);
                     }
@@ -789,6 +800,7 @@ namespace PlanetDiscover.Presentation.MiragemDeVidro
                             e.DeathHideTimer = -1f;
                             e.Hp = e.MaxHp;
                             e.Statuses.Clear();
+                            _enemyDetourSides.Remove(e.Root);
                             e.Root.position = e.HomePos;
                             if (e.HitCollider != null) e.HitCollider.enabled = true;
                             e.Root.gameObject.SetActive(true);
@@ -893,25 +905,67 @@ namespace PlanetDiscover.Presentation.MiragemDeVidro
 
                 if (distToHero <= aggroRadius)
                 {
-                    if (toHero.sqrMagnitude > 0.01f)
-                        e.Root.rotation = Quaternion.Slerp(e.Root.rotation, Quaternion.LookRotation(toHero.normalized, Vector3.up), 8f * dt);
-
                     bool isRanged = e.Spec.SpeciesId == MiragemIds.AbyssalEyeSpeciesId || e.Spec.IsMiniBoss;
                     float desiredRange = isRanged ? 11.5f : (e.Spec.IsFinalBoss ? 4.2f : 3.2f);
 
                     e.Animator?.SetCombatAlert(true);
                     bool moved = false;
                     float moveSpd = 0f;
+                    Vector3 faceDir = toHero.sqrMagnitude > 0.01f ? toHero.normalized : Vector3.zero;
                     if (distToHero > desiredRange)
                     {
                         float spd = e.Spec.IsFinalBoss ? 4.4f : (e.Spec.IsMiniBoss ? 3.9f : 4.8f);
-                        Vector3 next = ePos + toHero.normalized * (spd * dt);
-                        float ny = MiragemWorldData.SampleWalkableFloorY(next.x, next.z, out bool ok);
-                        if (ok && Vector3.Distance(next, e.HomePos) <= aggroRadius + 16f)
+                        float stepDist = Mathf.Max(0f, spd * dt);
+                        Vector3 desiredDirXZ = toHero.sqrMagnitude > 1e-6f ? (toHero / distToHero) : e.Root.forward;
+                        desiredDirXZ.y = 0f;
+                        if (stepDist > 1e-5f && desiredDirXZ.sqrMagnitude > 1e-6f)
                         {
-                            e.Root.position = new Vector3(next.x, ny, next.z);
-                            moved = true;
-                            moveSpd = spd;
+                            desiredDirXZ.Normalize();
+                            float bodyRadius = ResolveEnemyBodyRadius(e);
+                            float bodyHeight = ResolveEnemyBodyHeight(e);
+                            int preferredSide;
+                            if (!_enemyDetourSides.TryGetValue(e.Root, out preferredSide) || preferredSide == 0)
+                                preferredSide = (i & 1) == 0 ? 1 : -1;
+
+                            float maxLeash = aggroRadius + 16f;
+                            _enemyStepFromPos = ePos;
+                            _enemyStepHomePos = e.HomePos;
+                            _enemyStepMaxLeashSq = maxLeash * maxLeash;
+                            _enemyStepSealOpened = _progress != null && _progress.LabyrinthSealOpened;
+                            if (_enemyWalkableFn == null) _enemyWalkableFn = IsEnemyChaseWalkableXZ;
+                            if (_enemySampleFloorFn == null) _enemySampleFloorFn = SampleEnemyFloorY;
+
+                            Transform[] ignoreBuf = BuildEnemySweepIgnoreBuffer(e.Root);
+                            if (CombatLineOfSightAndDetour.TryComputeObstacleAvoidanceStep(
+                                    ePos,
+                                    desiredDirXZ,
+                                    stepDist,
+                                    bodyRadius,
+                                    bodyHeight,
+                                    EnemyMaxStepUpMeters,
+                                    ref preferredSide,
+                                    _enemyWalkableFn,
+                                    _enemySampleFloorFn,
+                                    out Vector3 outFeet,
+                                    out Vector3 outDirXZ,
+                                    ignoreBuf))
+                            {
+                                if (IsFiniteVector3(outFeet))
+                                {
+                                    float moveDx = outFeet.x - ePos.x;
+                                    float moveDz = outFeet.z - ePos.z;
+                                    e.Root.position = outFeet;
+                                    if (moveDx * moveDx + moveDz * moveDz > 1e-6f)
+                                    {
+                                        moved = true;
+                                        moveSpd = spd;
+                                    }
+                                    Vector3 flatOutDir = new Vector3(outDirXZ.x, 0f, outDirXZ.z);
+                                    if (IsFiniteVector3(flatOutDir) && flatOutDir.sqrMagnitude > 0.001f)
+                                        faceDir = flatOutDir.normalized;
+                                }
+                            }
+                            _enemyDetourSides[e.Root] = preferredSide;
                         }
                     }
                     else
@@ -932,6 +986,10 @@ namespace PlanetDiscover.Presentation.MiragemDeVidro
                             ApplyDamageToHero(dmg, null);
                         }
                     }
+
+                    if (faceDir.sqrMagnitude > 0.001f)
+                        e.Root.rotation = Quaternion.Slerp(e.Root.rotation, Quaternion.LookRotation(faceDir, Vector3.up), 8f * dt);
+
                     e.Animator?.SetMoving(moved, moveSpd);
                 }
                 else
@@ -940,6 +998,185 @@ namespace PlanetDiscover.Presentation.MiragemDeVidro
                     e.Animator?.SetMoving(false, 0f);
                 }
             }
+
+            ApplyEnemyEnemySeparation(dt);
+        }
+
+        private static bool IsFiniteVector3(Vector3 v)
+            => !float.IsNaN(v.x) && !float.IsNaN(v.y) && !float.IsNaN(v.z)
+                && !float.IsInfinity(v.x) && !float.IsInfinity(v.y) && !float.IsInfinity(v.z);
+
+        private static float ResolveEnemyBodyRadius(MiragemEnemyRuntime e)
+        {
+            if (e == null || e.Spec == null) return 0.48f;
+            return e.Spec.IsFinalBoss ? 1.45f : (e.Spec.IsMiniBoss ? 0.95f : 0.48f);
+        }
+
+        private static float ResolveEnemyBodyHeight(MiragemEnemyRuntime e)
+        {
+            float r = ResolveEnemyBodyRadius(e);
+            float specH = e != null && e.Spec != null ? e.Spec.VisualHeightMeters : CharacterCollisionSweep.DefaultHeight;
+            return Mathf.Max(r * 2f + 0.05f, specH);
+        }
+
+        private static float ResolveEnemyMaxLeash(MiragemEnemyRuntime e)
+        {
+            if (e == null || e.Spec == null) return 32f;
+            float aggroRadius = e.Spec.IsFinalBoss ? 34f : (e.Spec.IsMiniBoss ? 24f : 16f);
+            return aggroRadius + 16f;
+        }
+
+        private static bool CanEnemyOccupyXZ(
+            Vector3 fromPos,
+            Vector3 homePos,
+            float x,
+            float z,
+            float maxLeashSq,
+            bool sealOpened,
+            out float floorY)
+        {
+            floorY = MiragemWorldData.SampleWalkableFloorY(x, z, out bool ok);
+            if (!ok || float.IsNaN(floorY) || float.IsInfinity(floorY))
+                return false;
+            if (MiragemWorldData.IsBlockedByBlindSpotSeal(sealOpened, fromPos.x, fromPos.z, x, z))
+                return false;
+            if (Mathf.Abs(floorY - fromPos.y) > 2.8f)
+                return false;
+            double dxH = (double)x - homePos.x;
+            double dyH = (double)floorY - homePos.y;
+            double dzH = (double)z - homePos.z;
+            double nextHomeDistSq = dxH * dxH + dyH * dyH + dzH * dzH;
+            if (nextHomeDistSq <= maxLeashSq)
+                return true;
+
+            double cdx = (double)fromPos.x - homePos.x;
+            double cdy = (double)fromPos.y - homePos.y;
+            double cdz = (double)fromPos.z - homePos.z;
+            return nextHomeDistSq < cdx * cdx + cdy * cdy + cdz * cdz;
+        }
+
+        private bool IsEnemyChaseWalkableXZ(float x, float z)
+            => CanEnemyOccupyXZ(_enemyStepFromPos, _enemyStepHomePos, x, z, _enemyStepMaxLeashSq, _enemyStepSealOpened, out _);
+
+        private static float SampleEnemyFloorY(float x, float z)
+            => MiragemWorldData.SampleWalkableFloorY(x, z, out _);
+
+        private Transform[] BuildEnemySweepIgnoreBuffer(Transform selfRoot)
+        {
+            int needed = 2 + (_lucienFollowActor != null ? 1 : 0) + _enemies.Count;
+            if (_enemySweepIgnoreBuffer == null || _enemySweepIgnoreBuffer.Length < needed)
+            {
+                int nextLen = _enemySweepIgnoreBuffer != null ? _enemySweepIgnoreBuffer.Length * 2 : 16;
+                if (nextLen < needed) nextLen = needed;
+                _enemySweepIgnoreBuffer = new Transform[nextLen];
+                _enemySweepIgnoreUsedCount = 0;
+            }
+
+            int idx = 0;
+            if (selfRoot != null) _enemySweepIgnoreBuffer[idx++] = selfRoot;
+            if (_heroActor != null) _enemySweepIgnoreBuffer[idx++] = _heroActor;
+            if (_lucienFollowActor != null) _enemySweepIgnoreBuffer[idx++] = _lucienFollowActor;
+            for (int j = 0; j < _enemies.Count; j++)
+            {
+                var other = _enemies[j];
+                if (other == null || !other.Alive || other.Root == null || other.Root == selfRoot) continue;
+                _enemySweepIgnoreBuffer[idx++] = other.Root;
+            }
+
+            for (int k = idx; k < _enemySweepIgnoreUsedCount && k < _enemySweepIgnoreBuffer.Length; k++)
+                _enemySweepIgnoreBuffer[k] = null;
+            _enemySweepIgnoreUsedCount = idx;
+            return _enemySweepIgnoreBuffer;
+        }
+
+        private void ApplyEnemyEnemySeparation(float dt)
+        {
+            if (dt <= 0f || _enemies.Count < 2) return;
+            bool sealOpened = _progress != null && _progress.LabyrinthSealOpened;
+            float maxStep = Mathf.Max(0.04f, 3.5f * dt);
+
+            for (int i = 0; i < _enemies.Count; i++)
+            {
+                var a = _enemies[i];
+                if (a == null || !a.Alive || a.Root == null || !a.Root.gameObject.activeInHierarchy) continue;
+                float rA = ResolveEnemyBodyRadius(a);
+                int rankA = a.Spec != null && a.Spec.IsFinalBoss ? 2 : (a.Spec != null && a.Spec.IsMiniBoss ? 1 : 0);
+
+                for (int j = i + 1; j < _enemies.Count; j++)
+                {
+                    var b = _enemies[j];
+                    if (b == null || !b.Alive || b.Root == null || !b.Root.gameObject.activeInHierarchy) continue;
+
+                    Vector3 posA = a.Root.position;
+                    Vector3 posB = b.Root.position;
+                    if (Mathf.Abs(posA.y - posB.y) > 2.2f) continue;
+
+                    float rB = ResolveEnemyBodyRadius(b);
+                    float minDist = rA + rB;
+                    float dx = posB.x - posA.x;
+                    float dz = posB.z - posA.z;
+                    float distSq = dx * dx + dz * dz;
+                    if (distSq >= minDist * minDist) continue;
+
+                    float nx;
+                    float nz;
+                    float dist;
+                    if (distSq > 1e-6f)
+                    {
+                        dist = Mathf.Sqrt(distSq);
+                        nx = dx / dist;
+                        nz = dz / dist;
+                    }
+                    else
+                    {
+                        dist = 0f;
+                        float ang = (i * 2.39996f) + (j * 0.785398f);
+                        nx = Mathf.Cos(ang);
+                        nz = Mathf.Sin(ang);
+                    }
+
+                    float overlap = Mathf.Min(minDist - dist, maxStep);
+                    if (overlap <= 1e-4f) continue;
+
+                    int rankB = b.Spec != null && b.Spec.IsFinalBoss ? 2 : (b.Spec != null && b.Spec.IsMiniBoss ? 1 : 0);
+                    float weightA = rankA > rankB ? 0f : (rankA < rankB ? 1f : 0.5f);
+                    float weightB = 1f - weightA;
+
+                    float pushA = overlap * weightA;
+                    float pushB = overlap * weightB;
+                    bool movedA = false;
+                    if (pushA > 1e-4f)
+                        movedA = TryApplyEnemySeparationNudge(a, -nx * pushA, -nz * pushA, sealOpened);
+
+                    float effectivePushB = (!movedA && pushA > 1e-4f && rankB <= rankA) ? overlap : pushB;
+                    bool movedB = false;
+                    if (effectivePushB > 1e-4f)
+                        movedB = TryApplyEnemySeparationNudge(b, nx * effectivePushB, nz * effectivePushB, sealOpened);
+
+                    if (!movedB && effectivePushB > 1e-4f && movedA && rankA <= rankB)
+                        TryApplyEnemySeparationNudge(a, -nx * effectivePushB, -nz * effectivePushB, sealOpened);
+                }
+            }
+        }
+
+        private bool TryApplyEnemySeparationNudge(MiragemEnemyRuntime e, float deltaX, float deltaZ, bool sealOpened)
+        {
+            Vector3 pos = e.Root.position;
+            float candX = pos.x + deltaX;
+            float candZ = pos.z + deltaZ;
+            float maxLeash = ResolveEnemyMaxLeash(e);
+            if (!CanEnemyOccupyXZ(pos, e.HomePos, candX, candZ, maxLeash * maxLeash, sealOpened, out float candY))
+                return false;
+
+            float r = ResolveEnemyBodyRadius(e);
+            float h = ResolveEnemyBodyHeight(e);
+            Vector3 cand = new Vector3(candX, candY, candZ);
+            Transform[] ignoreBuf = BuildEnemySweepIgnoreBuffer(e.Root);
+            if (CharacterCollisionSweep.IsBlockedAt(cand, candY, r, h, EnemyMaxStepUpMeters, ignoreBuf))
+                return false;
+
+            e.Root.position = cand;
+            return true;
         }
 
         private void StartEnemyTelegraphedSkill(MiragemEnemyRuntime e)
@@ -1010,6 +1247,7 @@ namespace PlanetDiscover.Presentation.MiragemDeVidro
 
             Vector3 deathPos = e.Root != null ? e.Root.position : _heroActor.position;
             if (e.HitCollider != null) e.HitCollider.enabled = false;
+            if (e.Root != null) _enemyDetourSides.Remove(e.Root);
             e.Animator?.PlayDeath();
             if (e.Root != null) e.DeathHideTimer = DeathAnimHideDelaySeconds;
 

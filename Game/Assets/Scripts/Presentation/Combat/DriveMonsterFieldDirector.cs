@@ -49,6 +49,13 @@ namespace PlanetDiscover.Presentation.Combat
         private const float SectorWorldLimitMeters = 992.0f;
         private const float BossArenaKeepOutRadiusMeters = 90.0f;
         private const float NoZeroBarrierKeepOutRadiusMeters = 110.0f;
+        private const float MonsterMaxStepUpMeters = 0.70f;
+        private const float MonsterMaxStepFloorDeltaMeters = 2.8f;
+        private const float SeparationVerticalBandMeters = 2.2f;
+        private const int SpawnNudgeMaxAttempts = 6;
+        private const float SpawnNudgeStepMeters = 0.55f;
+        private static readonly float[] SpawnNudgeAnglesDeg = { 0f, 35f, -35f, 70f, -70f };
+        private static readonly float[] SpawnNudgeRingRadii = { 1.2f, 2.4f, 3.6f };
 
         private static readonly Vector2[] SectorOffsetDirections =
         {
@@ -137,6 +144,8 @@ namespace PlanetDiscover.Presentation.Combat
             public float BaseHoverMeters;
             public float HoverAmpMeters;
             public float HoverFreqHz;
+            public float BaseGroundY;
+            public bool HasBaseGroundY;
             public SignatureFlavor SkillFlavor;
 
             public GameObject RootGo;
@@ -208,6 +217,18 @@ namespace PlanetDiscover.Presentation.Combat
         private readonly HashSet<string> _activeMonsterIds =
             new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         private readonly List<EmergenceVfxSlot> _emergencePool = new List<EmergenceVfxSlot>(EmergencePoolSize);
+        private readonly Dictionary<Transform, int> _slotDetourSides =
+            new Dictionary<Transform, int>(DefaultMaxActivePerPhase);
+        private readonly Transform[] _ignoreScratch = new Transform[MaxAllowedActiveSlots + 2];
+        private int _ignoreScratchUsed;
+        private Func<float, float, bool> _cachedIsWalkableXZ;
+        private Func<float, float, float> _cachedSampleFloorY;
+        private Vector3 _activeMoveFromPos;
+        private float _activeMoveFromY;
+        private bool _activeMoveSampleValid;
+        private float _activeMoveSampleX;
+        private float _activeMoveSampleZ;
+        private float _activeMoveSampleY;
 
         private readonly List<Material> _ownedMaterials = new List<Material>(16);
         private readonly List<Mesh> _ownedMeshes = new List<Mesh>(4);
@@ -637,6 +658,8 @@ namespace PlanetDiscover.Presentation.Combat
             if (_rngState == 0u) _rngState = 0x9E3779B9u;
 
             _mpb = new MaterialPropertyBlock();
+            _cachedIsWalkableXZ = IsCandidateWalkableXZ;
+            _cachedSampleFloorY = SampleMoveFloorY;
 
             _monstersRoot = new GameObject("DriveMonsters_Roster").transform;
             _monstersRoot.SetParent(transform, worldPositionStays: false);
@@ -1082,8 +1105,13 @@ namespace PlanetDiscover.Presentation.Combat
 
             ResolveHoverParameters(def.LocomotionMode, scaleMeters, out float baseHover, out float hoverAmp, out float hoverFreq);
 
-            Vector3 groundedAnchor = SampleGroundSafe(slot.AnchorPos);
+            float bodyR = Mathf.Clamp(hitRadius, 0.40f, 1.85f);
+            float bodyH = Mathf.Clamp(Mathf.Max(scaleMeters, bodyR * 2f + 0.1f), 1.55f, 3.2f);
+            Vector3 groundedAnchor = ResolveClearGroundedSpot(
+                SampleGroundSafe(slot.AnchorPos), slot, bodyR, bodyH);
             slot.AnchorPos = groundedAnchor;
+            slot.BaseGroundY = groundedAnchor.y;
+            slot.HasBaseGroundY = true;
 
             var rootGo = new GameObject($"DM_Slot{slot.SlotIndex:00}_{def.MonsterId}");
             rootGo.transform.SetParent(_monstersRoot, worldPositionStays: false);
@@ -1182,6 +1210,8 @@ namespace PlanetDiscover.Presentation.Combat
             slot.SkillCastDuration = 0f;
             slot.SkillCastRadius = 0f;
             DestroyGroundTelegraph(slot);
+            if (slot.Root != null)
+                _slotDetourSides.Remove(slot.Root);
         }
 
         private void ReleaseSlotSpeciesObject(MonsterSlotRuntime slot)
@@ -1189,6 +1219,9 @@ namespace PlanetDiscover.Presentation.Combat
             if (slot == null) return;
 
             CancelSkillCast(slot);
+
+            if (slot.Root != null)
+                _slotDetourSides.Remove(slot.Root);
 
             if (!string.IsNullOrEmpty(slot.MonsterId))
             {
@@ -1207,6 +1240,8 @@ namespace PlanetDiscover.Presentation.Combat
             slot.HitCollider = null;
             slot.AnimDriver = null;
             slot.MonsterId = string.Empty;
+            slot.BaseGroundY = 0f;
+            slot.HasBaseGroundY = false;
 
             if (slot.OwnedFallbackMaterials != null)
             {
@@ -1623,15 +1658,16 @@ namespace PlanetDiscover.Presentation.Combat
                     continue;
                 }
 
-                FaceTowardsHorizontal(slot.Root, heroPos, dt * 6.5f);
-
                 if (distToHero > slot.PreferredRange)
                 {
-                    MoveSlotTowards(slot, heroPos, slot.BaseMoveSpeed, dt);
-                    slot.AnimDriver?.SetMoving(true);
+                    bool moved = MoveSlotTowards(slot, heroPos, slot.BaseMoveSpeed, dt);
+                    if (!moved)
+                        FaceTowardsHorizontal(slot.Root, heroPos, dt * 6.5f);
+                    slot.AnimDriver?.SetMoving(moved);
                 }
                 else
                 {
+                    FaceTowardsHorizontal(slot.Root, heroPos, dt * 6.5f);
                     slot.AnimDriver?.SetMoving(false);
                 }
 
@@ -1671,9 +1707,15 @@ namespace PlanetDiscover.Presentation.Combat
                 float distToAnchor = HorizontalDistance(slot.Root.position, slot.AnchorPos);
                 if (distToAnchor <= 0.9f)
                 {
-                    Vector3 grounded = SampleGroundSafe(slot.AnchorPos);
+                    float bodyR = ResolveCollisionRadius(slot);
+                    float bodyH = ResolveCollisionHeight(slot, bodyR);
+                    Vector3 grounded = ResolveClearGroundedSpot(
+                        SampleGroundSafe(slot.AnchorPos), slot, bodyR, bodyH);
+                    slot.BaseGroundY = grounded.y;
+                    slot.HasBaseGroundY = true;
                     slot.Root.position = new Vector3(grounded.x, grounded.y + ComputeHoverOffset(slot), grounded.z);
                     slot.ReturningToAnchor = false;
+                    _slotDetourSides.Remove(slot.Root);
                     slot.AnimDriver?.SetMoving(false);
                     slot.CurrentHp = slot.MaxHp;
                     slot.WardHp = 0f;
@@ -1681,8 +1723,8 @@ namespace PlanetDiscover.Presentation.Combat
                 }
                 else
                 {
-                    MoveSlotTowards(slot, slot.AnchorPos, slot.BaseMoveSpeed * 1.25f, dt);
-                    slot.AnimDriver?.SetMoving(true);
+                    bool moved = MoveSlotTowards(slot, slot.AnchorPos, slot.BaseMoveSpeed * 1.25f, dt);
+                    slot.AnimDriver?.SetMoving(moved);
                 }
                 return;
             }
@@ -1703,8 +1745,14 @@ namespace PlanetDiscover.Presentation.Combat
             }
             else
             {
-                MoveSlotTowards(slot, slot.PatrolTarget, slot.BaseMoveSpeed * 0.44f, dt);
-                slot.AnimDriver?.SetMoving(true);
+                bool moved = MoveSlotTowards(slot, slot.PatrolTarget, slot.BaseMoveSpeed * 0.44f, dt);
+                slot.AnimDriver?.SetMoving(moved);
+                if (!moved)
+                {
+                    float curY = ResolveSlotGroundY(slot, slot.Root.position);
+                    slot.PatrolTarget = new Vector3(slot.Root.position.x, curY, slot.Root.position.z);
+                    slot.PatrolWaitTimer = NextRange(0.6f, 1.4f);
+                }
             }
         }
 
@@ -1716,6 +1764,8 @@ namespace PlanetDiscover.Presentation.Combat
             slot.InCombat = false;
             slot.ReturningToAnchor = true;
             slot.WardHp = 0f;
+            if (slot.Root != null)
+                _slotDetourSides.Remove(slot.Root);
         }
 
         private void StartBasicAttack(MonsterSlotRuntime slot)
@@ -1926,8 +1976,13 @@ namespace PlanetDiscover.Presentation.Combat
             }
 
             // Mesma especie: reutiliza o objeto existente com ResetAfterRespawn() (ja dispara TriggerSpawn()).
-            Vector3 groundedAnchor = SampleGroundSafe(slot.AnchorPos);
+            float bodyR = ResolveCollisionRadius(slot);
+            float bodyH = ResolveCollisionHeight(slot, bodyR);
+            Vector3 groundedAnchor = ResolveClearGroundedSpot(
+                SampleGroundSafe(slot.AnchorPos), slot, bodyR, bodyH);
             slot.AnchorPos = groundedAnchor;
+            slot.BaseGroundY = groundedAnchor.y;
+            slot.HasBaseGroundY = true;
 
             if (slot.RootGo != null)
             {
@@ -1950,24 +2005,93 @@ namespace PlanetDiscover.Presentation.Combat
                 slot.SecondaryColor);
         }
 
-        private void MoveSlotTowards(MonsterSlotRuntime slot, Vector3 destination, float speed, float dt)
+        private bool MoveSlotTowards(MonsterSlotRuntime slot, Vector3 destination, float speed, float dt)
         {
-            if (slot.Root == null) return;
+            if (slot == null || slot.Root == null || !IsFinite(speed) || !IsFinite(dt) || dt <= 0f)
+                return false;
+
             Vector3 current = slot.Root.position;
+            if (!IsFiniteVector3(current) || !IsFiniteVector3(destination))
+                return false;
+
             Vector3 delta = destination - current;
             delta.y = 0f;
             float dist = delta.magnitude;
-            if (dist < 0.001f) return;
+            if (dist < 0.001f)
+                return false;
 
             float step = Mathf.Min(dist, Mathf.Max(0f, speed) * dt);
-            Vector3 next = current + (delta / dist) * step;
-            Vector3 grounded = SampleGroundSafe(next);
-            slot.Root.position = new Vector3(grounded.x, grounded.y + ComputeHoverOffset(slot), grounded.z);
-            FaceTowardsHorizontal(slot.Root, destination, dt * 8.0f);
+            if (step <= 0.0001f)
+                return false;
+
+            float fromGroundRefY = ResolveSlotGroundY(slot, current);
+            Vector3 currentGround = SampleGroundSafe(new Vector3(current.x, fromGroundRefY, current.z));
+            if (!IsFiniteVector3(currentGround))
+                return false;
+
+            Vector3 fromFeet = new Vector3(current.x, currentGround.y, current.z);
+            Vector3 desiredDirXZ = delta / dist;
+            float bodyR = ResolveCollisionRadius(slot);
+            float bodyH = ResolveCollisionHeight(slot, bodyR);
+
+            if (!_slotDetourSides.TryGetValue(slot.Root, out int preferredSide))
+                preferredSide = (slot.SlotIndex & 1) == 0 ? 1 : -1;
+
+            if (_cachedIsWalkableXZ == null)
+                _cachedIsWalkableXZ = IsCandidateWalkableXZ;
+            if (_cachedSampleFloorY == null)
+                _cachedSampleFloorY = SampleMoveFloorY;
+
+            _activeMoveFromPos = fromFeet;
+            _activeMoveFromY = fromFeet.y;
+            _activeMoveSampleValid = false;
+
+            Transform[] ignore = BuildIgnoreScratch(slot);
+            bool moved;
+            Vector3 outFeet;
+            Vector3 outDirXZ;
+            try
+            {
+                moved = CombatLineOfSightAndDetour.TryComputeObstacleAvoidanceStep(
+                    fromFeet,
+                    desiredDirXZ,
+                    step,
+                    bodyR,
+                    bodyH,
+                    MonsterMaxStepUpMeters,
+                    ref preferredSide,
+                    _cachedIsWalkableXZ,
+                    _cachedSampleFloorY,
+                    out outFeet,
+                    out outDirXZ,
+                    ignore);
+            }
+            finally
+            {
+                ClearIgnoreScratch();
+            }
+
+            if (!moved || !IsFiniteVector3(outFeet))
+                return false;
+
+            _slotDetourSides[slot.Root] = preferredSide >= 0 ? 1 : -1;
+            slot.BaseGroundY = outFeet.y;
+            slot.HasBaseGroundY = true;
+            slot.Root.position = new Vector3(outFeet.x, outFeet.y + ComputeHoverOffset(slot), outFeet.z);
+
+            if (IsFiniteVector3(outDirXZ) && (outDirXZ.x * outDirXZ.x + outDirXZ.z * outDirXZ.z) > 0.0004f)
+                FaceHorizontalDirection(slot.Root, outDirXZ, dt * 8.0f);
+            else
+                FaceTowardsHorizontal(slot.Root, destination, dt * 8.0f);
+
+            return true;
         }
 
         private void ApplyLightweightSeparation(float dt)
         {
+            if (!IsFinite(dt) || dt <= 0f)
+                return;
+
             int count = _slots.Count;
             for (int i = 0; i < count; i++)
             {
@@ -1975,8 +2099,15 @@ namespace PlanetDiscover.Presentation.Combat
                 if (a == null || !a.Alive || a.IsDying || a.IsRespawning || a.Root == null || a.SkillCastActive)
                     continue;
 
-                Vector3 push = Vector3.zero;
                 Vector3 pa = a.Root.position;
+                if (!IsFiniteVector3(pa))
+                    continue;
+
+                float aGroundY = ResolveSlotGroundY(a, pa);
+                if (!IsFinite(aGroundY))
+                    continue;
+
+                Vector3 push = Vector3.zero;
                 for (int j = 0; j < count; j++)
                 {
                     if (i == j) continue;
@@ -1985,6 +2116,13 @@ namespace PlanetDiscover.Presentation.Combat
                         continue;
 
                     Vector3 pb = b.Root.position;
+                    if (!IsFiniteVector3(pb))
+                        continue;
+
+                    float bGroundY = ResolveSlotGroundY(b, pb);
+                    if (!IsFinite(bGroundY) || Mathf.Abs(aGroundY - bGroundY) > SeparationVerticalBandMeters)
+                        continue;
+
                     float dx = pa.x - pb.x;
                     float dz = pa.z - pb.z;
                     float minDist = (a.HitRadius + b.HitRadius) * 1.15f + 0.65f;
@@ -1998,13 +2136,74 @@ namespace PlanetDiscover.Presentation.Combat
                     }
                 }
 
-                if (push.sqrMagnitude > 0.0001f)
+                float pushMagSq = push.sqrMagnitude;
+                if (!IsFinite(pushMagSq) || pushMagSq <= 0.0001f)
+                    continue;
+
+                float pushMag = Mathf.Sqrt(pushMagSq);
+                float pushStep = Mathf.Min(2.4f * dt, pushMag * 1.8f * dt);
+                if (pushStep <= 0.0001f)
+                    continue;
+
+                Vector3 pushDir = push / pushMag;
+                float candX = pa.x + pushDir.x * pushStep;
+                float candZ = pa.z + pushDir.z * pushStep;
+                if (!IsFinite(candX) || !IsFinite(candZ)
+                    || Mathf.Abs(candX) > SectorWorldLimitMeters
+                    || Mathf.Abs(candZ) > SectorWorldLimitMeters)
                 {
-                    float pushStep = Mathf.Min(2.4f * dt, push.magnitude * 1.8f * dt);
-                    Vector3 next = pa + push.normalized * pushStep;
-                    Vector3 grounded = SampleGroundSafe(next);
-                    a.Root.position = new Vector3(grounded.x, grounded.y + ComputeHoverOffset(a), grounded.z);
+                    continue;
                 }
+
+                Vector3 fromFeet = new Vector3(pa.x, aGroundY, pa.z);
+                Vector3 candGround = SampleGroundSafe(new Vector3(candX, aGroundY, candZ));
+                if (!IsFiniteVector3(candGround))
+                    continue;
+
+                if (_useCoreWalkableCheck)
+                {
+                    if (!TryQueryCoreFloorWalkable(_phaseId, candGround.x, candGround.z, out bool sepOk, out float sepCoreY)
+                        || !sepOk || !IsFinite(sepCoreY))
+                    {
+                        continue;
+                    }
+                    if (_groundSampler != null && Mathf.Abs(candGround.y - sepCoreY) > 1.5f)
+                        continue;
+                    candGround.y = sepCoreY;
+
+                    if (IsBlockedByArenaKeepOutOrGate(_phaseId, fromFeet, candGround.x, candGround.z))
+                        continue;
+                }
+
+                float dy = candGround.y - aGroundY;
+                if (Mathf.Abs(dy) > MonsterMaxStepFloorDeltaMeters)
+                    continue;
+
+                float bodyR = ResolveCollisionRadius(a);
+                float bodyH = ResolveCollisionHeight(a, bodyR);
+                float sweepGroundY = Mathf.Abs(dy) <= 0.08f
+                    ? candGround.y
+                    : (dy > 0f ? aGroundY : (aGroundY + candGround.y) * 0.5f);
+
+                Transform[] ignore = BuildIgnoreScratch(a);
+                bool canPush;
+                try
+                {
+                    canPush =
+                        !CharacterCollisionSweep.IsBlockedAt(candGround, candGround.y, bodyR, bodyH, MonsterMaxStepUpMeters, ignore)
+                        && !CharacterCollisionSweep.IsMoveBlockedBySolid(fromFeet, candGround, sweepGroundY, bodyR, bodyH, MonsterMaxStepUpMeters, ignore);
+                }
+                finally
+                {
+                    ClearIgnoreScratch();
+                }
+
+                if (!canPush)
+                    continue;
+
+                a.BaseGroundY = candGround.y;
+                a.HasBaseGroundY = true;
+                a.Root.position = new Vector3(candGround.x, candGround.y + ComputeHoverOffset(a), candGround.z);
             }
         }
 
@@ -2014,12 +2213,334 @@ namespace PlanetDiscover.Presentation.Combat
                 return;
 
             Vector3 p = slot.Root.position;
-            Vector3 grounded = SampleGroundSafe(p);
+            if (!IsFiniteVector3(p))
+                return;
+
+            float refY = ResolveSlotGroundY(slot, p);
+            Vector3 grounded = SampleGroundSafe(new Vector3(p.x, refY, p.z));
+            if (!IsFiniteVector3(grounded))
+                return;
+
+            slot.BaseGroundY = grounded.y;
+            slot.HasBaseGroundY = true;
             float targetY = grounded.y + ComputeHoverOffset(slot);
             if (Mathf.Abs(p.y - targetY) > 0.005f)
             {
                 slot.Root.position = new Vector3(p.x, targetY, p.z);
             }
+        }
+
+        private static float ResolveCollisionRadius(MonsterSlotRuntime slot)
+        {
+            float raw = slot != null && IsFinite(slot.HitRadius) && slot.HitRadius > 0f ? slot.HitRadius : 0.65f;
+            return Mathf.Clamp(raw, 0.40f, 1.85f);
+        }
+
+        private static float ResolveCollisionHeight(MonsterSlotRuntime slot, float bodyRadius)
+        {
+            float raw = slot != null && IsFinite(slot.ScaleMeters) && slot.ScaleMeters > 0f ? slot.ScaleMeters : 2.0f;
+            return Mathf.Clamp(Mathf.Max(raw, bodyRadius * 2f + 0.1f), 1.55f, 3.2f);
+        }
+
+        private static float ResolveSlotGroundY(MonsterSlotRuntime slot, Vector3 currentPos)
+        {
+            if (slot != null && slot.HasBaseGroundY && IsFinite(slot.BaseGroundY))
+                return slot.BaseGroundY;
+            float hover = slot != null && IsFinite(slot.BaseHoverMeters) ? slot.BaseHoverMeters : 0f;
+            return currentPos.y - hover;
+        }
+
+        private Transform[] BuildIgnoreScratch(MonsterSlotRuntime selfSlot)
+        {
+            int used = 0;
+            int cap = _ignoreScratch.Length;
+
+            if (selfSlot != null && selfSlot.Root != null && used < cap)
+                _ignoreScratch[used++] = selfSlot.Root;
+
+            for (int i = 0; i < _slots.Count && used < cap; i++)
+            {
+                MonsterSlotRuntime other = _slots[i];
+                if (other == null || ReferenceEquals(other, selfSlot))
+                    continue;
+                if (!other.Alive || other.IsDying || other.IsRespawning || other.Root == null)
+                    continue;
+                _ignoreScratch[used++] = other.Root;
+            }
+
+            for (int i = used; i < _ignoreScratchUsed; i++)
+                _ignoreScratch[i] = null;
+            _ignoreScratchUsed = used;
+            return _ignoreScratch;
+        }
+
+        private void ClearIgnoreScratch()
+        {
+            for (int i = 0; i < _ignoreScratchUsed; i++)
+                _ignoreScratch[i] = null;
+            _ignoreScratchUsed = 0;
+        }
+
+        private bool IsCandidateWalkableXZ(float x, float z)
+        {
+            _activeMoveSampleValid = false;
+            if (!IsFinite(x) || !IsFinite(z))
+                return false;
+            if (Mathf.Abs(x) > SectorWorldLimitMeters || Mathf.Abs(z) > SectorWorldLimitMeters)
+                return false;
+
+            if (_useCoreWalkableCheck && IsBlockedByArenaKeepOutOrGate(_phaseId, _activeMoveFromPos, x, z))
+                return false;
+
+            float y = _activeMoveFromY;
+            if (_groundSampler != null)
+            {
+                Vector3 sampled = _groundSampler(new Vector3(x, _activeMoveFromY, z));
+                if (!IsFiniteVector3(sampled))
+                    return false;
+                y = sampled.y;
+            }
+
+            if (_useCoreWalkableCheck)
+            {
+                if (!TryQueryCoreFloorWalkable(_phaseId, x, z, out bool coreOk, out float coreY)
+                    || !coreOk || !IsFinite(coreY))
+                {
+                    return false;
+                }
+                if (_groundSampler != null && Mathf.Abs(y - coreY) > 1.5f)
+                    return false;
+                y = coreY;
+            }
+
+            if (Mathf.Abs(y - _activeMoveFromY) > MonsterMaxStepFloorDeltaMeters)
+                return false;
+
+            _activeMoveSampleValid = true;
+            _activeMoveSampleX = x;
+            _activeMoveSampleZ = z;
+            _activeMoveSampleY = y;
+            return true;
+        }
+
+        private float SampleMoveFloorY(float x, float z)
+        {
+            if (_activeMoveSampleValid
+                && Mathf.Abs(x - _activeMoveSampleX) <= 0.0001f
+                && Mathf.Abs(z - _activeMoveSampleZ) <= 0.0001f)
+            {
+                return _activeMoveSampleY;
+            }
+
+            if (!IsFinite(x) || !IsFinite(z))
+                return float.NaN;
+
+            float y = _activeMoveFromY;
+            if (_groundSampler != null)
+            {
+                Vector3 sampled = _groundSampler(new Vector3(x, _activeMoveFromY, z));
+                if (!IsFiniteVector3(sampled))
+                    return float.NaN;
+                y = sampled.y;
+            }
+
+            if (_useCoreWalkableCheck)
+            {
+                if (!TryQueryCoreFloorWalkable(_phaseId, x, z, out bool coreOk, out float coreY)
+                    || !coreOk || !IsFinite(coreY))
+                {
+                    return float.NaN;
+                }
+                if (_groundSampler != null && Mathf.Abs(y - coreY) > 1.5f)
+                    return float.NaN;
+                y = coreY;
+            }
+
+            return y;
+        }
+
+        private Vector3 ResolveClearGroundedSpot(
+            Vector3 initialGroundPos,
+            MonsterSlotRuntime slot,
+            float bodyRadius,
+            float bodyHeight)
+        {
+            if (!IsFiniteVector3(initialGroundPos))
+                return _anchorCenter;
+
+            Transform[] ignore = BuildIgnoreScratch(slot);
+            try
+            {
+                Vector3 current = initialGroundPos;
+                if (!CharacterCollisionSweep.IsBlockedAt(current, current.y, bodyRadius, bodyHeight, MonsterMaxStepUpMeters, ignore))
+                    return current;
+
+                float originY = current.y;
+                for (int stepIdx = 0; stepIdx < SpawnNudgeMaxAttempts; stepIdx++)
+                {
+                    if (!CharacterCollisionSweep.TryGetOverlapEscapeDirectionXZ(
+                            current, current.y, out Vector3 escapeDir, bodyRadius, bodyHeight, MonsterMaxStepUpMeters, ignore)
+                        || !IsFiniteVector3(escapeDir))
+                    {
+                        break;
+                    }
+
+                    escapeDir.y = 0f;
+                    float escSq = escapeDir.sqrMagnitude;
+                    if (escSq <= 1e-6f)
+                        break;
+                    escapeDir /= Mathf.Sqrt(escSq);
+
+                    Vector3 bestCand = current;
+                    bool foundValidStep = false;
+                    for (int a = 0; a < SpawnNudgeAnglesDeg.Length; a++)
+                    {
+                        Vector3 dir = a == 0 ? escapeDir : RotateXZ(escapeDir, SpawnNudgeAnglesDeg[a]);
+                        Vector3 raw = new Vector3(
+                            current.x + dir.x * SpawnNudgeStepMeters,
+                            current.y,
+                            current.z + dir.z * SpawnNudgeStepMeters);
+                        if (!TryValidateNudgeCandidate(raw, originY, current, out Vector3 grounded))
+                            continue;
+
+                        if (!CharacterCollisionSweep.IsBlockedAt(grounded, grounded.y, bodyRadius, bodyHeight, MonsterMaxStepUpMeters, ignore))
+                            return grounded;
+
+                        if (!foundValidStep)
+                        {
+                            bestCand = grounded;
+                            foundValidStep = true;
+                        }
+                    }
+
+                    if (!foundValidStep)
+                        break;
+
+                    current = bestCand;
+                }
+
+                for (int ring = 0; ring < SpawnNudgeRingRadii.Length; ring++)
+                {
+                    float rad = SpawnNudgeRingRadii[ring];
+                    for (int i = 0; i < 8; i++)
+                    {
+                        float angRad = (i * 45f) * Mathf.Deg2Rad;
+                        Vector3 raw = new Vector3(
+                            initialGroundPos.x + Mathf.Sin(angRad) * rad,
+                            initialGroundPos.y,
+                            initialGroundPos.z + Mathf.Cos(angRad) * rad);
+                        if (!TryValidateNudgeCandidate(raw, originY, initialGroundPos, out Vector3 grounded))
+                            continue;
+                        if (!CharacterCollisionSweep.IsBlockedAt(grounded, grounded.y, bodyRadius, bodyHeight, MonsterMaxStepUpMeters, ignore))
+                            return grounded;
+                    }
+                }
+
+                return current;
+            }
+            finally
+            {
+                ClearIgnoreScratch();
+            }
+        }
+
+        private bool TryValidateNudgeCandidate(
+            Vector3 rawCandidate,
+            float originY,
+            Vector3 fromPos,
+            out Vector3 grounded)
+        {
+            grounded = rawCandidate;
+            if (!IsFinite(rawCandidate.x) || !IsFinite(rawCandidate.z))
+                return false;
+            if (Mathf.Abs(rawCandidate.x) > SectorWorldLimitMeters || Mathf.Abs(rawCandidate.z) > SectorWorldLimitMeters)
+                return false;
+
+            if (_groundSampler != null)
+            {
+                Vector3 sampled = _groundSampler(new Vector3(rawCandidate.x, fromPos.y, rawCandidate.z));
+                if (!IsFiniteVector3(sampled))
+                    return false;
+                grounded = sampled;
+            }
+
+            if (_useCoreWalkableCheck)
+            {
+                if (!TryQueryCoreFloorWalkable(_phaseId, rawCandidate.x, rawCandidate.z, out bool coreOk, out float coreY)
+                    || !coreOk || !IsFinite(coreY))
+                {
+                    return false;
+                }
+                if (_groundSampler != null && Mathf.Abs(grounded.y - coreY) > 1.5f)
+                    return false;
+                grounded.y = coreY;
+
+                if (IsBlockedByArenaKeepOutOrGate(_phaseId, fromPos, grounded.x, grounded.z))
+                    return false;
+            }
+
+            return Mathf.Abs(grounded.y - originY) <= MonsterMaxStepFloorDeltaMeters;
+        }
+
+        private static bool IsBlockedByArenaKeepOutOrGate(
+            DriveBossPhaseId phase,
+            Vector3 fromPos,
+            float cx,
+            float cz)
+        {
+            switch (phase)
+            {
+                case DriveBossPhaseId.FerrumIX:
+                    if (IsEnteringKeepOut(fromPos.x, fromPos.z, cx, cz, FerrumIXWorldData.ArenaCenterX, FerrumIXWorldData.ArenaCenterZ, BossArenaKeepOutRadiusMeters))
+                        return true;
+                    return FerrumIXWorldData.IsCrossingBlastGate(fromPos.x, fromPos.z, cx, cz);
+                case DriveBossPhaseId.NoZero:
+                    if (IsEnteringKeepOut(fromPos.x, fromPos.z, cx, cz, 0f, 0f, NoZeroBarrierKeepOutRadiusMeters))
+                        return true;
+                    return NoZeroWorldData.IsCrossingPhaseBarrier(fromPos.x, fromPos.z, cx, cz);
+                case DriveBossPhaseId.MiragemDeVidro:
+                    if (IsEnteringKeepOut(fromPos.x, fromPos.z, cx, cz, MiragemWorldData.ArenaCenterX, MiragemWorldData.ArenaCenterZ, BossArenaKeepOutRadiusMeters))
+                        return true;
+                    return MiragemWorldData.IsBlockedByBlindSpotSeal(false, fromPos.x, fromPos.z, cx, cz);
+                case DriveBossPhaseId.SelvaVyr:
+                    return IsEnteringKeepOut(fromPos.x, fromPos.z, cx, cz, SelvaVyrWorldData.ArenaCenterX, SelvaVyrWorldData.ArenaCenterZ, BossArenaKeepOutRadiusMeters);
+                case DriveBossPhaseId.FendaDestrocos:
+                    return IsEnteringKeepOut(fromPos.x, fromPos.z, cx, cz, FendaDestrocosWorldData.ArenaCenterX, FendaDestrocosWorldData.ArenaCenterZ, BossArenaKeepOutRadiusMeters);
+                case DriveBossPhaseId.EclipsePerpetuo:
+                    return IsEnteringKeepOut(fromPos.x, fromPos.z, cx, cz, EclipsePerpetuoWorldData.ArenaCenterX, EclipsePerpetuoWorldData.ArenaCenterZ, BossArenaKeepOutRadiusMeters);
+                case DriveBossPhaseId.MarDeNevoa:
+                    return IsEnteringKeepOut(fromPos.x, fromPos.z, cx, cz, MarDeNevoaWorldData.ArenaCenterX, MarDeNevoaWorldData.ArenaCenterZ, BossArenaKeepOutRadiusMeters);
+                case DriveBossPhaseId.CoracaoAnu:
+                    return IsEnteringKeepOut(fromPos.x, fromPos.z, cx, cz, CoracaoAnuWorldData.ArenaCenterX, CoracaoAnuWorldData.ArenaCenterZ, BossArenaKeepOutRadiusMeters);
+                default:
+                    return false;
+            }
+        }
+
+        private static bool IsEnteringKeepOut(
+            float fromX, float fromZ,
+            float toX, float toZ,
+            float centerX, float centerZ,
+            float keepOutRadius)
+        {
+            float toDist = HorizontalDistanceXZ(toX, toZ, centerX, centerZ);
+            if (toDist >= keepOutRadius)
+                return false;
+            float fromDist = HorizontalDistanceXZ(fromX, fromZ, centerX, centerZ);
+            return fromDist >= keepOutRadius || toDist <= fromDist;
+        }
+
+        private static Vector3 RotateXZ(Vector3 dirXZ, float angleDeg)
+        {
+            float rad = angleDeg * Mathf.Deg2Rad;
+            float cos = Mathf.Cos(rad);
+            float sin = Mathf.Sin(rad);
+            Vector3 rotated = new Vector3(
+                dirXZ.x * cos + dirXZ.z * sin,
+                0f,
+                -dirXZ.x * sin + dirXZ.z * cos);
+            float magSq = rotated.sqrMagnitude;
+            return magSq > 1e-8f ? rotated / Mathf.Sqrt(magSq) : dirXZ;
         }
 
         private float ComputeHoverOffset(MonsterSlotRuntime slot)
@@ -2591,11 +3112,23 @@ namespace PlanetDiscover.Presentation.Combat
 
         private static void FaceTowardsHorizontal(Transform t, Vector3 targetPos, float slerpFactor)
         {
-            if (t == null) return;
-            Vector3 dir = targetPos - t.position;
+            if (t == null || !IsFiniteVector3(targetPos)) return;
+            Vector3 pos = t.position;
+            if (!IsFiniteVector3(pos)) return;
+            Vector3 dir = targetPos - pos;
             dir.y = 0f;
             if (dir.sqrMagnitude < 0.0004f) return;
             Quaternion goal = Quaternion.LookRotation(dir.normalized, Vector3.up);
+            t.rotation = Quaternion.Slerp(t.rotation, goal, Mathf.Clamp01(slerpFactor));
+        }
+
+        private static void FaceHorizontalDirection(Transform t, Vector3 dirXZ, float slerpFactor)
+        {
+            if (t == null || !IsFiniteVector3(dirXZ)) return;
+            Vector3 dir = new Vector3(dirXZ.x, 0f, dirXZ.z);
+            float magSq = dir.sqrMagnitude;
+            if (magSq < 0.0004f) return;
+            Quaternion goal = Quaternion.LookRotation(dir / Mathf.Sqrt(magSq), Vector3.up);
             t.rotation = Quaternion.Slerp(t.rotation, goal, Mathf.Clamp01(slerpFactor));
         }
 
@@ -2634,6 +3167,12 @@ namespace PlanetDiscover.Presentation.Combat
             _slots.Clear();
             _slotByMonsterId.Clear();
             _activeMonsterIds.Clear();
+            _slotDetourSides.Clear();
+            Array.Clear(_ignoreScratch, 0, _ignoreScratch.Length);
+            _ignoreScratchUsed = 0;
+            _cachedIsWalkableXZ = null;
+            _cachedSampleFloorY = null;
+            _activeMoveSampleValid = false;
             _phasePool.Clear();
             _sectorAnchors.Clear();
             _useCoreWalkableCheck = false;

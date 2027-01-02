@@ -62,7 +62,7 @@ namespace PlanetDiscover.Presentation
         private const string HumanoidCombatIdleOldClip = "Pro_Melee_Axe_Pack_standing idle";
         private const string HumanoidCombatIdleFallback = "IdleSOLDADOPARADO";
         private const float CombatIdleMaxSpeed = 0.35f;
-        private static readonly RaycastHit[] _losHits = new RaycastHit[32];
+        private static readonly RaycastHit[] _losHits = new RaycastHit[64];
         private readonly IdleProbeCandidate[] _idleProbes = new IdleProbeCandidate[3];
         private readonly List<SmartTargetCandidate> _idleCandidates = new List<SmartTargetCandidate>(3);
 
@@ -82,6 +82,29 @@ namespace PlanetDiscover.Presentation
             return h != null && MapStatusRules.BlocksSightAggro(h.Statuses);
         }
 
+        private static bool IsFiniteAwarenessValue(float v) => !float.IsNaN(v) && !float.IsInfinity(v);
+
+        private static bool IsFiniteAwarenessVec3(Vector3 v) =>
+            IsFiniteAwarenessValue(v.x) && IsFiniteAwarenessValue(v.y) && IsFiniteAwarenessValue(v.z);
+
+        private float ResolveVisionTargetGroundY(Vector3 target, Transform targetTf, float fallbackY)
+        {
+            if (_scene != null && targetTf != null)
+            {
+                float y = float.NaN;
+                if (targetTf == _scene.HeroTransform)
+                    y = _scene.CurrentHeroGroundY;
+                else if (targetTf == _scene.PartnerTransform)
+                    y = targetTf.position.y - _scene.PartnerFootOffsetY;
+                else if (targetTf == _scene.ExtraAllyTransform)
+                    y = targetTf.position.y - _scene.ExtraAllyFootOffsetY;
+
+                if (IsFiniteAwarenessValue(y) && Mathf.Abs(y - target.y) <= 2.5f)
+                    return y;
+            }
+            return IsFiniteAwarenessValue(target.y) ? target.y : fallbackY;
+        }
+
         /// <summary>
         /// Raycast duplo a partir do chão do monstro: olho → peito (1,2 m) e cintura → cintura (0,72 m);
         /// impede que monstros altos olhem por cima de obstáculos de 0,9–1,8 m no meio da sala.
@@ -89,22 +112,31 @@ namespace PlanetDiscover.Presentation
         /// </summary>
         private bool HasLineOfSight(WorldEnemy e, Vector3 target)
         {
-            if (e == null || e.T == null) return false;
-            Vector3 ep = e.T.position;
-            float baseY = e.IsBoss ? _bossGroundY : e.GroundY;
-            if (float.IsNaN(baseY) || float.IsInfinity(baseY))
-                baseY = ep.y - e.FootOffsetY;
+            return HasLineOfSight(e, target, ResolveTargetTransformNear(target));
+        }
 
-            float enemyHeight = e.Height > 0.1f ? e.Height : 2f;
+        private bool HasLineOfSight(WorldEnemy e, Vector3 target, Transform targetTf)
+        {
+            if (e == null || e.T == null || !IsFiniteAwarenessVec3(target)) return false;
+            Vector3 ep = e.T.position;
+            if (!IsFiniteAwarenessVec3(ep)) return false;
+            float baseY = e.IsBoss ? _bossGroundY : e.GroundY;
+            if (!IsFiniteAwarenessValue(baseY))
+                baseY = ep.y - e.FootOffsetY;
+            if (!IsFiniteAwarenessValue(baseY))
+                return false;
+
+            float enemyHeight = IsFiniteAwarenessValue(e.Height) && e.Height > 0.1f ? e.Height : 2f;
             MonsterPerceptionRules.ComputeVisionProbeHeights(enemyHeight, out float waistY, out float eyeY);
+            float targetY = ResolveVisionTargetGroundY(target, targetTf, baseY);
 
             Vector3 eyeOrigin = new Vector3(ep.x, baseY + eyeY, ep.z);
-            Vector3 chestTarget = new Vector3(target.x, target.y + MonsterPerceptionRules.HeroChestHeightMeters, target.z);
+            Vector3 chestTarget = new Vector3(target.x, targetY + MonsterPerceptionRules.HeroChestHeightMeters, target.z);
             if (!IsVisionRayClear(e, eyeOrigin, chestTarget))
                 return false;
 
             Vector3 waistOrigin = new Vector3(ep.x, baseY + waistY, ep.z);
-            Vector3 waistTarget = new Vector3(target.x, target.y + waistY, target.z);
+            Vector3 waistTarget = new Vector3(target.x, targetY + waistY, target.z);
             return IsVisionRayClear(e, waistOrigin, waistTarget);
         }
 
@@ -112,6 +144,7 @@ namespace PlanetDiscover.Presentation
         {
             Vector3 to = dest - origin;
             float dist = to.magnitude;
+            if (!IsFiniteAwarenessValue(dist)) return false;
             if (dist <= 0.12f) return true;
             float rayDist = Mathf.Max(0.05f, dist - 0.15f);
             Transform extraAlly = _scene != null ? _scene.ExtraAllyTransform : null;
@@ -128,9 +161,9 @@ namespace PlanetDiscover.Presentation
             {
                 RaycastHit hit = _losHits[i];
                 Collider col = hit.collider;
-                if (col == null || col.isTrigger) continue;
-                if (SolidWorldPropColliders.IsWalkableGroundCollider(col)) continue;
-                if (hit.normal.y > 0.72f) continue;
+                if (col == null || !col.enabled || col.isTrigger) continue;
+                if (col is TerrainCollider || SolidWorldPropColliders.IsWalkableGroundCollider(col)) continue;
+                if (hit.normal.y > 0.72f && !CharacterCollisionSweep.IsSolidPropObstacleForGrounding(col)) continue;
 
                 Transform t = col.transform;
                 if (t == null || t == e.T || t.IsChildOf(e.T)) continue;
@@ -208,6 +241,7 @@ namespace PlanetDiscover.Presentation
                 e.UnseenSeconds += dt;
                 if (TryResolveAlertTargetPos(e, p, heroAlive, heroPos, partnerAlive, partnerPos, extraAlive, extraPos, out Vector3 alertPos))
                     FaceTowards(e, alertPos, dt);
+                TryEscapeSolidOverlapWhileAlert(e, ref p, dt);
                 MoveEnemyWithVelocity(e, Vector3.zero, dt, false); // freia e mantém a guarda (DriveEnemyAnim)
             }
             else TickIdleWander(e, dt);
@@ -307,6 +341,35 @@ namespace PlanetDiscover.Presentation
             SetAwareness(e, next);
         }
 
+        private void TryEscapeSolidOverlapWhileAlert(WorldEnemy e, ref Vector3 p, float dt)
+        {
+            if (dt <= 0f || e == null || e.T == null || !IsFiniteAwarenessVec3(p)) return;
+            float alertGy = e.IsBoss ? _bossGroundY : e.GroundY;
+            if (!IsFiniteAwarenessValue(alertGy))
+                alertGy = p.y - e.FootOffsetY;
+            if (!IsFiniteAwarenessValue(alertGy)) return;
+
+            float bodyR = GetSafeBodyRadius(e);
+            float bodyH = GetSafeBodyHeight(e);
+            float maxStepUp = CharacterCollisionSweep.DefaultMaxStepUpMeters;
+            Transform heroTf = _scene != null ? _scene.HeroTransform : null;
+            Transform partnerTf = _scene != null ? _scene.PartnerTransform : null;
+            Transform extraTf = _scene != null ? _scene.ExtraAllyTransform : null;
+
+            if (!CharacterCollisionSweep.IsBlockedAt(
+                    new Vector3(p.x, alertGy, p.z), alertGy, bodyR, bodyH, maxStepUp, e.T, heroTf, partnerTf, extraTf))
+                return;
+
+            float escapeStep = Mathf.Clamp(dt * 3.0f, 0.04f, 0.20f);
+            if (TryApplyPropOverlapEscape(
+                    e, p.x, p.z, alertGy, bodyR, bodyH, maxStepUp,
+                    heroTf, partnerTf, extraTf, escapeStep, out float escX, out float escZ))
+            {
+                SetEnemyGroundPos(e, escX, escZ, dt);
+                p = e.T.position;
+            }
+        }
+
         private IdleProbeCandidate EvaluateIdleProbe(
             WorldEnemy e,
             in MonsterSenseProfile senses,
@@ -320,7 +383,16 @@ namespace PlanetDiscover.Presentation
             bool inCone = MonsterPerceptionRules.InSightCone(senses, enemyPos.x, enemyPos.z, e.T.eulerAngles.y, targetPos.x, targetPos.z);
             bool los = false;
             if (prox || inCone || e.Awareness == MonsterAwareness.Alert)
-                los = HasLineOfSight(e, targetPos);
+            {
+                Transform targetTf = null;
+                if (_scene != null)
+                {
+                    targetTf = kind == EnemyPriorityTargetKind.ExtraAlly
+                        ? _scene.ExtraAllyTransform
+                        : (kind == EnemyPriorityTargetKind.Partner ? _scene.PartnerTransform : _scene.HeroTransform);
+                }
+                los = HasLineOfSight(e, targetPos, targetTf);
+            }
             bool sees = inCone && !invisible && los;
             bool perceived = prox || sees;
             bool canReach = false;
@@ -329,7 +401,16 @@ namespace PlanetDiscover.Presentation
                 if (Mathf.Abs(enemyPos.y - targetPos.y) <= 3.5f)
                 {
                     bool rangedDirect = e.IsRangedFireWolf && d <= e.AttackRange && los;
-                    canReach = rangedDirect || Nav == null || Nav.FindPathWorld(enemyPos.x, enemyPos.z, targetPos.x, targetPos.z, null);
+                    if (rangedDirect || Nav == null)
+                    {
+                        canReach = true;
+                    }
+                    else
+                    {
+                        float probeRadius = Mathf.Max(0.25f, GetSafeBodyRadius(e) * 0.85f);
+                        canReach = Nav.FindPathWorldWithClearance(
+                            enemyPos.x, enemyPos.z, targetPos.x, targetPos.z, probeRadius, null);
+                    }
                 }
             }
             return new IdleProbeCandidate
@@ -402,8 +483,9 @@ namespace PlanetDiscover.Presentation
             e.Awareness = MonsterAwareness.Engaged;
             e.UnseenSeconds = 0f;
             e.EngagedSenseTimer = 0f;
-            e.TargetBlockedSeconds = 0f;
+            ResetSmartAvoidance(e);
             e.LastProbeHadPhysicalLos = false;
+            e.LastEngagedProbeTransform = null;
             e.HasEngagedProbeTarget = false;
             e.AlertTargetKind = targetKind;
             e.Wandering = false; e.Looking = false;
@@ -414,29 +496,39 @@ namespace PlanetDiscover.Presentation
 
         private Transform ResolveTargetTransformNear(Vector3 tp)
         {
-            if (_scene == null) return null;
+            if (_scene == null || !IsFiniteAwarenessVec3(tp)) return null;
+            const float maxDeltaY = 2.5f;
             Transform best = null;
-            float bestSq = 0.36f;
+            float bestSq = 1.44f; // 1.2 m XZ
             Transform hero = _scene.HeroTransform;
             if (hero != null)
             {
                 Vector3 hp = hero.position;
-                float sq = (hp.x - tp.x) * (hp.x - tp.x) + (hp.z - tp.z) * (hp.z - tp.z);
-                if (sq < bestSq) { bestSq = sq; best = hero; }
+                if (IsFiniteAwarenessVec3(hp) && Mathf.Abs(tp.y - hp.y) <= maxDeltaY)
+                {
+                    float sq = (hp.x - tp.x) * (hp.x - tp.x) + (hp.z - tp.z) * (hp.z - tp.z);
+                    if (sq < bestSq) { bestSq = sq; best = hero; }
+                }
             }
             Transform partner = _scene.PartnerTransform;
             if (partner != null && partner.gameObject.activeInHierarchy)
             {
                 Vector3 pp = partner.position;
-                float sq = (pp.x - tp.x) * (pp.x - tp.x) + (pp.z - tp.z) * (pp.z - tp.z);
-                if (sq < bestSq) { bestSq = sq; best = partner; }
+                if (IsFiniteAwarenessVec3(pp) && Mathf.Abs(tp.y - pp.y) <= maxDeltaY)
+                {
+                    float sq = (pp.x - tp.x) * (pp.x - tp.x) + (pp.z - tp.z) * (pp.z - tp.z);
+                    if (sq < bestSq) { bestSq = sq; best = partner; }
+                }
             }
             Transform extra = _scene.ExtraAllyTransform;
             if (extra != null && extra.gameObject.activeInHierarchy)
             {
                 Vector3 ep = extra.position;
-                float sq = (ep.x - tp.x) * (ep.x - tp.x) + (ep.z - tp.z) * (ep.z - tp.z);
-                if (sq < bestSq) { bestSq = sq; best = extra; }
+                if (IsFiniteAwarenessVec3(ep) && Mathf.Abs(tp.y - ep.y) <= maxDeltaY)
+                {
+                    float sq = (ep.x - tp.x) * (ep.x - tp.x) + (ep.z - tp.z) * (ep.z - tp.z);
+                    if (sq < bestSq) { bestSq = sq; best = extra; }
+                }
             }
             return best;
         }
@@ -472,6 +564,8 @@ namespace PlanetDiscover.Presentation
                 e.EngagedSenseTimer = 0.2f;
                 Vector3 p = e.T.position;
                 Vector3 feet = GroundAt(e);
+                if (!IsFiniteAwarenessValue(feet.y))
+                    feet.y = p.y - e.FootOffsetY;
                 bool prox = MonsterPerceptionRules.InProximity(senses, p.x, p.z, tp.x, tp.z);
                 bool isHeroTarget;
                 if (targetTf != null && _scene != null)
@@ -482,7 +576,11 @@ namespace PlanetDiscover.Presentation
                     isHeroTarget = true;
                 bool invisible = isHeroTarget && HeroInvisibleToSight();
                 bool inRange = FlatDist(p, tp) <= senses.SightRange * 1.5f;
-                bool physicalLos = HasLineOfSight(e, tp) && HasFullBodyLineOfSight(e, feet, tp, targetTf);
+                float targetGroundY = ResolveVisionTargetGroundY(tp, targetTf, feet.y);
+                Vector3 alignedTp = new Vector3(tp.x, targetGroundY, tp.z);
+                bool physicalLos = IsFiniteAwarenessVec3(alignedTp)
+                    && HasLineOfSight(e, alignedTp, targetTf)
+                    && HasFullBodyLineOfSight(e, feet, alignedTp, targetTf);
                 e.LastProbeHadPhysicalLos = physicalLos;
 
                 bool coneSees = inRange && !invisible && physicalLos;

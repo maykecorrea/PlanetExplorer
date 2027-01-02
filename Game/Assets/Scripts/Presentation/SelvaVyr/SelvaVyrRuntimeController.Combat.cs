@@ -125,6 +125,14 @@ namespace PlanetDiscover.Presentation.SelvaVyr
         private int _driveMonsterDetourSide = 1;
         private readonly Dictionary<string, DriveMonsterCombatTargetAdapter> _driveMonsterTargets =
             new Dictionary<string, DriveMonsterCombatTargetAdapter>(StringComparer.OrdinalIgnoreCase);
+        private readonly Dictionary<Transform, int> _enemyDetourSides = new Dictionary<Transform, int>();
+        private Transform[] _enemyIgnoreScratch = new Transform[8];
+        private float _activeEnemyLeashHomeX;
+        private float _activeEnemyLeashHomeZ;
+        private float _activeEnemyLeashMaxSq;
+        private float _activeEnemyCurHomeDistSq;
+        private Func<float, float, bool> _cachedEnemyWalkableCheck;
+        private Func<float, float, float> _cachedEnemyFloorSampler;
 
         private UnifiedWorldCombatService EnsureCombatService()
             => _combatService ?? (_combatService = new UnifiedWorldCombatService(this, 6069));
@@ -157,6 +165,7 @@ namespace PlanetDiscover.Presentation.SelvaVyr
             _selectedPlanetaryEnemy = null;
             _selectedDriveBossId = "";
             _selectedDriveMonsterId = "";
+            _enemyDetourSides.Clear();
             for (int i = 0; i < _enemies.Count; i++)
             {
                 var e = _enemies[i];
@@ -774,6 +783,7 @@ namespace PlanetDiscover.Presentation.SelvaVyr
                             e.DeathHideTimer = -1f;
                             e.Hp = e.MaxHp;
                             e.Statuses.Clear();
+                            _enemyDetourSides.Remove(e.Root);
                             e.Root.position = e.HomePos;
                             if (e.HitCollider != null) e.HitCollider.enabled = true;
                             e.Root.gameObject.SetActive(true);
@@ -873,28 +883,62 @@ namespace PlanetDiscover.Presentation.SelvaVyr
 
                 if (distToHero <= aggroRadius)
                 {
-                    if (toHero.sqrMagnitude > 0.01f)
-                        e.Root.rotation = Quaternion.Slerp(e.Root.rotation, Quaternion.LookRotation(toHero.normalized, Vector3.up), 8f * dt);
-
                     bool isRanged = e.Spec.IsFinalBoss
                                  || e.Spec.SpeciesId == SelvaVyrIds.CarnivoreBloomSpeciesId
                                  || e.Spec.SpeciesId == SelvaVyrIds.CrystalWyvernSpeciesId;
                     float desiredRange = e.Spec.IsFinalBoss ? 9.5f : (isRanged ? 10.5f : 3.2f);
+                    float spd = e.Spec.IsFinalBoss ? 4.3f : (e.Spec.IsMiniBoss ? 3.9f : 4.9f);
+                    float bodyRadius = GetEnemyBodyRadius(e);
+                    float bodyHeight = Mathf.Max(bodyRadius * 2f + 0.1f, Mathf.Max(1.6f, e.Spec.VisualHeightMeters));
+                    const float maxStepUp = 0.65f;
+                    float maxLeash = aggroRadius + 16f;
+                    float maxLeashSq = maxLeash * maxLeash;
+                    Vector3 desiredDir = distToHero > 1e-4f ? (toHero / distToHero) : Vector3.forward;
+                    Vector3 facingDir = desiredDir;
+                    Transform[] ignoreArr = BuildEnemyIgnoreScratch(e.Root);
 
                     e.Animator?.SetCombatAlert(true);
                     bool moved = false;
                     float moveSpd = 0f;
                     if (distToHero > desiredRange)
                     {
-                        float spd = e.Spec.IsFinalBoss ? 4.3f : (e.Spec.IsMiniBoss ? 3.9f : 4.9f);
-                        Vector3 next = ePos + toHero.normalized * (spd * dt);
-                        float ny = SelvaVyrWorldData.SampleWalkableFloorY(next.x, next.z, out bool ok);
-                        if (ok && Vector3.Distance(next, e.HomePos) <= aggroRadius + 16f)
+                        if (!_enemyDetourSides.TryGetValue(e.Root, out int preferredSide) || preferredSide == 0)
+                            preferredSide = (i % 2 == 0) ? 1 : -1;
+
+                        _activeEnemyLeashHomeX = e.HomePos.x;
+                        _activeEnemyLeashHomeZ = e.HomePos.z;
+                        _activeEnemyLeashMaxSq = maxLeashSq;
+                        float hdx = ePos.x - _activeEnemyLeashHomeX;
+                        float hdz = ePos.z - _activeEnemyLeashHomeZ;
+                        _activeEnemyCurHomeDistSq = hdx * hdx + hdz * hdz;
+                        if (_cachedEnemyWalkableCheck == null)
+                            _cachedEnemyWalkableCheck = IsActiveEnemyStepWalkableXZ;
+                        if (_cachedEnemyFloorSampler == null)
+                            _cachedEnemyFloorSampler = SampleEnemyFloorY;
+
+                        float stepDist = dt > 0f ? spd * dt : 0f;
+                        if (stepDist > 1e-4f && CombatLineOfSightAndDetour.TryComputeObstacleAvoidanceStep(
+                            ePos, desiredDir, stepDist, bodyRadius, bodyHeight, maxStepUp,
+                            ref preferredSide, _cachedEnemyWalkableCheck, _cachedEnemyFloorSampler,
+                            out Vector3 outFeet, out Vector3 outDirXZ, ignoreArr))
                         {
-                            e.Root.position = new Vector3(next.x, ny, next.z);
-                            moved = true;
-                            moveSpd = spd;
+                            if (IsFiniteVec3(outFeet))
+                            {
+                                float mdx = outFeet.x - ePos.x;
+                                float mdz = outFeet.z - ePos.z;
+                                float movedDist = Mathf.Sqrt(mdx * mdx + mdz * mdz);
+                                if (movedDist > 0.001f)
+                                {
+                                    e.Root.position = outFeet;
+                                    moved = true;
+                                    moveSpd = dt > 1e-4f ? Mathf.Min(spd, movedDist / dt) : spd;
+                                    Vector3 flatDir = new Vector3(outDirXZ.x, 0f, outDirXZ.z);
+                                    if (IsFiniteVec3(flatDir) && flatDir.sqrMagnitude > 0.001f)
+                                        facingDir = flatDir.normalized;
+                                }
+                            }
                         }
+                        _enemyDetourSides[e.Root] = preferredSide;
                     }
                     else
                     {
@@ -914,6 +958,13 @@ namespace PlanetDiscover.Presentation.SelvaVyr
                             ApplyDamageToHero(dmg, null, e.Spec.IsFinalBoss ? DamagePopupKind.Fire : DamagePopupKind.Poison);
                         }
                     }
+
+                    if (toHero.sqrMagnitude > 0.01f || moved)
+                        e.Root.rotation = Quaternion.Slerp(e.Root.rotation, Quaternion.LookRotation(facingDir, Vector3.up), 8f * dt);
+
+                    if (e.TelegraphTimer <= 0f)
+                        TryApplyEnemySeparation(i, e, bodyRadius, bodyHeight, maxStepUp, maxLeashSq, spd, dt, ignoreArr);
+
                     e.Animator?.SetMoving(moved, moveSpd);
                 }
                 else
@@ -922,6 +973,113 @@ namespace PlanetDiscover.Presentation.SelvaVyr
                     e.Animator?.SetMoving(false, 0f);
                 }
             }
+        }
+
+        private static float GetEnemyBodyRadius(SelvaVyrEnemyRuntime e)
+            => e != null && e.Spec != null
+                ? (e.Spec.IsFinalBoss ? 1.45f : (e.Spec.IsMiniBoss ? 0.95f : 0.48f))
+                : 0.48f;
+
+        private static bool IsFiniteVec3(Vector3 v)
+            => !float.IsNaN(v.x) && !float.IsNaN(v.y) && !float.IsNaN(v.z)
+               && !float.IsInfinity(v.x) && !float.IsInfinity(v.y) && !float.IsInfinity(v.z);
+
+        private bool IsActiveEnemyStepWalkableXZ(float x, float z)
+        {
+            SelvaVyrWorldData.SampleWalkableFloorY(x, z, out bool ok);
+            if (!ok) return false;
+            float dx = x - _activeEnemyLeashHomeX;
+            float dz = z - _activeEnemyLeashHomeZ;
+            float distSq = dx * dx + dz * dz;
+            return distSq <= _activeEnemyLeashMaxSq || distSq < _activeEnemyCurHomeDistSq;
+        }
+
+        private static float SampleEnemyFloorY(float x, float z)
+            => SelvaVyrWorldData.SampleWalkableFloorY(x, z, out _);
+
+        private Transform[] BuildEnemyIgnoreScratch(Transform selfRoot)
+        {
+            int needed = 2 + _enemies.Count;
+            if (_enemyIgnoreScratch.Length < needed)
+                _enemyIgnoreScratch = new Transform[needed];
+            int idx = 0;
+            _enemyIgnoreScratch[idx++] = selfRoot;
+            _enemyIgnoreScratch[idx++] = _heroActor;
+            // Ignore sibling enemies' oversized click-selection CapsuleColliders so real Physics checks only block on world props/walls.
+            for (int j = 0; j < _enemies.Count; j++)
+            {
+                var other = _enemies[j];
+                if (other == null || !other.Alive || other.Root == null || other.Root == selfRoot) continue;
+                _enemyIgnoreScratch[idx++] = other.Root;
+            }
+            for (int j = idx; j < _enemyIgnoreScratch.Length; j++)
+                _enemyIgnoreScratch[j] = null;
+            return _enemyIgnoreScratch;
+        }
+
+        private void TryApplyEnemySeparation(
+            int selfIndex,
+            SelvaVyrEnemyRuntime e,
+            float bodyRadius,
+            float bodyHeight,
+            float maxStepUp,
+            float maxLeashSq,
+            float moveSpeed,
+            float dt,
+            Transform[] ignoreArr)
+        {
+            if (dt <= 0f || e == null || e.Root == null) return;
+            Vector3 curPos = e.Root.position;
+            float pushX = 0f;
+            float pushZ = 0f;
+            int pushCount = 0;
+
+            for (int j = 0; j < _enemies.Count; j++)
+            {
+                var other = _enemies[j];
+                if (other == null || other == e || !other.Alive || other.Root == null) continue;
+                Vector3 oPos = other.Root.position;
+                if (Mathf.Abs(curPos.y - oPos.y) > 2.5f) continue;
+
+                float dx = curPos.x - oPos.x;
+                float dz = curPos.z - oPos.z;
+                float minDist = bodyRadius + GetEnemyBodyRadius(other) + 0.12f;
+                float distSq = dx * dx + dz * dz;
+                if (distSq >= minDist * minDist) continue;
+
+                if (distSq < 1e-6f)
+                {
+                    float angle = selfIndex * 1.6180339f + j * 2.3999632f;
+                    pushX += Mathf.Cos(angle) * minDist;
+                    pushZ += Mathf.Sin(angle) * minDist;
+                }
+                else
+                {
+                    float d = Mathf.Sqrt(distSq);
+                    float overlap = minDist - d;
+                    pushX += (dx / d) * overlap;
+                    pushZ += (dz / d) * overlap;
+                }
+                pushCount++;
+            }
+
+            if (pushCount == 0) return;
+            float pushMag = Mathf.Sqrt(pushX * pushX + pushZ * pushZ);
+            if (pushMag <= 0.005f) return;
+
+            float maxSepStep = Mathf.Max(0.05f, moveSpeed * dt * 0.65f);
+            float scale = pushMag > maxSepStep ? (maxSepStep / pushMag) : 1f;
+            float candX = curPos.x + pushX * scale;
+            float candZ = curPos.z + pushZ * scale;
+            float candY = SelvaVyrWorldData.SampleWalkableFloorY(candX, candZ, out bool sepOk);
+            float ldx = candX - e.HomePos.x;
+            float ldz = candZ - e.HomePos.z;
+            if (!sepOk || ldx * ldx + ldz * ldz > maxLeashSq || Mathf.Abs(candY - curPos.y) > maxStepUp + 0.35f)
+                return;
+
+            Vector3 sepPos = new Vector3(candX, candY, candZ);
+            if (IsFiniteVec3(sepPos) && !CharacterCollisionSweep.IsBlockedAt(sepPos, candY, bodyRadius, bodyHeight, maxStepUp, ignoreArr))
+                e.Root.position = sepPos;
         }
 
         private void StartEnemyTelegraphedSkill(SelvaVyrEnemyRuntime e)
@@ -1020,6 +1178,7 @@ namespace PlanetDiscover.Presentation.SelvaVyr
 
             Vector3 deathPos = e.Root != null ? e.Root.position : _heroActor.position;
             if (e.HitCollider != null) e.HitCollider.enabled = false;
+            if (e.Root != null) _enemyDetourSides.Remove(e.Root);
             e.Animator?.PlayDeath();
             if (e.Root != null) e.DeathHideTimer = DeathAnimHideDelaySeconds;
 

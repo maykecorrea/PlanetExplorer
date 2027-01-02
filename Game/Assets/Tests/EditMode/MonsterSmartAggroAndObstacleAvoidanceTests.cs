@@ -824,5 +824,421 @@ namespace PlanetDiscover.Tests.EditMode
                     $"Relocated prop '{id}' too close to Besouro de Cristal Alfa (gap={alphaGap:F2}m).");
             }
         }
+
+        private static bool IsFinite(float v) => !float.IsNaN(v) && !float.IsInfinity(v);
+
+        private static void RotateFromNorth(float angleDeg, out float dirX, out float dirZ)
+        {
+            double rad = angleDeg * Math.PI / 180.0;
+            dirX = -(float)Math.Sin(rad);
+            dirZ = (float)Math.Cos(rad);
+        }
+
+        [Test]
+        public void OscillatingProgress_DoesNotResetStuckTimers_AndEscalatesToDetourOrDeWedge()
+        {
+            const float dt = 0.05f;
+            const float speed = 3.0f;
+            const float goalX = 20f;
+            const float goalZ = 10f;
+            const int ticksPerWindow = 6; // 6 * 0.05s = 0.30s >= ProgressWindowSeconds (0.28s)
+
+            // 1. Pure 1D away-and-back oscillation (0.50m per window >= 0.32m) never shrinks AnchorGoalDist
+            //    below -0.12m, so TotalStuckSeconds never resets to 0 and escalates to Stage 2 / Stage 3.
+            EnemyProgressState state = default;
+            MonsterIntelligentAggroAndSteeringRules.ResetProgress(ref state, 10f, 10f, goalX, goalZ);
+
+            float prevTotalStuck = 0f;
+            bool sawStage1 = false;
+            bool sawStage2 = false;
+            bool sawStage3 = false;
+
+            for (int window = 0; window < 14; window++)
+            {
+                float startX = (window % 2 == 0) ? 10.0f : 9.5f;
+                float endX = (window % 2 == 0) ? 9.5f : 10.0f;
+
+                for (int t = 1; t <= ticksPerWindow; t++)
+                {
+                    float frac = t / (float)ticksPerWindow;
+                    float curX = startX + (endX - startX) * frac;
+                    var stage = MonsterIntelligentAggroAndSteeringRules.EvaluateProgress(
+                        ref state, curX, 10f, goalX, goalZ, speed, false, dt, out _);
+
+                    Assert.GreaterOrEqual(state.TotalStuckSeconds, prevTotalStuck - 1e-6f,
+                        $"Oscillation reset TotalStuckSeconds at window {window}, tick {t}.");
+                    prevTotalStuck = state.TotalStuckSeconds;
+                    Assert.AreEqual(10f, state.AnchorGoalDist, 1e-4f,
+                        "Oscillation without meaningful goal progress must preserve AnchorGoalDist.");
+
+                    if (stage == EnemyStuckRecoveryStage.LocalTangentBypass) sawStage1 = true;
+                    if (stage == EnemyStuckRecoveryStage.WideDetourRepath) sawStage2 = true;
+                    if (stage == EnemyStuckRecoveryStage.PhysicalDeWedgeSnap) sawStage3 = true;
+                }
+            }
+
+            Assert.IsTrue(sawStage1, "Oscillation must reach LocalTangentBypass.");
+            Assert.IsTrue(sawStage2, "Oscillation must escalate past LocalTangentBypass to WideDetourRepath.");
+            Assert.IsTrue(sawStage3, "Sustained away-and-back oscillation must escalate to PhysicalDeWedgeSnap.");
+            Assert.GreaterOrEqual(
+                state.TotalStuckSeconds,
+                MonsterIntelligentAggroAndSteeringRules.Stage3StuckThresholdSeconds,
+                "Accumulated TotalStuckSeconds must exceed Stage 3 threshold.");
+
+            // 2. Seeded LowProgressSeconds + TotalStuckSeconds are preserved during >= 0.32m oscillation
+            //    even on a slight forward jitter (+0.08m, within the -0.12m progress margin), then reset
+            //    once real goal progress (> 0.12m closer) occurs.
+            EnemyProgressState seeded = default;
+            MonsterIntelligentAggroAndSteeringRules.ResetProgress(ref seeded, 10f, 10f, goalX, goalZ);
+
+            for (int i = 0; i < 4; i++)
+            {
+                MonsterIntelligentAggroAndSteeringRules.EvaluateProgress(
+                    ref seeded, 10f, 10f, goalX, goalZ, speed, true, dt, out _);
+            }
+            float lowAfterBlocked = seeded.LowProgressSeconds;
+            float totalAfterBlocked = seeded.TotalStuckSeconds;
+            Assert.Greater(lowAfterBlocked, MonsterIntelligentAggroAndSteeringRules.Stage1StuckThresholdSeconds);
+            Assert.AreEqual(EnemyStuckRecoveryStage.LocalTangentBypass, seeded.LastStage);
+
+            // Finish window by moving 0.50m away (10.0 -> 9.5): timers must NOT reset.
+            MonsterIntelligentAggroAndSteeringRules.EvaluateProgress(
+                ref seeded, 9.75f, 10f, goalX, goalZ, speed, false, dt, out _);
+            MonsterIntelligentAggroAndSteeringRules.EvaluateProgress(
+                ref seeded, 9.50f, 10f, goalX, goalZ, speed, false, dt, out _);
+
+            Assert.AreEqual(lowAfterBlocked, seeded.LowProgressSeconds, 1e-5f,
+                "Away oscillation >= 0.32m must not wipe LowProgressSeconds.");
+            Assert.Greater(seeded.TotalStuckSeconds, totalAfterBlocked,
+                "Away oscillation must continue accruing TotalStuckSeconds.");
+            Assert.AreEqual(10f, seeded.AnchorGoalDist, 1e-4f);
+            float totalAfterAway = seeded.TotalStuckSeconds;
+
+            // Next full window moves 0.58m forward (9.50 -> 10.08), only 0.08m closer than AnchorGoalDist=10.0.
+            for (int t = 1; t <= ticksPerWindow; t++)
+            {
+                float frac = t / (float)ticksPerWindow;
+                float curX = 9.50f + (10.08f - 9.50f) * frac;
+                MonsterIntelligentAggroAndSteeringRules.EvaluateProgress(
+                    ref seeded, curX, 10f, goalX, goalZ, speed, false, dt, out _);
+            }
+            Assert.AreEqual(lowAfterBlocked, seeded.LowProgressSeconds, 1e-5f,
+                "Sub-margin forward jitter (-0.08m vs -0.12m) must not reset LowProgressSeconds.");
+            Assert.Greater(seeded.TotalStuckSeconds, totalAfterAway,
+                "Sub-margin forward jitter must keep accruing TotalStuckSeconds.");
+            Assert.AreNotEqual(EnemyStuckRecoveryStage.None, seeded.LastStage);
+            Assert.AreEqual(10f, seeded.AnchorGoalDist, 1e-4f);
+
+            // Real progress past -0.12m (10.08 -> 10.50, goalDist=9.50 <= 9.88) resets cleanly to None.
+            for (int t = 1; t <= ticksPerWindow; t++)
+            {
+                float frac = t / (float)ticksPerWindow;
+                float curX = 10.08f + (10.50f - 10.08f) * frac;
+                MonsterIntelligentAggroAndSteeringRules.EvaluateProgress(
+                    ref seeded, curX, 10f, goalX, goalZ, speed, false, dt, out _);
+            }
+            Assert.AreEqual(EnemyStuckRecoveryStage.None, seeded.LastStage);
+            Assert.AreEqual(0f, seeded.LowProgressSeconds, 1e-5f);
+            Assert.AreEqual(0f, seeded.TotalStuckSeconds, 1e-5f);
+            Assert.AreEqual(9.50f, seeded.AnchorGoalDist, 1e-4f);
+        }
+
+        [Test]
+        public void BlockedTick_DoesNotDoubleCountWindowElapsed()
+        {
+            const float dt = 0.05f;
+            const float speed = 4.5f;
+
+            // 1. Fully blocked ticks across multiple complete windows (20 ticks = 1.00s):
+            //    LowProgressSeconds accrues at 1.35x wall time (NOT ~2.35x double-counted).
+            EnemyProgressState blocked = default;
+            MonsterIntelligentAggroAndSteeringRules.ResetProgress(ref blocked, 10f, 10f, 22f, 10f);
+
+            float wallTime = 0f;
+            for (int i = 0; i < 20; i++)
+            {
+                MonsterIntelligentAggroAndSteeringRules.EvaluateProgress(
+                    ref blocked, 10f, 10f, 22f, 10f, speed, true, dt, out _);
+                wallTime += dt;
+            }
+
+            Assert.AreEqual(wallTime * 1.35f, blocked.LowProgressSeconds, 1e-4f,
+                "Blocked ticks must not double-count WindowElapsed into LowProgressSeconds.");
+            Assert.LessOrEqual(blocked.LowProgressSeconds, wallTime * 1.45f,
+                "LowProgressSeconds must stay <= 1.45x wall time when blocked.");
+            Assert.AreEqual(wallTime, blocked.TotalStuckSeconds, 1e-4f,
+                "TotalStuckSeconds must accrue 1.0x wall time when blocked.");
+
+            // 2. Mixed window (2 blocked ticks = 0.10s, 4 unblocked stalled ticks = 0.20s):
+            //    only the unblocked portion (0.20s) is added at window close.
+            EnemyProgressState mixed = default;
+            MonsterIntelligentAggroAndSteeringRules.ResetProgress(ref mixed, 10f, 10f, 22f, 10f);
+
+            float mixedWall = 0f;
+            for (int i = 0; i < 6; i++)
+            {
+                bool isBlocked = i < 2;
+                MonsterIntelligentAggroAndSteeringRules.EvaluateProgress(
+                    ref mixed, 10f, 10f, 22f, 10f, speed, isBlocked, dt, out _);
+                mixedWall += dt;
+            }
+
+            float expectedMixedLow = (2 * dt) * 1.35f + (4 * dt);
+            Assert.AreEqual(expectedMixedLow, mixed.LowProgressSeconds, 1e-4f,
+                "Mixed window must add only unblocked window time on close.");
+            Assert.LessOrEqual(mixed.LowProgressSeconds, mixedWall * 1.45f);
+            Assert.AreEqual(mixedWall, mixed.TotalStuckSeconds, 1e-4f);
+        }
+
+        [Test]
+        public void Stage3ToStage2Cooldown_FlipsDetourSideAndRefreshesLock()
+        {
+            const float dt = 0.05f;
+            const float speed = 4.5f;
+
+            EnemyProgressState state = default;
+            MonsterIntelligentAggroAndSteeringRules.ResetProgress(ref state, 10f, 10f, 22f, 10f);
+            Assert.AreEqual(1, state.DetourSide);
+
+            bool reachedSnap = false;
+            for (int i = 0; i < 40; i++)
+            {
+                var stage = MonsterIntelligentAggroAndSteeringRules.EvaluateProgress(
+                    ref state, 10f, 10f, 22f, 10f, speed, true, dt, out _);
+                if (stage == EnemyStuckRecoveryStage.PhysicalDeWedgeSnap)
+                {
+                    reachedSnap = true;
+                    break;
+                }
+            }
+
+            Assert.IsTrue(reachedSnap, "Precondition: stalled progression must reach PhysicalDeWedgeSnap.");
+            Assert.Greater(state.RecoveryCooldownSeconds, 1.0f);
+            int sideAtFirstSnap = state.DetourSide;
+            Assert.Greater(state.DetourLockSeconds, 0f,
+                "DetourLockSeconds should still be active when Stage 3 fires on the first cycle.");
+
+            // Immediate next tick cools down Stage 3 -> Stage 2: must flip DetourSide even with lock > 0
+            // and refresh DetourLockSeconds > 0.7f.
+            var cooledStage = MonsterIntelligentAggroAndSteeringRules.EvaluateProgress(
+                ref state, 10f, 10f, 22f, 10f, speed, true, dt, out bool cooledChanged);
+            Assert.IsTrue(cooledChanged);
+            Assert.AreEqual(EnemyStuckRecoveryStage.WideDetourRepath, cooledStage);
+            Assert.AreEqual(-sideAtFirstSnap, state.DetourSide,
+                "Stage 3 -> Stage 2 cooldown must flip DetourSide.");
+            Assert.Greater(state.DetourLockSeconds, 0.7f,
+                "Stage 3 -> Stage 2 cooldown must refresh DetourLockSeconds > 0.7f.");
+
+            // Wait through cooldown to confirm a second Stage 3 -> Stage 2 cycle flips back and refreshes lock.
+            bool reachedSecondSnap = false;
+            for (int i = 0; i < 40; i++)
+            {
+                var stage = MonsterIntelligentAggroAndSteeringRules.EvaluateProgress(
+                    ref state, 10f, 10f, 22f, 10f, speed, true, dt, out _);
+                if (stage == EnemyStuckRecoveryStage.PhysicalDeWedgeSnap)
+                {
+                    reachedSecondSnap = true;
+                    break;
+                }
+            }
+
+            Assert.IsTrue(reachedSecondSnap, "Sustained stall must reach a second PhysicalDeWedgeSnap after cooldown.");
+            int sideAtSecondSnap = state.DetourSide;
+            Assert.AreEqual(-sideAtFirstSnap, sideAtSecondSnap);
+
+            var secondCooled = MonsterIntelligentAggroAndSteeringRules.EvaluateProgress(
+                ref state, 10f, 10f, 22f, 10f, speed, true, dt, out bool secondChanged);
+            Assert.IsTrue(secondChanged);
+            Assert.AreEqual(EnemyStuckRecoveryStage.WideDetourRepath, secondCooled);
+            Assert.AreEqual(-sideAtSecondSnap, state.DetourSide);
+            Assert.AreEqual(sideAtFirstSnap, state.DetourSide,
+                "Second Stage 3 -> Stage 2 cooldown must flip DetourSide back.");
+            Assert.Greater(state.DetourLockSeconds, 0.7f);
+        }
+
+        [Test]
+        public void LowSpeedDecay_UpdatesLastStageAndStageChanged_WithoutArmingFreshSnap()
+        {
+            const float dt = 0.05f;
+
+            // 1. Decay from PhysicalDeWedgeSnap at speed boundary 0.35f down to None:
+            //    LastStage and stageChanged must stay exact on every tick and never re-arm Stage 3.
+            EnemyProgressState state = default;
+            MonsterIntelligentAggroAndSteeringRules.ResetProgress(ref state, 10f, 10f, 22f, 10f);
+
+            bool reachedSnap = false;
+            for (int i = 0; i < 40; i++)
+            {
+                var s = MonsterIntelligentAggroAndSteeringRules.EvaluateProgress(
+                    ref state, 10f, 10f, 22f, 10f, 4.5f, true, dt, out _);
+                if (s == EnemyStuckRecoveryStage.PhysicalDeWedgeSnap)
+                {
+                    reachedSnap = true;
+                    break;
+                }
+            }
+            Assert.IsTrue(reachedSnap, "Precondition: must reach PhysicalDeWedgeSnap.");
+
+            var decayTransitions = new List<EnemyStuckRecoveryStage>();
+            for (int i = 0; i < 100; i++)
+            {
+                var prevStage = state.LastStage;
+                var stage = MonsterIntelligentAggroAndSteeringRules.EvaluateProgress(
+                    ref state, 10f, 10f, 22f, 10f, 0.35f, true, dt, out bool changed);
+
+                Assert.AreNotEqual(EnemyStuckRecoveryStage.PhysicalDeWedgeSnap, stage,
+                    "Low-speed decay must never stay in or arm PhysicalDeWedgeSnap.");
+                Assert.AreEqual(prevStage != stage, changed,
+                    $"stageChanged mismatch at decay tick {i} ({prevStage} -> {stage}).");
+                Assert.AreEqual(stage, state.LastStage,
+                    $"LastStage must match returned decayed stage at tick {i}.");
+                Assert.AreEqual(0f, state.WindowElapsed, 1e-6f);
+
+                if (changed)
+                    decayTransitions.Add(stage);
+            }
+
+            CollectionAssert.AreEqual(
+                new[]
+                {
+                    EnemyStuckRecoveryStage.WideDetourRepath,
+                    EnemyStuckRecoveryStage.LocalTangentBypass,
+                    EnemyStuckRecoveryStage.None
+                },
+                decayTransitions,
+                "Low-speed decay must transition cleanly through WideDetourRepath -> LocalTangentBypass -> None.");
+            Assert.AreEqual(0f, state.LowProgressSeconds, 1e-5f);
+            Assert.AreEqual(0f, state.TotalStuckSeconds, 1e-5f);
+            Assert.AreEqual(EnemyStuckRecoveryStage.None, state.LastStage);
+
+            // 2. Even with stuck timers well above Stage3StuckThresholdSeconds and expired cooldown (0f),
+            //    speed <= 0.35f must clamp to WideDetourRepath and never arm a fresh snap cooldown.
+            var highStuck = new EnemyProgressState
+            {
+                AnchorX = 10f,
+                AnchorZ = 10f,
+                AnchorGoalDist = 12f,
+                WindowElapsed = 0.20f,
+                LowProgressSeconds = 2.5f,
+                TotalStuckSeconds = 2.2f,
+                DetourSide = 1,
+                DetourLockSeconds = 0f,
+                RecoveryCooldownSeconds = 0f,
+                LastStage = EnemyStuckRecoveryStage.WideDetourRepath
+            };
+
+            var clampedAtBoundary = MonsterIntelligentAggroAndSteeringRules.EvaluateProgress(
+                ref highStuck, 10f, 10f, 22f, 10f, 0.35f, true, dt, out bool boundaryChanged);
+            Assert.AreEqual(EnemyStuckRecoveryStage.WideDetourRepath, clampedAtBoundary);
+            Assert.IsFalse(boundaryChanged);
+            Assert.AreEqual(EnemyStuckRecoveryStage.WideDetourRepath, highStuck.LastStage);
+            Assert.AreEqual(0f, highStuck.RecoveryCooldownSeconds, 1e-6f,
+                "Low-speed decay must not arm RecoveryCooldownSeconds for a fresh snap.");
+            Assert.AreEqual(0f, highStuck.WindowElapsed, 1e-6f);
+
+            var clampedStopped = MonsterIntelligentAggroAndSteeringRules.EvaluateProgress(
+                ref highStuck, 10f, 10f, 22f, 10f, 0.0f, true, dt, out bool stoppedChanged);
+            Assert.AreEqual(EnemyStuckRecoveryStage.WideDetourRepath, clampedStopped);
+            Assert.IsFalse(stoppedChanged);
+            Assert.AreEqual(EnemyStuckRecoveryStage.WideDetourRepath, highStuck.LastStage);
+            Assert.AreEqual(0f, highStuck.RecoveryCooldownSeconds, 1e-6f);
+        }
+
+        [Test]
+        public void PickBestDetourDirection_ClampsStepBonusAndHandlesNonFiniteInputs()
+        {
+            // 1. Huge / max / infinite StepClearanceBonus on blocked (< 0.45) rays and NaN/Inf probes
+            //    must never beat a valid clear (>= 0.99) ray even at a steep opposite-side angle.
+            RotateFromNorth(-120f, out float clearX, out float clearZ);
+            RotateFromNorth(25f, out float blkAX, out float blkAZ);
+            RotateFromNorth(0f, out float blkBX, out float blkBZ);
+
+            var tierProbes = new List<DetourRayProbe>
+            {
+                new DetourRayProbe(0f, blkBX, blkBZ, 0.40f, float.MaxValue),
+                new DetourRayProbe(25f, blkAX, blkAZ, 0.44f, 100000f),
+                new DetourRayProbe(10f, 0f, 1f, 0.44f, float.PositiveInfinity),
+                new DetourRayProbe(float.NaN, 0f, 1f, 1.0f, 10f),
+                new DetourRayProbe(float.PositiveInfinity, 0f, 1f, 1.0f, 10f),
+                new DetourRayProbe(0f, float.NaN, 1f, 1.0f, 10f),
+                new DetourRayProbe(0f, 0f, float.NegativeInfinity, 1.0f, 10f),
+                new DetourRayProbe(0f, 0f, 1f, float.NaN, 10f),
+                new DetourRayProbe(0f, 0f, 1f, float.PositiveInfinity, 10f),
+                new DetourRayProbe(0f, 0f, 0f, 1.0f, 10f),
+                new DetourRayProbe(-120f, clearX, clearZ, 0.99f, 0f)
+            };
+
+            MonsterIntelligentAggroAndSteeringRules.PickBestDetourDirection(
+                0f, 1f, 1, tierProbes,
+                out float bestX, out float bestZ, out int newSide, out bool foundClear);
+
+            Assert.IsTrue(foundClear, "Valid >= 0.99 clear ray must win over blocked and non-finite probes.");
+            Assert.AreEqual(-1, newSide);
+            Assert.IsTrue(IsFinite(bestX) && IsFinite(bestZ));
+            Assert.AreEqual(clearX, bestX, 1e-4f);
+            Assert.AreEqual(clearZ, bestZ, 1e-4f);
+
+            // 2. Within the same clear tier, StepClearanceBonus is clamped to [0, 1.5] so huge values
+            //    cannot override a better angle and negative values cannot sabotage a forward clear ray.
+            RotateFromNorth(20f, out float nearX, out float nearZ);
+            RotateFromNorth(25f, out float farX, out float farZ);
+            var upperClampProbes = new List<DetourRayProbe>
+            {
+                new DetourRayProbe(25f, farX, farZ, 1.0f, 100000f),
+                new DetourRayProbe(20f, nearX, nearZ, 1.0f, 1.5f)
+            };
+            MonsterIntelligentAggroAndSteeringRules.PickBestDetourDirection(
+                0f, 1f, 1, upperClampProbes,
+                out float upperX, out float upperZ, out _, out bool upperClear);
+            Assert.IsTrue(upperClear);
+            Assert.AreEqual(nearX, upperX, 1e-4f, "Upper StepClearanceBonus clamp must prevent 25 deg from overriding 20 deg.");
+            Assert.AreEqual(nearZ, upperZ, 1e-4f);
+
+            RotateFromNorth(45f, out float side45X, out float side45Z);
+            var lowerClampProbes = new List<DetourRayProbe>
+            {
+                new DetourRayProbe(0f, 0f, 1f, 0.99f, -100f),
+                new DetourRayProbe(45f, side45X, side45Z, 0.99f, 0.1f)
+            };
+            MonsterIntelligentAggroAndSteeringRules.PickBestDetourDirection(
+                0f, 1f, 1, lowerClampProbes,
+                out float lowerX, out float lowerZ, out _, out bool lowerClear);
+            Assert.IsTrue(lowerClear);
+            Assert.AreEqual(0f, lowerX, 1e-4f, "Negative StepClearanceBonus must clamp to 0f.");
+            Assert.AreEqual(1f, lowerZ, 1e-4f);
+
+            // 3. Non-finite StepClearanceBonus sanitizes to 0f instead of propagating NaN or boosting score.
+            //    Use preferredSide = -1 so neither probe gets sideCommitmentBonus; only stepBonus decides.
+            RotateFromNorth(5f, out float bonus5X, out float bonus5Z);
+            var nanBonusProbes = new List<DetourRayProbe>
+            {
+                new DetourRayProbe(0f, 0f, 1f, 0.80f, float.NaN),
+                new DetourRayProbe(5f, bonus5X, bonus5Z, 0.80f, 1.2f)
+            };
+            MonsterIntelligentAggroAndSteeringRules.PickBestDetourDirection(
+                0f, 1f, -1, nanBonusProbes,
+                out float nanBonusX, out float nanBonusZ, out int nanBonusSide, out bool nanBonusClear);
+            Assert.IsTrue(nanBonusClear);
+            Assert.IsTrue(IsFinite(nanBonusX) && IsFinite(nanBonusZ));
+            Assert.AreEqual(1, nanBonusSide, "Valid StepClearanceBonus (1.2f) at 5 deg must beat NaN bonus sanitized to 0f at 0 deg.");
+            Assert.AreEqual(bonus5X, nanBonusX, 1e-4f);
+            Assert.AreEqual(bonus5Z, nanBonusZ, 1e-4f);
+
+            // 4. All-non-finite probes and non-finite goalDir return safe finite defaults without NaN.
+            var allInvalidProbes = new List<DetourRayProbe>
+            {
+                new DetourRayProbe(float.NaN, 0f, 1f, 1f, 0f),
+                new DetourRayProbe(0f, float.NaN, float.PositiveInfinity, 1f, 0f),
+                new DetourRayProbe(0f, 0f, 1f, float.NegativeInfinity, 0f)
+            };
+            MonsterIntelligentAggroAndSteeringRules.PickBestDetourDirection(
+                float.NaN, float.PositiveInfinity, -1, allInvalidProbes,
+                out float fallbackX, out float fallbackZ, out int fallbackSide, out bool fallbackClear);
+            Assert.IsFalse(fallbackClear);
+            Assert.AreEqual(-1, fallbackSide);
+            Assert.IsTrue(IsFinite(fallbackX) && IsFinite(fallbackZ));
+            Assert.AreEqual(0f, fallbackX, 1e-6f);
+            Assert.AreEqual(1f, fallbackZ, 1e-6f);
+        }
     }
 }

@@ -1435,6 +1435,251 @@ namespace PlanetDiscover.Tests.EditMode
                 + string.Join("\n", violations));
         }
 
+        [Test]
+        public void AggroedMonster_AgainstKeepOutObstacle_SlidesTangentiallyInsteadOfStalling()
+        {
+            var obstacle = new PlanetaryKeepOutZone(0f, 0f, 4.0f);
+            float coreRadius = obstacle.Radius + PlanetaryMonsterMovementRules.KeepOutClearanceMargin;
+            var keepOuts = new List<PlanetaryKeepOutZone> { obstacle };
+
+            PlanetaryFloorSampler flatFloor = (float x, float z, out bool walkable) =>
+            {
+                walkable = true;
+                return 0f;
+            };
+
+            const float startX = 0f;
+            const float startZ = -8.5f;
+            const float targetSlotX = 0f;
+            const float targetSlotZ = 14.0f;
+            const float preferredRange = 4.2f;
+            // index 0 usa flankAngle = 0 (+PreferredRange, 0), alinhando o slot de ataque em (0, 14) no lado oposto do obstaculo
+            const float heroX = targetSlotX - preferredRange;
+            const float heroZ = targetSlotZ;
+
+            var agents = new List<PlanetaryMotionAgent>
+            {
+                new PlanetaryMotionAgent
+                {
+                    X = startX,
+                    Y = 0f,
+                    Z = startZ,
+                    FloorY = 0f,
+                    AnchorX = startX,
+                    AnchorZ = startZ,
+                    SeparationRadius = 2.0f,
+                    MoveSpeed = 5.0f,
+                    PreferredRange = preferredRange,
+                    LocomotionMode = PlanetaryMonsterLocomotionMode.Grounded,
+                    Alive = true
+                }
+            };
+
+            uint rng = 0x2468ACE1u;
+            const float dt = 0.05f;
+            float maxAbsX = 0f;
+            float maxZ = startZ;
+            float totalPathDist = 0f;
+            int reversalCount = 0;
+            float prevStepDirX = 0f;
+            float prevStepDirZ = 0f;
+            bool hasPrevStepDir = false;
+
+            for (int tick = 0; tick < 200; tick++)
+            {
+                float prevX = agents[0].X;
+                float prevZ = agents[0].Z;
+
+                PlanetaryMonsterMovementRules.StepPlanetaryLocomotion(
+                    agents, 0, dt, heroX, heroZ,
+                    combatActive: true, isAggroed: true,
+                    keepOuts, flatFloor, isGateBlocked: null, ref rng);
+
+                var a = agents[0];
+                Assert.IsTrue(
+                    IsFinite(a.X) && IsFinite(a.Y) && IsFinite(a.Z) && IsFinite(a.FloorY)
+                    && IsFinite(a.Vx) && IsFinite(a.Vz) && IsFinite(a.YawRad) && IsFinite(a.RollDeg),
+                    $"Tick {tick}: estado nao finito ao contornar keep-out circular.");
+
+                float obsDist = Dist2D(a.X, a.Z, obstacle.X, obstacle.Z);
+                Assert.GreaterOrEqual(obsDist, coreRadius - 0.05f,
+                    $"Tick {tick}: monstro entrou no nucleo do keep-out (dist={obsDist:F2}m < {coreRadius:F2}m).");
+
+                float absX = Math.Abs(a.X);
+                if (absX > maxAbsX) maxAbsX = absX;
+                if (a.Z > maxZ) maxZ = a.Z;
+
+                float sdx = a.X - prevX;
+                float sdz = a.Z - prevZ;
+                float stepLen = (float)Math.Sqrt(sdx * sdx + sdz * sdz);
+                totalPathDist += stepLen;
+                if (stepLen > 0.01f)
+                {
+                    float nx = sdx / stepLen;
+                    float nz = sdz / stepLen;
+                    if (hasPrevStepDir && (nx * prevStepDirX + nz * prevStepDirZ) < -0.5f)
+                        reversalCount++;
+                    prevStepDirX = nx;
+                    prevStepDirZ = nz;
+                    hasPrevStepDir = true;
+                }
+            }
+
+            float initialTargetDist = Dist2D(startX, startZ, targetSlotX, targetSlotZ);
+            float finalTargetDist = Dist2D(agents[0].X, agents[0].Z, targetSlotX, targetSlotZ);
+
+            Assert.GreaterOrEqual(maxAbsX, coreRadius * 0.75f,
+                $"Monstro nao deslizou tangencialmente ao redor do keep-out (maxAbsX={maxAbsX:F2}m, coreR={coreRadius:F2}m).");
+            Assert.Greater(maxZ, coreRadius,
+                $"Monstro nao ultrapassou o lado oposto do keep-out (maxZ={maxZ:F2}m, coreR={coreRadius:F2}m).");
+            Assert.LessOrEqual(finalTargetDist, initialTargetDist * 0.25f,
+                $"Progresso insuficiente rumo ao slot do heroi (inicial={initialTargetDist:F2}m, final={finalTargetDist:F2}m, pos=({agents[0].X:F2},{agents[0].Z:F2})).");
+            Assert.Greater(totalPathDist, initialTargetDist * 0.75f,
+                $"Monstro travou com deslocamento total insuficiente ({totalPathDist:F2}m).");
+            Assert.LessOrEqual(reversalCount, 8,
+                $"Monstro oscilou excessivamente contra o keep-out ({reversalCount} inversoes de direcao).");
+        }
+
+        [Test]
+        public void CanRelaxTo_AndApplyRelaxedPosition_IgnoreNonFiniteFloorAndAllowEscape()
+        {
+            PlanetaryFloorSampler flatFloor = (float x, float z, out bool walkable) =>
+            {
+                walkable = true;
+                return 0f;
+            };
+
+            // 1) Sampler retornando NaN / +Inf / -Inf (mesmo com walkable=true) nunca corrompe X/Y/Z/FloorY
+            PlanetaryFloorSampler[] badSamplers =
+            {
+                (float x, float z, out bool walkable) => { walkable = true; return float.NaN; },
+                (float x, float z, out bool walkable) => { walkable = true; return float.PositiveInfinity; },
+                (float x, float z, out bool walkable) => { walkable = true; return float.NegativeInfinity; },
+                (float x, float z, out bool walkable) =>
+                {
+                    walkable = true;
+                    return (Math.Abs(x) > 1.5f || Math.Abs(z) > 1.5f) ? float.NaN : 0f;
+                }
+            };
+
+            for (int s = 0; s < badSamplers.Length; s++)
+            {
+                var agents = new List<PlanetaryMotionAgent>
+                {
+                    new PlanetaryMotionAgent
+                    {
+                        X = 0f, Y = 0f, Z = 0f, FloorY = 0f,
+                        SeparationRadius = 3.0f,
+                        LocomotionMode = PlanetaryMonsterLocomotionMode.Grounded,
+                        Alive = true
+                    },
+                    new PlanetaryMotionAgent
+                    {
+                        X = 1.0f, Y = 1.5f, Z = 0f, FloorY = 0f,
+                        HoverHeight = 1.5f,
+                        BobPhase = 0f,
+                        SeparationRadius = 3.0f,
+                        LocomotionMode = PlanetaryMonsterLocomotionMode.Floating3D,
+                        Alive = true
+                    }
+                };
+
+                PlanetaryMonsterMovementRules.EnforcePlanetaryPairwiseSeparation(
+                    agents, null, badSamplers[s], null, iterations: 6);
+
+                Assert.IsTrue(
+                    IsFinite(agents[0].X) && IsFinite(agents[0].Y) && IsFinite(agents[0].Z) && IsFinite(agents[0].FloorY),
+                    $"Sampler invalido[{s}] escreveu NaN/Inf no agente 0.");
+                Assert.IsTrue(
+                    IsFinite(agents[1].X) && IsFinite(agents[1].Y) && IsFinite(agents[1].Z) && IsFinite(agents[1].FloorY),
+                    $"Sampler invalido[{s}] escreveu NaN/Inf no agente 1.");
+                Assert.AreEqual(0f, agents[0].X, 1e-6f, $"Sampler invalido[{s}] deslocou agente 0 em X.");
+                Assert.AreEqual(0f, agents[0].Z, 1e-6f, $"Sampler invalido[{s}] deslocou agente 0 em Z.");
+                Assert.AreEqual(1.0f, agents[1].X, 1e-6f, $"Sampler invalido[{s}] deslocou agente 1 em X.");
+                Assert.AreEqual(0f, agents[1].Z, 1e-6f, $"Sampler invalido[{s}] deslocou agente 1 em Z.");
+            }
+
+            // 2) Keep-outs com campos NaN/Inf sao ignorados sem impedir separacao segura
+            var badKeepOuts = new List<PlanetaryKeepOutZone>
+            {
+                new PlanetaryKeepOutZone(float.NaN, 0f, 5.0f),
+                new PlanetaryKeepOutZone(0f, float.PositiveInfinity, 5.0f)
+            };
+            var badKoAgents = new List<PlanetaryMotionAgent>
+            {
+                new PlanetaryMotionAgent { X = 0f, Y = 0f, Z = 0f, FloorY = 0f, SeparationRadius = 3.0f, Alive = true },
+                new PlanetaryMotionAgent { X = 1.0f, Y = 0f, Z = 0f, FloorY = 0f, SeparationRadius = 3.0f, Alive = true }
+            };
+            PlanetaryMonsterMovementRules.EnforcePlanetaryPairwiseSeparation(
+                badKoAgents, badKeepOuts, flatFloor, null, iterations: 6);
+            Assert.IsTrue(IsFinite(badKoAgents[0].X) && IsFinite(badKoAgents[0].Z)
+                && IsFinite(badKoAgents[1].X) && IsFinite(badKoAgents[1].Z));
+            Assert.GreaterOrEqual(
+                Dist2D(badKoAgents[0].X, badKoAgents[0].Z, badKoAgents[1].X, badKoAgents[1].Z),
+                6.0f - 0.05f,
+                "Keep-out com NaN/Inf bloqueou separacao valida.");
+
+            // 3) Iniciando dentro de keep-out: agente externo escapa para fora e interno nao afunda mais
+            var keepOuts = new List<PlanetaryKeepOutZone> { new PlanetaryKeepOutZone(0f, 0f, 10.0f) };
+            var asymmetric = new List<PlanetaryMotionAgent>
+            {
+                new PlanetaryMotionAgent
+                {
+                    X = 4.0f, Y = 1.5f, Z = 0f, FloorY = 0f,
+                    HoverHeight = 1.5f, BobPhase = 0f,
+                    SeparationRadius = 3.0f,
+                    LocomotionMode = PlanetaryMonsterLocomotionMode.Floating3D,
+                    Alive = true
+                },
+                new PlanetaryMotionAgent
+                {
+                    X = 2.0f, Y = 0f, Z = 0f, FloorY = 0f,
+                    SeparationRadius = 3.0f,
+                    LocomotionMode = PlanetaryMonsterLocomotionMode.Grounded,
+                    Alive = true
+                }
+            };
+
+            PlanetaryMonsterMovementRules.EnforcePlanetaryPairwiseSeparation(
+                asymmetric, keepOuts, flatFloor, null, iterations: 6);
+
+            Assert.IsTrue(
+                IsFinite(asymmetric[0].X) && IsFinite(asymmetric[0].Y) && IsFinite(asymmetric[0].Z) && IsFinite(asymmetric[0].FloorY)
+                && IsFinite(asymmetric[1].X) && IsFinite(asymmetric[1].Y) && IsFinite(asymmetric[1].Z) && IsFinite(asymmetric[1].FloorY));
+
+            float outerDist = Dist2D(asymmetric[0].X, asymmetric[0].Z, 0f, 0f);
+            float innerDist = Dist2D(asymmetric[1].X, asymmetric[1].Z, 0f, 0f);
+            Assert.Greater(outerDist, 4.5f,
+                $"Agente externo deveria escapar para fora do keep-out (dist={outerDist:F2}m).");
+            Assert.GreaterOrEqual(innerDist, 2.0f - 1e-4f,
+                $"Agente interno nao deveria afundar mais no keep-out (dist={innerDist:F2}m).");
+            Assert.GreaterOrEqual(
+                Dist2D(asymmetric[0].X, asymmetric[0].Z, asymmetric[1].X, asymmetric[1].Z),
+                6.0f - 0.05f,
+                "Separacao nao foi concluida via escape para fora do keep-out.");
+
+            // 4) Par simetrico dentro do keep-out: ambos escapam para fora simultaneamente
+            var symmetric = new List<PlanetaryMotionAgent>
+            {
+                new PlanetaryMotionAgent { X = -2.0f, Y = 0f, Z = 0f, FloorY = 0f, SeparationRadius = 3.5f, Alive = true },
+                new PlanetaryMotionAgent { X = 2.0f, Y = 0f, Z = 0f, FloorY = 0f, SeparationRadius = 3.5f, Alive = true }
+            };
+
+            PlanetaryMonsterMovementRules.EnforcePlanetaryPairwiseSeparation(
+                symmetric, keepOuts, flatFloor, null, iterations: 6);
+
+            Assert.IsTrue(IsFinite(symmetric[0].X) && IsFinite(symmetric[0].Z)
+                && IsFinite(symmetric[1].X) && IsFinite(symmetric[1].Z));
+            Assert.Greater(Dist2D(symmetric[0].X, symmetric[0].Z, 0f, 0f), 2.5f,
+                "Agente simetrico 0 deveria escapar para fora do keep-out.");
+            Assert.Greater(Dist2D(symmetric[1].X, symmetric[1].Z, 0f, 0f), 2.5f,
+                "Agente simetrico 1 deveria escapar para fora do keep-out.");
+            Assert.GreaterOrEqual(
+                Dist2D(symmetric[0].X, symmetric[0].Z, symmetric[1].X, symmetric[1].Z),
+                7.0f - 0.05f,
+                "Par simetrico dentro do keep-out nao alcancou separacao minima.");
+        }
+
         private static float Dist2D(float ax, float az, float bx, float bz)
         {
             float dx = ax - bx;

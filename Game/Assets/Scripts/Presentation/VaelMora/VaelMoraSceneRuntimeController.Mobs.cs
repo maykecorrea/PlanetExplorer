@@ -292,6 +292,11 @@ namespace PlanetDiscover.Presentation.VaelMora
         // ---------------------------------------------------------------- ronda / volta pra casa
         private void TickMobIdle(SurfaceMob m, Vector3 mp, float dt)
         {
+            if (m != null && m.T != null && TryEjectMobFromSolidOverlap(m, mp, 0.75f, out Vector3 ejectedIdle))
+            {
+                mp = ejectedIdle;
+                m.T.position = mp;
+            }
             Vector3 target; float speed;
             if (m.Patrol != null && m.Patrol.Length > 1)
             {
@@ -339,7 +344,373 @@ namespace PlanetDiscover.Presentation.VaelMora
             return m.FlankDir;
         }
 
+        private const float MobNavBodyHeight = 1.8f;
+        private const float MobNavMaxStepUp = CharacterCollisionSweep.DefaultMaxStepUpMeters;
+        private const int MobAStarMaxPhysicsProbes = 192;
+        private const float MobAStarPhysicsRange = 14f;
+        private const float MobStuckFlipSeconds = 0.35f;
+
         private static int _navAStarFrame = -1;
+        private static readonly Collider[] _mobOverlapBuffer = new Collider[64];
+        private static readonly RaycastHit[] _mobGroundHits = new RaycastHit[24];
+        private static readonly float[] _mobEscapeAnglesDeg = { 0f, 35f, -35f, 70f, -70f, 110f, -110f, 145f, -145f, 180f };
+
+        private readonly Transform[] _mobSelfIgnoreScratch = new Transform[4];
+        private readonly HashSet<Transform> _mobRootSet = new HashSet<Transform>();
+        private readonly Dictionary<Transform, float> _mobStuckSeconds = new Dictionary<Transform, float>();
+        private int _mobRootSetFrame = -1;
+        private int _mobRootSetCount = -1;
+
+        private SurfaceMob _activeAvoidMob;
+        private float _activeAvoidFromY;
+        private bool _hasAvoidFloorCache;
+        private float _avoidFloorCacheX;
+        private float _avoidFloorCacheZ;
+        private float _avoidFloorCacheY;
+        private System.Func<float, float, bool> _mobAvoidWalkableFn;
+        private System.Func<float, float, float> _mobAvoidSampleFloorFn;
+
+        private static bool IsFiniteValue(float v) => !float.IsNaN(v) && !float.IsInfinity(v);
+        private static bool IsFiniteVec3(Vector3 v) => IsFiniteValue(v.x) && IsFiniteValue(v.y) && IsFiniteValue(v.z);
+        private static bool IsFiniteVmVec2(VmVec2 p) => IsFiniteValue(p.X) && IsFiniteValue(p.Z);
+
+        private static float GetMobCollisionRadius(SurfaceMob m)
+        {
+            float body = (m != null && IsFiniteValue(m.Body)) ? m.Body : 0.5f;
+            return Mathf.Clamp(body, 0.25f, 0.8f);
+        }
+
+        private static Vector3 RotateDirXZ(Vector3 dirXZ, float deg)
+        {
+            float rad = deg * Mathf.Deg2Rad;
+            float c = Mathf.Cos(rad);
+            float s = Mathf.Sin(rad);
+            return new Vector3(dirXZ.x * c + dirXZ.z * s, 0f, -dirXZ.x * s + dirXZ.z * c);
+        }
+
+        private Transform[] RefreshMobSelfIgnore(Transform selfTransform)
+        {
+            _mobSelfIgnoreScratch[0] = selfTransform;
+            _mobSelfIgnoreScratch[1] = _hero;
+            _mobSelfIgnoreScratch[2] = _valerius;
+            _mobSelfIgnoreScratch[3] = _aurelia;
+            return _mobSelfIgnoreScratch;
+        }
+
+        private void EnsureMobRootSetFresh()
+        {
+            if (Application.isPlaying && _mobRootSetFrame == Time.frameCount && _mobRootSetCount == SurfaceMobs.Count)
+                return;
+            _mobRootSetFrame = Time.frameCount;
+            _mobRootSetCount = SurfaceMobs.Count;
+            _mobRootSet.Clear();
+            for (int i = 0; i < SurfaceMobs.Count; i++)
+            {
+                var sm = SurfaceMobs[i];
+                if (sm != null && sm.T != null)
+                    _mobRootSet.Add(sm.T);
+            }
+        }
+
+        private bool IsOtherMobNonObstacleCollider(Collider col)
+        {
+            if (col == null) return false;
+            int obstacleLayer = SolidWorldPropColliders.ObstacleLayerIndex;
+            if (obstacleLayer > 0 && col.gameObject.layer == obstacleLayer)
+                return false;
+            EnsureMobRootSetFresh();
+            for (Transform cur = col.transform; cur != null; cur = cur.parent)
+            {
+                if (_mobRootSet.Contains(cur))
+                    return true;
+            }
+            return false;
+        }
+
+        /// <summary>Sonda o piso caminhável real para mobs, ignorando triggers, outros atores e topos de props sólidos (altar, rochas, caixas).</summary>
+        private float ProbeMobWalkableGround(Transform selfTransform, Vector3 feet, out bool found)
+        {
+            found = false;
+            if (!IsFiniteVec3(feet)) return 0f;
+            var selfIgnore = RefreshMobSelfIgnore(selfTransform);
+            int n = Physics.RaycastNonAlloc(
+                feet + Vector3.up * 1.2f, Vector3.down, _mobGroundHits, 80f,
+                CharacterCollisionSweep.ObstacleLayerMask, QueryTriggerInteraction.Ignore);
+            float best = float.NegativeInfinity;
+            for (int i = 0; i < n; i++)
+            {
+                RaycastHit hit = _mobGroundHits[i];
+                Collider col = hit.collider;
+                if (col == null || !col.enabled || col.isTrigger) continue;
+                if (CharacterCollisionSweep.ShouldIgnore(hit.transform, selfIgnore)) continue;
+                if (IsOtherMobNonObstacleCollider(col)) continue;
+                if (CharacterCollisionSweep.IsSolidPropObstacleForGrounding(col)) continue;
+                if (hit.normal.y < CharacterCollisionSweep.MinWalkableNormalY) continue;
+                float y = hit.point.y;
+                if (!IsFiniteValue(y) || y > feet.y + 1.2f) continue;
+                if (y > best) { best = y; found = true; }
+            }
+            return found ? best : feet.y;
+        }
+
+        /// <summary>Testa ocupação da cápsula completa desde <c>groundY + skin</c> até <c>1.8 m</c> (sem banda cega baixa), ignorando o próprio mob e outros mobs não-obstáculos.</summary>
+        private bool IsMobCapsuleBlockedAt(SurfaceMob m, Vector3 posXZ, float groundY, float radius)
+        {
+            if (m == null || !IsFiniteVec3(posXZ) || !IsFiniteValue(groundY)) return true;
+            float r = Mathf.Max(0.05f, radius);
+            var selfIgnore = RefreshMobSelfIgnore(m.T);
+            CharacterCollisionSweep.GetCapsulePoints(
+                posXZ, groundY, r, MobNavBodyHeight, CharacterCollisionSweep.DefaultSkinMeters,
+                out Vector3 bottom, out Vector3 top);
+            int n = Physics.OverlapCapsuleNonAlloc(
+                bottom, top, r, _mobOverlapBuffer, CharacterCollisionSweep.ObstacleLayerMask, QueryTriggerInteraction.Ignore);
+            for (int i = 0; i < n; i++)
+            {
+                Collider col = _mobOverlapBuffer[i];
+                if (!CharacterCollisionSweep.ColliderBlocksStanding(col, groundY, MobNavMaxStepUp, selfIgnore))
+                    continue;
+                if (IsOtherMobNonObstacleCollider(col))
+                    continue;
+                if (CharacterCollisionSweep.IsWalkableSurfaceUnder(col, posXZ, groundY, r, MobNavBodyHeight, MobNavMaxStepUp))
+                    continue;
+                return true;
+            }
+            return false;
+        }
+
+        private static float ComputeCavernClearance(VmVec2 p, float bodyRadius)
+        {
+            var loc = VaelMoraLayout.WorldToSerpentLocal(p);
+            float wallX = (53.5f - bodyRadius) - Mathf.Abs(loc.X);
+            float wallZMin = loc.Z - (-72.5f + bodyRadius);
+            float wallZMax = (35.0f - bodyRadius) - loc.Z;
+            float altar = loc.Length - (10.5f + bodyRadius);
+            return Mathf.Min(Mathf.Min(wallX, altar), Mathf.Min(wallZMin, wallZMax));
+        }
+
+        private bool IsActiveAvoidMobWalkableXZ(float x, float z)
+        {
+            var m = _activeAvoidMob;
+            if (m == null || !IsFiniteValue(x) || !IsFiniteValue(z)) return false;
+            var p2 = new VmVec2(x, z);
+            if (m.CoreBlocked != null && m.CoreBlocked(p2)) return false;
+            float gy = ProbeMobWalkableGround(m.T, new Vector3(x, _activeAvoidFromY, z), out bool gf);
+            if (!gf || !IsFiniteValue(gy) || gy - _activeAvoidFromY > 1f || _activeAvoidFromY - gy > 3f)
+                return false;
+            _hasAvoidFloorCache = true;
+            _avoidFloorCacheX = x;
+            _avoidFloorCacheZ = z;
+            _avoidFloorCacheY = gy;
+            return true;
+        }
+
+        private float SampleActiveAvoidMobFloorY(float x, float z)
+        {
+            if (_hasAvoidFloorCache
+                && Mathf.Abs(x - _avoidFloorCacheX) <= 1e-4f
+                && Mathf.Abs(z - _avoidFloorCacheZ) <= 1e-4f)
+            {
+                return _avoidFloorCacheY;
+            }
+            var m = _activeAvoidMob;
+            if (m == null || !IsFiniteValue(x) || !IsFiniteValue(z)) return _activeAvoidFromY;
+            float gy = ProbeMobWalkableGround(m.T, new Vector3(x, _activeAvoidFromY, z), out bool gf);
+            return (gf && IsFiniteValue(gy)) ? gy : _activeAvoidFromY;
+        }
+
+        private bool TryMobAvoidanceFallback(SurfaceMob m, Vector3 mp, Vector3 desiredDirXZ, float stepLen, bool startedPhysOverlap, out Vector3 outFeet)
+        {
+            outFeet = mp;
+            if (m == null || m.T == null || !IsFiniteVec3(mp) || !IsFiniteValue(stepLen) || stepLen <= 0.0001f)
+                return false;
+            Vector3 flatDir = Flat(desiredDirXZ);
+            if (flatDir.sqrMagnitude < 1e-6f) return false;
+            flatDir.Normalize();
+
+            if (_mobAvoidWalkableFn == null) _mobAvoidWalkableFn = IsActiveAvoidMobWalkableXZ;
+            if (_mobAvoidSampleFloorFn == null) _mobAvoidSampleFloorFn = SampleActiveAvoidMobFloorY;
+
+            int side = m.SteerSide != 0 ? m.SteerSide : ((Unity67IdCompat.LegacyInstanceId(m.T) & 1) == 0 ? 1 : -1);
+            float r = GetMobCollisionRadius(m);
+            var selfIgnore = RefreshMobSelfIgnore(m.T);
+
+            _activeAvoidMob = m;
+            _activeAvoidFromY = mp.y;
+            _hasAvoidFloorCache = false;
+            bool ok;
+            Vector3 candFeet;
+            try
+            {
+                ok = CombatLineOfSightAndDetour.TryComputeObstacleAvoidanceStep(
+                    mp,
+                    flatDir,
+                    stepLen,
+                    r,
+                    MobNavBodyHeight,
+                    MobNavMaxStepUp,
+                    ref side,
+                    _mobAvoidWalkableFn,
+                    _mobAvoidSampleFloorFn,
+                    out candFeet,
+                    out _,
+                    selfIgnore);
+            }
+            finally
+            {
+                _activeAvoidMob = null;
+                _hasAvoidFloorCache = false;
+            }
+
+            m.SteerSide = side >= 0 ? 1 : -1;
+            if (!ok || !IsFiniteVec3(candFeet)) return false;
+
+            var cand2 = new VmVec2(candFeet.x, candFeet.z);
+            if (m.CoreBlocked != null && m.CoreBlocked(cand2)) return false;
+            if (candFeet.y - mp.y > 1f || mp.y - candFeet.y > 3f) return false;
+            if (!startedPhysOverlap && IsMobCapsuleBlockedAt(m, candFeet, candFeet.y, r)) return false;
+
+            outFeet = candFeet;
+            return true;
+        }
+
+        private bool TryEjectMobFromSolidOverlap(SurfaceMob m, Vector3 mp, float maxStepDist, out Vector3 escapedPos)
+        {
+            escapedPos = mp;
+            if (m == null || m.T == null || !IsFiniteVec3(mp)) return false;
+            if (m.CellBlocked == null) InitMobNav(m);
+
+            var pos2 = new VmVec2(mp.x, mp.z);
+            float r = GetMobCollisionRadius(m);
+            var selfIgnore = RefreshMobSelfIgnore(m.T);
+            bool physOverlap = IsMobCapsuleBlockedAt(m, mp, mp.y, r);
+            bool coreOverlap = m.CoreBlocked(pos2) && !VaelMoraLayout.IsAcidWater(pos2);
+            if (!physOverlap && !coreOverlap) return false;
+
+            bool isCavern = IsCavernArachnidMob(m.Kind);
+            Vector3 baseEscape = Vector3.zero;
+
+            if (physOverlap)
+            {
+                if (CharacterCollisionSweep.TryGetOverlapEscapeDirectionXZ(
+                        mp, mp.y, out Vector3 escDir, r, MobNavBodyHeight, MobNavMaxStepUp, selfIgnore)
+                    && IsFiniteVec3(escDir) && escDir.sqrMagnitude > 1e-6f)
+                {
+                    baseEscape = new Vector3(escDir.x, 0f, escDir.z).normalized;
+                }
+            }
+
+            if (baseEscape.sqrMagnitude < 1e-6f && coreOverlap)
+            {
+                if (isCavern)
+                {
+                    var loc = VaelMoraLayout.WorldToSerpentLocal(pos2);
+                    float safeLx = Mathf.Clamp(loc.X, -53.5f + m.Body + 0.5f, 53.5f - m.Body - 0.5f);
+                    float safeLz = Mathf.Clamp(loc.Z, -72.5f + m.Body + 0.5f, 35.0f - m.Body - 0.5f);
+                    if (loc.Length < 10.5f + m.Body)
+                    {
+                        float lenLoc = loc.Length;
+                        float nx = lenLoc > 0.05f ? loc.X / lenLoc : 0f;
+                        float nz = lenLoc > 0.05f ? loc.Z / lenLoc : 1f;
+                        safeLx = nx * (10.5f + m.Body + 0.5f);
+                        safeLz = nz * (10.5f + m.Body + 0.5f);
+                    }
+                    var safeWorld = VaelMoraLayout.SerpentLocalToWorld(safeLx, safeLz);
+                    baseEscape = Flat(new Vector3(safeWorld.X - mp.x, 0f, safeWorld.Z - mp.z));
+                    if (baseEscape.sqrMagnitude < 1e-6f)
+                        baseEscape = Flat(m.Home - mp);
+                }
+                else if (VaelMoraMobObstacles.TryEjectFromObstacles(pos2, m.Body, out VmVec2 ejected))
+                {
+                    baseEscape = Flat(new Vector3(ejected.X - mp.x, 0f, ejected.Z - mp.z));
+                }
+            }
+
+            if (baseEscape.sqrMagnitude < 1e-6f)
+                baseEscape = Flat(m.Home - mp);
+            if (baseEscape.sqrMagnitude < 1e-6f)
+                baseEscape = Vector3.forward;
+            baseEscape.Normalize();
+
+            float curClearance = isCavern ? ComputeCavernClearance(pos2, m.Body) : VaelMoraMobObstacles.Clearance(pos2);
+            float probeDist = Mathf.Clamp(maxStepDist, 0.35f, 1.15f);
+            int sideSign = m.SteerSide >= 0 ? 1 : -1;
+
+            for (int di = 0; di < 2; di++)
+            {
+                float dTry = di == 0 ? probeDist : 0.85f;
+                if (di == 1 && probeDist >= 0.70f) break;
+
+                for (int ai = 0; ai < _mobEscapeAnglesDeg.Length; ai++)
+                {
+                    float ang = _mobEscapeAnglesDeg[ai] * sideSign;
+                    Vector3 candXZ = mp + RotateDirXZ(baseEscape, ang) * dTry;
+                    var cand2 = new VmVec2(candXZ.x, candXZ.z);
+                    if (!IsFiniteVmVec2(cand2)) continue;
+                    if (VaelMoraLayout.IsAcidWater(cand2) || VaelMoraLayout.IsChasm(cand2)) continue;
+                    if (!isCavern && VaelMoraMobPlacement.IsForbidden(cand2)) continue;
+
+                    float gy = ProbeMobWalkableGround(m.T, new Vector3(candXZ.x, mp.y, candXZ.z), out bool gf);
+                    if (!gf || !IsFiniteValue(gy) || gy - mp.y > 1f || mp.y - gy > 3f) continue;
+
+                    if (coreOverlap)
+                    {
+                        float candClearance = isCavern ? ComputeCavernClearance(cand2, m.Body) : VaelMoraMobObstacles.Clearance(cand2);
+                        if (m.CoreBlocked(cand2) && candClearance <= curClearance + 0.02f)
+                            continue;
+                    }
+
+                    Vector3 cand = new Vector3(candXZ.x, gy, candXZ.z);
+                    if (physOverlap)
+                    {
+                        if (CharacterCollisionSweep.IsMoveBlockedBySolid(mp, cand, mp.y, r, MobNavBodyHeight, MobNavMaxStepUp, selfIgnore))
+                            continue;
+                    }
+                    else if (IsMobCapsuleBlockedAt(m, cand, gy, r))
+                    {
+                        continue;
+                    }
+
+                    escapedPos = cand;
+                    return true;
+                }
+            }
+            return false;
+        }
+
+        private bool MobAStarBlocked(SurfaceMob m, VmVec2 pos, VmVec2 p, ref int physBudget)
+        {
+            if (m.CoreBlocked(p)) return true;
+            if (physBudget <= 0) return false;
+            if (VmVec2.Distance(pos, p) > MobAStarPhysicsRange) return false;
+            physBudget--;
+            var w = new Vector3(p.X, m.NavY, p.Z);
+            float gy = ProbeMobWalkableGround(m.T, w, out bool f);
+            if (!f || !IsFiniteValue(gy)) return false;
+            if (Mathf.Abs(gy - m.NavY) > 1.2f) return false;
+            return IsMobCapsuleBlockedAt(m, new Vector3(p.X, gy, p.Z), gy, GetMobCollisionRadius(m));
+        }
+
+        private void ClearMobStuck(Transform t)
+        {
+            if (t != null) _mobStuckSeconds.Remove(t);
+        }
+
+        private void RegisterMobStuckAndFlipIfNeeded(SurfaceMob m)
+        {
+            if (m == null || m.T == null) return;
+            float dt = Time.deltaTime > 0.0001f ? Mathf.Min(Time.deltaTime, 0.2f) : 0.05f;
+            float stuck = _mobStuckSeconds.TryGetValue(m.T, out float prev) ? prev + dt : dt;
+            if (stuck >= MobStuckFlipSeconds)
+            {
+                m.SteerSide = m.SteerSide >= 0 ? -1 : 1;
+                m.Path = null;
+                _mobStuckSeconds[m.T] = 0f;
+            }
+            else
+            {
+                _mobStuckSeconds[m.T] = stuck;
+            }
+        }
 
         /// <summary>Limite navegável interno da Grande Caverna da Serpente (mantém os 36 aracnídeos dentro do salão 112×112 m e fora do Altar central).</summary>
         public static bool IsCavernMobBlocked(VmVec2 p, float bodyRadius)
@@ -366,43 +737,69 @@ namespace PlanetDiscover.Presentation.VaelMora
             m.CellBlocked = p => MobCellBlocked(m, p);
         }
 
-        /// <summary>Célula proibida para este mob agora: regras do mapa + degrau/queda + colisores reais (troncos, colunas, destroços).</summary>
+        /// <summary>Célula proibida para este mob agora: regras do mapa + degrau/queda + colisores reais (troncos, colunas, rochas baixas e destroços).</summary>
         private bool MobCellBlocked(SurfaceMob m, VmVec2 p)
         {
+            if (m == null || !IsFiniteVmVec2(p) || !IsFiniteValue(m.NavY)) return true;
             if (m.CoreBlocked(p)) return true;
             var w = new Vector3(p.X, m.NavY, p.Z);
-            float gy = ProbeGround(w, out bool f);
-            if (!f || gy - m.NavY > 1f || m.NavY - gy > 3f) return true;
-            float r = Mathf.Min(m.Body, 0.8f);
-            return Physics.CheckCapsule(new Vector3(p.X, gy + 0.6f + r, p.Z), new Vector3(p.X, gy + 1.8f, p.Z), r, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore);
+            float gy = ProbeMobWalkableGround(m.T, w, out bool f);
+            if (!f || !IsFiniteValue(gy) || gy - m.NavY > 1f || m.NavY - gy > 3f) return true;
+            float r = GetMobCollisionRadius(m);
+            return IsMobCapsuleBlockedAt(m, new Vector3(p.X, gy, p.Z), gy, r);
         }
 
         /// <summary>
         /// Anda no chão; com <paramref name="goal"/> (perseguição/ronda) e linha reta bloqueada, segue um caminho A* (refeito a cada 0,75 s
-        /// ou se o alvo andou 3 m) — contorna a Trilha Elevada de Raízes, destroços e pilares da Caverna. Sempre passa pelo desvio local (leque) antes de pisar.
+        /// ou se o alvo andou 3 m) — contorna a Trilha Elevada de Raízes, destroços e pilares da Caverna (com orçamento de sondagem física por busca).
+        /// Sempre passa pelo desvio local (leque) e fallback <see cref="CombatLineOfSightAndDetour.TryComputeObstacleAvoidanceStep"/> antes de pisar.
         /// <paramref name="steer"/> = false (investida): só reto. Devolve false se não andou.
         /// </summary>
         private bool StepMob(SurfaceMob m, Vector3 mp, Vector3 step, Vector3? goal = null, bool steer = true)
         {
+            if (m == null || m.T == null || !IsFiniteVec3(mp) || !IsFiniteVec3(step)) return false;
             if (m.CellBlocked == null) InitMobNav(m);
             var fs = Flat(step); float len = fs.magnitude;
             if (len < 1e-5f) return false;
             m.NavY = mp.y;
             var pos = new VmVec2(mp.x, mp.z);
             var desired = new VmVec2(fs.x, fs.z);
+            var rawDesiredDir = fs / len;
+            float colR = GetMobCollisionRadius(m);
+            bool startedPhysOverlap = IsMobCapsuleBlockedAt(m, mp, mp.y, colR);
+            bool recoveringFromObstacle = startedPhysOverlap || (m.CoreBlocked(pos) && !VaelMoraLayout.IsAcidWater(pos));
             m.Detouring = false;
+
+            if (steer && recoveringFromObstacle && TryEjectMobFromSolidOverlap(m, mp, Mathf.Max(len, 0.35f), out Vector3 ejectedPos))
+            {
+                m.MoveDir = Flat(ejectedPos - mp);
+                m.T.position = ejectedPos;
+                m.Detouring = true;
+                ClearMobStuck(m.T);
+                return true;
+            }
+
             if (goal.HasValue && steer)
             {
                 var g = new VmVec2(goal.Value.x, goal.Value.z);
-                if (Time.time - m.LineT > 0.25f) { m.LineT = Time.time; m.LineOk = VaelMoraMobSteering.LineClear(pos, g, m.CoreBlocked); }
+                if (Time.time - m.LineT > 0.25f)
+                {
+                    m.LineT = Time.time;
+                    m.LineOk = VaelMoraMobSteering.LineClear(pos, g, m.CoreBlocked)
+                        && CombatLineOfSightAndDetour.HasClearBodyStep(mp, goal.Value, m.T, Mathf.Clamp(m.Body * 0.45f, 0.25f, 0.65f));
+                }
                 if (!m.LineOk && !m.CoreBlocked(g))
                 {
                     float retry = m.PathReached ? 0.75f : 2.5f;
                     bool stale = m.Path == null || Time.time - m.PathTime > retry || VmVec2.Distance(m.PathGoal, g) > 3f;
                     if (stale && _navAStarFrame != Time.frameCount)
-                    {   // no máximo 1 A* por quadro no mapa todo
+                    {   // no máximo 1 A* por quadro no mapa todo (com orçamento de sondagem física local)
                         _navAStarFrame = Time.frameCount;
-                        m.Path = VaelMoraMobSteering.FindPath(pos, g, m.CoreBlocked); m.PathIdx = 0; m.PathTime = Time.time; m.PathGoal = g;
+                        int physBudget = MobAStarMaxPhysicsProbes;
+                        m.Path = VaelMoraMobSteering.FindPath(pos, g, p => MobAStarBlocked(m, pos, p, ref physBudget));
+                        m.PathIdx = 0;
+                        m.PathTime = Time.time;
+                        m.PathGoal = g;
                         m.PathReached = VaelMoraMobSteering.LastReached;
                     }
                     if (m.Path != null && m.Path.Count > 0)
@@ -414,25 +811,30 @@ namespace PlanetDiscover.Presentation.VaelMora
                 }
                 else if (m.LineOk) m.Path = null;
             }
+
+            Vector3 desiredDir = desired.Length > 1e-5f
+                ? new Vector3(desired.X / desired.Length, 0f, desired.Z / desired.Length)
+                : rawDesiredDir;
+
             VmVec2 next;
             if (m.CoreBlocked(pos) && !VaelMoraLayout.IsAcidWater(pos))
             {   // começou encostado num obstáculo/parede (empurrão/hit): só aceita passo que recupere posição válida
                 next = pos + desired;
                 if (IsCavernArachnidMob(m.Kind))
                 {
-                    if (IsCavernMobBlocked(next, m.Body))
+                    if (IsCavernMobBlocked(next, m.Body) && ComputeCavernClearance(next, m.Body) <= ComputeCavernClearance(pos, m.Body) + 0.02f)
                     {
                         var home2 = new VmVec2(m.Home.x, m.Home.z);
                         var back = home2 - pos;
                         if (back.Length > 0.05f) next = pos + back * (len / back.Length);
-                        else return false;
+                        else { RegisterMobStuckAndFlipIfNeeded(m); return false; }
                     }
-                    if (VaelMoraLayout.IsAcidWater(next) || VaelMoraLayout.IsChasm(next)) return false;
+                    if (VaelMoraLayout.IsAcidWater(next) || VaelMoraLayout.IsChasm(next)) { RegisterMobStuckAndFlipIfNeeded(m); return false; }
                 }
                 else
                 {
                     if (VaelMoraMobObstacles.Clearance(next) < VaelMoraMobObstacles.Clearance(pos)) next = pos + VaelMoraMobSteering.Rotate(desired, 180f);
-                    if (VaelMoraLayout.IsAcidWater(next) || VaelMoraLayout.IsChasm(next) || VaelMoraMobPlacement.IsForbidden(next)) return false;
+                    if (VaelMoraLayout.IsAcidWater(next) || VaelMoraLayout.IsChasm(next) || VaelMoraMobPlacement.IsForbidden(next)) { RegisterMobStuckAndFlipIfNeeded(m); return false; }
                 }
             }
             else if (steer)
@@ -440,22 +842,41 @@ namespace PlanetDiscover.Presentation.VaelMora
                 int side = m.SteerSide;
                 bool ok = VaelMoraMobSteering.Choose(pos, desired, len, Mathf.Max(len, 1.4f), ref side, m.CellBlocked, out next);
                 m.SteerSide = side;
-                if (!ok) return false;
+                if (!ok)
+                {
+                    if (TryMobAvoidanceFallback(m, mp, desiredDir, len, startedPhysOverlap, out Vector3 fallbackFeet))
+                    {
+                        m.MoveDir = Flat(fallbackFeet - mp);
+                        m.Detouring = true;
+                        m.T.position = fallbackFeet;
+                        if (m.MoveDir.sqrMagnitude > 0.0001f) ClearMobStuck(m.T);
+                        return true;
+                    }
+                    RegisterMobStuckAndFlipIfNeeded(m);
+                    return false;
+                }
             }
             else
             {
                 next = pos + desired;
                 if (m.CellBlocked(next)) return false;
             }
-            bool recoveringFromObstacle = m.CoreBlocked(pos) && !VaelMoraLayout.IsAcidWater(pos);
-            float gy = ProbeGround(new Vector3(next.X, mp.y, next.Z), out bool f);
-            if (!f) return false;
+
+            float gy = ProbeMobWalkableGround(m.T, new Vector3(next.X, mp.y, next.Z), out bool f);
+            if (!f || !IsFiniteValue(gy)) { if (steer) RegisterMobStuckAndFlipIfNeeded(m); return false; }
             var np = new Vector3(next.X, gy, next.Z);
             float bodyProbe = Mathf.Clamp(m.Body * 0.45f, 0.30f, 0.65f);
-            bool allowRecoveryStep = recoveringFromObstacle
-                && !IsCavernArachnidMob(m.Kind)
-                && VaelMoraMobObstacles.Clearance(next) > VaelMoraMobObstacles.Clearance(pos) + 0.02f;
-            if (!allowRecoveryStep && !CombatLineOfSightAndDetour.HasClearBodyStep(mp, np, m.T, bodyProbe))
+            bool allowRecoveryStep = m.CoreBlocked(pos) && !VaelMoraLayout.IsAcidWater(pos)
+                && !IsMobCapsuleBlockedAt(m, np, gy, colR)
+                && (IsCavernArachnidMob(m.Kind)
+                    ? ComputeCavernClearance(next, m.Body) > ComputeCavernClearance(pos, m.Body) + 0.02f
+                    : VaelMoraMobObstacles.Clearance(next) > VaelMoraMobObstacles.Clearance(pos) + 0.02f);
+
+            var selfIgnore = RefreshMobSelfIgnore(m.T);
+            bool stepBlocked = !allowRecoveryStep
+                && (!CombatLineOfSightAndDetour.HasClearBodyStep(mp, np, m.T, bodyProbe)
+                    || (!steer && CharacterCollisionSweep.IsMoveBlockedBySolid(mp, np, mp.y, colR, MobNavBodyHeight, MobNavMaxStepUp, selfIgnore)));
+            if (stepBlocked)
             {
                 if (!steer) return false;
                 int detourSide = m.SteerSide != 0 ? m.SteerSide : 1;
@@ -468,25 +889,59 @@ namespace PlanetDiscover.Presentation.VaelMora
                     m.T,
                     _hero);
                 m.SteerSide = detourSide;
-                if (detourDir.sqrMagnitude < 0.001f) return false;
-                Vector3 candPos = mp + detourDir * len;
-                if (m.CellBlocked(new VmVec2(candPos.x, candPos.z))) return false;
-                float dgy = ProbeGround(new Vector3(candPos.x, mp.y, candPos.z), out bool df);
-                if (!df) return false;
-                np = new Vector3(candPos.x, dgy, candPos.z);
-                if (!CombatLineOfSightAndDetour.HasClearBodyStep(mp, np, m.T, Mathf.Clamp(m.Body * 0.40f, 0.26f, 0.58f)))
-                    return false;
+
+                bool detourOk = false;
+                if (detourDir.sqrMagnitude >= 0.001f)
+                {
+                    Vector3 candPos = mp + detourDir * len;
+                    if (!m.CellBlocked(new VmVec2(candPos.x, candPos.z)))
+                    {
+                        float dgy = ProbeMobWalkableGround(m.T, new Vector3(candPos.x, mp.y, candPos.z), out bool df);
+                        if (df && IsFiniteValue(dgy))
+                        {
+                            Vector3 dnp = new Vector3(candPos.x, dgy, candPos.z);
+                            if (CombatLineOfSightAndDetour.HasClearBodyStep(mp, dnp, m.T, Mathf.Clamp(m.Body * 0.40f, 0.26f, 0.58f))
+                                && !IsMobCapsuleBlockedAt(m, dnp, dgy, colR))
+                            {
+                                np = dnp;
+                                detourOk = true;
+                            }
+                        }
+                    }
+                }
+                if (!detourOk)
+                {
+                    if (TryMobAvoidanceFallback(m, mp, desiredDir, len, startedPhysOverlap, out Vector3 avoidFeet))
+                    {
+                        np = avoidFeet;
+                        detourOk = true;
+                    }
+                    else
+                    {
+                        RegisterMobStuckAndFlipIfNeeded(m);
+                        return false;
+                    }
+                }
                 m.Detouring = true;
             }
             m.MoveDir = Flat(np - mp);
             if ((new VmVec2(np.x, np.z) - (pos + desired)).Length > 0.01f) m.Detouring = true;
             m.T.position = np;
+            if (steer && m.MoveDir.sqrMagnitude > 0.0001f) ClearMobStuck(m.T);
             return true;
         }
 
         // ---------------------------------------------------------------- comportamento em combate (Fase 2 Superfície + Caverna da Serpente)
         private void TickPhase3Mob(SurfaceMob m, float d, Vector3 to, Vector3 mp, Vector3 feet, float dt)
         {
+            if (m != null && m.T != null && !m.IsLeaping && m.DashT <= 0f && !m.Telegraph
+                && TryEjectMobFromSolidOverlap(m, mp, 0.75f, out Vector3 ejectedCombat))
+            {
+                mp = ejectedCombat;
+                m.T.position = mp;
+                to = Flat(feet - mp);
+                d = to.magnitude;
+            }
             m.AtkCd -= dt;
             m.SkillCd2 -= dt;
             var dir = to.sqrMagnitude > 0.01f ? to.normalized : m.T.forward;
