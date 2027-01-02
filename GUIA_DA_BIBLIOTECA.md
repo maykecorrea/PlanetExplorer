@@ -1562,3 +1562,10 @@ Pasta: `Game/Assets/Scripts/Core/` e `Core/Story/`
 | :--- | :--- |
 | `Game/Assets/Tests/EditMode/OasisAndAllPhasesMonsterAuditTests.cs` (`+ .meta`, GUID `5e5fa15a725e47c1ba487ec0071b988e`) | Suíte EditMode puro-Core (`5` testes) validando spawns secos e folga >= `1,2` tiles de `Oasis_ShoreRock_*` (`mb_escorpiao_carmesim`, `N1`, `L3` e todos `Socket_Encounter_Z*`), guardas estruturais de bounds medidos (`KharDunCustomMonsterAnimator`, `MonsterAnimationController`), `HasDirectAttackLineOfSight` / `ComputeFullBodySphereCenterY` / `ShouldIgnoreInitialSideGraze` / `ResolveVantageVerticalDelta`, `IsMounted` em `PlanetaryMonsterSkillUxOverlay` e `StrategicMiniBosses`, blend aditivo (`BlendMode.One`) em `BuildFoamMaterial` e paridade de `takeName` em todos os `monster_*.fbx.meta` contra os `AnimStack` reais dos FBXs (incluindo os `4` de `EclipsePerpetuo/Monsters/`). |
 
+### Auditoria de Bainha de Valerius Korr e 84 Armas (2027-01-02)
+
+| Arquivo / Pasta | Papel |
+| :--- | :--- |
+| `Game/Assets/Tests/EditMode/KorrAndAllWeaponsHolsterAuditTests.cs` (`+ .meta`, GUID `d69405814faf4a72a8b4b04fd63e1241`) | Suíte EditMode puro-Core (`3` testes) validando a bainha dorsal de Valerius Korr (`party_valerius` -> `valerius_korr`, `BackDepthZ > 0,22m`, escala `1,15x`, punho para cima e folga rente `[0,006; 0,025]m`), cobertura `84/84` armas em disco vs `WeaponMountMetricsCatalog` e geometria de bainha nos rigs `valerius_korr`/`hero_male`/`hero_female`/`avatar_m01`/`avatar_f01` (incluindo os `7` espadões `BackGreatswordHiltUp`), além de guardas estruturais em `HeroAnimationController`, `ValeriusKnightIntroDirector`, `CharacterWeaponAttachmentController`, `KharDunSceneRuntimeController`, `HeroRuntimeSpawnAndLocomotion` e `CompanionEscortService`. |
+
+
