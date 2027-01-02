@@ -7,6 +7,7 @@ using PlanetDiscover.Core.Farming;
 using PlanetDiscover.Core.Items;
 using PlanetDiscover.Core.Localization;
 using UnityEngine;
+using UnityEngine.SceneManagement;
 using UnityEngine.UIElements;
 
 namespace PlanetDiscover.Presentation.UI
@@ -80,6 +81,24 @@ namespace PlanetDiscover.Presentation.UI
             Initialize(uiMgr, heroStage, feedback, voice, unit, inv, backpack);
         }
 
+        public bool IsFarmInventoryMenuAvailable()
+        {
+            var session = ResolveSession();
+            if (session == null)
+                return false;
+            string activeScene = SceneManager.GetActiveScene().name;
+            bool squadActive = PlanetDiscover.Presentation.SquadBattle.SquadBattleLauncher.IsActive;
+            var surface = FindFirstObjectByType<PlanetSurfaceRenderer>(FindObjectsInactive.Include);
+            bool surfaceVisible = surface != null && surface.IsWorldVisible;
+            return FarmMenuAvailabilityRules.IsFarmMenuAvailable(
+                session.CurrentMode == GameModeState.FarmAndExplore,
+                session.IsInChapter01KharDun,
+                session.IsActivePlanetConquered,
+                activeScene,
+                squadActive,
+                surfaceVisible);
+        }
+
         public void SelectInventoryCompartment(InventoryCompartment compartment)
         {
             CloseInventoryRibbonDropdownMenus();
@@ -88,6 +107,8 @@ namespace PlanetDiscover.Presentation.UI
                 OpenHistoricalInventory();
                 return;
             }
+            if (compartment == InventoryCompartment.Farm && !IsFarmInventoryMenuAvailable())
+                compartment = InventoryCompartment.Bag;
 
             HideHoverComparisonTooltip(force: true);
             if (compartment != InventoryCompartment.Bag)
@@ -122,6 +143,11 @@ namespace PlanetDiscover.Presentation.UI
             _instance = this;
             EnsureInitialized();
             CloseInventoryRibbonDropdownMenus();
+            if (!IsFarmInventoryMenuAvailable())
+            {
+                _activeInventoryCompartment = InventoryCompartment.Bag;
+                return;
+            }
             _inventoryMultiSelectMode = false;
             _selectedBatchPlacementIds?.Clear();
             _selectedBagPlacementId = string.Empty;
@@ -317,13 +343,17 @@ namespace PlanetDiscover.Presentation.UI
         {
             var lang = UiLang;
             bool markPreLocalized = lang != GameLanguage.BR;
+            bool farmMenuAvailable = IsFarmInventoryMenuAvailable();
+            if (!farmMenuAvailable && _activeInventoryCompartment == InventoryCompartment.Farm)
+                _activeInventoryCompartment = InventoryCompartment.Bag;
             bool isPetsMode = _activeTab == CharacterModalTab.Pets;
-            bool isFarmMode = !isPetsMode && _activeInventoryCompartment == InventoryCompartment.Farm;
+            bool isFarmMode = !isPetsMode && farmMenuAvailable && _activeInventoryCompartment == InventoryCompartment.Farm;
             bool isBagMode = !isPetsMode && !isFarmMode;
             float w = maxWidth > 100f ? maxWidth : 1860f;
+            float bagWrapThreshold = (!isPetsMode && farmMenuAvailable) ? 1080f : 900f;
             float compH = isFarmMode
                 ? (w >= 1080f ? 42f : (w >= 640f ? 74f : 104f))
-                : (w >= 900f ? 42f : 74f);
+                : (w >= bagWrapThreshold ? 42f : 74f);
             float subH = isFarmMode ? (w >= 640f ? 40f : 70f) : 0f;
             ribbonReserveHeight = compH + subH + (isFarmMode ? 8f : 4f);
 
@@ -337,7 +367,7 @@ namespace PlanetDiscover.Presentation.UI
             if (maxWidth > 120f)
                 host.style.maxWidth = maxWidth;
 
-            // ── 1. Faixa unica compacta: [MOCHILA] + [Categoria v] + [Comparacao v] + [Limpar] + chip de status ──
+            // ── 1. Faixa unica compacta: [MOCHILA] + ([FAZENDA] pos-conquista) + [Categoria v] + [Comparacao v] + [Limpar] + chip de status ──
             var compBar = new VisualElement { name = "inventory_compartment_bar" };
             if (!isFarmMode)
                 compBar.style.marginBottom = 0f;
@@ -345,7 +375,7 @@ namespace PlanetDiscover.Presentation.UI
 
             var leftCluster = new VisualElement { name = "inventory_compartment_left" };
             leftCluster.style.flexDirection = FlexDirection.Row;
-            leftCluster.style.flexWrap = (isBagMode && w >= 900f) ? Wrap.NoWrap : Wrap.Wrap;
+            leftCluster.style.flexWrap = (isBagMode && w >= bagWrapThreshold) ? Wrap.NoWrap : Wrap.Wrap;
             leftCluster.style.alignItems = Align.Center;
             leftCluster.style.flexGrow = 1;
             leftCluster.style.flexShrink = 1;
@@ -383,6 +413,36 @@ namespace PlanetDiscover.Presentation.UI
             bagBadge.AddToClassList("pd-inv-comp-badge");
             bagBtn.Add(bagBadge);
             leftCluster.Add(bagBtn);
+
+            if (!isPetsMode && farmMenuAvailable)
+            {
+                int farmTotalUnits = _inventory != null ? _inventory.TotalFarmItemQuantity : 0;
+                var farmBtn = new Button(() => SelectInventoryCompartment(InventoryCompartment.Farm))
+                {
+                    name = "btn_inv_compartment_farm",
+                    text = string.Empty,
+                    tooltip = FarmInventoryLocalization.GetFarmCompartmentTooltip(lang)
+                };
+                if (markPreLocalized) farmBtn.userData = PreLocalizedText.Marker;
+                farmBtn.AddToClassList("pd-inv-comp-btn");
+                if (isFarmMode)
+                    farmBtn.AddToClassList("pd-inv-comp-btn--farm-active");
+
+                var farmIcon = CreateRibbonIcon("Textures/UI/Tabs/tab_farm_icon", 18f, "inv_comp_farm_icon");
+                if (farmIcon != null) farmBtn.Add(farmIcon);
+                var farmLbl = new Label(FarmInventoryLocalization.GetFarmCompartmentLabel(lang)) { pickingMode = PickingMode.Ignore };
+                if (markPreLocalized) farmLbl.userData = PreLocalizedText.Marker;
+                farmBtn.Add(farmLbl);
+                var farmBadge = new Label(FarmInventoryLocalization.GetFarmCompartmentSubtitle(lang, farmTotalUnits))
+                {
+                    name = "inv_comp_farm_badge",
+                    pickingMode = PickingMode.Ignore
+                };
+                if (markPreLocalized) farmBadge.userData = PreLocalizedText.Marker;
+                farmBadge.AddToClassList("pd-inv-comp-badge");
+                farmBtn.Add(farmBadge);
+                leftCluster.Add(farmBtn);
+            }
 
             if (isBagMode)
             {

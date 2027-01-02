@@ -1102,7 +1102,11 @@ namespace PlanetDiscover.Tests.EditMode
             StringAssert.Contains("\"Textures/UI/Tabs/tab_inventory_icon\"", tabsSrc);
             StringAssert.Contains("\"Textures/UI/Tabs/tab_pets_icon\"", tabsSrc);
             StringAssert.Contains("btn_inv_compartment_bag", tabsSrc);
-            StringAssert.DoesNotContain("btn_inv_compartment_farm", tabsSrc);
+            StringAssert.Contains("btn_inv_compartment_farm", tabsSrc);
+            StringAssert.Contains("public bool IsFarmInventoryMenuAvailable()", tabsSrc);
+            StringAssert.Contains("FarmMenuAvailabilityRules.IsFarmMenuAvailable(", tabsSrc);
+            StringAssert.Contains("if (!isPetsMode && farmMenuAvailable)", tabsSrc);
+            StringAssert.Contains("farmBtn.userData = PreLocalizedText.Marker;", tabsSrc);
             StringAssert.DoesNotContain("btn_inv_compartment_pets", tabsSrc);
             StringAssert.Contains("btn_inv_dropdown_category", tabsSrc);
             StringAssert.Contains("btn_inv_dropdown_compare", tabsSrc);
