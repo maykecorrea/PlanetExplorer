@@ -1099,8 +1099,9 @@ namespace PlanetDiscover.Presentation
                 addLowRailings: true,
                 addEndAprons: true,
                 addSideAprons: true,
-                addWalkableCollider: false,
-                deckElevationAboveGround: 0.045f);
+                addWalkableCollider: true,
+                deckElevationAboveGround: 0.045f,
+                addRailingColliders: true);
 
             // Ponte da caverna alinhada à PORTA: a boca do cave_entrance_arch_khardun abre no +Z local do socket
             // (yaw 225° => sudoeste). Antes ficava a oeste do arco (caveXZ.x-15 .. -6.8, z-0.8), torta e à esquerda dos degraus.

@@ -78,6 +78,8 @@ namespace PlanetDiscover.Presentation.SelvaVyr
 
             var timberRoot = new GameObject("SelvaVyr_TimberWalkways_AAA");
             timberRoot.transform.SetParent(root.transform, false);
+            // O cais do delta e o deck aberto de spawn com acesso lateral a CP_01_Spores e Companion_NyraAstria;
+            // manter aberto sem corrimaos laterais para nao bloquear o spawn nem deixar corrimaos sem colisao.
             WeatheredTimberWalkwayBuilder.BuildBoardwalk(
                 timberRoot.transform,
                 "SV_Boardwalk_SwampDock",
@@ -86,11 +88,12 @@ namespace PlanetDiscover.Presentation.SelvaVyr
                 widthMeters: 4.2f,
                 GroundCarpetBiome.SelvaVyrRainforest,
                 (x, z) => 0f,
-                addLowRailings: true,
+                addLowRailings: false,
                 addEndAprons: true,
                 addSideAprons: true,
                 addWalkableCollider: false,
-                deckElevationAboveGround: 0.04f);
+                deckElevationAboveGround: 0.04f,
+                addRailingColliders: false);
 
             result.FoliageCarpet = ProceduralFoliageCarpetController.AttachAndPopulate(
                 root.transform,
