@@ -1,6 +1,0 @@
-path=Game/Assets/Tests/EditMode/ResourceGatherSfxSilencedGuardTests.cs
-agent=mira
-task=mute-unit-resource-gathering-sound
-branch=agent/mira/mute-unit-resource-gathering-sound
-since=2027-01-02T01:26:39Z
-expires=1798881999
