@@ -141,5 +141,41 @@ namespace PlanetDiscover.Tests.EditMode
                 Assert.Less(PortoLivreAnuWorldData.SampleTerrainVisualY(x, z), 0f, $"Porto Livre borda ({x},{z}) deve descer aberta sem paredao");
             }
         }
+
+        [Test]
+        public void ResponsiveHorizonMath_ProducesProportionalTileUAndAspectScaling()
+        {
+            float tileU = EndlessHorizonVistaRules.ComputeProportionalTileU(1520f, 290f, 2.704f);
+            Assert.GreaterOrEqual(tileU, 5f, "ComputeProportionalTileU must clamp/stay >= 5f.");
+            Assert.LessOrEqual(tileU, 10f, "ComputeProportionalTileU must clamp/stay <= 10f.");
+
+            float refScale = EndlessHorizonVistaRules.ComputeResponsiveVerticalScale(16f / 9f, 52f);
+            Assert.AreEqual(1.0f, refScale, 1e-3f, "Reference 16:9 @ 52deg FOV vertical scale must be 1.0f.");
+
+            float narrowScale = EndlessHorizonVistaRules.ComputeResponsiveVerticalScale(4f / 3f, 52f);
+            Assert.Less(narrowScale, 1.0f, "4:3 vertical scale should be < 1.0f.");
+            Assert.GreaterOrEqual(narrowScale, 0.86f, "4:3 vertical scale must respect lower clamp 0.86f.");
+
+            float ultraWideScale = EndlessHorizonVistaRules.ComputeResponsiveVerticalScale(21f / 9f, 52f);
+            Assert.Greater(ultraWideScale, 1.0f, "21:9 vertical scale should be > 1.0f.");
+            Assert.LessOrEqual(ultraWideScale, 1.18f, "21:9 vertical scale must respect upper clamp 1.18f.");
+
+            Assert.Less(EndlessHorizonVistaRules.ComputeResponsiveVerticalScale(16f / 9f, 35f), 1.0f,
+                "Narrower FOV (35deg) vertical scale should be < 1.0f.");
+            Assert.Greater(EndlessHorizonVistaRules.ComputeResponsiveVerticalScale(16f / 9f, 75f), 1.0f,
+                "Wider FOV (75deg) vertical scale should be > 1.0f.");
+
+            float midOffset = EndlessHorizonVistaRules.ComputeResponsiveHorizonOffsetY(12f, 0f, 0.5f);
+            Assert.Greater(midOffset, 0f, "Positive camera elevation should yield positive horizon Y offset.");
+            Assert.LessOrEqual(midOffset, 28f, "Horizon Y offset must not exceed 28f.");
+
+            Assert.AreEqual(0f, EndlessHorizonVistaRules.ComputeResponsiveHorizonOffsetY(0f, 0f, 0.5f), 1e-6f,
+                "Zero delta elevation should yield 0f horizon Y offset.");
+
+            Assert.AreEqual(-12f, EndlessHorizonVistaRules.ComputeResponsiveHorizonOffsetY(-1000f, 0f, 1.0f), 1e-6f,
+                "Extreme negative elevation must clamp cleanly to -12f.");
+            Assert.AreEqual(28f, EndlessHorizonVistaRules.ComputeResponsiveHorizonOffsetY(1000f, 0f, 1.0f), 1e-6f,
+                "Extreme positive elevation must clamp cleanly to 28f.");
+        }
     }
 }

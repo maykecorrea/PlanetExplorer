@@ -217,7 +217,7 @@ namespace PlanetDiscover.Tests.EditMode
                 Assert.IsTrue(EndlessHorizonVistaRules.TryGetPanoramaSet(biome, out var set),
                     $"TryGetPanoramaSet returned false for open biome '{biome}'.");
 
-                Assert.Greater(set.TileU, 0f, $"TileU must be > 0 for biome '{biome}'.");
+                Assert.GreaterOrEqual(set.TileU, 6f, $"TileU must be >= 6 for biome '{biome}'.");
                 Assert.GreaterOrEqual(set.EmberGlow, 0f, $"EmberGlow must be >= 0 for biome '{biome}'.");
 
                 var paths = new[]
@@ -238,8 +238,8 @@ namespace PlanetDiscover.Tests.EditMode
 
                     Assert.IsTrue(TryReadPngDimensions(pngPath, out int width, out int height),
                         $"{biome}.{slot} has invalid PNG header: '{pngPath}'.");
-                    Assert.GreaterOrEqual(width, 1024, $"{biome}.{slot} width {width} < 1024: '{pngPath}'.");
-                    Assert.GreaterOrEqual(height, 512, $"{biome}.{slot} height {height} < 512: '{pngPath}'.");
+                    Assert.GreaterOrEqual(width, 2048, $"{biome}.{slot} width {width} < 2048: '{pngPath}'.");
+                    Assert.GreaterOrEqual(height, 756, $"{biome}.{slot} height {height} < 756: '{pngPath}'.");
 
                     string metaPath = pngPath + ".meta";
                     Assert.IsTrue(File.Exists(metaPath), $"{biome}.{slot} .png.meta missing: '{metaPath}'.");
@@ -249,6 +249,18 @@ namespace PlanetDiscover.Tests.EditMode
                         $"{biome}.{slot} .png.meta must specify 'wrapU: 0' (Repeat): '{metaPath}'.");
                     Assert.IsTrue(Regex.IsMatch(metaContent, @"(?m)^\s*wrapV:\s*1\s*$"),
                         $"{biome}.{slot} .png.meta must specify 'wrapV: 1' (Clamp): '{metaPath}'.");
+                    Assert.IsTrue(Regex.IsMatch(metaContent, @"(?m)^\s*maxTextureSize:\s*4096\s*$"),
+                        $"{biome}.{slot} .png.meta must specify 'maxTextureSize: 4096': '{metaPath}'.");
+                    Assert.IsTrue(Regex.IsMatch(metaContent, @"(?m)^\s*nPOTScale:\s*0\s*$"),
+                        $"{biome}.{slot} .png.meta must specify 'nPOTScale: 0': '{metaPath}'.");
+                    Assert.IsTrue(Regex.IsMatch(metaContent, @"(?m)^\s*streamingMipmaps:\s*0\s*$"),
+                        $"{biome}.{slot} .png.meta must specify 'streamingMipmaps: 0': '{metaPath}'.");
+                    Assert.IsTrue(Regex.IsMatch(metaContent, @"(?m)^\s*ignoreMipmapLimit:\s*1\s*$"),
+                        $"{biome}.{slot} .png.meta must specify 'ignoreMipmapLimit: 1': '{metaPath}'.");
+                    Assert.IsTrue(Regex.IsMatch(metaContent, @"(?m)^\s*filterMode:\s*2\s*$"),
+                        $"{biome}.{slot} .png.meta must specify 'filterMode: 2': '{metaPath}'.");
+                    Assert.IsTrue(Regex.IsMatch(metaContent, @"(?m)^\s*aniso:\s*16\s*$"),
+                        $"{biome}.{slot} .png.meta must specify 'aniso: 16': '{metaPath}'.");
                 }
             }
 
@@ -261,7 +273,7 @@ namespace PlanetDiscover.Tests.EditMode
             string scriptsRoot = ResolveScriptsRoot();
             string resourcesRoot = ResolveResourcesRoot();
 
-            // 1. KharDunPhase1Skyline panorama ring radii must all sit >= 700m (outside the 1000m x 1000m frontier)
+            // 1. KharDunPhase1Skyline panorama ring radii must all sit >= 1480m (outside the 1000m x 1000m frontier diagonal)
             string skylinePath = Path.Combine(scriptsRoot, "Presentation", "Environment", "KharDunPhase1Skyline.cs");
             Assert.IsTrue(File.Exists(skylinePath), $"Missing file: '{skylinePath}'.");
             string skylineSource = File.ReadAllText(skylinePath);
@@ -273,8 +285,8 @@ namespace PlanetDiscover.Tests.EditMode
             foreach (Match m in radiusMatches)
             {
                 float radius = float.Parse(m.Groups[1].Value, CultureInfo.InvariantCulture);
-                Assert.GreaterOrEqual(radius, 700f,
-                    $"Panorama ring radius {radius}f < 700f in KharDunPhase1Skyline.TryBuildPanoramicImageLayers.");
+                Assert.GreaterOrEqual(radius, 1480f,
+                    $"Panorama ring radius {radius}f < 1480f in KharDunPhase1Skyline.TryBuildPanoramicImageLayers.");
             }
 
             // 2. Phases 2-6 WorldBuilders must not reference legacy untextured model directories
@@ -335,6 +347,53 @@ namespace PlanetDiscover.Tests.EditMode
                 Assert.AreNotEqual(new string('0', 32), match.Groups[2].Value,
                     $"Material '{matFile}' has an all-zero _BaseMap guid.");
             }
+        }
+
+        [Test]
+        public void KharDunFrontierCompat_DisablesLegacyCraterWall_And_SandstoneArchHasRestrainedEmission()
+        {
+            string scriptsRoot = ResolveScriptsRoot();
+            string resourcesRoot = ResolveResourcesRoot();
+
+            string skylinePath = Path.Combine(scriptsRoot, "Presentation", "Environment", "KharDunPhase1Skyline.cs");
+            Assert.IsTrue(File.Exists(skylinePath), $"Missing file: '{skylinePath}'.");
+            string skylineSource = File.ReadAllText(skylinePath);
+            string methodBody = ExtractMethodBody(skylineSource, "public void ApplyFrontierCompatibilityMode()");
+
+            bool referencesOuterMountains =
+                methodBody.IndexOf("OuterMountainsName", StringComparison.Ordinal) >= 0 ||
+                methodBody.IndexOf("ZA_Montanhas_ForaDoGrid", StringComparison.Ordinal) >= 0;
+            Assert.IsTrue(referencesOuterMountains,
+                "ApplyFrontierCompatibilityMode() must reference OuterMountainsName / ZA_Montanhas_ForaDoGrid.");
+            Assert.IsTrue(methodBody.IndexOf("SetActive(false)", StringComparison.Ordinal) >= 0,
+                "ApplyFrontierCompatibilityMode() must disable matched legacy crater wall via SetActive(false).");
+
+            string matPath = Path.Combine(
+                resourcesRoot,
+                "Materials",
+                "EnvironmentKit",
+                "Phase1",
+                "mv_rock_sandstone_arch__Mat_MV_RuTurq.mat");
+            Assert.IsTrue(File.Exists(matPath), $"Missing sandstone arch material: '{matPath}'.");
+            string matContent = File.ReadAllText(matPath);
+
+            var emissionMatch = Regex.Match(
+                matContent,
+                @"-\s*_EmissionColor:\s*\{\s*r:\s*([0-9eE.+\-]+),\s*g:\s*([0-9eE.+\-]+),\s*b:\s*([0-9eE.+\-]+),\s*a:\s*([0-9eE.+\-]+)\s*\}");
+            Assert.IsTrue(emissionMatch.Success,
+                $"Material '{Path.GetFileName(matPath)}' is missing a parseable _EmissionColor property.");
+
+            float r = float.Parse(emissionMatch.Groups[1].Value, CultureInfo.InvariantCulture);
+            float g = float.Parse(emissionMatch.Groups[2].Value, CultureInfo.InvariantCulture);
+            float b = float.Parse(emissionMatch.Groups[3].Value, CultureInfo.InvariantCulture);
+            float a = float.Parse(emissionMatch.Groups[4].Value, CultureInfo.InvariantCulture);
+
+            Assert.IsFalse(
+                Math.Abs(r - 1f) < 1e-4f && Math.Abs(g - 1f) < 1e-4f && Math.Abs(b - 1f) < 1e-4f && Math.Abs(a - 1f) < 1e-4f,
+                $"Sandstone arch _EmissionColor must not be unrestrained white {{r: 1, g: 1, b: 1, a: 1}}.");
+            Assert.Less(r, 0.5f, $"Sandstone arch _EmissionColor.r ({r}) must be < 0.5f.");
+            Assert.Less(g, 0.5f, $"Sandstone arch _EmissionColor.g ({g}) must be < 0.5f.");
+            Assert.Less(b, 0.5f, $"Sandstone arch _EmissionColor.b ({b}) must be < 0.5f.");
         }
     }
 }
