@@ -1031,7 +1031,6 @@ namespace PlanetDiscover.Presentation.UI
                 "pd-settings-btn-sapphire",
                 () =>
                 {
-                    GameSettingsManager.ResetSpaceFlightTutorial();
                     CloseSettings();
                     var spaceHud = FindFirstObjectByType<SpaceFlightHudOverlay>();
                     if (spaceHud != null && spaceHud.IsVisible)

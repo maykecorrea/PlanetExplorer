@@ -4,10 +4,12 @@ using PlanetDiscover.Backend;
 using PlanetDiscover.Core;
 using PlanetDiscover.Core.Combat;
 using PlanetDiscover.Core.Cosmos;
+using PlanetDiscover.Core.Story;
 using UnityEngine;
 using UnityEngine.Rendering;
 using UnityEngine.Rendering.Universal;
 using PlanetDiscover.Presentation.Input;
+using PlanetDiscover.Presentation.UI;
 
 namespace PlanetDiscover.Presentation
 {
@@ -162,8 +164,18 @@ namespace PlanetDiscover.Presentation
         public static event Action<CameraFollowMode> OnCameraFollowModeChanged;
         /// <summary>Sensibilidade de pilotagem da Nave-Mãe no Espaço 3D (0,3×..3,0×; padrão 1,0×).</summary>
         public static float SpaceShipSensitivity { get; private set; } = SpaceShipSteeringRules.DefaultSensitivity;
+        private static bool _hasSeenSpaceFlightTutorial;
         /// <summary>True depois que o jogador já viu o tutorial introdutório do Modo Nave (exibido na 1ª entrada).</summary>
-        public static bool HasSeenSpaceFlightTutorial { get; private set; } = false;
+        public static bool HasSeenSpaceFlightTutorial
+        {
+            get
+            {
+                EnsureLoaded();
+                _hasSeenSpaceFlightTutorial = UserTutorialPersistence.HasSeen(UserTutorialId.SpaceFlight);
+                return _hasSeenSpaceFlightTutorial;
+            }
+            private set => _hasSeenSpaceFlightTutorial = value;
+        }
         private static bool _hasSeenMotherShipPropulsionTutorial;
         /// <summary>True depois que o jogador já concluiu o tutorial introdutório obrigatório de Propulsão/Reator da Nave-Mãe.</summary>
         public static bool HasSeenMotherShipPropulsionTutorial
@@ -171,7 +183,7 @@ namespace PlanetDiscover.Presentation
             get
             {
                 EnsureLoaded();
-                _hasSeenMotherShipPropulsionTutorial = PlayerPrefs.GetInt(KeyHasSeenMotherShipPropulsionTutorial, 0) != 0;
+                _hasSeenMotherShipPropulsionTutorial = UserTutorialPersistence.HasSeen(UserTutorialId.MotherShipPropulsion);
                 return _hasSeenMotherShipPropulsionTutorial;
             }
             set
@@ -179,10 +191,9 @@ namespace PlanetDiscover.Presentation
                 EnsureLoaded();
                 _hasSeenMotherShipPropulsionTutorial = value;
                 if (value)
-                    PlayerPrefs.SetInt(KeyHasSeenMotherShipPropulsionTutorial, 1);
+                    UserTutorialPersistence.MarkSeen(UserTutorialId.MotherShipPropulsion);
                 else
-                    PlayerPrefs.DeleteKey(KeyHasSeenMotherShipPropulsionTutorial);
-                PlayerPrefs.Save();
+                    UserTutorialPersistence.ClearOneForTests(UserTutorialId.MotherShipPropulsion);
                 OnSettingsChanged?.Invoke();
             }
         }
@@ -260,8 +271,6 @@ namespace PlanetDiscover.Presentation
             CameraMode = (CameraFollowMode)Mathf.Clamp(PlayerPrefs.GetInt(KeyCameraFollowMode, (int)CameraFollowMode.FluidAutoFollow), 0, 1);
             SpaceShipSensitivity = SpaceShipSteeringRules.ClampSensitivity(
                 PlayerPrefs.GetFloat(KeySpaceShipSensitivity, SpaceShipSteeringRules.DefaultSensitivity));
-            HasSeenSpaceFlightTutorial = PlayerPrefs.GetInt(KeySpaceFlightTutorialSeen, 0) != 0;
-            _hasSeenMotherShipPropulsionTutorial = PlayerPrefs.GetInt(KeyHasSeenMotherShipPropulsionTutorial, 0) != 0;
             ResolutionTier = (GraphicsResolutionTier)Mathf.Clamp(PlayerPrefs.GetInt(KeyResTier, (int)GraphicsResolutionTier.High), 0, 2);
             CurrentLanguage = (GameLanguage)Mathf.Clamp(PlayerPrefs.GetInt(KeyLanguage, (int)GameLanguage.BR), 0, 6);
             LocalizationCatalog.ActiveLanguage = CurrentLanguage;
@@ -271,6 +280,8 @@ namespace PlanetDiscover.Presentation
             LoadHintPreferences();
             LoadCombatLogicSettings();
             GameInputBindings.LoadForAccount(GameInputBindings.AccountId);
+            _hasSeenSpaceFlightTutorial = UserTutorialPersistence.HasSeen(UserTutorialId.SpaceFlight);
+            _hasSeenMotherShipPropulsionTutorial = UserTutorialPersistence.HasSeen(UserTutorialId.MotherShipPropulsion);
             ApplyAll();
         }
 
@@ -307,18 +318,16 @@ namespace PlanetDiscover.Presentation
         {
             EnsureLoaded();
             if (HasSeenSpaceFlightTutorial) return;
-            HasSeenSpaceFlightTutorial = true;
-            PlayerPrefs.SetInt(KeySpaceFlightTutorialSeen, 1);
-            PlayerPrefs.Save();
+            _hasSeenSpaceFlightTutorial = true;
+            UserTutorialPersistence.MarkSeen(UserTutorialId.SpaceFlight);
             OnSettingsChanged?.Invoke();
         }
 
         public static void ResetSpaceFlightTutorial()
         {
             EnsureLoaded();
-            HasSeenSpaceFlightTutorial = false;
-            PlayerPrefs.DeleteKey(KeySpaceFlightTutorialSeen);
-            PlayerPrefs.Save();
+            _hasSeenSpaceFlightTutorial = false;
+            UserTutorialPersistence.ClearOneForTests(UserTutorialId.SpaceFlight);
             OnSettingsChanged?.Invoke();
         }
 

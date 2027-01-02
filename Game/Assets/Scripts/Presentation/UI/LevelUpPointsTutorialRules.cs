@@ -1,4 +1,4 @@
-using UnityEngine;
+using PlanetDiscover.Core.Story;
 
 namespace PlanetDiscover.Presentation.UI
 {
@@ -39,14 +39,10 @@ namespace PlanetDiscover.Presentation.UI
             return c.CalmSeconds >= CalmSecondsRequired;
         }
 
-        public static bool Seen => PlayerPrefs.GetInt(SeenPref, 0) == 1;
+        public static bool Seen => UserTutorialPersistence.HasSeen(UserTutorialId.LevelUpPoints);
 
-        public static void MarkSeen()
-        {
-            PlayerPrefs.SetInt(SeenPref, 1);
-            PlayerPrefs.Save();
-        }
+        public static void MarkSeen() => UserTutorialPersistence.MarkSeen(UserTutorialId.LevelUpPoints);
 
-        public static void ClearSeenForTests() => PlayerPrefs.DeleteKey(SeenPref);
+        public static void ClearSeenForTests() => UserTutorialPersistence.ClearOneForTests(UserTutorialId.LevelUpPoints);
     }
 }

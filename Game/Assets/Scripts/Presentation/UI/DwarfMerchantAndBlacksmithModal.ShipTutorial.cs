@@ -27,6 +27,15 @@ namespace PlanetDiscover.Presentation.UI
             {
                 if (!OpenedFromShip || _session?.Journey == null || _session.Journey.ShipDwarfWorkshopTutorialCompleted)
                     return;
+
+                if (UserTutorialPersistence.HasSeen(UserTutorialId.ShipDwarfWorkshop, _session.ActiveAccountId))
+                {
+                    _session.Journey.CompleteShipDwarfWorkshopTutorial();
+                    _session.NotifyStateChanged();
+                    return;
+                }
+
+                UserTutorialPersistence.MarkSeen(UserTutorialId.ShipDwarfWorkshop, _session.ActiveAccountId);
             }
             else
             {
@@ -59,10 +68,14 @@ namespace PlanetDiscover.Presentation.UI
                 InvulnerabilityGuard.Release(ShipDwarfTutorialInvulnOwnerId);
             }
 
-            if (markCompleted && _session?.Journey != null)
+            if (markCompleted)
             {
-                _session.Journey.CompleteShipDwarfWorkshopTutorial();
-                _session.NotifyStateChanged();
+                UserTutorialPersistence.MarkSeen(UserTutorialId.ShipDwarfWorkshop, _session?.ActiveAccountId);
+                if (_session?.Journey != null)
+                {
+                    _session.Journey.CompleteShipDwarfWorkshopTutorial();
+                    _session.NotifyStateChanged();
+                }
             }
         }
 

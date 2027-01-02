@@ -98,6 +98,7 @@ namespace PlanetDiscover.Presentation.Party
 
         private GameSession Session => Scene != null ? Scene.Session : null;
         private Chapter01TrilogyProgressState Progress => Session?.Chapter01Trilogy;
+        private string ActiveAccountId => Scene?.Session?.ActiveAccountId;
         private PartnerAiSettings Settings
         {
             get
@@ -444,7 +445,19 @@ namespace PlanetDiscover.Presentation.Party
             if (openAiPanel)
             {
                 OpenAiPanel();
-                if (Tutorial.Start(Progress)) ShowTutorialStep(2); // já está no painel: começa pelos modos
+                if (UserTutorialPersistence.HasSeen(UserTutorialId.PartnerAi, ActiveAccountId))
+                {
+                    if (Progress != null && !Progress.PartnerAiTutorialSeen)
+                    {
+                        Progress.PartnerAiTutorialSeen = true;
+                        Scene?.NotifyPartyTutorialClosedForMissionGuide();
+                    }
+                }
+                else if (Tutorial.Start(Progress))
+                {
+                    UserTutorialPersistence.MarkSeen(UserTutorialId.PartnerAi, ActiveAccountId);
+                    ShowTutorialStep(2); // já está no painel: começa pelos modos
+                }
             }
             else if (firstTime)
             {
@@ -639,7 +652,22 @@ namespace PlanetDiscover.Presentation.Party
 
         public void StartAiTutorial(bool force = false)
         {
-            if (Tutorial.Start(Progress, force)) ShowTutorialStep(0);
+            if (!force && UserTutorialPersistence.HasSeen(UserTutorialId.PartnerAi, ActiveAccountId))
+            {
+                if (Progress != null && !Progress.PartnerAiTutorialSeen)
+                {
+                    Progress.PartnerAiTutorialSeen = true;
+                    Scene?.NotifyPartyTutorialClosedForMissionGuide();
+                }
+                return;
+            }
+
+            if (Tutorial.Start(Progress, force))
+            {
+                if (!force)
+                    UserTutorialPersistence.MarkSeen(UserTutorialId.PartnerAi, ActiveAccountId);
+                ShowTutorialStep(0);
+            }
         }
 
         private void ShowTutorialStep(int step)
@@ -713,6 +741,7 @@ namespace PlanetDiscover.Presentation.Party
             bool finished = Tutorial.Next(Progress);
             if (finished)
             {
+                UserTutorialPersistence.MarkSeen(UserTutorialId.PartnerAi, ActiveAccountId);
                 TutorialOverlay.Hide();
                 Scene?.NotifyPartyTutorialClosedForMissionGuide();
                 return;
@@ -727,6 +756,7 @@ namespace PlanetDiscover.Presentation.Party
         private void OnTutorialSkip()
         {
             Tutorial.Skip(Progress);
+            UserTutorialPersistence.MarkSeen(UserTutorialId.PartnerAi, ActiveAccountId);
             TutorialOverlay?.Hide();
             Scene?.NotifyPartyTutorialClosedForMissionGuide();
         }

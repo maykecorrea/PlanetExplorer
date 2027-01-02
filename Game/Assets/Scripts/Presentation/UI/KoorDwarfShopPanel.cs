@@ -137,7 +137,20 @@ namespace PlanetDiscover.Presentation.UI
                                           !_session.Chapter01Trilogy.KoorDwarfShopTutorialCompleted &&
                                           (_session.CenarioCBossDilemma == null || !_session.CenarioCBossDilemma.AwaitingDwarfEvacuationTalk);
                 if (shouldShowTutorial)
-                    OpenShopTutorial();
+                {
+                    if (UserTutorialPersistence.HasSeen(UserTutorialId.KoorDwarfShop, _session.ActiveAccountId))
+                    {
+                        HideShopTutorialVisual();
+                        bool newlyCompleted = _session.Chapter01Trilogy.CompleteKoorDwarfShopTutorial();
+                        _tutorialCompletedThisOpen = true;
+                        OnShopTutorialCompleted?.Invoke(newlyCompleted);
+                    }
+                    else
+                    {
+                        UserTutorialPersistence.MarkSeen(UserTutorialId.KoorDwarfShop, _session.ActiveAccountId);
+                        OpenShopTutorial();
+                    }
+                }
                 else
                     HideShopTutorialVisual();
             }
@@ -459,6 +472,7 @@ namespace PlanetDiscover.Presentation.UI
                     _suppressShopEventAdvance = false;
                 }
             }
+            UserTutorialPersistence.MarkSeen(UserTutorialId.KoorDwarfShop, _session?.ActiveAccountId);
             bool newlyCompleted = _session?.Chapter01Trilogy != null &&
                                   _session.Chapter01Trilogy.CompleteKoorDwarfShopTutorial();
             if (_session?.Chapter01Trilogy != null && _session.Chapter01Trilogy.KoorDwarfShopTutorialCompleted)

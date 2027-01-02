@@ -65,6 +65,7 @@ namespace PlanetDiscover.Presentation.Input
         public static void LoadForAccount(string accountId)
         {
             AccountId = string.IsNullOrWhiteSpace(accountId) ? InputBindingMap.DefaultAccountId : accountId;
+            PlanetDiscover.Presentation.UI.UserTutorialPersistence.SetActiveAccount(AccountId);
             if (Store == null) Store = new PlayerPrefsInputBindingStore();
             Map = new InputBindingMap();
             Map.LoadJson(Store.Load(AccountId));

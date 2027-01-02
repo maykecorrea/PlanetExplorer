@@ -2,6 +2,7 @@ using System.Collections.Generic;
 using PlanetDiscover.Backend;
 using PlanetDiscover.Core.Cosmos;
 using PlanetDiscover.Core.SquadBattle;
+using PlanetDiscover.Core.Story;
 using PlanetDiscover.Presentation.Input;
 using PlanetDiscover.Presentation.UI;
 using UnityEngine;
@@ -621,10 +622,14 @@ namespace PlanetDiscover.Presentation.SquadBattle
                     TryStartBattleWithBackend(session, resolvedId, launchGen);
             }
 
+            bool alreadySeenRtsTutorial = (session?.PlanetConquest?.TerraNovaRtsTutorialCompleted == true)
+                || UserTutorialPersistence.HasSeen(UserTutorialId.TerraNovaRts, session?.ActiveAccountId);
             PendingStartWithoutPlayerMain = isPlanetaryConquest
                 && !_isSiegeDefense
                 && TerraNovaOrbitalEntryRules.IsTerraNovaPlanetId(resolvedId)
-                && (session?.PlanetConquest?.TerraNovaRtsTutorialCompleted != true);
+                && !alreadySeenRtsTutorial;
+            if (PendingStartWithoutPlayerMain)
+                UserTutorialPersistence.MarkSeen(UserTutorialId.TerraNovaRts, session?.ActiveAccountId);
 
             CancelPendingTransitionPointerRelease();
             _previousActive = SceneManager.GetActiveScene();

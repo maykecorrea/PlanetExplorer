@@ -2,6 +2,7 @@ using System;
 using PlanetDiscover.Core;
 using PlanetDiscover.Core.Combat;
 using PlanetDiscover.Core.Online;
+using PlanetDiscover.Core.Story;
 using PlanetDiscover.Presentation.Input;
 using UnityEngine;
 using UnityEngine.InputSystem;
@@ -57,14 +58,10 @@ namespace PlanetDiscover.Presentation.UI
         /// <summary>Verdadeiro enquanto algum guia do chat está aberto (LevelUpPointsTutorialDriver.ExternalBusyProbe adia o tutorial do nível 2).</summary>
         public static bool AnyOpen => _openCount > 0;
 
-        public static bool Seen => PlayerPrefs.GetInt(SeenPref, 0) == 1;
-        public static void MarkSeen()
-        {
-            PlayerPrefs.SetInt(SeenPref, 1);
-            PlayerPrefs.Save();
-        }
+        public static bool Seen => UserTutorialPersistence.HasSeen(UserTutorialId.GlobalChat);
+        public static void MarkSeen() => UserTutorialPersistence.MarkSeen(UserTutorialId.GlobalChat);
 
-        public static void ClearSeenForTests() => PlayerPrefs.DeleteKey(SeenPref);
+        public static void ClearSeenForTests() => UserTutorialPersistence.ClearOneForTests(UserTutorialId.GlobalChat);
 
         private readonly VisualElement _host;
         private readonly GlobalChatTutorialTargets _targets;
