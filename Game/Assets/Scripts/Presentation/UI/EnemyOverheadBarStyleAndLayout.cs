@@ -92,6 +92,13 @@ namespace PlanetDiscover.Presentation.UI
             for (int i = 0; i < count; i++)
             {
                 var it = items[i];
+                if (!IsFinite(it.AnchorScreenPos.x) || !IsFinite(it.AnchorScreenPos.y))
+                {
+                    it.Visible = false;
+                    it.ResolvedScreenPos = Vector2.zero;
+                    items[i] = it;
+                    continue;
+                }
                 it.Visible = true;
                 it.ResolvedScreenPos = it.AnchorScreenPos;
                 items[i] = it;
@@ -200,6 +207,8 @@ namespace PlanetDiscover.Presentation.UI
         private static Rect ExpandRect(Rect r, float ex, float ey) =>
             new Rect(r.xMin - ex, r.yMin - ey, r.width + ex * 2f, r.height + ey * 2f);
 
+        private static bool IsFinite(float value) => !float.IsNaN(value) && !float.IsInfinity(value);
+
         private static int FindFirstOverlap(Rect r)
         {
             for (int i = 0; i < PlacedScratch.Count; i++)
@@ -246,6 +255,27 @@ namespace PlanetDiscover.Presentation.UI
             float barHw = BaseBarWidth * 0.5f + 22f;
             if (!showNameplate) return barHw;
             return Mathf.Max(barHw, _measuredPillWidth * 0.5f);
+        }
+
+        /// <summary>
+        /// Libera a referência forte ao inimigo vinculado e zera o cache visual do slot oculto.
+        /// </summary>
+        public void ClearBinding()
+        {
+            LastBoundOwner = null;
+            _lastNameKey = "";
+            _lastLevel = -1;
+            _lastGray = false;
+            DisplayedTrail01 = 1f;
+            _measuredPillWidth = 108f;
+        }
+
+        public void SetVisible(bool visible)
+        {
+            if (Root != null && Root.activeSelf != visible)
+                Root.SetActive(visible);
+            if (!visible)
+                ClearBinding();
         }
 
         public static StyledEnemyOverheadBar Build(Transform parent, Font font, string objName, EnemyBarRank rank)

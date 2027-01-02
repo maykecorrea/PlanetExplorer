@@ -3244,6 +3244,7 @@ namespace PlanetDiscover.Presentation.SecretPlanets
                 ConquestLocalization.T("secret.btn_burst", "[E] Pulso", "[E] Burst"), new Vector2(0f, -61f), new Vector2(142f, 32f), () => PerformResonanceBurst(), out _burstBtnTxt);
             _guardBtn = CreateIconButton(_guardianPanelGo.transform, "BtnGuard", AegisIconPath, FallbackReturnIconPath,
                 ConquestLocalization.T("secret.btn_aegis", "[Q] Égide", "[Q] Aegis"), new Vector2(153f, -61f), new Vector2(142f, 32f), () => PerformAegisGuard(), out _guardBtnTxt);
+            _guardianPanelGo.SetActive(false);
 
             // Barra inferior esquerda de navegação/portais com ícones PNG dedicados
             bool hasConquestBtn = CurrentSpec.SupportsPlanetaryConquestRts;
@@ -3321,6 +3322,32 @@ namespace PlanetDiscover.Presentation.SecretPlanets
                 RefreshConquestGateVisualAndLabels();
                 _minimap?.InvalidateLandmarks();
             }
+
+            bool menuOpen = IsUiBlockingMovement
+                || MenuOpenState.IsAnyFullMenuOpen
+                || UIInputBlocker.IsSoftMenuOpen
+                || (_conquestBriefingModal != null && _conquestBriefingModal.IsOpen);
+            bool showGuardianPanel = false;
+            if (!menuOpen && !GuardianDefeated && _guardianGo != null && _guardianGo.activeInHierarchy && _heroActor != null)
+            {
+                float distToGuardian = Vector3.Distance(_heroActor.position, _guardianGo.transform.position);
+                if (distToGuardian <= 28f)
+                {
+                    bool guardianDamaged = GuardianMaxHp > 0 && GuardianHp < GuardianMaxHp;
+                    bool guardianTargeted = _nearestInteractable != null && _nearestInteractable.Kind == SecretPlanetInteractKind.Guardian;
+                    bool guardianEngaged = _guardianTelegraphTimer > 0f
+                        || _guardianHitFlashTimer > 0f
+                        || (_sceneClock - _lastCombatTime) <= ActiveCombatWindowSec;
+                    bool guardianAggroed = distToGuardian < GuardianAggroRadiusMeters
+                        && !InvulnerabilityGuard.IsInvulnerable
+                        && _recoveryInvulnTimer <= 0f;
+
+                    showGuardianPanel = guardianDamaged || guardianTargeted || guardianEngaged || guardianAggroed;
+                }
+            }
+            if (_guardianPanelGo.activeSelf != showGuardianPanel)
+                _guardianPanelGo.SetActive(showGuardianPanel);
+            if (!showGuardianPanel) return;
 
             string guardianName = GetLocalizedGuardianName();
             _guardianNameText.text = GuardianDefeated

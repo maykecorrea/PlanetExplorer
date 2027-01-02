@@ -291,6 +291,8 @@ namespace PlanetDiscover.Presentation
 
         private void OnEnable()
         {
+            if (_canvas != null && !_canvas.gameObject.activeSelf)
+                _canvas.gameObject.SetActive(true);
             if (_scene != null && _hotbarCaster != null)
                 PlanetDiscover.Presentation.UI.SkillHotbarInput.Register(_hotbarCaster);
         }
@@ -300,6 +302,8 @@ namespace PlanetDiscover.Presentation
             PlanetDiscover.Presentation.UI.SkillHotbarInput.Unregister(_hotbarCaster);
             GameCursorTheme.SetSoftwareCursorDesired(false);
             GameCursorTheme.SetHoverKind(CursorHoverKind.Default);
+            HideAllOverheadBars();
+            if (_canvas != null) _canvas.gameObject.SetActive(false);
             _targetHeader?.Hide();
             _headerShownEnemy = null;
             ResetStaticEpicBossBarState();
@@ -1304,7 +1308,11 @@ namespace PlanetDiscover.Presentation
         // ===== Loop (chamado pelo KharDunSceneRuntimeController quando nenhum modal está aberto) =====
         public void Tick(float dt)
         {
-            if (_scene == null || Session == null || Hero == null) return;
+            if (_scene == null || Session == null || Hero == null)
+            {
+                HideAllOverheadBars();
+                return;
+            }
             ApplyDocumentedBalanceCurve(force: false);
             SyncArcanaClassPassives(force: false);
 
@@ -1314,10 +1322,16 @@ namespace PlanetDiscover.Presentation
 #endif
 
             if (BossBuffWarningModalOverlay.IsAnyOpen)
+            {
+                HideAllOverheadBars();
                 return;
+            }
 
             if (_heroDeathTimer <= 0f && TryTriggerCenarioCMiniBossBuffWarning(HeroPos))
+            {
+                HideAllOverheadBars();
                 return;
+            }
 
             if (_heroDeathTimer > 0f)
             {
@@ -3734,6 +3748,7 @@ namespace PlanetDiscover.Presentation
         {
             AbortStrategicMiniBossCast(e, clearDefend: true);
             e.MiniBossSustainedFocusTimer = 0f;
+            e.ShowBarTimer = 0f;
             e.State = EnemyState.Return;
             e.Awareness = MonsterAwareness.Unaware;
             UpdateCombatStanceFlag(e);
@@ -3744,6 +3759,7 @@ namespace PlanetDiscover.Presentation
             e.AttackTargetKind = EnemyPriorityTargetKind.None;
             e.AttackOnPartner = false;
             ResetSmartAvoidance(e);
+            if (_hovered == e) _hovered = null;
             if (_target == e) _target = null;
         }
 
@@ -4875,10 +4891,12 @@ namespace PlanetDiscover.Presentation
                 if (_clickMarkerTimer <= 0f) _clickMarker.gameObject.SetActive(false);
             }
 
+            bool hideOverhead = _heroDeathTimer > 0f || MenuOpenState.IsAnyFullMenuOpen || UIInputBlocker.IsModalOpen;
+
             // Ícone AAA de Alvo Selecionado (asas ciano ◀ [Nome] ▶ + HP + Nível + Retícula no corpo)
-            if (_target != null && IsAlive(_target) && _target.T != null
-                && !IsStrategicMiniBossOverlayOwningTarget(_target)
-                && !MenuOpenState.IsAnyFullMenuOpen)
+            if (!hideOverhead
+                && _target != null && IsAlive(_target) && _target.T != null
+                && !IsStrategicMiniBossOverlayOwningTarget(_target))
             {
                 int pLv = LevelGapRewardPolicy.ResolvePlayerLevel(Hero);
                 float tHpPct = _target.MaxHp > 0 ? Mathf.Clamp01((float)_target.Hp / _target.MaxHp) : 0f;
@@ -4907,88 +4925,128 @@ namespace PlanetDiscover.Presentation
             _overheadInCombatScratch.Clear();
             _overheadHoveredScratch.Clear();
             _overheadRankScratch.Clear();
-            if (cam != null)
+            if (hideOverhead)
             {
-                int playerLv = LevelGapRewardPolicy.ResolvePlayerLevel(Hero);
-                Vector3 heroPosNow = HeroPos;
-                for (int i = 0; i < _enemies.Count; i++)
+                HideAllOverheadBars();
+            }
+            else
+            {
+                if (cam != null)
                 {
-                    var e = _enemies[i];
-                    if (!IsAlive(e) || e.T == null) continue;
-                    bool isInCombat = e.State == EnemyState.Chase || e.State == EnemyState.Attack;
-                    bool isHovered = e == _hovered;
-                    bool isTargeted = e == _target;
-                    if (!EnemyCombatBarRules.ShouldShowOverheadBar(isInCombat, e.ShowBarTimer, isHovered, isTargeted)) continue;
-                    if (isTargeted && PlanetDiscover.Presentation.UI.WorldOverheadVitalsAndTargetOverlay.IsDisplayingTarget(e.T)) continue;
-
-                    Vector3 s = cam.WorldToScreenPoint(GroundAt(e) + Vector3.up * (e.Height + 0.38f));
-                    if (s.z <= 0f) continue;
-
-                    var barRank = e.IsBoss || e.Rank == MonsterCombatRank.UniqueBoss
-                        ? PlanetDiscover.Presentation.UI.EnemyBarRank.Boss
-                        : (e.Rank == MonsterCombatRank.General
-                            ? PlanetDiscover.Presentation.UI.EnemyBarRank.EliteOrGeneral
-                            : PlanetDiscover.Presentation.UI.EnemyBarRank.Normal);
-                    bool showName = EnemyCombatBarRules.ShouldShowOverheadNameplate(isInCombat, isHovered, isTargeted);
-                    float dist = FlatDist(heroPosNow, EnemyPos(e));
-                    bool hasDebuffs = _enemyStatus.TryGetValue(e, out var stChk) && stChk != null && stChk.Statuses != null && stChk.Statuses.Count > 0;
-                    float halfW = barRank == PlanetDiscover.Presentation.UI.EnemyBarRank.Boss ? 102f
-                        : (showName ? Mathf.Clamp((e.Name != null ? e.Name.Length : 6) * 3.8f + 16f, 68f, 118f) : 72f);
-
-                    _overheadEnemyScratch.Add(e);
-                    _overheadShowNameScratch.Add(showName);
-                    _overheadInCombatScratch.Add(isInCombat);
-                    _overheadHoveredScratch.Add(isHovered);
-                    _overheadRankScratch.Add(barRank);
-                    _overheadLayoutScratch.Add(new PlanetDiscover.Presentation.UI.EnemyOverheadLayoutItem
+                    int playerLv = LevelGapRewardPolicy.ResolvePlayerLevel(Hero);
+                    Vector3 heroPosNow = HeroPos;
+                    for (int i = 0; i < _enemies.Count; i++)
                     {
-                        AnchorScreenPos = new Vector2(s.x, s.y),
-                        HalfWidth = halfW,
-                        ExtentUp = showName ? 27f : 7f,
-                        ExtentDown = hasDebuffs ? 26f : 7f,
-                        Priority = PlanetDiscover.Presentation.UI.EnemyOverheadBarStyleAndLayout.ComputePriority(isHovered, barRank, isInCombat, dist),
-                        ShowNameplate = showName,
-                        Visible = true
-                    });
-                }
+                        var e = _enemies[i];
+                        if (e == null) continue;
+                        bool isAlive = IsAlive(e);
+                        bool isVisibleInHierarchy = e.T != null && e.T.gameObject.activeInHierarchy;
+                        float distToHero = (isAlive && isVisibleInHierarchy) ? FlatDist(heroPosNow, EnemyPos(e)) : -1f;
+                        bool isInCombat = e.State == EnemyState.Chase || e.State == EnemyState.Attack;
+                        bool isHovered = e == _hovered;
+                        bool isTargeted = e == _target;
+                        if (!EnemyCombatBarRules.ShouldShowOverheadBarWithContext(
+                            isAlive,
+                            isVisibleInHierarchy,
+                            hideOverhead,
+                            isInCombat,
+                            e.ShowBarTimer,
+                            isHovered,
+                            isTargeted,
+                            distToHero)) continue;
+                        if (isTargeted && PlanetDiscover.Presentation.UI.WorldOverheadVitalsAndTargetOverlay.IsDisplayingTarget(e.T)) continue;
 
-                if (_overheadLayoutScratch.Count > 0)
-                {
-                    Rect safeRect = PlanetDiscover.Presentation.UI.EnemyOverheadBarStyleAndLayout.ComputeSafeViewportRect(Screen.width, Screen.height);
-                    bool hasTargetObs = PlanetDiscover.Presentation.UI.WorldOverheadVitalsAndTargetOverlay.TryGetActiveTargetScreenRect(out Rect targetObs);
-                    PlanetDiscover.Presentation.UI.EnemyOverheadBarStyleAndLayout.ResolveLayout(_overheadLayoutScratch, safeRect, hasTargetObs, targetObs);
+                        Vector3 groundPos = GroundAt(e);
+                        float anchorY = groundPos.y;
+                        float liveY = e.T.position.y;
+                        if (!float.IsNaN(liveY) && !float.IsInfinity(liveY) && Mathf.Abs(liveY - groundPos.y) <= 25f)
+                            anchorY = Mathf.Max(groundPos.y, liveY - e.FootOffsetY);
+                        Vector3 s = cam.WorldToScreenPoint(new Vector3(groundPos.x, anchorY + e.Height + 0.38f, groundPos.z));
+                        if (!EnemyCombatBarRules.IsScreenAnchorVisible(s.x, s.y, s.z, Screen.width, Screen.height, marginPx: 0f)) continue;
 
-                    for (int i = 0; i < _overheadEnemyScratch.Count; i++)
-                    {
-                        var item = _overheadLayoutScratch[i];
-                        if (!item.Visible) continue;
-
-                        var e = _overheadEnemyScratch[i];
-                        var bar = GetBar(used++);
-                        bar.Root.transform.position = new Vector3(item.ResolvedScreenPos.x, item.ResolvedScreenPos.y, 0f);
-                        float hpPct = e.MaxHp > 0 ? Mathf.Clamp01((float)e.Hp / e.MaxHp) : 0f;
-                        bool grayLevel = LevelGapRewardPolicy.ShouldGrayOutLevel(playerLv, e.Level, e.IsBoss, e.Rank);
-                        if (bar.Styled != null)
+                        var barRank = e.IsBoss || e.Rank == MonsterCombatRank.UniqueBoss
+                            ? PlanetDiscover.Presentation.UI.EnemyBarRank.Boss
+                            : (e.Rank == MonsterCombatRank.General
+                                ? PlanetDiscover.Presentation.UI.EnemyBarRank.EliteOrGeneral
+                                : PlanetDiscover.Presentation.UI.EnemyBarRank.Normal);
+                        bool showName = EnemyCombatBarRules.ShouldShowOverheadNameplate(isInCombat, isHovered, isTargeted);
+                        bool hasDebuffs = _enemyStatus.TryGetValue(e, out var stChk) && stChk != null && stChk.Statuses != null && stChk.Statuses.Count > 0;
+                        float measuredHalfW = 0f;
+                        for (int sIdx = 0; sIdx < _barPool.Count; sIdx++)
                         {
-                            bar.Styled.ApplyState(
-                                e,
-                                e.Name,
-                                e.Level,
-                                grayLevel,
-                                hpPct,
-                                dt,
-                                _overheadRankScratch[i],
-                                _overheadInCombatScratch[i],
-                                _overheadHoveredScratch[i],
-                                item.ShowNameplate);
+                            var boundSlot = _barPool[sIdx];
+                            if (boundSlot != null && boundSlot.Styled != null && ReferenceEquals(boundSlot.Styled.LastBoundOwner, e))
+                            {
+                                measuredHalfW = boundSlot.Styled.MeasuredHalfWidth(showName);
+                                break;
+                            }
                         }
+                        float halfW = measuredHalfW > 0f
+                            ? measuredHalfW
+                            : (barRank == PlanetDiscover.Presentation.UI.EnemyBarRank.Boss ? 102f
+                                : (showName ? Mathf.Clamp((e.Name != null ? e.Name.Length : 6) * 3.8f + 16f, 68f, 118f) : 72f));
 
-                        List<ActiveStatusEffect> eStatuses = _enemyStatus.TryGetValue(e, out var stU) && stU != null ? stU.Statuses : null;
-                        RefreshDebuffBadgeRow(bar.DebuffRow, bar.Debuffs, eStatuses, debuffsOnly: true, includeSecondsSuffix: false);
+                        _overheadEnemyScratch.Add(e);
+                        _overheadShowNameScratch.Add(showName);
+                        _overheadInCombatScratch.Add(isInCombat);
+                        _overheadHoveredScratch.Add(isHovered);
+                        _overheadRankScratch.Add(barRank);
+                        _overheadLayoutScratch.Add(new PlanetDiscover.Presentation.UI.EnemyOverheadLayoutItem
+                        {
+                            AnchorScreenPos = new Vector2(s.x, s.y),
+                            HalfWidth = halfW,
+                            ExtentUp = showName ? 27f : 7f,
+                            ExtentDown = hasDebuffs ? 26f : 7f,
+                            Priority = PlanetDiscover.Presentation.UI.EnemyOverheadBarStyleAndLayout.ComputePriority(isHovered, barRank, isInCombat, distToHero),
+                            ShowNameplate = showName,
+                            Visible = true
+                        });
+                    }
+
+                    if (_overheadLayoutScratch.Count > 0)
+                    {
+                        Rect safeRect = PlanetDiscover.Presentation.UI.EnemyOverheadBarStyleAndLayout.ComputeSafeViewportRect(Screen.width, Screen.height);
+                        bool hasTargetObs = PlanetDiscover.Presentation.UI.WorldOverheadVitalsAndTargetOverlay.TryGetActiveTargetScreenRect(out Rect targetObs);
+                        PlanetDiscover.Presentation.UI.EnemyOverheadBarStyleAndLayout.ResolveLayout(_overheadLayoutScratch, safeRect, hasTargetObs, targetObs);
+
+                        for (int i = 0; i < _overheadEnemyScratch.Count; i++)
+                        {
+                            var item = _overheadLayoutScratch[i];
+                            if (!item.Visible) continue;
+
+                            var e = _overheadEnemyScratch[i];
+                            var bar = GetBar(used++);
+                            bar.Root.transform.position = new Vector3(item.ResolvedScreenPos.x, item.ResolvedScreenPos.y, 0f);
+                            float hpPct = e.MaxHp > 0 ? Mathf.Clamp01((float)e.Hp / e.MaxHp) : 0f;
+                            bool grayLevel = LevelGapRewardPolicy.ShouldGrayOutLevel(playerLv, e.Level, e.IsBoss, e.Rank);
+                            if (bar.Styled != null)
+                            {
+                                bar.Styled.ApplyState(
+                                    e,
+                                    e.Name,
+                                    e.Level,
+                                    grayLevel,
+                                    hpPct,
+                                    dt,
+                                    _overheadRankScratch[i],
+                                    _overheadInCombatScratch[i],
+                                    _overheadHoveredScratch[i],
+                                    item.ShowNameplate);
+                            }
+
+                            List<ActiveStatusEffect> eStatuses = _enemyStatus.TryGetValue(e, out var stU) && stU != null ? stU.Statuses : null;
+                            RefreshDebuffBadgeRow(bar.DebuffRow, bar.Debuffs, eStatuses, debuffsOnly: true, includeSecondsSuffix: false);
+                        }
                     }
                 }
+                for (int i = used; i < _barPool.Count; i++)
+                {
+                    var unused = _barPool[i];
+                    if (unused == null) continue;
+                    if (unused.Root != null) unused.Root.SetActive(false);
+                    unused.Styled?.ClearBinding();
+                }
             }
-            for (int i = used; i < _barPool.Count; i++) _barPool[i].Root.SetActive(false);
 
             bool miniBossOwnsHud = IsStrategicMiniBossCardActive();
             bool menuOpen = MenuOpenState.IsAnyFullMenuOpen;
@@ -5183,6 +5241,18 @@ namespace PlanetDiscover.Presentation
                 null,
                 castColor,
                 english);
+        }
+
+        /// <summary>Oculta imediatamente todas as barras de HP sobre a cabeça dos inimigos e libera referências presas.</summary>
+        public void HideAllOverheadBars()
+        {
+            for (int i = 0; i < _barPool.Count; i++)
+            {
+                var bar = _barPool[i];
+                if (bar == null) continue;
+                if (bar.Root != null) bar.Root.SetActive(false);
+                bar.Styled?.ClearBinding();
+            }
         }
 
         private EnemyOverheadBarSlot GetBar(int index)

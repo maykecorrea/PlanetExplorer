@@ -202,5 +202,177 @@ namespace PlanetDiscover.Tests.EditMode
                 Object.DestroyImmediate(canvasGo);
             }
         }
+
+        [Test]
+        public void ShouldShowOverheadBarWithContext_GatesDeadInactiveMenuDistanceAndNonFiniteValues()
+        {
+            // Morto, inativo na hierarquia ou herói indisponível / menu aberto: sempre oculto
+            Assert.IsFalse(EnemyCombatBarRules.ShouldShowOverheadBarWithContext(
+                isAlive: false, isVisibleInHierarchy: true, heroUnavailableOrMenuOpen: false,
+                isInCombat: true, showBarTimer: 5f, isHovered: true, isTargeted: true, distanceMeters: 4f));
+            Assert.IsFalse(EnemyCombatBarRules.ShouldShowOverheadBarWithContext(
+                isAlive: true, isVisibleInHierarchy: false, heroUnavailableOrMenuOpen: false,
+                isInCombat: true, showBarTimer: 5f, isHovered: true, isTargeted: true, distanceMeters: 4f));
+            Assert.IsFalse(EnemyCombatBarRules.ShouldShowOverheadBarWithContext(
+                isAlive: true, isVisibleInHierarchy: true, heroUnavailableOrMenuOpen: true,
+                isInCombat: true, showBarTimer: 5f, isHovered: true, isTargeted: true, distanceMeters: 4f));
+
+            // Ocioso com vida cheia e timer=0: oculto mesmo perto do herói
+            Assert.IsFalse(EnemyCombatBarRules.ShouldShowOverheadBarWithContext(
+                isAlive: true, isVisibleInHierarchy: true, heroUnavailableOrMenuOpen: false,
+                isInCombat: false, showBarTimer: 0f, isHovered: false, isTargeted: false, distanceMeters: 5f));
+
+            // Acima do limite de combate (28m) sem alvo/hover: oculto
+            Assert.IsFalse(EnemyCombatBarRules.ShouldShowOverheadBarWithContext(
+                isAlive: true, isVisibleInHierarchy: true, heroUnavailableOrMenuOpen: false,
+                isInCombat: true, showBarTimer: 0f, isHovered: false, isTargeted: false, distanceMeters: 28.01f));
+            Assert.IsFalse(EnemyCombatBarRules.ShouldShowOverheadBarWithContext(
+                isAlive: true, isVisibleInHierarchy: true, heroUnavailableOrMenuOpen: false,
+                isInCombat: false, showBarTimer: 2f, isHovered: false, isTargeted: false, distanceMeters: 32f));
+
+            // Acima do limite de alvo/hover (36m): oculto
+            Assert.IsFalse(EnemyCombatBarRules.ShouldShowOverheadBarWithContext(
+                isAlive: true, isVisibleInHierarchy: true, heroUnavailableOrMenuOpen: false,
+                isInCombat: true, showBarTimer: 0f, isHovered: false, isTargeted: true, distanceMeters: 36.01f));
+            Assert.IsFalse(EnemyCombatBarRules.ShouldShowOverheadBarWithContext(
+                isAlive: true, isVisibleInHierarchy: true, heroUnavailableOrMenuOpen: false,
+                isInCombat: false, showBarTimer: 0f, isHovered: true, isTargeted: false, distanceMeters: 40f));
+
+            // Distâncias inválidas (NaN, Infinity, negativa): sempre oculto mesmo com alvo travado
+            float[] invalidDistances = { float.NaN, float.PositiveInfinity, float.NegativeInfinity, -0.01f, -15f };
+            for (int i = 0; i < invalidDistances.Length; i++)
+            {
+                float d = invalidDistances[i];
+                Assert.IsFalse(EnemyCombatBarRules.ShouldShowOverheadBarWithContext(
+                    isAlive: true, isVisibleInHierarchy: true, heroUnavailableOrMenuOpen: false,
+                    isInCombat: true, showBarTimer: 2f, isHovered: false, isTargeted: false, distanceMeters: d),
+                    $"Combate deveria ocultar para distância inválida {d}.");
+                Assert.IsFalse(EnemyCombatBarRules.ShouldShowOverheadBarWithContext(
+                    isAlive: true, isVisibleInHierarchy: true, heroUnavailableOrMenuOpen: false,
+                    isInCombat: true, showBarTimer: 2f, isHovered: true, isTargeted: true, distanceMeters: d),
+                    $"Alvo/hover deveria ocultar para distância inválida {d}.");
+            }
+
+            // Limites máximos não-positivos: oculto
+            Assert.IsFalse(EnemyCombatBarRules.ShouldShowOverheadBarWithContext(
+                isAlive: true, isVisibleInHierarchy: true, heroUnavailableOrMenuOpen: false,
+                isInCombat: true, showBarTimer: 0f, isHovered: false, isTargeted: false, distanceMeters: 0f,
+                maxCombatDistance: 0f));
+            Assert.IsFalse(EnemyCombatBarRules.ShouldShowOverheadBarWithContext(
+                isAlive: true, isVisibleInHierarchy: true, heroUnavailableOrMenuOpen: false,
+                isInCombat: false, showBarTimer: 0f, isHovered: false, isTargeted: true, distanceMeters: 0f,
+                maxTargetedDistance: -1f));
+
+            // Casos válidos: vivo + engajado <= 28m, vivo + alvo/hover a 32m e no limite de 36m
+            Assert.IsTrue(EnemyCombatBarRules.ShouldShowOverheadBarWithContext(
+                isAlive: true, isVisibleInHierarchy: true, heroUnavailableOrMenuOpen: false,
+                isInCombat: true, showBarTimer: 0f, isHovered: false, isTargeted: false, distanceMeters: 0f));
+            Assert.IsTrue(EnemyCombatBarRules.ShouldShowOverheadBarWithContext(
+                isAlive: true, isVisibleInHierarchy: true, heroUnavailableOrMenuOpen: false,
+                isInCombat: true, showBarTimer: 0f, isHovered: false, isTargeted: false, distanceMeters: 14f));
+            Assert.IsTrue(EnemyCombatBarRules.ShouldShowOverheadBarWithContext(
+                isAlive: true, isVisibleInHierarchy: true, heroUnavailableOrMenuOpen: false,
+                isInCombat: true, showBarTimer: 0f, isHovered: false, isTargeted: false, distanceMeters: EnemyCombatBarRules.DefaultOverheadMaxDistanceMeters));
+            Assert.IsTrue(EnemyCombatBarRules.ShouldShowOverheadBarWithContext(
+                isAlive: true, isVisibleInHierarchy: true, heroUnavailableOrMenuOpen: false,
+                isInCombat: false, showBarTimer: 1.5f, isHovered: false, isTargeted: false, distanceMeters: EnemyCombatBarRules.DefaultOverheadMaxDistanceMeters));
+            Assert.IsTrue(EnemyCombatBarRules.ShouldShowOverheadBarWithContext(
+                isAlive: true, isVisibleInHierarchy: true, heroUnavailableOrMenuOpen: false,
+                isInCombat: false, showBarTimer: 0f, isHovered: false, isTargeted: true, distanceMeters: 32f));
+            Assert.IsTrue(EnemyCombatBarRules.ShouldShowOverheadBarWithContext(
+                isAlive: true, isVisibleInHierarchy: true, heroUnavailableOrMenuOpen: false,
+                isInCombat: false, showBarTimer: 0f, isHovered: false, isTargeted: true, distanceMeters: EnemyCombatBarRules.DefaultTargetedOverheadMaxDistanceMeters));
+            Assert.IsTrue(EnemyCombatBarRules.ShouldShowOverheadBarWithContext(
+                isAlive: true, isVisibleInHierarchy: true, heroUnavailableOrMenuOpen: false,
+                isInCombat: false, showBarTimer: 0f, isHovered: true, isTargeted: false, distanceMeters: 32f));
+            Assert.IsTrue(EnemyCombatBarRules.ShouldShowOverheadBarWithContext(
+                isAlive: true, isVisibleInHierarchy: true, heroUnavailableOrMenuOpen: false,
+                isInCombat: false, showBarTimer: 0f, isHovered: true, isTargeted: false, distanceMeters: EnemyCombatBarRules.DefaultTargetedOverheadMaxDistanceMeters));
+
+            // Limites customizados
+            Assert.IsTrue(EnemyCombatBarRules.ShouldShowOverheadBarWithContext(
+                isAlive: true, isVisibleInHierarchy: true, heroUnavailableOrMenuOpen: false,
+                isInCombat: true, showBarTimer: 0f, isHovered: false, isTargeted: false, distanceMeters: 15f,
+                maxCombatDistance: 15f));
+            Assert.IsFalse(EnemyCombatBarRules.ShouldShowOverheadBarWithContext(
+                isAlive: true, isVisibleInHierarchy: true, heroUnavailableOrMenuOpen: false,
+                isInCombat: true, showBarTimer: 0f, isHovered: false, isTargeted: false, distanceMeters: 15.1f,
+                maxCombatDistance: 15f));
+            Assert.IsTrue(EnemyCombatBarRules.ShouldShowOverheadBarWithContext(
+                isAlive: true, isVisibleInHierarchy: true, heroUnavailableOrMenuOpen: false,
+                isInCombat: false, showBarTimer: 0f, isHovered: false, isTargeted: true, distanceMeters: 38f,
+                maxTargetedDistance: 40f));
+            Assert.IsFalse(EnemyCombatBarRules.ShouldShowOverheadBarWithContext(
+                isAlive: true, isVisibleInHierarchy: true, heroUnavailableOrMenuOpen: false,
+                isInCombat: false, showBarTimer: 0f, isHovered: false, isTargeted: true, distanceMeters: 40.1f,
+                maxTargetedDistance: 40f));
+        }
+
+        [Test]
+        public void IsScreenAnchorVisible_RejectsBehindNearFarOffscreenNonFiniteAndZeroViewport()
+        {
+            const float vw = 1920f;
+            const float vh = 1080f;
+
+            // Atrás da câmera (z <= 0)
+            Assert.IsFalse(EnemyCombatBarRules.IsScreenAnchorVisible(960f, 540f, 0f, vw, vh));
+            Assert.IsFalse(EnemyCombatBarRules.IsScreenAnchorVisible(960f, 540f, -0.5f, vw, vh));
+            Assert.IsFalse(EnemyCombatBarRules.IsScreenAnchorVisible(960f, 540f, -100f, vw, vh));
+
+            // Plano próximo (0 < z <= 0.1)
+            Assert.IsFalse(EnemyCombatBarRules.IsScreenAnchorVisible(960f, 540f, 0.001f, vw, vh));
+            Assert.IsFalse(EnemyCombatBarRules.IsScreenAnchorVisible(960f, 540f, 0.05f, vw, vh));
+            Assert.IsFalse(EnemyCombatBarRules.IsScreenAnchorVisible(960f, 540f, EnemyCombatBarRules.DefaultOverheadMinDepth, vw, vh));
+            Assert.IsTrue(EnemyCombatBarRules.IsScreenAnchorVisible(960f, 540f, 0.11f, vw, vh));
+
+            // Distância de profundidade acima do máximo (z > 75)
+            Assert.IsTrue(EnemyCombatBarRules.IsScreenAnchorVisible(960f, 540f, EnemyCombatBarRules.DefaultOverheadMaxDepth, vw, vh));
+            Assert.IsFalse(EnemyCombatBarRules.IsScreenAnchorVisible(960f, 540f, 75.01f, vw, vh));
+            Assert.IsFalse(EnemyCombatBarRules.IsScreenAnchorVisible(960f, 540f, 120f, vw, vh));
+
+            // Profundidade customizada
+            Assert.IsFalse(EnemyCombatBarRules.IsScreenAnchorVisible(960f, 540f, 0.5f, vw, vh, marginPx: 0f, minDepth: 0.5f, maxDepth: 110f));
+            Assert.IsTrue(EnemyCombatBarRules.IsScreenAnchorVisible(960f, 540f, 0.51f, vw, vh, marginPx: 0f, minDepth: 0.5f, maxDepth: 110f));
+            Assert.IsTrue(EnemyCombatBarRules.IsScreenAnchorVisible(960f, 540f, 110f, vw, vh, marginPx: 0f, minDepth: 0.5f, maxDepth: 110f));
+            Assert.IsFalse(EnemyCombatBarRules.IsScreenAnchorVisible(960f, 540f, 110.01f, vw, vh, marginPx: 0f, minDepth: 0.5f, maxDepth: 110f));
+
+            // Fora da tela nos 4 lados (sem margem)
+            Assert.IsFalse(EnemyCombatBarRules.IsScreenAnchorVisible(-0.1f, 540f, 15f, vw, vh));
+            Assert.IsFalse(EnemyCombatBarRules.IsScreenAnchorVisible(vw + 0.1f, 540f, 15f, vw, vh));
+            Assert.IsFalse(EnemyCombatBarRules.IsScreenAnchorVisible(960f, -0.1f, 15f, vw, vh));
+            Assert.IsFalse(EnemyCombatBarRules.IsScreenAnchorVisible(960f, vh + 0.1f, 15f, vw, vh));
+
+            // Fora da tela nos 4 lados (com margem de 48px)
+            Assert.IsFalse(EnemyCombatBarRules.IsScreenAnchorVisible(-48.1f, 540f, 15f, vw, vh, marginPx: 48f));
+            Assert.IsFalse(EnemyCombatBarRules.IsScreenAnchorVisible(vw + 48.1f, 540f, 15f, vw, vh, marginPx: 48f));
+            Assert.IsFalse(EnemyCombatBarRules.IsScreenAnchorVisible(960f, -48.1f, 15f, vw, vh, marginPx: 48f));
+            Assert.IsFalse(EnemyCombatBarRules.IsScreenAnchorVisible(960f, vh + 48.1f, 15f, vw, vh, marginPx: 48f));
+
+            // Valores não-finitos em X, Y ou Z
+            float[] nonFinite = { float.NaN, float.PositiveInfinity, float.NegativeInfinity };
+            for (int i = 0; i < nonFinite.Length; i++)
+            {
+                float bad = nonFinite[i];
+                Assert.IsFalse(EnemyCombatBarRules.IsScreenAnchorVisible(bad, 540f, 15f, vw, vh), $"X={bad} deve ser rejeitado.");
+                Assert.IsFalse(EnemyCombatBarRules.IsScreenAnchorVisible(960f, bad, 15f, vw, vh), $"Y={bad} deve ser rejeitado.");
+                Assert.IsFalse(EnemyCombatBarRules.IsScreenAnchorVisible(960f, 540f, bad, vw, vh), $"Z={bad} deve ser rejeitado.");
+            }
+
+            // Viewport zero ou negativo
+            Assert.IsFalse(EnemyCombatBarRules.IsScreenAnchorVisible(960f, 540f, 15f, 0f, vh));
+            Assert.IsFalse(EnemyCombatBarRules.IsScreenAnchorVisible(960f, 540f, 15f, vw, 0f));
+            Assert.IsFalse(EnemyCombatBarRules.IsScreenAnchorVisible(0f, 0f, 15f, 0f, 0f));
+            Assert.IsFalse(EnemyCombatBarRules.IsScreenAnchorVisible(960f, 540f, 15f, -vw, vh));
+            Assert.IsFalse(EnemyCombatBarRules.IsScreenAnchorVisible(960f, 540f, 15f, vw, -vh));
+
+            // Casos válidos: centro, cantos exatos e bordas da margem
+            Assert.IsTrue(EnemyCombatBarRules.IsScreenAnchorVisible(960f, 540f, 15f, vw, vh));
+            Assert.IsTrue(EnemyCombatBarRules.IsScreenAnchorVisible(0f, 0f, 10f, vw, vh, marginPx: 0f));
+            Assert.IsTrue(EnemyCombatBarRules.IsScreenAnchorVisible(vw, vh, 10f, vw, vh, marginPx: 0f));
+            Assert.IsTrue(EnemyCombatBarRules.IsScreenAnchorVisible(-48f, 540f, 15f, vw, vh, marginPx: 48f));
+            Assert.IsTrue(EnemyCombatBarRules.IsScreenAnchorVisible(vw + 48f, 540f, 15f, vw, vh, marginPx: 48f));
+            Assert.IsTrue(EnemyCombatBarRules.IsScreenAnchorVisible(960f, -48f, 15f, vw, vh, marginPx: 48f));
+            Assert.IsTrue(EnemyCombatBarRules.IsScreenAnchorVisible(960f, vh + 48f, 15f, vw, vh, marginPx: 48f));
+        }
     }
 }

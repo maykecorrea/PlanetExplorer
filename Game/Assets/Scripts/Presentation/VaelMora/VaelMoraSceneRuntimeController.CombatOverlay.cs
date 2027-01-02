@@ -654,23 +654,49 @@ namespace PlanetDiscover.Presentation.VaelMora
             int used = 0;
             _vmCandidatesScratch.Clear();
             _vmLayoutScratch.Clear();
-            if (cam != null && (Mode == VmMode.Surface || Mode == VmMode.Arena))
+            bool heroUnavailableOrMenuOpen = Mode == VmMode.Dead
+                || _hero == null
+                || (_heroUnit != null && (_heroUnit.IsDowned || _heroUnit.CurrentHp <= 0))
+                || IsVaelMoraMenuOpen
+                || MenuOpenState.IsAnyFullMenuOpen
+                || UIInputBlocker.IsModalOpen
+                || BossBuffWarningModalOverlay.IsAnyOpen
+                || _treeChoiceOpen
+                || BossVideoBlocking
+                || CutsceneVideoOverlayController.AnyPlaying
+                || TimeLoopRewindOverlay.IsPlaying;
+            if (cam != null && (Mode == VmMode.Surface || Mode == VmMode.Arena) && !heroUnavailableOrMenuOpen)
             {
                 int playerLv = vmPlayerLv;
-                Vector3 heroPosNow = _hero != null ? _hero.position : Vector3.zero;
+                Vector3 heroPosNow = _hero.position;
                 for (int i = 0; i < SurfaceMobs.Count; i++)
                 {
                     var m = SurfaceMobs[i];
-                    if (m == null || !m.Alive || m.T == null || !m.T.gameObject.activeInHierarchy) continue;
+                    if (m == null || !m.Alive || m.T == null) continue;
+                    bool isActiveInHierarchy = m.T.gameObject.activeInHierarchy;
+                    if (!isActiveInHierarchy) continue;
                     if (m.ShowBarTimer > 0f) m.ShowBarTimer = Mathf.Max(0f, m.ShowBarTimer - dt);
                     bool isHovered = m == _hoveredMob;
                     bool isTargeted = m == _lockedTarget;
-                    if (!EnemyCombatBarRules.ShouldShowOverheadBar(m.Aggro, m.ShowBarTimer, isHovered, isTargeted)) continue;
+                    float dist = Vector3.Distance(heroPosNow, m.T.position);
+                    if (!EnemyCombatBarRules.ShouldShowOverheadBarWithContext(
+                        m.Alive,
+                        isActiveInHierarchy,
+                        heroUnavailableOrMenuOpen,
+                        m.Aggro,
+                        m.ShowBarTimer,
+                        isHovered,
+                        isTargeted,
+                        dist)) continue;
                     if (isTargeted && PlanetDiscover.Presentation.UI.WorldOverheadVitalsAndTargetOverlay.IsDisplayingTarget(m.T)) continue;
 
                     Vector3 worldTop = m.T.position + Vector3.up * (MobHeight(m.Kind) + 0.38f);
                     Vector3 s = cam.WorldToScreenPoint(worldTop);
-                    if (s.z <= 0f || s.z > 75f) continue;
+                    if (!EnemyCombatBarRules.IsScreenAnchorVisible(
+                        s.x, s.y, s.z, Screen.width, Screen.height,
+                        marginPx: 0f,
+                        minDepth: 0.1f,
+                        maxDepth: 75f)) continue;
 
                     int maxHp = Mathf.Max(1, MobMaxHp(m));
                     int effLv = EffectiveMobLevel(m);
@@ -680,7 +706,6 @@ namespace PlanetDiscover.Presentation.VaelMora
                     string mobName = LocalizationCatalog.T(m.Def.NamePt, m.Def.NameEn, Lang);
                     bool showName = EnemyCombatBarRules.ShouldShowOverheadNameplate(m.Aggro, isHovered, isTargeted);
                     bool hasDebuffs = m.Statuses != null && m.Statuses.Count > 0;
-                    float dist = Vector3.Distance(heroPosNow, m.T.position);
 
                     _vmCandidatesScratch.Add(new VmOverheadCandidate
                     {
@@ -713,18 +738,34 @@ namespace PlanetDiscover.Presentation.VaelMora
                     {
                         var sol = TreeFight.Soldiers[i];
                         if (sol == null || !sol.Alive) continue;
+                        bool solActive = _treeSoldierGo.TryGetValue(sol.Id, out var solGo) && solGo != null && solGo.activeInHierarchy;
                         bool lockedSol = _lockedBossKind == VmBossTargetKind.TreeSoldier && _lockedBossIndex == sol.Id;
-                        if (lockedSol && vmTargetPushed) continue;
+                        bool focused = (_hoveredBossKind == VmBossTargetKind.TreeSoldier && _hoveredBossIndex == sol.Id) || lockedSol;
                         Vector3 solWorld = GetTreeSoldierWorldPos(sol);
+                        float dist = Vector3.Distance(heroPosNow, solWorld);
+                        if (!EnemyCombatBarRules.ShouldShowOverheadBarWithContext(
+                            sol.Alive,
+                            solActive,
+                            heroUnavailableOrMenuOpen,
+                            true,
+                            0f,
+                            focused,
+                            lockedSol,
+                            dist,
+                            maxCombatDistance: 40f,
+                            maxTargetedDistance: 48f)) continue;
+                        if (lockedSol && vmTargetPushed) continue;
                         Vector3 worldTop = solWorld + Vector3.up * (2.8f * sol.Scale + 0.45f);
                         Vector3 sp = cam.WorldToScreenPoint(worldTop);
-                        if (sp.z <= 0f || sp.z > 80f) continue;
+                        if (!EnemyCombatBarRules.IsScreenAnchorVisible(
+                            sp.x, sp.y, sp.z, Screen.width, Screen.height,
+                            marginPx: 0f,
+                            minDepth: 0.1f,
+                            maxDepth: 80f)) continue;
 
-                        bool focused = (_hoveredBossKind == VmBossTargetKind.TreeSoldier && _hoveredBossIndex == sol.Id) || lockedSol;
                         string sName = sol.Archer
                             ? LocalizationCatalog.T("Mago da Clareira", "Glade Mage", Lang)
                             : LocalizationCatalog.T("Lanceiro da Clareira", "Glade Lancer", Lang);
-                        float dist = Vector3.Distance(heroPosNow, solWorld);
 
                         _vmCandidatesScratch.Add(new VmOverheadCandidate
                         {
@@ -784,7 +825,13 @@ namespace PlanetDiscover.Presentation.VaelMora
                 }
             }
             for (int i = used; i < _vmBarPool.Count; i++)
-                _vmBarPool[i].Root.SetActive(false);
+            {
+                var bar = _vmBarPool[i];
+                if (bar == null) continue;
+                bar.Styled?.ClearBinding();
+                if (bar.DebuffRow != null) bar.DebuffRow.SetActive(false);
+                if (bar.Root != null) bar.Root.SetActive(false);
+            }
         }
 
         private void RefreshVmDebuffRow(VmOverheadBarSlot bar, List<ActiveStatusEffect> statuses)

@@ -194,6 +194,7 @@ namespace PlanetDiscover.Presentation.CoracaoAnu
         {
             _narrativeModalOpen = false;
             UIInputBlocker.SetModalOpen("coracao_anu_modal", false);
+            HideLegacyTargetAndOverheadUi();
         }
 
         private void OnDestroy()
@@ -223,6 +224,7 @@ namespace PlanetDiscover.Presentation.CoracaoAnu
             }
             else
             {
+                HideLegacyTargetAndOverheadUi();
                 _worldPrompt.Hide(dt);
                 var kb = Keyboard.current;
                 if (_narrativeModalOpen && kb != null && kb.escapeKey.wasPressedThisFrame) CloseNarrativeModal();

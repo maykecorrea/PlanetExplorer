@@ -35,6 +35,7 @@ namespace PlanetDiscover.Presentation.MiragemDeVidro
             public string ActiveSkillName = "";
             public GameObject TelegraphRingGo;
             public int BossPhase = 1;
+            public bool IsEngaged;
             public bool Alive = true;
             public float RespawnTimer = -1f;
             public float DeathHideTimer = -1f;
@@ -76,6 +77,7 @@ namespace PlanetDiscover.Presentation.MiragemDeVidro
             {
                 Hp = MaxHp;
                 BossPhase = 1;
+                IsEngaged = false;
                 BattleCryPlayed = false;
                 MirrorWardActive = false;
                 MirrorWardTimer = 0f;
@@ -85,6 +87,7 @@ namespace PlanetDiscover.Presentation.MiragemDeVidro
                 AttackCooldown = 1.4f;
                 SkillCooldown = Spec.IsFinalBoss ? 5.2f : 7.4f;
                 Statuses.Clear();
+                HideEnemyOverheadBar(this);
                 if (TelegraphRingGo != null)
                 {
                     Destroy(TelegraphRingGo);
@@ -178,6 +181,7 @@ namespace PlanetDiscover.Presentation.MiragemDeVidro
             {
                 var e = _enemies[i];
                 if (e == null) continue;
+                e.IsEngaged = false;
                 e.TelegraphTimer = 0f;
                 e.ActiveSkillName = "";
                 if (e.TelegraphRingGo != null)
@@ -769,7 +773,9 @@ namespace PlanetDiscover.Presentation.MiragemDeVidro
                 for (int i = 0; i < _enemies.Count; i++)
                 {
                     var e = _enemies[i];
-                    if (e != null && e.Alive && e.Root != null && e.Animator != null)
+                    if (e == null) continue;
+                    e.IsEngaged = false;
+                    if (e.Alive && e.Root != null && e.Animator != null)
                         e.Animator.SetMoving(false, 0f);
                 }
                 return;
@@ -784,6 +790,7 @@ namespace PlanetDiscover.Presentation.MiragemDeVidro
 
                 if (!e.Alive)
                 {
+                    e.IsEngaged = false;
                     if (e.DeathHideTimer > 0f)
                     {
                         e.DeathHideTimer -= dt;
@@ -799,6 +806,7 @@ namespace PlanetDiscover.Presentation.MiragemDeVidro
                         if (e.RespawnTimer <= 0f)
                         {
                             e.Alive = true;
+                            e.IsEngaged = false;
                             e.DeathHideTimer = -1f;
                             e.Hp = e.MaxHp;
                             e.Statuses.Clear();
@@ -848,6 +856,7 @@ namespace PlanetDiscover.Presentation.MiragemDeVidro
                         unitId: _heroUnit?.UnitId,
                         isBossDefeated: bossDefeated))
                     {
+                        e.IsEngaged = false;
                         e.Animator?.SetCombatAlert(true);
                         e.Animator?.SetMoving(false, 0f);
                         return;
@@ -887,6 +896,7 @@ namespace PlanetDiscover.Presentation.MiragemDeVidro
 
                 if (e.TelegraphTimer > 0f)
                 {
+                    e.IsEngaged = true;
                     e.Animator?.SetCombatAlert(true);
                     e.Animator?.SetMoving(false, 0f);
                     e.TelegraphTimer -= dt;
@@ -907,6 +917,7 @@ namespace PlanetDiscover.Presentation.MiragemDeVidro
 
                 if (distToHero <= aggroRadius)
                 {
+                    e.IsEngaged = true;
                     bool isRanged = e.Spec.SpeciesId == MiragemIds.AbyssalEyeSpeciesId || e.Spec.IsMiniBoss;
                     float desiredRange = isRanged ? 11.5f : (e.Spec.IsFinalBoss ? 4.2f : 3.2f);
 
@@ -996,6 +1007,7 @@ namespace PlanetDiscover.Presentation.MiragemDeVidro
                 }
                 else
                 {
+                    e.IsEngaged = false;
                     e.Animator?.SetCombatAlert(false);
                     e.Animator?.SetMoving(false, 0f);
                 }
@@ -1237,15 +1249,19 @@ namespace PlanetDiscover.Presentation.MiragemDeVidro
             if (e.Hp <= 0f)
                 OnEnemyDefeated(e);
             else
+            {
+                e.IsEngaged = true;
                 e.Animator?.PlayHit();
+            }
         }
 
         private void OnEnemyDefeated(MiragemEnemyRuntime e)
         {
             e.Alive = false;
+            e.IsEngaged = false;
             EnsureCombatService().DestroyTelegraphRing(e.TelegraphRingGo);
             e.TelegraphRingGo = null;
-            if (e.OverheadRoot != null) e.OverheadRoot.gameObject.SetActive(false);
+            HideEnemyOverheadBar(e);
 
             Vector3 deathPos = e.Root != null ? e.Root.position : _heroActor.position;
             if (e.HitCollider != null) e.HitCollider.enabled = false;
@@ -1380,6 +1396,21 @@ namespace PlanetDiscover.Presentation.MiragemDeVidro
             });
         }
 
+        private static bool IsEnemyInCombatOrDamaged(MiragemEnemyRuntime e)
+        {
+            if (e == null) return false;
+            bool isDamaged = e.MaxHp > 0f && e.Hp < e.MaxHp - 0.01f;
+            return e.IsEngaged || isDamaged || e.TelegraphTimer > 0.01f;
+        }
+
+        private static void HideEnemyOverheadBar(MiragemEnemyRuntime e)
+        {
+            if (e == null) return;
+            if (e.OverheadRoot != null && e.OverheadRoot.gameObject.activeSelf)
+                e.OverheadRoot.gameObject.SetActive(false);
+            e.OverheadStyled?.ClearBinding();
+        }
+
         private void HideLegacyTargetAndOverheadUi()
         {
             _targetHeader?.Hide();
@@ -1387,11 +1418,7 @@ namespace PlanetDiscover.Presentation.MiragemDeVidro
             if (_overheadBarsParent != null)
                 _overheadBarsParent.gameObject.SetActive(false);
             for (int i = 0; i < _enemies.Count; i++)
-            {
-                var e = _enemies[i];
-                if (e?.OverheadRoot != null)
-                    e.OverheadRoot.gameObject.SetActive(false);
-            }
+                HideEnemyOverheadBar(_enemies[i]);
         }
 
         private void UpdateTargetHeaderAndOverheadBars()
@@ -1405,10 +1432,17 @@ namespace PlanetDiscover.Presentation.MiragemDeVidro
             bool planetaryOwnsHeader = _planetaryDirector != null
                 && _planetaryDirector.ShouldSuppressLegacyTargetHeader(_selectedPlanetaryEnemy, _heroActor.position);
 
+            bool hasActiveSelectedEnemy = _selectedEnemy != null
+                && _selectedEnemy.Alive
+                && _selectedEnemy.Root != null
+                && _selectedEnemy.Root.gameObject.activeInHierarchy;
+
             if (_targetHeader != null)
             {
-                var shown = planetaryOwnsHeader ? null : ((_selectedEnemy != null && _selectedEnemy.Alive) ? _selectedEnemy : FindNearestAliveEnemy(_heroActor.position, 14f));
-                if (shown == null || !shown.Alive || shown.Root == null)
+                var shown = planetaryOwnsHeader
+                    ? null
+                    : (hasActiveSelectedEnemy ? _selectedEnemy : FindNearestEngagedOrDamagedEnemy(_heroActor.position, 14f));
+                if (shown == null || !shown.Alive || shown.Root == null || !shown.Root.gameObject.activeInHierarchy)
                 {
                     _targetHeader.Hide();
                 }
@@ -1439,7 +1473,7 @@ namespace PlanetDiscover.Presentation.MiragemDeVidro
                 }
             }
 
-            if (!planetaryOwnsHeader && _selectedEnemy != null && _selectedEnemy.Alive && _selectedEnemy.Root != null)
+            if (!planetaryOwnsHeader && hasActiveSelectedEnemy)
             {
                 float sDist = Vector3.Distance(_heroActor.position, _selectedEnemy.Root.position);
                 string sName = IsEnglish ? _selectedEnemy.Spec.DisplayNameEn : _selectedEnemy.Spec.DisplayNamePt;
@@ -1454,18 +1488,77 @@ namespace PlanetDiscover.Presentation.MiragemDeVidro
                 WorldOverheadVitalsAndTargetOverlay.ClearActiveSelectedTarget();
             }
 
-            if (planetaryOwnsHeader)
+            if (planetaryOwnsHeader || _hudCanvas == null || MainCamera == null)
             {
                 if (_overheadBarsParent != null)
                     _overheadBarsParent.gameObject.SetActive(false);
                 for (int i = 0; i < _enemies.Count; i++)
-                {
-                    if (_enemies[i]?.OverheadRoot != null)
-                        _enemies[i].OverheadRoot.gameObject.SetActive(false);
-                }
+                    HideEnemyOverheadBar(_enemies[i]);
                 return;
             }
-            if (_hudCanvas == null || MainCamera == null) return;
+
+            float rawCanvasScale = _hudCanvas.scaleFactor;
+            float canvasScale = (!float.IsNaN(rawCanvasScale) && !float.IsInfinity(rawCanvasScale) && rawCanvasScale > 0.01f)
+                ? rawCanvasScale
+                : 1f;
+
+            var layoutList = new List<EnemyOverheadLayoutItem>(_enemies.Count);
+            var barEnemies = new List<MiragemEnemyRuntime>(_enemies.Count);
+            for (int i = 0; i < _enemies.Count; i++)
+            {
+                var e = _enemies[i];
+                if (e == null || !e.Alive || e.Root == null || !e.Root.gameObject.activeInHierarchy)
+                {
+                    HideEnemyOverheadBar(e);
+                    continue;
+                }
+                bool isTargeted = ReferenceEquals(e, _selectedEnemy);
+                bool isSelected = isTargeted && WorldOverheadVitalsAndTargetOverlay.IsDisplayingTarget(e.Root);
+                bool isInCombat = IsEnemyInCombatOrDamaged(e);
+                float dist = Vector3.Distance(_heroActor.position, e.Root.position);
+                bool showBar = !isSelected && EnemyCombatBarRules.ShouldShowOverheadBarWithContext(
+                    e.Alive,
+                    e.Root.gameObject.activeInHierarchy,
+                    ShouldHideCombatTargetOverlays,
+                    isInCombat,
+                    0f,
+                    false,
+                    isTargeted,
+                    dist);
+                if (!showBar)
+                {
+                    HideEnemyOverheadBar(e);
+                    continue;
+                }
+                Vector3 wp = e.Root.position + Vector3.up * (e.Spec.VisualHeightMeters + 0.55f);
+                Vector3 sp = MainCamera.WorldToScreenPoint(wp);
+                if (!EnemyCombatBarRules.IsScreenAnchorVisible(sp.x, sp.y, sp.z, Screen.width, Screen.height, 0f, 0.1f, 75f))
+                {
+                    HideEnemyOverheadBar(e);
+                    continue;
+                }
+                var rank = e.Spec.IsFinalBoss ? EnemyBarRank.Boss : (e.Spec.IsMiniBoss ? EnemyBarRank.EliteOrGeneral : EnemyBarRank.Normal);
+                string dName = IsEnglish ? e.Spec.DisplayNameEn : e.Spec.DisplayNamePt;
+                barEnemies.Add(e);
+                layoutList.Add(new EnemyOverheadLayoutItem
+                {
+                    AnchorScreenPos = new Vector2(sp.x, sp.y),
+                    HalfWidth = (rank == EnemyBarRank.Boss ? 102f : Mathf.Clamp((dName != null ? dName.Length : 6) * 3.8f + 16f, 68f, 118f)) * canvasScale,
+                    ExtentUp = 27f * canvasScale,
+                    ExtentDown = 7f * canvasScale,
+                    Priority = EnemyOverheadBarStyleAndLayout.ComputePriority(false, rank, isInCombat, dist),
+                    ShowNameplate = true,
+                    Visible = true
+                });
+            }
+
+            if (layoutList.Count == 0)
+            {
+                if (_overheadBarsParent != null && _overheadBarsParent.gameObject.activeSelf)
+                    _overheadBarsParent.gameObject.SetActive(false);
+                return;
+            }
+
             if (_overheadBarsParent == null)
             {
                 var g = new GameObject("MiragemDeVidro_OverheadEnemyBars", typeof(RectTransform));
@@ -1481,62 +1574,51 @@ namespace PlanetDiscover.Presentation.MiragemDeVidro
                 _overheadBarsParent.gameObject.SetActive(true);
             }
 
-            var layoutList = new List<EnemyOverheadLayoutItem>(_enemies.Count);
-            var barEnemies = new List<MiragemEnemyRuntime>(_enemies.Count);
-            for (int i = 0; i < _enemies.Count; i++)
-            {
-                var e = _enemies[i];
-                if (!e.Alive || e.Root == null)
-                {
-                    if (e.OverheadRoot != null) e.OverheadRoot.gameObject.SetActive(false);
-                    continue;
-                }
-                bool isSelected = ReferenceEquals(e, _selectedEnemy) && WorldOverheadVitalsAndTargetOverlay.IsDisplayingTarget(e.Root);
-                float dist = Vector3.Distance(_heroActor.position, e.Root.position);
-                bool showBar = !isSelected && dist <= 26f && (e.Hp < e.MaxHp || e.Spec.IsMiniBoss || e.Spec.IsFinalBoss);
-                Vector3 wp = e.Root.position + Vector3.up * (e.Spec.VisualHeightMeters + 0.55f);
-                Vector3 sp = MainCamera.WorldToScreenPoint(wp);
-                if (!showBar || sp.z <= 0.1f)
-                {
-                    if (e.OverheadRoot != null) e.OverheadRoot.gameObject.SetActive(false);
-                    continue;
-                }
-                var rank = e.Spec.IsFinalBoss ? EnemyBarRank.Boss : (e.Spec.IsMiniBoss ? EnemyBarRank.EliteOrGeneral : EnemyBarRank.Normal);
-                string dName = IsEnglish ? e.Spec.DisplayNameEn : e.Spec.DisplayNamePt;
-                barEnemies.Add(e);
-                layoutList.Add(new EnemyOverheadLayoutItem
-                {
-                    AnchorScreenPos = new Vector2(sp.x, sp.y),
-                    HalfWidth = rank == EnemyBarRank.Boss ? 102f : Mathf.Clamp((dName != null ? dName.Length : 6) * 3.8f + 16f, 68f, 118f),
-                    ExtentUp = 27f,
-                    ExtentDown = 7f,
-                    Priority = EnemyOverheadBarStyleAndLayout.ComputePriority(false, rank, e.Hp < e.MaxHp, dist),
-                    ShowNameplate = true,
-                    Visible = true
-                });
-            }
+            Rect safeRect = EnemyOverheadBarStyleAndLayout.ComputeSafeViewportRect(Screen.width, Screen.height);
+            bool hasObs = WorldOverheadVitalsAndTargetOverlay.TryGetActiveTargetScreenRect(out Rect obsRect);
+            EnemyOverheadBarStyleAndLayout.ResolveLayout(layoutList, safeRect, hasObs, obsRect);
 
-            if (layoutList.Count > 0)
+            var parentRt = _overheadBarsParent as RectTransform;
+            Camera uiCam = _hudCanvas.renderMode == RenderMode.ScreenSpaceOverlay
+                ? null
+                : (_hudCanvas.worldCamera != null ? _hudCanvas.worldCamera : MainCamera);
+
+            for (int i = 0; i < barEnemies.Count; i++)
             {
-                Rect safeRect = EnemyOverheadBarStyleAndLayout.ComputeSafeViewportRect(Screen.width, Screen.height);
-                bool hasObs = WorldOverheadVitalsAndTargetOverlay.TryGetActiveTargetScreenRect(out Rect obsRect);
-                EnemyOverheadBarStyleAndLayout.ResolveLayout(layoutList, safeRect, hasObs, obsRect);
-                for (int i = 0; i < barEnemies.Count; i++)
+                var e = barEnemies[i];
+                var item = layoutList[i];
+                if (!item.Visible
+                    || float.IsNaN(item.ResolvedScreenPos.x) || float.IsInfinity(item.ResolvedScreenPos.x)
+                    || float.IsNaN(item.ResolvedScreenPos.y) || float.IsInfinity(item.ResolvedScreenPos.y))
                 {
-                    var e = barEnemies[i];
-                    var item = layoutList[i];
-                    if (!item.Visible)
+                    HideEnemyOverheadBar(e);
+                    continue;
+                }
+                if (e.OverheadRoot == null) CreateEnemyOverheadBar(e);
+                Vector2 screenPt = new Vector2(item.ResolvedScreenPos.x, item.ResolvedScreenPos.y);
+                if (parentRt != null && RectTransformUtility.ScreenPointToLocalPointInRectangle(parentRt, screenPt, uiCam, out Vector2 localPt))
+                {
+                    if (float.IsNaN(localPt.x) || float.IsInfinity(localPt.x) || float.IsNaN(localPt.y) || float.IsInfinity(localPt.y))
                     {
-                        if (e.OverheadRoot != null) e.OverheadRoot.gameObject.SetActive(false);
+                        HideEnemyOverheadBar(e);
                         continue;
                     }
-                    if (e.OverheadRoot == null) CreateEnemyOverheadBar(e);
-                    e.OverheadRoot.gameObject.SetActive(true);
-                    e.OverheadRoot.position = new Vector3(item.ResolvedScreenPos.x, item.ResolvedScreenPos.y, 0f);
-                    var rank = e.Spec.IsFinalBoss ? EnemyBarRank.Boss : (e.Spec.IsMiniBoss ? EnemyBarRank.EliteOrGeneral : EnemyBarRank.Normal);
-                    string dName = IsEnglish ? e.Spec.DisplayNameEn : e.Spec.DisplayNamePt;
-                    e.OverheadStyled?.ApplyState(e, dName, e.Spec.Level, false, e.Hp / Mathf.Max(1f, e.MaxHp), Time.deltaTime, rank, e.Hp < e.MaxHp, false, item.ShowNameplate);
+                    e.OverheadRoot.localPosition = new Vector3(localPt.x, localPt.y, 0f);
                 }
+                else if (_hudCanvas.renderMode == RenderMode.ScreenSpaceOverlay)
+                {
+                    e.OverheadRoot.position = new Vector3(screenPt.x, screenPt.y, 0f);
+                }
+                else
+                {
+                    HideEnemyOverheadBar(e);
+                    continue;
+                }
+                if (!e.OverheadRoot.gameObject.activeSelf)
+                    e.OverheadRoot.gameObject.SetActive(true);
+                var rank = e.Spec.IsFinalBoss ? EnemyBarRank.Boss : (e.Spec.IsMiniBoss ? EnemyBarRank.EliteOrGeneral : EnemyBarRank.Normal);
+                string dName = IsEnglish ? e.Spec.DisplayNameEn : e.Spec.DisplayNamePt;
+                e.OverheadStyled?.ApplyState(e, dName, e.Spec.Level, false, e.Hp / Mathf.Max(1f, e.MaxHp), Time.deltaTime, rank, IsEnemyInCombatOrDamaged(e), false, item.ShowNameplate);
             }
         }
 
@@ -1584,6 +1666,22 @@ namespace PlanetDiscover.Presentation.MiragemDeVidro
             {
                 var e = _enemies[i];
                 if (e == null || !e.Alive || e.Root == null) continue;
+                if (!AutoAttackToggleRules.HasVerticalDeltaOk(pos.y, e.Root.position.y)) continue;
+                float d = Vector3.Distance(pos, e.Root.position);
+                if (d < bestD) { bestD = d; best = e; }
+            }
+            return best;
+        }
+
+        private MiragemEnemyRuntime FindNearestEngagedOrDamagedEnemy(Vector3 pos, float maxDist)
+        {
+            MiragemEnemyRuntime best = null;
+            float bestD = maxDist;
+            for (int i = 0; i < _enemies.Count; i++)
+            {
+                var e = _enemies[i];
+                if (e == null || !e.Alive || e.Root == null || !e.Root.gameObject.activeInHierarchy) continue;
+                if (!IsEnemyInCombatOrDamaged(e)) continue;
                 if (!AutoAttackToggleRules.HasVerticalDeltaOk(pos.y, e.Root.position.y)) continue;
                 float d = Vector3.Distance(pos, e.Root.position);
                 if (d < bestD) { bestD = d; best = e; }

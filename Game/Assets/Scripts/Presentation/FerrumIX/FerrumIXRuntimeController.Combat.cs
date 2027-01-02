@@ -38,6 +38,7 @@ namespace PlanetDiscover.Presentation.FerrumIX
             public int BossPhase = 1;
             public bool BattleCryPhase1Played;
             public bool Alive = true;
+            public bool IsEngaged;
             public float RespawnTimer = -1f;
             public float DeathHideTimer = -1f;
             public CapsuleCollider HitCollider;
@@ -78,6 +79,7 @@ namespace PlanetDiscover.Presentation.FerrumIX
                 Hp = MaxHp;
                 BossPhase = 1;
                 BattleCryPhase1Played = false;
+                IsEngaged = false;
                 SteelShieldActive = false;
                 SteelShieldTimer = 0f;
                 TelegraphTimer = 0f;
@@ -181,6 +183,7 @@ namespace PlanetDiscover.Presentation.FerrumIX
                 if (e == null) continue;
                 e.TelegraphTimer = 0f;
                 e.ActiveSkillName = "";
+                e.IsEngaged = false;
                 if (e.TelegraphRingGo != null)
                 {
                     if (_combatService != null) _combatService.DestroyTelegraphRing(e.TelegraphRingGo);
@@ -795,6 +798,7 @@ namespace PlanetDiscover.Presentation.FerrumIX
 
                 if (!e.Alive)
                 {
+                    e.IsEngaged = false;
                     if (e.DeathHideTimer > 0f)
                     {
                         e.DeathHideTimer -= dt;
@@ -811,6 +815,7 @@ namespace PlanetDiscover.Presentation.FerrumIX
                         if (e.RespawnTimer <= 0f)
                         {
                             e.Alive = true;
+                            e.IsEngaged = false;
                             e.DeathHideTimer = -1f;
                             e.Hp = e.MaxHp;
                             e.Statuses.Clear();
@@ -894,6 +899,7 @@ namespace PlanetDiscover.Presentation.FerrumIX
                 // Telegrafia ativa de habilidade inimiga
                 if (e.TelegraphTimer > 0f)
                 {
+                    e.IsEngaged = true;
                     e.Animator?.SetCombatAlert(true);
                     e.Animator?.SetMoving(false, 0f);
                     e.TelegraphTimer -= dt;
@@ -914,6 +920,7 @@ namespace PlanetDiscover.Presentation.FerrumIX
 
                 if (distToHero <= aggroRadius)
                 {
+                    e.IsEngaged = true;
                     bool isRanged = e.Spec.SpeciesId == FerrumIXIds.SmogDroneSpeciesId || e.Spec.SpeciesId == FerrumIXIds.RailTrooperSpeciesId;
                     float desiredRange = isRanged ? 11.5f : (e.Spec.IsFinalBoss ? 3.8f : 3.0f);
                     float bodyRadius = ResolveEnemyBodyRadius(e);
@@ -1005,6 +1012,7 @@ namespace PlanetDiscover.Presentation.FerrumIX
                 }
                 else
                 {
+                    e.IsEngaged = false;
                     e.Animator?.SetCombatAlert(false);
                     e.Animator?.SetMoving(false, 0f);
                 }
@@ -1216,11 +1224,12 @@ namespace PlanetDiscover.Presentation.FerrumIX
         private void OnEnemyDefeated(FerrumEnemyRuntime e)
         {
             e.Alive = false;
+            e.IsEngaged = false;
             e.TelegraphTimer = 0f;
             e.ActiveSkillName = "";
             EnsureCombatService().DestroyTelegraphRing(e.TelegraphRingGo);
             e.TelegraphRingGo = null;
-            if (e.OverheadRoot != null) e.OverheadRoot.gameObject.SetActive(false);
+            HideEnemyOverheadBar(e);
 
             Vector3 deathPos = e.Root != null ? e.Root.position : _heroActor.position;
             if (e.HitCollider != null) e.HitCollider.enabled = false;
@@ -1387,6 +1396,17 @@ namespace PlanetDiscover.Presentation.FerrumIX
             });
         }
 
+        private static void HideEnemyOverheadBar(FerrumEnemyRuntime e)
+        {
+            if (e == null) return;
+            if (e.OverheadRoot != null && e.OverheadRoot.gameObject.activeSelf)
+                e.OverheadRoot.gameObject.SetActive(false);
+            e.OverheadStyled?.ClearBinding();
+        }
+
+        private static bool IsEnemyInCombat(FerrumEnemyRuntime e)
+            => e != null && (e.IsEngaged || e.Hp < e.MaxHp || e.TelegraphTimer > 0f || e.SteelShieldActive);
+
         private void HideLegacyTargetAndOverheadUi()
         {
             _targetHeader?.Hide();
@@ -1394,16 +1414,17 @@ namespace PlanetDiscover.Presentation.FerrumIX
             if (_overheadBarsParent != null)
                 _overheadBarsParent.gameObject.SetActive(false);
             for (int i = 0; i < _enemies.Count; i++)
-            {
-                var e = _enemies[i];
-                if (e?.OverheadRoot != null)
-                    e.OverheadRoot.gameObject.SetActive(false);
-            }
+                HideEnemyOverheadBar(_enemies[i]);
         }
 
         private void UpdateTargetHeaderAndOverheadBars()
         {
-            if (ShouldHideCombatTargetOverlays || _heroActor == null)
+            bool heroUnavailableOrMenuOpen = ShouldHideCombatTargetOverlays
+                || MenuOpenState.IsAnyFullMenuOpen
+                || BossBuffWarningModalOverlay.IsAnyOpen
+                || _heroActor == null
+                || (_heroUnit != null && _heroUnit.CurrentHp <= 0);
+            if (heroUnavailableOrMenuOpen)
             {
                 HideLegacyTargetAndOverheadUi();
                 return;
@@ -1415,8 +1436,12 @@ namespace PlanetDiscover.Presentation.FerrumIX
             // 1. Barra de Alvo / Chefe no topo central (CombatTargetHeaderHud)
             if (_targetHeader != null)
             {
-                var shown = planetaryOwnsHeader ? null : ((_selectedEnemy != null && _selectedEnemy.Alive) ? _selectedEnemy : FindNearestAliveEnemy(_heroActor.position, 14f));
-                if (shown == null || !shown.Alive || shown.Root == null)
+                var selectedAlive = (_selectedEnemy != null && _selectedEnemy.Alive && _selectedEnemy.Hp > 0f
+                    && _selectedEnemy.Root != null && _selectedEnemy.Root.gameObject.activeInHierarchy)
+                    ? _selectedEnemy
+                    : null;
+                var shown = planetaryOwnsHeader ? null : (selectedAlive ?? FindNearestEngagedOrDamagedEnemy(_heroActor.position, 14f));
+                if (shown == null || !shown.Alive || shown.Hp <= 0f || shown.Root == null || !shown.Root.gameObject.activeInHierarchy)
                 {
                     _targetHeader.Hide();
                 }
@@ -1447,8 +1472,9 @@ namespace PlanetDiscover.Presentation.FerrumIX
                 }
             }
 
-            // Ícone AAA de Alvo Selecionado sobre o monstro focado (asas ciano ◀ [Nome] ▶ + HP + Nível + Retícula)
-            if (!planetaryOwnsHeader && _selectedEnemy != null && _selectedEnemy.Alive && _selectedEnemy.Root != null)
+            // Icone AAA de Alvo Selecionado sobre o monstro focado (asas ciano + HP + Nivel + Reticula)
+            if (!planetaryOwnsHeader && _selectedEnemy != null && _selectedEnemy.Alive && _selectedEnemy.Hp > 0f
+                && _selectedEnemy.Root != null && _selectedEnemy.Root.gameObject.activeInHierarchy)
             {
                 float sDist = Vector3.Distance(_heroActor.position, _selectedEnemy.Root.position);
                 string sName = IsEnglish ? _selectedEnemy.Spec.DisplayNameEn : _selectedEnemy.Spec.DisplayNamePt;
@@ -1464,18 +1490,75 @@ namespace PlanetDiscover.Presentation.FerrumIX
             }
 
             // 2. Barras compactas de HP acima dos monstros em combate
-            if (planetaryOwnsHeader)
+            if (planetaryOwnsHeader || _hudCanvas == null || MainCamera == null)
             {
                 if (_overheadBarsParent != null)
                     _overheadBarsParent.gameObject.SetActive(false);
                 for (int i = 0; i < _enemies.Count; i++)
-                {
-                    if (_enemies[i]?.OverheadRoot != null)
-                        _enemies[i].OverheadRoot.gameObject.SetActive(false);
-                }
+                    HideEnemyOverheadBar(_enemies[i]);
                 return;
             }
-            if (_hudCanvas == null || MainCamera == null) return;
+
+            float canvasScale = _hudCanvas.scaleFactor > 0.01f ? _hudCanvas.scaleFactor : 1f;
+            var layoutList = new List<EnemyOverheadLayoutItem>(_enemies.Count);
+            var barEnemies = new List<FerrumEnemyRuntime>(_enemies.Count);
+            for (int i = 0; i < _enemies.Count; i++)
+            {
+                var e = _enemies[i];
+                bool isActive = e != null && e.Root != null && e.Root.gameObject.activeInHierarchy;
+                if (e == null || !e.Alive || e.Hp <= 0f || !isActive)
+                {
+                    HideEnemyOverheadBar(e);
+                    continue;
+                }
+                bool isSelected = ReferenceEquals(e, _selectedEnemy) && WorldOverheadVitalsAndTargetOverlay.IsDisplayingTarget(e.Root);
+                bool isInCombat = IsEnemyInCombat(e);
+                float dist = Vector3.Distance(_heroActor.position, e.Root.position);
+                bool showBar = !isSelected && EnemyCombatBarRules.ShouldShowOverheadBarWithContext(
+                    e.Alive && e.Hp > 0f,
+                    isActive,
+                    heroUnavailableOrMenuOpen,
+                    isInCombat,
+                    e.Hp < e.MaxHp ? 1f : 0f,
+                    false,
+                    isSelected,
+                    dist);
+                Vector3 wp = e.Root.position + Vector3.up * (e.Spec.VisualHeightMeters + 0.55f);
+                Vector3 sp = MainCamera.WorldToScreenPoint(wp);
+                bool screenVisible = EnemyCombatBarRules.IsScreenAnchorVisible(
+                    sp.x, sp.y, sp.z, Screen.width, Screen.height,
+                    marginPx: 0f, minDepth: 0.1f, maxDepth: 75f);
+                if (!showBar || !screenVisible)
+                {
+                    HideEnemyOverheadBar(e);
+                    continue;
+                }
+                var rank = e.Spec.IsFinalBoss ? EnemyBarRank.Boss : (e.Spec.IsMiniBoss ? EnemyBarRank.EliteOrGeneral : EnemyBarRank.Normal);
+                string dName = IsEnglish ? e.Spec.DisplayNameEn : e.Spec.DisplayNamePt;
+                float estHalfWidth = rank == EnemyBarRank.Boss ? 102f : Mathf.Clamp((dName != null ? dName.Length : 6) * 3.8f + 16f, 68f, 118f);
+                float baseHalfWidth = e.OverheadStyled != null && ReferenceEquals(e.OverheadStyled.LastBoundOwner, e) && e.OverheadStyled.MeasuredHalfWidth(true) > 0f
+                    ? e.OverheadStyled.MeasuredHalfWidth(true)
+                    : estHalfWidth;
+                barEnemies.Add(e);
+                layoutList.Add(new EnemyOverheadLayoutItem
+                {
+                    AnchorScreenPos = new Vector2(sp.x, sp.y),
+                    HalfWidth = baseHalfWidth * canvasScale,
+                    ExtentUp = 27f * canvasScale,
+                    ExtentDown = 7f * canvasScale,
+                    Priority = EnemyOverheadBarStyleAndLayout.ComputePriority(false, rank, isInCombat, dist),
+                    ShowNameplate = EnemyCombatBarRules.ShouldShowOverheadNameplate(isInCombat, false, isSelected),
+                    Visible = true
+                });
+            }
+
+            if (layoutList.Count == 0)
+            {
+                if (_overheadBarsParent != null && _overheadBarsParent.gameObject.activeSelf)
+                    _overheadBarsParent.gameObject.SetActive(false);
+                return;
+            }
+
             if (_overheadBarsParent == null)
             {
                 var g = new GameObject("FerrumIX_OverheadEnemyBars", typeof(RectTransform));
@@ -1491,62 +1574,29 @@ namespace PlanetDiscover.Presentation.FerrumIX
                 _overheadBarsParent.gameObject.SetActive(true);
             }
 
-            var layoutList = new List<EnemyOverheadLayoutItem>(_enemies.Count);
-            var barEnemies = new List<FerrumEnemyRuntime>(_enemies.Count);
-            for (int i = 0; i < _enemies.Count; i++)
+            Rect safeRect = EnemyOverheadBarStyleAndLayout.ComputeSafeViewportRect(Screen.width, Screen.height);
+            bool hasObs = WorldOverheadVitalsAndTargetOverlay.TryGetActiveTargetScreenRect(out Rect obsRect);
+            EnemyOverheadBarStyleAndLayout.ResolveLayout(layoutList, safeRect, hasObs, obsRect, 136f * canvasScale);
+            RectTransform parentRt = _overheadBarsParent as RectTransform;
+            Camera uiCam = _hudCanvas.renderMode == RenderMode.ScreenSpaceOverlay ? null : _hudCanvas.worldCamera;
+            for (int i = 0; i < barEnemies.Count; i++)
             {
-                var e = _enemies[i];
-                if (!e.Alive || e.Root == null)
+                var e = barEnemies[i];
+                var item = layoutList[i];
+                if (!item.Visible)
                 {
-                    if (e.OverheadRoot != null) e.OverheadRoot.gameObject.SetActive(false);
+                    HideEnemyOverheadBar(e);
                     continue;
                 }
-                bool isSelected = ReferenceEquals(e, _selectedEnemy) && WorldOverheadVitalsAndTargetOverlay.IsDisplayingTarget(e.Root);
-                float dist = Vector3.Distance(_heroActor.position, e.Root.position);
-                bool showBar = !isSelected && dist <= 26f && (e.Hp < e.MaxHp || e.Spec.IsMiniBoss || e.Spec.IsFinalBoss);
-                Vector3 wp = e.Root.position + Vector3.up * (e.Spec.VisualHeightMeters + 0.55f);
-                Vector3 sp = MainCamera.WorldToScreenPoint(wp);
-                if (!showBar || sp.z <= 0.1f)
-                {
-                    if (e.OverheadRoot != null) e.OverheadRoot.gameObject.SetActive(false);
-                    continue;
-                }
+                if (e.OverheadRoot == null) CreateEnemyOverheadBar(e);
+                e.OverheadRoot.gameObject.SetActive(true);
+                if (parentRt != null && RectTransformUtility.ScreenPointToLocalPointInRectangle(parentRt, item.ResolvedScreenPos, uiCam, out Vector2 localPos))
+                    e.OverheadRoot.localPosition = new Vector3(localPos.x, localPos.y, 0f);
+                else
+                    e.OverheadRoot.position = new Vector3(item.ResolvedScreenPos.x, item.ResolvedScreenPos.y, 0f);
                 var rank = e.Spec.IsFinalBoss ? EnemyBarRank.Boss : (e.Spec.IsMiniBoss ? EnemyBarRank.EliteOrGeneral : EnemyBarRank.Normal);
                 string dName = IsEnglish ? e.Spec.DisplayNameEn : e.Spec.DisplayNamePt;
-                barEnemies.Add(e);
-                layoutList.Add(new EnemyOverheadLayoutItem
-                {
-                    AnchorScreenPos = new Vector2(sp.x, sp.y),
-                    HalfWidth = rank == EnemyBarRank.Boss ? 102f : Mathf.Clamp((dName != null ? dName.Length : 6) * 3.8f + 16f, 68f, 118f),
-                    ExtentUp = 27f,
-                    ExtentDown = 7f,
-                    Priority = EnemyOverheadBarStyleAndLayout.ComputePriority(false, rank, e.Hp < e.MaxHp, dist),
-                    ShowNameplate = true,
-                    Visible = true
-                });
-            }
-
-            if (layoutList.Count > 0)
-            {
-                Rect safeRect = EnemyOverheadBarStyleAndLayout.ComputeSafeViewportRect(Screen.width, Screen.height);
-                bool hasObs = WorldOverheadVitalsAndTargetOverlay.TryGetActiveTargetScreenRect(out Rect obsRect);
-                EnemyOverheadBarStyleAndLayout.ResolveLayout(layoutList, safeRect, hasObs, obsRect);
-                for (int i = 0; i < barEnemies.Count; i++)
-                {
-                    var e = barEnemies[i];
-                    var item = layoutList[i];
-                    if (!item.Visible)
-                    {
-                        if (e.OverheadRoot != null) e.OverheadRoot.gameObject.SetActive(false);
-                        continue;
-                    }
-                    if (e.OverheadRoot == null) CreateEnemyOverheadBar(e);
-                    e.OverheadRoot.gameObject.SetActive(true);
-                    e.OverheadRoot.position = new Vector3(item.ResolvedScreenPos.x, item.ResolvedScreenPos.y, 0f);
-                    var rank = e.Spec.IsFinalBoss ? EnemyBarRank.Boss : (e.Spec.IsMiniBoss ? EnemyBarRank.EliteOrGeneral : EnemyBarRank.Normal);
-                    string dName = IsEnglish ? e.Spec.DisplayNameEn : e.Spec.DisplayNamePt;
-                    e.OverheadStyled?.ApplyState(e, dName, e.Spec.Level, false, e.Hp / Mathf.Max(1f, e.MaxHp), Time.deltaTime, rank, e.Hp < e.MaxHp, false, item.ShowNameplate);
-                }
+                e.OverheadStyled?.ApplyState(e, dName, e.Spec.Level, false, e.Hp / Mathf.Max(1f, e.MaxHp), Time.deltaTime, rank, IsEnemyInCombat(e), false, item.ShowNameplate);
             }
         }
 
@@ -1594,6 +1644,22 @@ namespace PlanetDiscover.Presentation.FerrumIX
             {
                 var e = _enemies[i];
                 if (e == null || !e.Alive || e.Root == null) continue;
+                if (!AutoAttackToggleRules.HasVerticalDeltaOk(pos.y, e.Root.position.y)) continue;
+                float d = Vector3.Distance(pos, e.Root.position);
+                if (d < bestD) { bestD = d; best = e; }
+            }
+            return best;
+        }
+
+        private FerrumEnemyRuntime FindNearestEngagedOrDamagedEnemy(Vector3 pos, float maxDist)
+        {
+            FerrumEnemyRuntime best = null;
+            float bestD = maxDist;
+            for (int i = 0; i < _enemies.Count; i++)
+            {
+                var e = _enemies[i];
+                if (e == null || !e.Alive || e.Hp <= 0f || e.Root == null || !e.Root.gameObject.activeInHierarchy) continue;
+                if (!IsEnemyInCombat(e)) continue;
                 if (!AutoAttackToggleRules.HasVerticalDeltaOk(pos.y, e.Root.position.y)) continue;
                 float d = Vector3.Distance(pos, e.Root.position);
                 if (d < bestD) { bestD = d; best = e; }

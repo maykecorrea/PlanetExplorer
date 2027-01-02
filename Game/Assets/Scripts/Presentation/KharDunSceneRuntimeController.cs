@@ -3509,6 +3509,7 @@ namespace PlanetDiscover.Presentation
 
             if (!MenuWorldRules.ShouldTickWorld(menuWorld))
             {
+                _worldCombat?.HideAllOverheadBars();
                 if (_dwarfEvacuationDialogueRunning || balloonActive)
                 {
                     if (CavernCollapseRocks != null && !CavernCollapseRocks.IsPaused)

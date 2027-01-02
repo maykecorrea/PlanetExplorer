@@ -532,6 +532,7 @@ namespace PlanetDiscover.Presentation.VaelMora
                 {
                     m.Aggro = false;
                     m.Hp = MobMaxHp(m);
+                    m.ShowBarTimer = 0f;
                     m.Telegraph = false;
                     m.BrotoFusing = false;
                     m.DashT = 0f;
