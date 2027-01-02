@@ -2897,6 +2897,8 @@ namespace PlanetDiscover.Presentation
                         footOffsetY: out _partnerFootOffsetY,
                         ignoreOther: _heroActor);
                     _partnerWeapon = ValeriusKnightIntroDirector.EquipValeriusLavaBlade(_partnerActor);
+                    if (_partnerWeapon != null)
+                        _partnerWeapon.AllowAutoHolster = true;
                     _partnerAnim?.EvaluateGraphStepForBatch(0.35f);
                     var valUnit = FindRosterUnitByIdOrTag("party_valerius", "valerius");
                     if (valUnit != null)
@@ -5611,6 +5613,8 @@ namespace PlanetDiscover.Presentation
             _partnerWeapon = actor.GetComponent<CharacterWeaponAttachmentController>();
             if (_partnerWeapon == null && CharacterWeaponAttachmentController.IsValeriusProfile(profileId))
                 _partnerWeapon = ValeriusKnightIntroDirector.EquipValeriusLavaBlade(actor);
+            if (_partnerWeapon != null && CharacterWeaponAttachmentController.IsValeriusProfile(profileId))
+                _partnerWeapon.AllowAutoHolster = true;
             HeroRuntimeSpawnAndLocomotion.AuditAndHealActorRenderers(actor, "KharDunPartner:" + (profileId ?? "?"));
 
             if (Session != null)

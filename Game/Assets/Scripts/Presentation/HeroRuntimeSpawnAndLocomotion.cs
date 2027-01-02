@@ -514,7 +514,9 @@ namespace PlanetDiscover.Presentation
             // Garante a espada equipada na mão direita do parceiro (Valerius Korr = Espada de Lava; demais = loadout do perfil)
             if (IsValeriusKorrPartner(profileId, partnerTransform.name))
             {
-                ValeriusKnightIntroDirector.EquipValeriusLavaBlade(partnerTransform);
+                var partnerWpn = ValeriusKnightIntroDirector.EquipValeriusLavaBlade(partnerTransform);
+                if (partnerWpn != null)
+                    partnerWpn.AllowAutoHolster = true;
             }
             else if (!string.IsNullOrEmpty(profileId))
             {
