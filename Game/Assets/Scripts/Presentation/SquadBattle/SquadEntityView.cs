@@ -259,6 +259,8 @@ namespace PlanetDiscover.Presentation.SquadBattle
         private Material[][] _cloakSharedMaterials;
         private bool[] _isCloakSwapped;
         private bool[] _isBodyRenderer;
+        private bool[] _isMultiMaterial;
+        private bool[] _hasInitialMpbEmission;
         private Color[] _initialBaseColors;
         private Color[] _initialEmissionColors;
         private bool[] _hasBaseColorProp;
@@ -278,7 +280,16 @@ namespace PlanetDiscover.Presentation.SquadBattle
         private Vector3 _lastPos;
         private float _lastYawDeg;
         private float _attackKick;
+        private float _turretKickTimer;
+        private const float TurretKickDuration = 0.22f;
+        private bool _hadTurretScalePulse;
+        private Vector3 _tierUpperHaloBaseScale = Vector3.one;
+        private Vector3 _tierOrbiterBaseScale = Vector3.one;
+        private bool _isCatalogShip;
+        private float _shipBankAngle;
         private float _hitFlashTimer;
+        private float _hitFlashDuration = 0.22f;
+        private bool _hitFlashBlocked;
         private float _hitReactCooldown;
         private int _attackComboStep;
         private float _lastAttackEventTime = -999f;
@@ -302,6 +313,11 @@ namespace PlanetDiscover.Presentation.SquadBattle
         public float FlightAltitude;
         public HeroAnimationController Anim => _anim;
         public CharacterWeaponAttachmentController WeaponController => _weaponCtrl;
+        public float LiveVisualHeight => VisualHeight > 0.1f
+            ? VisualHeight
+            : (Kind == SquadEntityKind.Building
+                ? Mathf.Max(0.9f, (_baseBuildingHeight + (_appliedBuildingComplete ? _tierExtraHeight : 0f)) * ComputeBuildingVertScale(Mathf.Max(1, _appliedBuildingLevel)))
+                : 1.8f);
         public Vector3 VisualBasePosition => _motionRoot != null ? _motionRoot.position : (transform.position + Vector3.up * FlightAltitude);
         public Vector3 CenterPosition => VisualBasePosition + Vector3.up * (VisualHeight * 0.45f);
         public Vector3 TopPosition => VisualBasePosition + Vector3.up * (VisualHeight + 0.35f);
@@ -337,6 +353,16 @@ namespace PlanetDiscover.Presentation.SquadBattle
             _ownedMaterials.Clear();
         }
 
+        private static bool IsLegacyFleetShipId(string id)
+        {
+            return string.Equals(id, "ship_interceptor_t1", StringComparison.OrdinalIgnoreCase)
+                || string.Equals(id, "ship_interceptor_upg", StringComparison.OrdinalIgnoreCase)
+                || string.Equals(id, "ship_bomber_t1", StringComparison.OrdinalIgnoreCase)
+                || string.Equals(id, "ship_bomber_upg", StringComparison.OrdinalIgnoreCase)
+                || string.Equals(id, "ship_artillery_t1", StringComparison.OrdinalIgnoreCase)
+                || string.Equals(id, "ship_artillery_upg", StringComparison.OrdinalIgnoreCase);
+        }
+
         private static PlayableShipDefinition FindCatalogShipByModelPath(string modelPath)
         {
             if (string.IsNullOrWhiteSpace(modelPath)) return null;
@@ -346,7 +372,10 @@ namespace PlanetDiscover.Presentation.SquadBattle
                 if (string.Equals(all[i].ModelResourcePath, modelPath, StringComparison.OrdinalIgnoreCase))
                     return all[i];
             }
-            return null;
+            string modelId = ExtractModelId(modelPath);
+            if (IsLegacyFleetShipId(modelId))
+                return PlayableShipVisualHelper.ResolveLegacyFleetVisualShip(modelId);
+            return PlayableShipCatalog.TryGetExact(modelId);
         }
 
         private static string NormalizePath(string path)
@@ -589,6 +618,7 @@ namespace PlanetDiscover.Presentation.SquadBattle
                 GameObject m;
                 if (catalogShip != null)
                 {
+                    _isCatalogShip = true;
                     _ownedMaterials = new List<Material>();
                     m = PlayableShipVisualHelper.InstantiateFittedShip(
                         catalogShip,
@@ -881,6 +911,9 @@ namespace PlanetDiscover.Presentation.SquadBattle
             }
             _tierOrbiterRoot = null;
             _tierUpperHalo = null;
+            _tierUpperHaloBaseScale = Vector3.one;
+            _tierOrbiterBaseScale = Vector3.one;
+            _hadTurretScalePulse = false;
             _tierExtraHeight = 0f;
 
             if (tier <= 0 || _buildVisual == null || def == null) return;
@@ -1009,6 +1042,7 @@ namespace PlanetDiscover.Presentation.SquadBattle
                     SquadVisualKit.Transparent(new Color(accentCol.r, accentCol.g, accentCol.b, 0.68f), SquadVisualKit.RingTexture, true, 4),
                     h * 0.94f);
                 _tierUpperHalo = upperHalo.transform;
+                _tierUpperHaloBaseScale = _tierUpperHalo.localScale;
 
                 float spireW = Mathf.Clamp(size * 0.085f, 0.26f, 0.82f);
                 float spireH = Mathf.Max(0.85f, h * 0.24f);
@@ -1028,6 +1062,7 @@ namespace PlanetDiscover.Presentation.SquadBattle
                     CreateTierSphere("Tier5Node" + oi, orbRoot.transform, npos, Vector3.one * nodeDiam, oi % 2 == 0 ? accentMat : trimMat);
                 }
                 _tierOrbiterRoot = orbRoot.transform;
+                _tierOrbiterBaseScale = _tierOrbiterRoot.localScale;
                 _tierExtraHeight = Mathf.Max(1.05f, h * 0.30f);
             }
 
@@ -1118,15 +1153,18 @@ namespace PlanetDiscover.Presentation.SquadBattle
 
             if (refreshRenderers && needRendererRefresh)
             {
-                Dictionary<Renderer, (Color emis, bool hasEmis)> preserved = null;
+                Dictionary<Renderer, (Color emis, bool hasEmis, bool hasMpbEmis)> preserved = null;
                 if (!needModelSwap && _renderers != null && _initialEmissionColors != null && _hasEmissionProp != null)
                 {
-                    preserved = new Dictionary<Renderer, (Color, bool)>(_renderers.Length);
+                    preserved = new Dictionary<Renderer, (Color, bool, bool)>(_renderers.Length);
                     for (int i = 0; i < _renderers.Length; i++)
                     {
                         var r = _renderers[i];
                         if (r != null && _isBodyRenderer != null && i < _isBodyRenderer.Length && _isBodyRenderer[i])
-                            preserved[r] = (_initialEmissionColors[i], _hasEmissionProp[i]);
+                        {
+                            bool hadMpbEmis = _hasInitialMpbEmission != null && i < _hasInitialMpbEmission.Length && _hasInitialMpbEmission[i];
+                            preserved[r] = (_initialEmissionColors[i], _hasEmissionProp[i], hadMpbEmis);
+                        }
                     }
                 }
                 _renderers = GetComponentsInChildren<Renderer>(true);
@@ -1375,11 +1413,27 @@ namespace PlanetDiscover.Presentation.SquadBattle
                 || (_worldProgressRoot != null && t.IsChildOf(_worldProgressRoot.transform));
         }
 
-        private void CaptureInitialRendererColors(Dictionary<Renderer, (Color emis, bool hasEmis)> preservedEmissions = null)
+        private static bool HasMultipleMaterials(Renderer r)
+        {
+            if (r == null) return false;
+            var mats = r.sharedMaterials;
+            return mats != null && mats.Length > 1;
+        }
+
+        private bool IsMultiMaterialRenderer(int index, Renderer r)
+        {
+            if (_isMultiMaterial != null && index >= 0 && index < _isMultiMaterial.Length)
+                return _isMultiMaterial[index];
+            return HasMultipleMaterials(r);
+        }
+
+        private void CaptureInitialRendererColors(Dictionary<Renderer, (Color emis, bool hasEmis, bool hasMpbEmis)> preservedEmissions = null)
         {
             if (_renderers == null || _renderers.Length == 0)
             {
                 _isBodyRenderer = Array.Empty<bool>();
+                _isMultiMaterial = Array.Empty<bool>();
+                _hasInitialMpbEmission = Array.Empty<bool>();
                 _originalShadowModes = Array.Empty<UnityEngine.Rendering.ShadowCastingMode>();
                 _originalSharedMaterials = Array.Empty<Material[]>();
                 _cloakSharedMaterials = Array.Empty<Material[]>();
@@ -1394,6 +1448,8 @@ namespace PlanetDiscover.Presentation.SquadBattle
 
             int n = _renderers.Length;
             _isBodyRenderer = new bool[n];
+            _isMultiMaterial = new bool[n];
+            _hasInitialMpbEmission = new bool[n];
             _originalShadowModes = new UnityEngine.Rendering.ShadowCastingMode[n];
             _originalSharedMaterials = new Material[n][];
             _cloakSharedMaterials = new Material[n][];
@@ -1426,6 +1482,8 @@ namespace PlanetDiscover.Presentation.SquadBattle
                 bool hasBase = false;
                 bool hasCol = false;
                 bool hasEmis = false;
+                bool isMultiMat = false;
+                bool hasMpbEmis = false;
 
                 if (isBody)
                 {
@@ -1435,6 +1493,7 @@ namespace PlanetDiscover.Presentation.SquadBattle
                         var copy = new Material[origMats.Length];
                         Array.Copy(origMats, copy, origMats.Length);
                         _originalSharedMaterials[i] = copy;
+                        isMultiMat = origMats.Length > 1;
                     }
                     Material shared = r.sharedMaterial;
                     if (shared != null)
@@ -1442,14 +1501,29 @@ namespace PlanetDiscover.Presentation.SquadBattle
                         hasBase = shared.HasProperty(BaseColorId);
                         hasCol = shared.HasProperty(ColorId);
                         hasEmis = shared.HasProperty(EmissionColorId);
-                        if (hasBase) baseCol = shared.GetColor(BaseColorId);
-                        else if (hasCol) baseCol = shared.GetColor(ColorId);
-                        if (hasEmis) emisCol = shared.GetColor(EmissionColorId);
+                        if (!isMultiMat)
+                        {
+                            if (hasBase) baseCol = shared.GetColor(BaseColorId);
+                            else if (hasCol) baseCol = shared.GetColor(ColorId);
+                            if (hasEmis) emisCol = shared.GetColor(EmissionColorId);
+                        }
+                    }
+                    if (isMultiMat && origMats != null)
+                    {
+                        for (int m = 0; m < origMats.Length; m++)
+                        {
+                            if (origMats[m] != null && origMats[m].HasProperty(EmissionColorId))
+                            {
+                                hasEmis = true;
+                                break;
+                            }
+                        }
                     }
                     if (preservedEmissions != null && preservedEmissions.TryGetValue(r, out var prev))
                     {
                         emisCol = prev.emis;
                         hasEmis = prev.hasEmis || hasEmis;
+                        hasMpbEmis = prev.hasMpbEmis;
                     }
                     else
                     {
@@ -1459,10 +1533,13 @@ namespace PlanetDiscover.Presentation.SquadBattle
                         {
                             emisCol = blockEmis;
                             hasEmis = true;
+                            hasMpbEmis = true;
                         }
                     }
                 }
 
+                _isMultiMaterial[i] = isMultiMat;
+                _hasInitialMpbEmission[i] = hasMpbEmis;
                 _initialBaseColors[i] = baseCol;
                 _initialEmissionColors[i] = emisCol;
                 _hasBaseColorProp[i] = hasBase;
@@ -1660,32 +1737,56 @@ namespace PlanetDiscover.Presentation.SquadBattle
             {
                 var r = _renderers[i];
                 if (r == null || !_isBodyRenderer[i]) continue;
+                bool isMultiMat = IsMultiMaterialRenderer(i, r);
+                bool hasMpbEmis = _hasInitialMpbEmission != null && i < _hasInitialMpbEmission.Length && _hasInitialMpbEmission[i];
+                Color baseEmis = (!isMultiMat || hasMpbEmis) ? _initialEmissionColors[i] : Color.black;
                 Color tierEmis = hasTierBoost && _hasEmissionProp[i] ? _tierEmissionBoost * (remembered ? 0.45f : 1f) : Color.black;
                 if (_hadStatusMpb)
                 {
-                    r.GetPropertyBlock(_mpb);
-                    Color baseCol = _initialBaseColors[i];
-                    Color finalBase = new Color(
-                        baseCol.r * _lastStatusTintMul.r * _memoryTint,
-                        baseCol.g * _lastStatusTintMul.g * _memoryTint,
-                        baseCol.b * _lastStatusTintMul.b * _memoryTint,
-                        baseCol.a * _lastStatusAlphaMul);
-                    _mpb.SetColor(BaseColorId, finalBase);
-                    if (_hasColorProp[i]) _mpb.SetColor(ColorId, finalBase);
+                    if (isMultiMat && !hasDriverEmission) _mpb.Clear();
+                    else r.GetPropertyBlock(_mpb);
+                    if (!isMultiMat)
+                    {
+                        Color baseCol = _initialBaseColors[i];
+                        Color finalBase = new Color(
+                            baseCol.r * _lastStatusTintMul.r * _memoryTint,
+                            baseCol.g * _lastStatusTintMul.g * _memoryTint,
+                            baseCol.b * _lastStatusTintMul.b * _memoryTint,
+                            baseCol.a * _lastStatusAlphaMul);
+                        _mpb.SetColor(BaseColorId, finalBase);
+                        if (_hasColorProp[i]) _mpb.SetColor(ColorId, finalBase);
+                    }
                     if (!hasDriverEmission)
-                        _mpb.SetColor(EmissionColorId, _initialEmissionColors[i] + tierEmis + _lastStatusEmisAdd * (remembered ? 0.45f : 1f));
-                    r.SetPropertyBlock(_mpb);
+                        _mpb.SetColor(EmissionColorId, baseEmis + tierEmis + _lastStatusEmisAdd * (remembered ? 0.45f : 1f));
+                    if (!isMultiMat || !hasDriverEmission)
+                        r.SetPropertyBlock(_mpb);
                 }
                 else if (remembered)
                 {
-                    r.GetPropertyBlock(_mpb);
-                    Color tinted = _initialBaseColors[i] * target;
-                    tinted.a = _initialBaseColors[i].a;
-                    _mpb.SetColor(BaseColorId, tinted);
-                    if (_hasColorProp[i]) _mpb.SetColor(ColorId, tinted);
-                    if (hasTierBoost && _hasEmissionProp[i])
-                        _mpb.SetColor(EmissionColorId, _initialEmissionColors[i] + tierEmis);
-                    r.SetPropertyBlock(_mpb);
+                    if (isMultiMat)
+                    {
+                        if ((hasTierBoost && _hasEmissionProp[i]) || hasMpbEmis)
+                        {
+                            _mpb.Clear();
+                            _mpb.SetColor(EmissionColorId, baseEmis + tierEmis);
+                            r.SetPropertyBlock(_mpb);
+                        }
+                        else
+                        {
+                            r.SetPropertyBlock(null);
+                        }
+                    }
+                    else
+                    {
+                        r.GetPropertyBlock(_mpb);
+                        Color tinted = _initialBaseColors[i] * target;
+                        tinted.a = _initialBaseColors[i].a;
+                        _mpb.SetColor(BaseColorId, tinted);
+                        if (_hasColorProp[i]) _mpb.SetColor(ColorId, tinted);
+                        if (hasTierBoost && _hasEmissionProp[i])
+                            _mpb.SetColor(EmissionColorId, _initialEmissionColors[i] + tierEmis);
+                        r.SetPropertyBlock(_mpb);
+                    }
                 }
                 else
                 {
@@ -1697,8 +1798,12 @@ namespace PlanetDiscover.Presentation.SquadBattle
         private void RestoreRendererPropertyBlock(int index, Renderer r)
         {
             if (r == null) return;
+            if (_mpb == null) _mpb = new MaterialPropertyBlock();
+            bool isMultiMat = IsMultiMaterialRenderer(index, r);
+            bool hasMpbEmis = _hasInitialMpbEmission != null && index < _hasInitialMpbEmission.Length && _hasInitialMpbEmission[index];
             if (_planetaryAnim != null || _spaceAnim != null)
             {
+                if (isMultiMat) return;
                 r.GetPropertyBlock(_mpb);
                 Color baseCol = _initialBaseColors[index];
                 if (_memoryTint < 0.999f)
@@ -1714,6 +1819,21 @@ namespace PlanetDiscover.Presentation.SquadBattle
             }
             bool applyTierBoost = Kind == SquadEntityKind.Building && _tierEmissionBoost.maxColorComponent > 0.001f && _hasEmissionProp[index];
             Color tierEmis = applyTierBoost ? _tierEmissionBoost * (_memoryTint < 0.999f ? _memoryTint : 1f) : Color.black;
+            if (isMultiMat)
+            {
+                if (hasMpbEmis || applyTierBoost)
+                {
+                    _mpb.Clear();
+                    Color baseEmis = hasMpbEmis ? _initialEmissionColors[index] : Color.black;
+                    _mpb.SetColor(EmissionColorId, baseEmis + tierEmis);
+                    r.SetPropertyBlock(_mpb);
+                }
+                else
+                {
+                    r.SetPropertyBlock(null);
+                }
+                return;
+            }
             if (_initialEmissionColors[index].maxColorComponent > 0.001f || applyTierBoost)
             {
                 r.GetPropertyBlock(_mpb);
@@ -1774,7 +1894,7 @@ namespace PlanetDiscover.Presentation.SquadBattle
                     var mf = _shieldDome.AddComponent<MeshFilter>();
                     mf.sharedMesh = SquadVisualKit.SharedUnitSphereMesh;
                     _shieldDomeRenderer = _shieldDome.AddComponent<MeshRenderer>();
-                    _shieldDomeRenderer.sharedMaterial = SquadVisualKit.Transparent(new Color(0.28f, 0.90f, 1.00f, 0.24f), null, true, 18);
+                    SquadCombatVfxLibrary.ApplyHexShieldMaterial(_shieldDomeRenderer, new Color(0.28f, 0.90f, 1.00f, 0.34f));
                     _shieldDomeRenderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
                     _shieldDomeRenderer.receiveShadows = false;
                     SquadBattleController.SetLayerRecursive(_shieldDome, gameObject.layer);
@@ -1786,7 +1906,7 @@ namespace PlanetDiscover.Presentation.SquadBattle
                 if (_shieldDomeRenderer != null)
                 {
                     Color sc = Color.Lerp(ShieldCyan, ShieldGold, 0.25f + 0.35f * pulse);
-                    sc.a = 0.20f + 0.10f * pulse;
+                    sc.a = 0.26f + 0.14f * pulse;
                     _shieldDomeRenderer.GetPropertyBlock(_mpb);
                     _mpb.SetColor(BaseColorId, sc);
                     _mpb.SetColor(ColorId, sc);
@@ -1802,16 +1922,20 @@ namespace PlanetDiscover.Presentation.SquadBattle
                 {
                     _ensnareWeb = new GameObject("StatusEnsnareWeb");
                     _ensnareWeb.transform.SetParent(transform, false);
-                    var webMat = SquadVisualKit.Transparent(new Color(0.45f, 0.95f, 0.80f, 0.62f), SquadVisualKit.RingTexture, true, 8);
-                    SquadVisualKit.GroundQuad("EnsnareRing", _ensnareWeb.transform, baseDiam * 1.15f, webMat, 0.055f);
-                    var barMat = SquadVisualKit.Transparent(new Color(0.55f, 0.98f, 0.86f, 0.58f), null, true, 9);
+                    var webRing = SquadVisualKit.GroundQuad("EnsnareRing", _ensnareWeb.transform, baseDiam * 1.18f, null, 0.055f);
+                    var webRingMr = webRing.GetComponent<MeshRenderer>();
+                    if (webRingMr != null)
+                        SquadCombatVfxLibrary.ApplyEnsnareWebMaterial(webRingMr, new Color(0.45f, 0.95f, 0.80f, 0.72f));
                     for (int bi = 0; bi < 3; bi++)
                     {
                         var bar = SquadVisualKit.CreateQuadObject("WebStrand" + bi, _ensnareWeb.transform,
                             new Vector3(0f, 0.065f, 0f),
                             Quaternion.Euler(90f, bi * 60f, 0f),
-                            new Vector3(baseDiam * 1.18f, 0.12f, 1f),
-                            barMat, false, false);
+                            new Vector3(baseDiam * 1.18f, 0.16f, 1f),
+                            null, false, false);
+                        var barMr = bar.GetComponent<MeshRenderer>();
+                        if (barMr != null)
+                            SquadCombatVfxLibrary.ApplyEnsnareWebMaterial(barMr, new Color(0.55f, 0.98f, 0.86f, 0.68f));
                     }
                     SquadBattleController.SetLayerRecursive(_ensnareWeb, gameObject.layer);
                 }
@@ -1931,8 +2055,31 @@ namespace PlanetDiscover.Presentation.SquadBattle
             float pulse = 0.5f + 0.5f * Mathf.Sin(_statusClock * 5.2f + _bobPhase);
             SyncStatus3DVisuals(shielded, gravityPulled, ensnared, revealed, taunted, stimpacked, silenced, poisoned, armorShred, pulse);
 
+            float hitFlash01 = (_hitFlashTimer > 0f && _hitFlashDuration > 0.001f)
+                ? Mathf.Clamp01(_hitFlashTimer / _hitFlashDuration)
+                : 0f;
+            float turretKick01 = (Kind == SquadEntityKind.Building && _turretKickTimer > 0f)
+                ? Mathf.Clamp01(_turretKickTimer / TurretKickDuration)
+                : 0f;
+            Color pulseEmis = Color.black;
+            if (hitFlash01 > 0f)
+            {
+                Color flashCol = _hitFlashBlocked
+                    ? new Color(0.70f, 0.92f, 1.00f)
+                    : new Color(1.00f, 0.86f, 0.72f);
+                pulseEmis += flashCol * (hitFlash01 * hitFlash01 * 0.95f);
+            }
+            if (turretKick01 > 0f)
+            {
+                Color kickCol = e.Faction == SquadFaction.Void
+                    ? new Color(1.00f, 0.28f, 0.42f)
+                    : SquadVisualKit.ExpeditionAccent;
+                pulseEmis += kickCol * (turretKick01 * 0.85f);
+            }
+            bool hasPulse = pulseEmis.maxColorComponent > 0.001f;
+
             bool anyStatus = cloaked || revealed || shielded || gravityPulled || ensnared || poisoned || armorShred || silenced || taunted || stimpacked || siege;
-            if (!anyStatus)
+            if (!anyStatus && !hasPulse)
             {
                 if (_hadStatusMpb)
                 {
@@ -1948,7 +2095,7 @@ namespace PlanetDiscover.Presentation.SquadBattle
 
             Color tintMul = Color.white;
             float alphaMul = 1f;
-            Color emisAdd = Color.black;
+            Color emisAdd = pulseEmis;
 
             if (cloaked)
             {
@@ -2032,45 +2179,75 @@ namespace PlanetDiscover.Presentation.SquadBattle
             _lastStatusEmisAdd = emisAdd;
 
             bool hasDriverEmission = _planetaryAnim != null || _spaceAnim != null;
+            bool writeSingleMatBase = anyStatus || _memoryTint < 0.999f;
+            float memScale = _memoryTint < 0.999f ? _memoryTint : 1f;
             for (int i = 0; i < _renderers.Length; i++)
             {
                 var r = _renderers[i];
                 if (r == null || !_isBodyRenderer[i]) continue;
 
-                r.GetPropertyBlock(_mpb);
-                Color baseCol = _initialBaseColors[i];
-                Color finalBase = new Color(
-                    baseCol.r * tintMul.r * _memoryTint,
-                    baseCol.g * tintMul.g * _memoryTint,
-                    baseCol.b * tintMul.b * _memoryTint,
-                    baseCol.a * alphaMul);
+                bool isMultiMat = IsMultiMaterialRenderer(i, r);
+                bool hasMpbEmis = _hasInitialMpbEmission != null && i < _hasInitialMpbEmission.Length && _hasInitialMpbEmission[i];
+                if (isMultiMat && !hasDriverEmission) _mpb.Clear();
+                else r.GetPropertyBlock(_mpb);
 
-                _mpb.SetColor(BaseColorId, finalBase);
-                if (_hasColorProp[i]) _mpb.SetColor(ColorId, finalBase);
+                if (!isMultiMat && writeSingleMatBase)
+                {
+                    Color baseCol = _initialBaseColors[i];
+                    Color finalBase = new Color(
+                        baseCol.r * tintMul.r * _memoryTint,
+                        baseCol.g * tintMul.g * _memoryTint,
+                        baseCol.b * tintMul.b * _memoryTint,
+                        baseCol.a * alphaMul);
 
-                Color currentEmis = hasDriverEmission ? _mpb.GetColor(EmissionColorId) : _initialEmissionColors[i];
+                    _mpb.SetColor(BaseColorId, finalBase);
+                    if (_hasColorProp[i]) _mpb.SetColor(ColorId, finalBase);
+                }
+
+                Color currentEmis = hasDriverEmission
+                    ? _mpb.GetColor(EmissionColorId)
+                    : ((!isMultiMat || hasMpbEmis) ? _initialEmissionColors[i] : Color.black);
                 Color tierEmis = (!hasDriverEmission && Kind == SquadEntityKind.Building && _tierEmissionBoost.maxColorComponent > 0.001f && _hasEmissionProp[i])
                     ? _tierEmissionBoost
                     : Color.black;
-                _mpb.SetColor(EmissionColorId, currentEmis + (tierEmis + emisAdd) * (_memoryTint < 0.999f ? _memoryTint : 1f));
+                _mpb.SetColor(EmissionColorId, currentEmis + (tierEmis + emisAdd) * memScale);
                 r.SetPropertyBlock(_mpb);
             }
 
             _hadStatusMpb = true;
         }
 
-        public void TriggerAttack(SquadEntity e)
+        public void TriggerAttack(SquadEntity e) => TriggerAttack(e, null, 1f);
+
+        public void TriggerAttack(SquadEntity e, Vector3? targetWorldPos, float simTimeScale = 1f)
         {
             _guardStanceActive = false;
             _guardStanceUsesLoopClip = false;
             _attackKick = 1f;
-            float atkDur = Mathf.Clamp(e != null && e.Unit != null ? e.Unit.AttackCooldown * 0.78f : 0.85f, 0.38f, 1.2f);
+            if ((e != null && e.IsBuilding) || Kind == SquadEntityKind.Building)
+            {
+                _turretKickTimer = TurretKickDuration;
+                return;
+            }
+            if (_isCatalogShip)
+                _attackComboStep = (_attackComboStep + 1) % 2;
+
+            float baseCd = e != null && e.Unit != null
+                ? e.Unit.AttackCooldown
+                : (e != null && e.Building != null ? e.Building.AttackCooldown : 1.2f);
+            float effCd = Mathf.Max(0.22f, baseCd * (e != null ? e.EffectiveAttackCooldownFactor : 1f));
+            float atkDur = Mathf.Clamp(effCd * 0.78f, 0.35f, 1.2f);
             if (_planetaryAnim != null)
             {
-                _planetaryAnim.TriggerAttack(Mathf.Clamp(e != null && e.Unit != null ? e.Unit.AttackCooldown * 0.75f : 0.9f, 0.35f, 1.35f));
+                _planetaryAnim.TriggerAttack(Mathf.Clamp(effCd * 0.75f, 0.32f, 1.35f));
             }
             if (_spaceAnim != null) _spaceAnim.TriggerAttack();
-            if (_monsterAnim != null) _monsterAnim.PlayAttack();
+            if (_monsterAnim != null)
+            {
+                float safeTimeScale = (float.IsNaN(simTimeScale) || float.IsInfinity(simTimeScale)) ? 1f : simTimeScale;
+                _monsterAnim.ExternalTimeScale = Mathf.Clamp(safeTimeScale, 0f, 4f);
+                _monsterAnim.PlayAttack(effCd);
+            }
             if (_anim == null) return;
 
             float now = Time.unscaledTime;
@@ -2147,7 +2324,7 @@ namespace PlanetDiscover.Presentation.SquadBattle
 
             if (_anim.PreferWeaponCombo || _anim.ActiveWeaponPreset != null)
             {
-                _anim.TriggerWeaponComboAttack(targetWorldPos: null, speedMultiplier: speedMult);
+                _anim.TriggerWeaponComboAttack(targetWorldPos: targetWorldPos, speedMultiplier: speedMult);
                 return;
             }
 
@@ -2162,7 +2339,9 @@ namespace PlanetDiscover.Presentation.SquadBattle
         public void TriggerHitReaction(bool isBlocked, Vector3? attackerWorldPos)
         {
             if (IsDying) return;
-            _hitFlashTimer = isBlocked ? 0.14f : 0.22f;
+            _hitFlashDuration = isBlocked ? 0.14f : 0.22f;
+            _hitFlashTimer = _hitFlashDuration;
+            _hitFlashBlocked = isBlocked;
             if (_planetaryAnim != null) _planetaryAnim.TriggerHitFlash();
             if (_monsterAnim != null) _monsterAnim.PlayHit();
             if (_anim == null) return;
@@ -2244,6 +2423,14 @@ namespace PlanetDiscover.Presentation.SquadBattle
             IsDying = true;
             _dyingTimer = 0f;
             _hitFlashTimer = 0f;
+            _hitFlashBlocked = false;
+            _turretKickTimer = 0f;
+            if (_hadTurretScalePulse)
+            {
+                if (_tierUpperHalo != null) _tierUpperHalo.localScale = _tierUpperHaloBaseScale;
+                if (_tierOrbiterRoot != null) _tierOrbiterRoot.localScale = _tierOrbiterBaseScale;
+                _hadTurretScalePulse = false;
+            }
             _guardStanceActive = false;
             _guardStanceUsesLoopClip = false;
             _deathStartAltitude = FlightAltitude;
@@ -2410,7 +2597,7 @@ namespace PlanetDiscover.Presentation.SquadBattle
                 _siegeBlend = Mathf.Lerp(_siegeBlend, targetSiege, 1f - Mathf.Exp(-dt * 8f));
                 float verticalDebuffPitch = isEnsnaredAir ? 6f : (isGravityPulled && _baseAltitudeLayer == SquadAltitudeLayer.Cosmic ? 8f : 0f);
 
-                _attackKick = Mathf.Max(0f, _attackKick - dt * 4f);
+                _attackKick = Mathf.Max(0f, _attackKick - dt * (_isCatalogShip ? 5.8f : 4f));
                 _hitFlashTimer = Mathf.Max(0f, _hitFlashTimer - dt);
                 _hitReactCooldown = Mathf.Max(0f, _hitReactCooldown - dt);
                 _workActionCooldown = Mathf.Max(0f, _workActionCooldown - dt);
@@ -2524,6 +2711,8 @@ namespace PlanetDiscover.Presentation.SquadBattle
                             : 0f;
                         _motionRoot.localRotation = Quaternion.Euler(4.5f * _siegeBlend + verticalDebuffPitch + workPitch * 0.8f, 0f, rollDeg + workRoll * 0.7f);
                     }
+                    var activeCtrl = SquadBattleController.Active;
+                    _monsterAnim.ExternalTimeScale = activeCtrl != null ? Mathf.Clamp(activeCtrl.SimTimeScale, 0f, 4f) : 1f;
                     if (isWorking && _workActionCooldown <= 0f)
                     {
                         _monsterAnim.PlayAttack();
@@ -2536,16 +2725,24 @@ namespace PlanetDiscover.Presentation.SquadBattle
                 {
                     if (_baseFlightAltitude > 0.1f)
                     {
-                        // Naves Aereas/Cosmicas/Hover: voo orbital elevado com bobbing suave e banking ao manobrar
+                        // Naves Aereas/Cosmicas/Hover: voo orbital elevado com bobbing suave, banking ao manobrar e recoil de disparo
                         float bobFreq = isEnsnaredAir ? 1.1f : (effLayer == SquadAltitudeLayer.Cosmic ? 1.5f : 2.4f);
                         float bobAmp = isEnsnaredAir ? 0.08f : (isGravityPulled ? 0.12f : (effLayer == SquadAltitudeLayer.Cosmic ? 0.28f : 0.42f));
                         _bobPhase += dt * bobFreq;
                         float hoverY = FlightAltitude + Mathf.Sin(_bobPhase) * bobAmp + workBob;
-                        _motionRoot.localPosition = new Vector3(0f, hoverY, _attackKick * 0.45f);
+                        float shipTurnBank = (_isCatalogShip && !isEnsnaredAir && !isGravityPulled)
+                            ? Mathf.Clamp(-yawRate * 0.24f, -26f, 26f)
+                            : 0f;
+                        _shipBankAngle = Mathf.Lerp(_shipBankAngle, shipTurnBank, 1f - Mathf.Exp(-dt * 8f));
+                        float recoilZ = _isCatalogShip ? (-_attackKick * 0.56f) : (_attackKick * 0.45f);
+                        float firePitch = _isCatalogShip ? (-_attackKick * 6.0f) : 0f;
+                        float fireRoll = _isCatalogShip ? (_attackKick * ((_attackComboStep % 2 == 0) ? 7.5f : -7.5f)) : 0f;
+                        float idleRoll = (isEnsnaredAir || isGravityPulled) ? 0f : Mathf.Sin(_bobPhase * 0.7f) * (speed > 0.5f ? 11f : 3.5f);
+                        _motionRoot.localPosition = new Vector3(0f, hoverY, recoilZ);
                         _motionRoot.localRotation = Quaternion.Euler(
-                            (speed > 0.5f ? 8f : 0f) + 4.5f * _siegeBlend + verticalDebuffPitch + workPitch,
+                            (speed > 0.5f ? 8f : 0f) + 4.5f * _siegeBlend + verticalDebuffPitch + workPitch + firePitch,
                             0f,
-                            ((isEnsnaredAir || isGravityPulled) ? 0f : Mathf.Sin(_bobPhase * 0.7f) * (speed > 0.5f ? 11f : 3.5f)) + workRoll);
+                            idleRoll + _shipBankAngle + fireRoll + workRoll);
                     }
                     else
                     {
@@ -2565,6 +2762,8 @@ namespace PlanetDiscover.Presentation.SquadBattle
             }
             else if (e.IsBuilding && _buildVisual != null)
             {
+                _hitFlashTimer = Mathf.Max(0f, _hitFlashTimer - dt);
+                _turretKickTimer = Mathf.Max(0f, _turretKickTimer - dt);
                 ApplyBuildingEvolution(e, forceImmediate: false);
                 if (!e.UnderConstruction)
                 {
@@ -2575,6 +2774,24 @@ namespace PlanetDiscover.Presentation.SquadBattle
                         _tierUpperHalo.localRotation = Quaternion.Euler(90f, _statusClock * (isVoid ? 18f : -18f), 0f);
                 }
                 SyncBuildingConstructionVfxAndBar(e, dt, rtsPaused);
+                if (_turretKickTimer > 0f && !e.UnderConstruction)
+                {
+                    float kick01 = Mathf.Clamp01(_turretKickTimer / TurretKickDuration);
+                    float recoil = kick01 * kick01;
+                    Vector3 bs = _buildVisual.transform.localScale;
+                    _buildVisual.transform.localScale = new Vector3(bs.x * (1f + recoil * 0.045f), bs.y * (1f - recoil * 0.055f), bs.z * (1f + recoil * 0.045f));
+                    if (_tierUpperHalo != null)
+                        _tierUpperHalo.localScale = _tierUpperHaloBaseScale * (1f + recoil * 0.16f);
+                    if (_tierOrbiterRoot != null)
+                        _tierOrbiterRoot.localScale = _tierOrbiterBaseScale * (1f + recoil * 0.12f);
+                    _hadTurretScalePulse = true;
+                }
+                else if (_hadTurretScalePulse)
+                {
+                    if (_tierUpperHalo != null) _tierUpperHalo.localScale = _tierUpperHaloBaseScale;
+                    if (_tierOrbiterRoot != null) _tierOrbiterRoot.localScale = _tierOrbiterBaseScale;
+                    _hadTurretScalePulse = false;
+                }
                 ApplyStatusVisuals(e, dt);
             }
             else if (e.IsResource && _model != null && e.ResourceMax > 0)

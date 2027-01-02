@@ -72,9 +72,15 @@ namespace PlanetDiscover.Presentation.Combat
         private bool _isDead;
         private bool _hasSquadEntityParent;
         private bool _legacyHasActiveSpawnClip;
+        private string _legacyActiveAttackStateName;
+        private string _legacyActiveSkillStateName;
+        private string _legacyActiveSpawnStateName;
+        private string _legacyLastManualState;
 
         private float _attackT = -1f;
         private float _attackDur = KharDunCustomMonsterClipRules.DefaultAttackDuration;
+        private float _attackBaseDur = KharDunCustomMonsterClipRules.DefaultAttackDuration;
+        private float _attackSpeedScale = 1f;
         private float _skillT = -1f;
         private float _skillDur = KharDunCustomMonsterClipRules.DefaultSkillDuration;
         private float _skillBaseDur = KharDunCustomMonsterClipRules.DefaultSkillDuration;
@@ -94,6 +100,8 @@ namespace PlanetDiscover.Presentation.Combat
 
         public bool IsDead => _isDead;
         public bool IsSpawning => !_isDead && _spawnT >= 0f;
+        /// <summary>Multiplicador externo de velocidade de animacao (ex.: SimTimeScale no Conquest). Padrao 1f.</summary>
+        public float ExternalTimeScale = 1f;
         private bool _useUnscaledTime;
         public bool UseUnscaledTime
         {
@@ -205,6 +213,8 @@ namespace PlanetDiscover.Presentation.Combat
                     _clipDurations[i] = KharDunCustomMonsterClipRules.DefaultSkillDuration;
                 else _clipDurations[i] = KharDunCustomMonsterClipRules.DefaultAttackDuration;
             }
+            _attackDur = KharDunCustomMonsterClipRules.DefaultAttackDuration;
+            _attackBaseDur = _attackDur;
             _skillBaseDur = KharDunCustomMonsterClipRules.DefaultSkillDuration;
             _skill2BaseDur = KharDunCustomMonsterClipRules.DefaultSkillDuration;
         }
@@ -221,6 +231,7 @@ namespace PlanetDiscover.Presentation.Combat
                 float len = attackSt.length;
                 _clipDurations[(int)CustomMonsterClip.Attack] = Mathf.Max(0.20f, len);
                 _attackDur = Mathf.Clamp(len, 0.35f, 2.5f);
+                _attackBaseDur = _attackDur;
             }
 
             bool hasSkill = false;
@@ -305,7 +316,7 @@ namespace PlanetDiscover.Presentation.Combat
                     {
                         var c = raw[i];
                         if (c == null || c.legacy) continue;
-                        if (KharDunCustomMonsterClipRules.TryParseClipName(c.name, out var slot))
+                        if (TryParseClipName(c.name, out var slot))
                         {
                             if (bySlot[(int)slot] == null)
                                 bySlot[(int)slot] = c;
@@ -384,6 +395,7 @@ namespace PlanetDiscover.Presentation.Combat
             _attackDur = _hasClip[(int)CustomMonsterClip.Attack]
                 ? Mathf.Clamp(_clipDurations[(int)CustomMonsterClip.Attack], 0.35f, 1.35f)
                 : KharDunCustomMonsterClipRules.DefaultAttackDuration;
+            _attackBaseDur = _attackDur;
             _skillDur = _hasClip[(int)CustomMonsterClip.Skill]
                 ? Mathf.Clamp(_clipDurations[(int)CustomMonsterClip.Skill], 0.45f, 1.85f)
                 : KharDunCustomMonsterClipRules.DefaultSkillDuration;
@@ -437,18 +449,60 @@ namespace PlanetDiscover.Presentation.Combat
                 _stance.Alert = _combatAlert;
         }
 
-        public void PlayAttack()
+        public void PlayAttack() => PlayAttack(null);
+
+        public void PlayAttack(float? cooldownSeconds = null)
         {
             if (_isDead) return;
             if (_skillT >= 0f || _skill2T >= 0f) return;
 
+            float baseAttackDur = Mathf.Max(0.20f, _attackBaseDur);
+            bool hasCooldown = cooldownSeconds.HasValue
+                && !float.IsNaN(cooldownSeconds.Value)
+                && !float.IsInfinity(cooldownSeconds.Value)
+                && cooldownSeconds.Value > 0.05f;
+            float speedScale = 1f;
+            if (hasCooldown && cooldownSeconds.Value < baseAttackDur)
+                speedScale = Mathf.Clamp(baseAttackDur / Mathf.Max(0.25f, cooldownSeconds.Value * 0.90f), 1f, 2.2f);
+            float effectiveAttackDur = baseAttackDur / speedScale;
+
+            // Avoid hard-cutting an active attack mid-swing back to t=0; accelerate if needed and let it finish cleanly.
+            if (_attackT >= 0f && _attackT < _attackDur * 0.85f)
+            {
+                _attackSpeedScale = Mathf.Max(_attackSpeedScale, speedScale);
+                _attackDur = baseAttackDur / _attackSpeedScale;
+                if (_path == AnimPath.Legacy && _legacyAnim != null)
+                {
+                    string activeAtk = !string.IsNullOrEmpty(_legacyActiveAttackStateName)
+                        ? _legacyActiveAttackStateName
+                        : FindLegacyClipStateName(_legacyAnim, "Attack");
+                    if (!string.IsNullOrEmpty(activeAtk) && _legacyAnim[activeAtk] != null)
+                    {
+                        AnimationState activeSt = _legacyAnim[activeAtk];
+                        if (Mathf.Abs(activeSt.speed - _attackSpeedScale) > 0.01f)
+                            activeSt.speed = _attackSpeedScale;
+                    }
+                }
+                return;
+            }
+
+            _attackSpeedScale = speedScale;
+            _attackDur = effectiveAttackDur;
             _attackT = 0f;
+            _legacyActiveSkillStateName = null;
+
             if (_path == AnimPath.Legacy && _legacy != null)
             {
                 string attackStateName = FindLegacyClipStateName(_legacyAnim, "Attack");
+                string actionName = !string.IsNullOrEmpty(attackStateName) ? attackStateName : "Attack";
+                _legacyActiveAttackStateName = actionName;
+                bool preserveSpeed = false;
                 if (!string.IsNullOrEmpty(attackStateName) && _legacyAnim != null && _legacyAnim[attackStateName] != null)
-                    _legacyAnim[attackStateName].speed = 1f;
-                _legacy.TriggerAction("Attack", _attackDur);
+                {
+                    _legacyAnim[attackStateName].speed = _attackSpeedScale;
+                    preserveSpeed = Mathf.Abs(_attackSpeedScale - 1f) > 0.01f;
+                }
+                _legacy.TriggerAction(actionName, _attackDur, preserveSpeed: preserveSpeed);
                 return;
             }
             if (_path == AnimPath.GenericPlayable)
@@ -473,6 +527,7 @@ namespace PlanetDiscover.Presentation.Combat
                 : baseDur;
 
             _attackT = -1f;
+            _legacyActiveAttackStateName = null;
             if (isSecondSkill)
             {
                 _skillT = -1f;
@@ -489,6 +544,7 @@ namespace PlanetDiscover.Presentation.Combat
             if (_path == AnimPath.Legacy && _legacy != null)
             {
                 string chosen = ResolveLegacySkillActionName(isSecondSkill, out string matchedStateName);
+                _legacyActiveSkillStateName = !string.IsNullOrEmpty(matchedStateName) ? matchedStateName : chosen;
                 bool hasSpeedOverride = false;
                 if (!string.IsNullOrEmpty(matchedStateName) && _legacyAnim != null)
                 {
@@ -543,6 +599,47 @@ namespace PlanetDiscover.Presentation.Combat
             return "Skill";
         }
 
+        private static bool TryParseClipName(string name, out CustomMonsterClip clip)
+        {
+            if (KharDunCustomMonsterClipRules.TryParseClipName(name, out clip))
+                return true;
+
+            clip = CustomMonsterClip.Idle;
+            if (string.IsNullOrEmpty(name))
+                return false;
+            if (name.StartsWith("__preview__", StringComparison.OrdinalIgnoreCase))
+                return false;
+
+            int bar = name.LastIndexOf('|');
+            string clean = (bar >= 0 ? name.Substring(bar + 1) : name).Trim();
+            if (clean.EndsWith(".001", StringComparison.Ordinal))
+                clean = clean.Substring(0, clean.Length - 4).Trim();
+
+            if (string.Equals(clean, "Bote", StringComparison.OrdinalIgnoreCase)
+                || string.Equals(clean, "Martelo", StringComparison.OrdinalIgnoreCase)
+                || string.Equals(clean, "MarteloDown", StringComparison.OrdinalIgnoreCase))
+            {
+                clip = CustomMonsterClip.Attack;
+                return true;
+            }
+
+            if (string.Equals(clean, "Sopro", StringComparison.OrdinalIgnoreCase)
+                || string.Equals(clean, "Gotejo", StringComparison.OrdinalIgnoreCase))
+            {
+                clip = CustomMonsterClip.Skill;
+                return true;
+            }
+
+            if (string.Equals(clean, "Cerco", StringComparison.OrdinalIgnoreCase)
+                || string.Equals(clean, "Juizo", StringComparison.OrdinalIgnoreCase))
+            {
+                clip = CustomMonsterClip.Skill2;
+                return true;
+            }
+
+            return false;
+        }
+
         private static string FindLegacyClipStateName(Animation anim, string desired)
         {
             if (anim == null || string.IsNullOrEmpty(desired))
@@ -563,13 +660,15 @@ namespace PlanetDiscover.Presentation.Combat
                         return st.name;
                     continue;
                 }
-                if (KharDunCustomMonsterClipRules.TryParseClipName(st.name, out CustomMonsterClip parsed))
+                if (TryParseClipName(st.name, out CustomMonsterClip parsed))
                 {
                     if ((string.Equals(desired, "Skill2", StringComparison.OrdinalIgnoreCase) && parsed == CustomMonsterClip.Skill2)
                         || (string.Equals(desired, "Skill", StringComparison.OrdinalIgnoreCase) && parsed == CustomMonsterClip.Skill)
                         || (string.Equals(desired, "Attack", StringComparison.OrdinalIgnoreCase) && parsed == CustomMonsterClip.Attack)
                         || (string.Equals(desired, "Hit", StringComparison.OrdinalIgnoreCase) && parsed == CustomMonsterClip.Hit)
-                        || (string.Equals(desired, "Death", StringComparison.OrdinalIgnoreCase) && parsed == CustomMonsterClip.Death))
+                        || (string.Equals(desired, "Death", StringComparison.OrdinalIgnoreCase) && parsed == CustomMonsterClip.Death)
+                        || (string.Equals(desired, "Idle", StringComparison.OrdinalIgnoreCase) && parsed == CustomMonsterClip.Idle)
+                        || (string.Equals(desired, "Walk", StringComparison.OrdinalIgnoreCase) && parsed == CustomMonsterClip.Walk))
                         return st.name;
                 }
             }
@@ -592,6 +691,9 @@ namespace PlanetDiscover.Presentation.Combat
             _spawnT = 0f;
             _spawnDur = effectiveDur;
             _legacyHasActiveSpawnClip = false;
+            _legacyActiveAttackStateName = null;
+            _legacyActiveSkillStateName = null;
+            _legacyActiveSpawnStateName = null;
 
             if (_path == AnimPath.Legacy && _legacy != null)
             {
@@ -607,6 +709,7 @@ namespace PlanetDiscover.Presentation.Combat
                         _spawnDur = Mathf.Clamp(st.length / st.speed, 0.15f, 4.0f);
                     }
                     _legacyHasActiveSpawnClip = true;
+                    _legacyActiveSpawnStateName = spawnStateName;
                     _legacy.TriggerAction(spawnStateName, _spawnDur, preserveSpeed: hasSpeedOverride);
                     return;
                 }
@@ -667,11 +770,15 @@ namespace PlanetDiscover.Presentation.Combat
             _moveSpeed = 0f;
             _combatAlert = false;
             _attackT = -1f;
+            _attackSpeedScale = 1f;
             _skillT = -1f;
             _skill2T = -1f;
             _hitT = -1f;
             _spawnT = -1f;
             _legacyHasActiveSpawnClip = false;
+            _legacyActiveAttackStateName = null;
+            _legacyActiveSkillStateName = null;
+            _legacyActiveSpawnStateName = null;
             _deathT = 0f;
 
             if (_stance != null)
@@ -698,6 +805,8 @@ namespace PlanetDiscover.Presentation.Combat
             _moveSpeed = 0f;
             _combatAlert = false;
             _attackT = -1f;
+            _attackDur = _attackBaseDur;
+            _attackSpeedScale = 1f;
             _skillT = -1f;
             _skill2T = -1f;
             _skillDur = _skillBaseDur;
@@ -707,6 +816,10 @@ namespace PlanetDiscover.Presentation.Combat
             _spawnT = -1f;
             _spawnDur = DefaultSpawnDuration;
             _legacyHasActiveSpawnClip = false;
+            _legacyActiveAttackStateName = null;
+            _legacyActiveSkillStateName = null;
+            _legacyActiveSpawnStateName = null;
+            _legacyLastManualState = null;
             _idleLoopClock = _phase;
             _walkLoopClock = _phase * 0.65f;
 
@@ -763,7 +876,10 @@ namespace PlanetDiscover.Presentation.Combat
         {
             if (_stance != null)
                 _stance.UseUnscaledTime = _useUnscaledTime;
-            float dt = _useUnscaledTime ? Time.unscaledDeltaTime : Time.deltaTime;
+            float rawDt = _useUnscaledTime ? Time.unscaledDeltaTime : Time.deltaTime;
+            float rawScale = ExternalTimeScale;
+            float timeScale = (float.IsNaN(rawScale) || float.IsInfinity(rawScale)) ? 1f : Mathf.Clamp(rawScale, 0f, 4f);
+            float dt = rawDt * timeScale;
             if (dt <= 0f) return;
             _clock += dt;
 
@@ -779,6 +895,8 @@ namespace PlanetDiscover.Presentation.Combat
             }
             else if (_path == AnimPath.Legacy)
             {
+                if (_legacyAnim != null && Time.timeScale <= 0.001f)
+                    TickLegacyManualUnscaled(dt);
                 TickLegacySpawnOverlay();
             }
         }
@@ -998,6 +1116,167 @@ namespace PlanetDiscover.Presentation.Combat
                 applyHit: _hitT >= 0f && !_isDead,
                 applyDeath: _deathT >= 0f,
                 applySpawn: _spawnT >= 0f && !_isDead);
+        }
+
+        private void TickLegacyManualUnscaled(float dt)
+        {
+            if (_legacyAnim == null || dt <= 0f)
+                return;
+
+            string desiredStateName = ResolveLegacyDesiredState(out bool isLooping, out bool isDeath);
+            if (string.IsNullOrEmpty(desiredStateName))
+                return;
+
+            AnimationState targetState = _legacyAnim[desiredStateName];
+            if (targetState == null)
+                return;
+
+            bool stateChanged = !string.Equals(_legacyLastManualState, desiredStateName, StringComparison.Ordinal);
+            _legacyLastManualState = desiredStateName;
+
+            float len = targetState.length;
+            bool hasValidLen = !float.IsNaN(len) && !float.IsInfinity(len) && len > 0.0001f;
+
+            float otherActiveWeight = 0f;
+            foreach (AnimationState s in _legacyAnim)
+            {
+                if (s == null || s == targetState) continue;
+                if (!s.enabled || s.weight <= 0.0001f) continue;
+                otherActiveWeight += s.weight;
+            }
+
+            if (isDeath && !stateChanged && otherActiveWeight <= 0.001f && targetState.weight >= 0.999f
+                && (!hasValidLen || targetState.time >= len - 0.0001f))
+            {
+                return;
+            }
+
+            if (stateChanged && !isLooping)
+                targetState.time = 0f;
+
+            if (hasValidLen)
+            {
+                float spd = targetState.speed;
+                if (float.IsNaN(spd) || float.IsInfinity(spd))
+                    spd = 1f;
+                if (!isLooping && spd <= 0.01f)
+                    spd = 1f;
+                else if (isLooping && Mathf.Abs(spd) <= 0.01f)
+                    spd = 1f;
+
+                float nextTime = targetState.time + dt * spd;
+                targetState.time = isLooping
+                    ? Mathf.Repeat(nextTime, len)
+                    : Mathf.Clamp(nextTime, 0f, len);
+            }
+
+            float fadeDur = isDeath ? 0.14f : (isLooping ? 0.16f : 0.10f);
+            float fadeStep = dt / fadeDur;
+
+            targetState.enabled = true;
+            targetState.wrapMode = isLooping ? WrapMode.Loop : WrapMode.ClampForever;
+            targetState.weight = otherActiveWeight <= 0.001f
+                ? 1f
+                : Mathf.MoveTowards(targetState.weight, 1f, fadeStep);
+
+            foreach (AnimationState s in _legacyAnim)
+            {
+                if (s == null || s == targetState) continue;
+                if (!s.enabled && s.weight <= 0.0001f) continue;
+                float nextW = Mathf.MoveTowards(s.weight, 0f, fadeStep);
+                if (nextW <= 0.001f)
+                {
+                    s.weight = 0f;
+                    s.enabled = false;
+                }
+                else
+                {
+                    s.weight = nextW;
+                }
+            }
+
+            _legacyAnim.Sample();
+        }
+
+        private string ResolveLegacyDesiredState(out bool isLooping, out bool isDeath)
+        {
+            isDeath = false;
+            isLooping = false;
+
+            if (_deathT >= 0f)
+            {
+                isDeath = true;
+                return FindLegacyClipStateName(_legacyAnim, "Death")
+                    ?? FindLegacyClipStateName(_legacyAnim, "Hit")
+                    ?? FindLegacyClipStateName(_legacyAnim, "Attack")
+                    ?? ResolveLegacyIdleStateName();
+            }
+
+            if (_skill2T >= 0f)
+            {
+                if (!string.IsNullOrEmpty(_legacyActiveSkillStateName) && _legacyAnim[_legacyActiveSkillStateName] != null)
+                    return _legacyActiveSkillStateName;
+                ResolveLegacySkillActionName(true, out string s2);
+                return !string.IsNullOrEmpty(s2) ? s2 : ResolveLegacyIdleStateName();
+            }
+
+            if (_skillT >= 0f)
+            {
+                if (!string.IsNullOrEmpty(_legacyActiveSkillStateName) && _legacyAnim[_legacyActiveSkillStateName] != null)
+                    return _legacyActiveSkillStateName;
+                ResolveLegacySkillActionName(false, out string s1);
+                return !string.IsNullOrEmpty(s1) ? s1 : ResolveLegacyIdleStateName();
+            }
+
+            if (_attackT >= 0f)
+            {
+                if (!string.IsNullOrEmpty(_legacyActiveAttackStateName) && _legacyAnim[_legacyActiveAttackStateName] != null)
+                    return _legacyActiveAttackStateName;
+                return FindLegacyClipStateName(_legacyAnim, "Attack") ?? ResolveLegacyIdleStateName();
+            }
+
+            if (_hitT >= 0f)
+            {
+                return FindLegacyClipStateName(_legacyAnim, "Hit") ?? ResolveLegacyIdleStateName();
+            }
+
+            if (_legacyHasActiveSpawnClip && _spawnT >= 0f)
+            {
+                if (!string.IsNullOrEmpty(_legacyActiveSpawnStateName) && _legacyAnim[_legacyActiveSpawnStateName] != null)
+                    return _legacyActiveSpawnStateName;
+                return FindLegacyClipStateName(_legacyAnim, "Spawn") ?? ResolveLegacyIdleStateName();
+            }
+
+            isLooping = true;
+            if (_isMoving)
+                return FindLegacyClipStateName(_legacyAnim, "Walk") ?? ResolveLegacyIdleStateName();
+
+            return ResolveLegacyIdleStateName();
+        }
+
+        private string ResolveLegacyIdleStateName()
+        {
+            if (_legacyAnim == null)
+                return null;
+
+            if (_legacy != null && _legacy.HasAuthoredIdle
+                && _legacyAnim[MonsterAnimationController.AuthoredIdleClipName] != null)
+            {
+                return MonsterAnimationController.AuthoredIdleClipName;
+            }
+
+            string idle = FindLegacyClipStateName(_legacyAnim, "Idle");
+            if (!string.IsNullOrEmpty(idle))
+                return idle;
+
+            foreach (AnimationState st in _legacyAnim)
+            {
+                if (st == null || string.IsNullOrEmpty(st.name)) continue;
+                if (st.name.StartsWith("__preview__", StringComparison.OrdinalIgnoreCase)) continue;
+                return st.name;
+            }
+
+            return null;
         }
 
         private void TickLegacySpawnOverlay()

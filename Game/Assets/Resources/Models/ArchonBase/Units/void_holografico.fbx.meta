@@ -33,7 +33,7 @@ ModelImporter:
     clipAnimations:
     - serializedVersion: 16
       name: Spawn
-      takeName: void_holografico_Armature|Spawn
+      takeName: Spawn
       internalID: 6180148630608307958
       firstFrame: 0
       lastFrame: 45
@@ -62,7 +62,7 @@ ModelImporter:
       additiveReferencePoseFrame: 0
     - serializedVersion: 16
       name: Idle
-      takeName: void_holografico_Armature|Idle
+      takeName: Idle
       internalID: -2466668640433223050
       firstFrame: 0
       lastFrame: 90
@@ -91,7 +91,7 @@ ModelImporter:
       additiveReferencePoseFrame: 0
     - serializedVersion: 16
       name: Walk
-      takeName: void_holografico_Armature|Walk
+      takeName: Walk
       internalID: -3394319576895499579
       firstFrame: 0
       lastFrame: 36
@@ -120,7 +120,7 @@ ModelImporter:
       additiveReferencePoseFrame: 0
     - serializedVersion: 16
       name: Attack
-      takeName: void_holografico_Armature|Attack
+      takeName: Attack
       internalID: 1450930474634342946
       firstFrame: 0
       lastFrame: 30
@@ -149,7 +149,7 @@ ModelImporter:
       additiveReferencePoseFrame: 0
     - serializedVersion: 16
       name: Skill
-      takeName: void_holografico_Armature|Skill
+      takeName: Skill
       internalID: 44878157648668744
       firstFrame: 0
       lastFrame: 42
@@ -178,7 +178,7 @@ ModelImporter:
       additiveReferencePoseFrame: 0
     - serializedVersion: 16
       name: Skill2
-      takeName: void_holografico_Armature|Skill2
+      takeName: Skill2
       internalID: -2854603096843212063
       firstFrame: 0
       lastFrame: 48
@@ -207,7 +207,7 @@ ModelImporter:
       additiveReferencePoseFrame: 0
     - serializedVersion: 16
       name: Hit
-      takeName: void_holografico_Armature|Hit
+      takeName: Hit
       internalID: 822901849956079391
       firstFrame: 0
       lastFrame: 18
@@ -236,7 +236,7 @@ ModelImporter:
       additiveReferencePoseFrame: 0
     - serializedVersion: 16
       name: Death
-      takeName: void_holografico_Armature|Death
+      takeName: Death
       internalID: -2129163089532871452
       firstFrame: 0
       lastFrame: 45

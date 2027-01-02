@@ -33,7 +33,7 @@ ModelImporter:
     clipAnimations:
     - serializedVersion: 16
       name: Spawn
-      takeName: gen_archon_vorath_Armature|Spawn
+      takeName: Spawn
       internalID: -5239430049162745649
       firstFrame: 0
       lastFrame: 45
@@ -62,7 +62,7 @@ ModelImporter:
       additiveReferencePoseFrame: 0
     - serializedVersion: 16
       name: Idle
-      takeName: gen_archon_vorath_Armature|Idle
+      takeName: Idle
       internalID: -1623163711355954384
       firstFrame: 0
       lastFrame: 90
@@ -91,7 +91,7 @@ ModelImporter:
       additiveReferencePoseFrame: 0
     - serializedVersion: 16
       name: Walk
-      takeName: gen_archon_vorath_Armature|Walk
+      takeName: Walk
       internalID: 8880268562335720366
       firstFrame: 0
       lastFrame: 36
@@ -120,7 +120,7 @@ ModelImporter:
       additiveReferencePoseFrame: 0
     - serializedVersion: 16
       name: Attack
-      takeName: gen_archon_vorath_Armature|Attack
+      takeName: Attack
       internalID: -3144859233550563262
       firstFrame: 0
       lastFrame: 30
@@ -149,7 +149,7 @@ ModelImporter:
       additiveReferencePoseFrame: 0
     - serializedVersion: 16
       name: Skill
-      takeName: gen_archon_vorath_Armature|Skill
+      takeName: Skill
       internalID: -8406516534112366436
       firstFrame: 0
       lastFrame: 42
@@ -178,7 +178,7 @@ ModelImporter:
       additiveReferencePoseFrame: 0
     - serializedVersion: 16
       name: Skill2
-      takeName: gen_archon_vorath_Armature|Skill2
+      takeName: Skill2
       internalID: 8457405586442561748
       firstFrame: 0
       lastFrame: 48
@@ -207,7 +207,7 @@ ModelImporter:
       additiveReferencePoseFrame: 0
     - serializedVersion: 16
       name: Hit
-      takeName: gen_archon_vorath_Armature|Hit
+      takeName: Hit
       internalID: -5290701607267104830
       firstFrame: 0
       lastFrame: 18
@@ -236,7 +236,7 @@ ModelImporter:
       additiveReferencePoseFrame: 0
     - serializedVersion: 16
       name: Death
-      takeName: gen_archon_vorath_Armature|Death
+      takeName: Death
       internalID: 3860357677029493922
       firstFrame: 0
       lastFrame: 45

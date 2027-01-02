@@ -33,7 +33,7 @@ ModelImporter:
     clipAnimations:
     - serializedVersion: 16
       name: Spawn
-      takeName: archon_air_siphon_frigate_Armature|Spawn
+      takeName: Spawn
       internalID: 6195251045349694682
       firstFrame: 0
       lastFrame: 45
@@ -62,7 +62,7 @@ ModelImporter:
       additiveReferencePoseFrame: 0
     - serializedVersion: 16
       name: Idle
-      takeName: archon_air_siphon_frigate_Armature|Idle
+      takeName: Idle
       internalID: -2914533389254782107
       firstFrame: 0
       lastFrame: 90
@@ -91,7 +91,7 @@ ModelImporter:
       additiveReferencePoseFrame: 0
     - serializedVersion: 16
       name: Walk
-      takeName: archon_air_siphon_frigate_Armature|Walk
+      takeName: Walk
       internalID: -3297393217531675452
       firstFrame: 0
       lastFrame: 36
@@ -120,7 +120,7 @@ ModelImporter:
       additiveReferencePoseFrame: 0
     - serializedVersion: 16
       name: Attack
-      takeName: archon_air_siphon_frigate_Armature|Attack
+      takeName: Attack
       internalID: -784805017901322393
       firstFrame: 0
       lastFrame: 30
@@ -149,7 +149,7 @@ ModelImporter:
       additiveReferencePoseFrame: 0
     - serializedVersion: 16
       name: Skill
-      takeName: archon_air_siphon_frigate_Armature|Skill
+      takeName: Skill
       internalID: 1174396663615937802
       firstFrame: 0
       lastFrame: 42
@@ -178,7 +178,7 @@ ModelImporter:
       additiveReferencePoseFrame: 0
     - serializedVersion: 16
       name: Skill2
-      takeName: archon_air_siphon_frigate_Armature|Skill2
+      takeName: Skill2
       internalID: -3727258579990552157
       firstFrame: 0
       lastFrame: 48
@@ -207,7 +207,7 @@ ModelImporter:
       additiveReferencePoseFrame: 0
     - serializedVersion: 16
       name: Hit
-      takeName: archon_air_siphon_frigate_Armature|Hit
+      takeName: Hit
       internalID: -8381664344805005835
       firstFrame: 0
       lastFrame: 18
@@ -236,7 +236,7 @@ ModelImporter:
       additiveReferencePoseFrame: 0
     - serializedVersion: 16
       name: Death
-      takeName: archon_air_siphon_frigate_Armature|Death
+      takeName: Death
       internalID: -695335029351107877
       firstFrame: 0
       lastFrame: 45

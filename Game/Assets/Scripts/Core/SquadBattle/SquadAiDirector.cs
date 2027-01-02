@@ -1445,6 +1445,60 @@ namespace PlanetDiscover.Core.SquadBattle
             return false;
         }
 
+        private bool HasQueuedCombatUnit()
+        {
+            for (int i = 0; i < _sim.Entities.Count; i++)
+            {
+                var e = _sim.Entities[i];
+                if (!e.Alive || !e.IsBuilding || e.Faction != Faction) continue;
+                for (int q = 0; q < e.Production.Count; q++)
+                {
+                    if (e.Production[q].IsUpgrade) continue;
+                    var u = SquadCatalog.Unit(e.Production[q].Id);
+                    if (u != null && u.Role != SquadUnitRole.Worker) return true;
+                }
+            }
+            return false;
+        }
+
+        /// <summary>
+        /// Verifica se ainda existe alguma unidade de combate treinável com os estoques atuais
+        /// ou com veios acessíveis perto das bases. Evita deadlock tardio quando Metal/Orgânico
+        /// acabam e a IA fica parada abaixo de _attackThreshold.
+        /// </summary>
+        private bool CanEverTrainCombatUnit(SquadEntity main)
+        {
+            var p = Me;
+            if (p == null) return false;
+            var bases = Mine(e => e.IsCompleteBuilding && e.Building != null && (e.Building.IsMain || e.Building.IsDropoff));
+            var fallbackOrigin = main != null ? main.Pos : Vec2.Zero;
+            bool hasMineralNode = HasResourceNearAnyBase(bases, fallbackOrigin, PlanetResourceType.Minerals, 80f);
+            bool hasMetalNode = HasResourceNearAnyBase(bases, fallbackOrigin, PlanetResourceType.Metals, 80f);
+            bool hasOrganicNode = HasResourceNearAnyBase(bases, fallbackOrigin, PlanetResourceType.OrganicMatter, 80f);
+            bool checkedAny = false;
+            for (int i = 0; i < _sim.Entities.Count; i++)
+            {
+                var b = _sim.Entities[i];
+                if (b.Faction != Faction || !b.Alive || !b.IsCompleteBuilding || b.Building == null) continue;
+                if (b.Building.Trains == null || b.Building.Trains.Length == 0) continue;
+                if (b.Building.IsMain || b.Building.StructureBranch == SquadStructureBranch.MineRefinery) continue;
+                for (int t = 0; t < b.Building.Trains.Length; t++)
+                {
+                    var u = SquadCatalog.Unit(b.Building.Trains[t]);
+                    if (u == null || u.Role == SquadUnitRole.Worker) continue;
+                    if (!string.IsNullOrEmpty(u.RequiresBuilding) && !_sim.HasCompleted(Faction, u.RequiresBuilding)) continue;
+                    if (p.GetStructureLevel(b.Building.StructureBranch) < u.RequiredStructureLevel) continue;
+                    checkedAny = true;
+                    bool okMin = p.Minerals >= u.CostMinerals || hasMineralNode;
+                    bool okMet = p.Metals >= u.CostMetals || hasMetalNode;
+                    bool okOrg = p.Organic >= u.CostOrganic || hasOrganicNode;
+                    bool okSup = p.SupplyUsed + u.Supply <= p.SupplyCap || p.SupplyCap < SquadCatalog.MaxSupply;
+                    if (okMin && okMet && okOrg && okSup) return true;
+                }
+            }
+            return !checkedAny;
+        }
+
         private void TrainArmy()
         {
             foreach (var b in Mine(e => e.IsCompleteBuilding && e.Building != null && e.Building.Trains.Length > 0 && !e.Building.IsMain
@@ -1900,12 +1954,16 @@ namespace PlanetDiscover.Core.SquadBattle
                 : Difficulty == SquadAiDifficulty.Hard ? 95f
                 : 140f;
             float effectiveFirstWave = _sim.IsPlanetaryConquestMode ? Math.Min(FirstWaveSeconds, conquestFirstWave) : FirstWaveSeconds;
-            if (!_attacking && supply >= _attackThreshold && enemyBase != null && _sim.Time >= effectiveFirstWave)
+            bool thresholdMet = supply >= _attackThreshold;
+            bool resourceStarvedPush = !thresholdMet && supply >= 6 && enemyBase != null && _sim.Time >= effectiveFirstWave
+                && !HasQueuedCombatUnit() && !CanEverTrainCombatUnit(main);
+            if (!_attacking && (thresholdMet || resourceStarvedPush) && enemyBase != null && _sim.Time >= effectiveFirstWave)
             {
                 _attacking = true;
                 WavesLaunched++;
-                _attackThreshold = Math.Min(46, _attackThreshold + (Difficulty == SquadAiDifficulty.Hard ? 8 : 6));
-                Log("lança onda " + WavesLaunched + " (" + supply + " sup)");
+                if (thresholdMet)
+                    _attackThreshold = Math.Min(46, _attackThreshold + (Difficulty == SquadAiDifficulty.Hard ? 8 : 6));
+                Log((resourceStarvedPush ? "lança onda final (sem recursos) " : "lança onda ") + WavesLaunched + " (" + supply + " sup)");
             }
             if (_attacking)
             {

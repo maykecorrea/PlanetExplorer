@@ -33,7 +33,7 @@ ModelImporter:
     clipAnimations:
     - serializedVersion: 16
       name: Spawn
-      takeName: archon_cosmic_harpoon_corvette_Armature|Spawn
+      takeName: Spawn
       internalID: 3797096048475832565
       firstFrame: 0
       lastFrame: 45
@@ -62,7 +62,7 @@ ModelImporter:
       additiveReferencePoseFrame: 0
     - serializedVersion: 16
       name: Idle
-      takeName: archon_cosmic_harpoon_corvette_Armature|Idle
+      takeName: Idle
       internalID: -1477924654878431130
       firstFrame: 0
       lastFrame: 90
@@ -91,7 +91,7 @@ ModelImporter:
       additiveReferencePoseFrame: 0
     - serializedVersion: 16
       name: Walk
-      takeName: archon_cosmic_harpoon_corvette_Armature|Walk
+      takeName: Walk
       internalID: 1198533521488371069
       firstFrame: 0
       lastFrame: 36
@@ -120,7 +120,7 @@ ModelImporter:
       additiveReferencePoseFrame: 0
     - serializedVersion: 16
       name: Attack
-      takeName: archon_cosmic_harpoon_corvette_Armature|Attack
+      takeName: Attack
       internalID: 1574881256309336609
       firstFrame: 0
       lastFrame: 30
@@ -149,7 +149,7 @@ ModelImporter:
       additiveReferencePoseFrame: 0
     - serializedVersion: 16
       name: Skill
-      takeName: archon_cosmic_harpoon_corvette_Armature|Skill
+      takeName: Skill
       internalID: 8509162060588374688
       firstFrame: 0
       lastFrame: 42
@@ -178,7 +178,7 @@ ModelImporter:
       additiveReferencePoseFrame: 0
     - serializedVersion: 16
       name: Skill2
-      takeName: archon_cosmic_harpoon_corvette_Armature|Skill2
+      takeName: Skill2
       internalID: -8819082399179036685
       firstFrame: 0
       lastFrame: 48
@@ -207,7 +207,7 @@ ModelImporter:
       additiveReferencePoseFrame: 0
     - serializedVersion: 16
       name: Hit
-      takeName: archon_cosmic_harpoon_corvette_Armature|Hit
+      takeName: Hit
       internalID: 9001595921007829728
       firstFrame: 0
       lastFrame: 18
@@ -236,7 +236,7 @@ ModelImporter:
       additiveReferencePoseFrame: 0
     - serializedVersion: 16
       name: Death
-      takeName: archon_cosmic_harpoon_corvette_Armature|Death
+      takeName: Death
       internalID: 3027115816781478259
       firstFrame: 0
       lastFrame: 45

@@ -33,7 +33,7 @@ ModelImporter:
     clipAnimations:
     - serializedVersion: 16
       name: Spawn
-      takeName: archon_aa_orbital_flak_Armature|Spawn
+      takeName: Spawn
       internalID: 3647230634833984622
       firstFrame: 0
       lastFrame: 45
@@ -62,7 +62,7 @@ ModelImporter:
       additiveReferencePoseFrame: 0
     - serializedVersion: 16
       name: Idle
-      takeName: archon_aa_orbital_flak_Armature|Idle
+      takeName: Idle
       internalID: -459951474373634465
       firstFrame: 0
       lastFrame: 90
@@ -91,7 +91,7 @@ ModelImporter:
       additiveReferencePoseFrame: 0
     - serializedVersion: 16
       name: Walk
-      takeName: archon_aa_orbital_flak_Armature|Walk
+      takeName: Walk
       internalID: -6037172426309989954
       firstFrame: 0
       lastFrame: 36
@@ -120,7 +120,7 @@ ModelImporter:
       additiveReferencePoseFrame: 0
     - serializedVersion: 16
       name: Attack
-      takeName: archon_aa_orbital_flak_Armature|Attack
+      takeName: Attack
       internalID: -508320777950623289
       firstFrame: 0
       lastFrame: 30
@@ -149,7 +149,7 @@ ModelImporter:
       additiveReferencePoseFrame: 0
     - serializedVersion: 16
       name: Skill
-      takeName: archon_aa_orbital_flak_Armature|Skill
+      takeName: Skill
       internalID: -1745841772973166292
       firstFrame: 0
       lastFrame: 42
@@ -178,7 +178,7 @@ ModelImporter:
       additiveReferencePoseFrame: 0
     - serializedVersion: 16
       name: Skill2
-      takeName: archon_aa_orbital_flak_Armature|Skill2
+      takeName: Skill2
       internalID: -3672779635609750402
       firstFrame: 0
       lastFrame: 48
@@ -207,7 +207,7 @@ ModelImporter:
       additiveReferencePoseFrame: 0
     - serializedVersion: 16
       name: Hit
-      takeName: archon_aa_orbital_flak_Armature|Hit
+      takeName: Hit
       internalID: 6744376697140639522
       firstFrame: 0
       lastFrame: 18
@@ -236,7 +236,7 @@ ModelImporter:
       additiveReferencePoseFrame: 0
     - serializedVersion: 16
       name: Death
-      takeName: archon_aa_orbital_flak_Armature|Death
+      takeName: Death
       internalID: 2627481217641003397
       firstFrame: 0
       lastFrame: 45

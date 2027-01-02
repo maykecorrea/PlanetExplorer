@@ -33,7 +33,7 @@ ModelImporter:
     clipAnimations:
     - serializedVersion: 16
       name: Spawn
-      takeName: cq10_serpe_tempestade_ionica_Armature|Spawn
+      takeName: Spawn
       internalID: -8384704078731865222
       firstFrame: 0
       lastFrame: 45
@@ -62,7 +62,7 @@ ModelImporter:
       additiveReferencePoseFrame: 0
     - serializedVersion: 16
       name: Idle
-      takeName: cq10_serpe_tempestade_ionica_Armature|Idle
+      takeName: Idle
       internalID: -4307182944034134801
       firstFrame: 0
       lastFrame: 90
@@ -91,7 +91,7 @@ ModelImporter:
       additiveReferencePoseFrame: 0
     - serializedVersion: 16
       name: Walk
-      takeName: cq10_serpe_tempestade_ionica_Armature|Walk
+      takeName: Walk
       internalID: -7204198405753842412
       firstFrame: 0
       lastFrame: 36
@@ -120,7 +120,7 @@ ModelImporter:
       additiveReferencePoseFrame: 0
     - serializedVersion: 16
       name: Attack
-      takeName: cq10_serpe_tempestade_ionica_Armature|Attack
+      takeName: Attack
       internalID: 6563391485989088785
       firstFrame: 0
       lastFrame: 30
@@ -149,7 +149,7 @@ ModelImporter:
       additiveReferencePoseFrame: 0
     - serializedVersion: 16
       name: Skill
-      takeName: cq10_serpe_tempestade_ionica_Armature|Skill
+      takeName: Skill
       internalID: -5575330359313673165
       firstFrame: 0
       lastFrame: 42
@@ -178,7 +178,7 @@ ModelImporter:
       additiveReferencePoseFrame: 0
     - serializedVersion: 16
       name: Skill2
-      takeName: cq10_serpe_tempestade_ionica_Armature|Skill2
+      takeName: Skill2
       internalID: 5145358799672625446
       firstFrame: 0
       lastFrame: 48
@@ -207,7 +207,7 @@ ModelImporter:
       additiveReferencePoseFrame: 0
     - serializedVersion: 16
       name: Hit
-      takeName: cq10_serpe_tempestade_ionica_Armature|Hit
+      takeName: Hit
       internalID: -6325355612408181126
       firstFrame: 0
       lastFrame: 18
@@ -236,7 +236,7 @@ ModelImporter:
       additiveReferencePoseFrame: 0
     - serializedVersion: 16
       name: Death
-      takeName: cq10_serpe_tempestade_ionica_Armature|Death
+      takeName: Death
       internalID: 3909466757416167013
       firstFrame: 0
       lastFrame: 45

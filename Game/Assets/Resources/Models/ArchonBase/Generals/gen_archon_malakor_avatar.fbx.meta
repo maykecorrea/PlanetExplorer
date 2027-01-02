@@ -33,7 +33,7 @@ ModelImporter:
     clipAnimations:
     - serializedVersion: 16
       name: Spawn
-      takeName: gen_archon_malakor_avatar_Armature|Spawn
+      takeName: Spawn
       internalID: 1675965526537929472
       firstFrame: 0
       lastFrame: 45
@@ -62,7 +62,7 @@ ModelImporter:
       additiveReferencePoseFrame: 0
     - serializedVersion: 16
       name: Idle
-      takeName: gen_archon_malakor_avatar_Armature|Idle
+      takeName: Idle
       internalID: -1930215166378293863
       firstFrame: 0
       lastFrame: 90
@@ -91,7 +91,7 @@ ModelImporter:
       additiveReferencePoseFrame: 0
     - serializedVersion: 16
       name: Walk
-      takeName: gen_archon_malakor_avatar_Armature|Walk
+      takeName: Walk
       internalID: 3089567764886185490
       firstFrame: 0
       lastFrame: 36
@@ -120,7 +120,7 @@ ModelImporter:
       additiveReferencePoseFrame: 0
     - serializedVersion: 16
       name: Attack
-      takeName: gen_archon_malakor_avatar_Armature|Attack
+      takeName: Attack
       internalID: 1620657027992542898
       firstFrame: 0
       lastFrame: 30
@@ -149,7 +149,7 @@ ModelImporter:
       additiveReferencePoseFrame: 0
     - serializedVersion: 16
       name: Skill
-      takeName: gen_archon_malakor_avatar_Armature|Skill
+      takeName: Skill
       internalID: -856295396837942914
       firstFrame: 0
       lastFrame: 42
@@ -178,7 +178,7 @@ ModelImporter:
       additiveReferencePoseFrame: 0
     - serializedVersion: 16
       name: Skill2
-      takeName: gen_archon_malakor_avatar_Armature|Skill2
+      takeName: Skill2
       internalID: -9035100837384030873
       firstFrame: 0
       lastFrame: 48
@@ -207,7 +207,7 @@ ModelImporter:
       additiveReferencePoseFrame: 0
     - serializedVersion: 16
       name: Hit
-      takeName: gen_archon_malakor_avatar_Armature|Hit
+      takeName: Hit
       internalID: 3763144873414245962
       firstFrame: 0
       lastFrame: 18
@@ -236,7 +236,7 @@ ModelImporter:
       additiveReferencePoseFrame: 0
     - serializedVersion: 16
       name: Death
-      takeName: gen_archon_malakor_avatar_Armature|Death
+      takeName: Death
       internalID: -2055798500994766505
       firstFrame: 0
       lastFrame: 45

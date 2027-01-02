@@ -33,7 +33,7 @@ ModelImporter:
     clipAnimations:
     - serializedVersion: 16
       name: Spawn
-      takeName: cq12_centauro_aranha_obsidiana_Armature|Spawn
+      takeName: Spawn
       internalID: 3586050112826888589
       firstFrame: 0
       lastFrame: 45
@@ -62,7 +62,7 @@ ModelImporter:
       additiveReferencePoseFrame: 0
     - serializedVersion: 16
       name: Idle
-      takeName: cq12_centauro_aranha_obsidiana_Armature|Idle
+      takeName: Idle
       internalID: 5940320947961451434
       firstFrame: 0
       lastFrame: 90
@@ -91,7 +91,7 @@ ModelImporter:
       additiveReferencePoseFrame: 0
     - serializedVersion: 16
       name: Walk
-      takeName: cq12_centauro_aranha_obsidiana_Armature|Walk
+      takeName: Walk
       internalID: 4258453168270482058
       firstFrame: 0
       lastFrame: 36
@@ -120,7 +120,7 @@ ModelImporter:
       additiveReferencePoseFrame: 0
     - serializedVersion: 16
       name: Attack
-      takeName: cq12_centauro_aranha_obsidiana_Armature|Attack
+      takeName: Attack
       internalID: 9034074625715611160
       firstFrame: 0
       lastFrame: 30
@@ -149,7 +149,7 @@ ModelImporter:
       additiveReferencePoseFrame: 0
     - serializedVersion: 16
       name: Skill
-      takeName: cq12_centauro_aranha_obsidiana_Armature|Skill
+      takeName: Skill
       internalID: -1977140301809211919
       firstFrame: 0
       lastFrame: 42
@@ -178,7 +178,7 @@ ModelImporter:
       additiveReferencePoseFrame: 0
     - serializedVersion: 16
       name: Skill2
-      takeName: cq12_centauro_aranha_obsidiana_Armature|Skill2
+      takeName: Skill2
       internalID: -4938355796989591872
       firstFrame: 0
       lastFrame: 48
@@ -207,7 +207,7 @@ ModelImporter:
       additiveReferencePoseFrame: 0
     - serializedVersion: 16
       name: Hit
-      takeName: cq12_centauro_aranha_obsidiana_Armature|Hit
+      takeName: Hit
       internalID: -6377157344635674725
       firstFrame: 0
       lastFrame: 18
@@ -236,7 +236,7 @@ ModelImporter:
       additiveReferencePoseFrame: 0
     - serializedVersion: 16
       name: Death
-      takeName: cq12_centauro_aranha_obsidiana_Armature|Death
+      takeName: Death
       internalID: 4287562131049660746
       firstFrame: 0
       lastFrame: 45

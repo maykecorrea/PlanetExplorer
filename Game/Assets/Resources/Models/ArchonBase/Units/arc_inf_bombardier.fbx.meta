@@ -33,7 +33,7 @@ ModelImporter:
     clipAnimations:
     - serializedVersion: 16
       name: Spawn
-      takeName: arc_inf_bombardier_Armature|Spawn
+      takeName: Spawn
       internalID: -2998620475459415849
       firstFrame: 0
       lastFrame: 45
@@ -62,7 +62,7 @@ ModelImporter:
       additiveReferencePoseFrame: 0
     - serializedVersion: 16
       name: Idle
-      takeName: arc_inf_bombardier_Armature|Idle
+      takeName: Idle
       internalID: 6045010412923686368
       firstFrame: 0
       lastFrame: 90
@@ -91,7 +91,7 @@ ModelImporter:
       additiveReferencePoseFrame: 0
     - serializedVersion: 16
       name: Walk
-      takeName: arc_inf_bombardier_Armature|Walk
+      takeName: Walk
       internalID: -5633142932735406142
       firstFrame: 0
       lastFrame: 36
@@ -120,7 +120,7 @@ ModelImporter:
       additiveReferencePoseFrame: 0
     - serializedVersion: 16
       name: Attack
-      takeName: arc_inf_bombardier_Armature|Attack
+      takeName: Attack
       internalID: -3392311877946034764
       firstFrame: 0
       lastFrame: 30
@@ -149,7 +149,7 @@ ModelImporter:
       additiveReferencePoseFrame: 0
     - serializedVersion: 16
       name: Skill
-      takeName: arc_inf_bombardier_Armature|Skill
+      takeName: Skill
       internalID: -7507054070580901212
       firstFrame: 0
       lastFrame: 42
@@ -178,7 +178,7 @@ ModelImporter:
       additiveReferencePoseFrame: 0
     - serializedVersion: 16
       name: Skill2
-      takeName: arc_inf_bombardier_Armature|Skill2
+      takeName: Skill2
       internalID: 5263639276908562123
       firstFrame: 0
       lastFrame: 48
@@ -207,7 +207,7 @@ ModelImporter:
       additiveReferencePoseFrame: 0
     - serializedVersion: 16
       name: Hit
-      takeName: arc_inf_bombardier_Armature|Hit
+      takeName: Hit
       internalID: 6172476955019842645
       firstFrame: 0
       lastFrame: 18
@@ -236,7 +236,7 @@ ModelImporter:
       additiveReferencePoseFrame: 0
     - serializedVersion: 16
       name: Death
-      takeName: arc_inf_bombardier_Armature|Death
+      takeName: Death
       internalID: -9156584080207414716
       firstFrame: 0
       lastFrame: 45

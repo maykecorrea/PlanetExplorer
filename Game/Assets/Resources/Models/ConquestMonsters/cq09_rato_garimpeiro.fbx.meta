@@ -33,7 +33,7 @@ ModelImporter:
     clipAnimations:
     - serializedVersion: 16
       name: Spawn
-      takeName: cq09_rato_garimpeiro_Armature|Spawn
+      takeName: Spawn
       internalID: 4483623345107940633
       firstFrame: 0
       lastFrame: 45
@@ -62,7 +62,7 @@ ModelImporter:
       additiveReferencePoseFrame: 0
     - serializedVersion: 16
       name: Idle
-      takeName: cq09_rato_garimpeiro_Armature|Idle
+      takeName: Idle
       internalID: 6045297160422792560
       firstFrame: 0
       lastFrame: 90
@@ -91,7 +91,7 @@ ModelImporter:
       additiveReferencePoseFrame: 0
     - serializedVersion: 16
       name: Walk
-      takeName: cq09_rato_garimpeiro_Armature|Walk
+      takeName: Walk
       internalID: -3291984072002652841
       firstFrame: 0
       lastFrame: 36
@@ -120,7 +120,7 @@ ModelImporter:
       additiveReferencePoseFrame: 0
     - serializedVersion: 16
       name: Attack
-      takeName: cq09_rato_garimpeiro_Armature|Attack
+      takeName: Attack
       internalID: -6725661168910349565
       firstFrame: 0
       lastFrame: 30
@@ -149,7 +149,7 @@ ModelImporter:
       additiveReferencePoseFrame: 0
     - serializedVersion: 16
       name: Skill
-      takeName: cq09_rato_garimpeiro_Armature|Skill
+      takeName: Skill
       internalID: 7064157933329920089
       firstFrame: 0
       lastFrame: 42
@@ -178,7 +178,7 @@ ModelImporter:
       additiveReferencePoseFrame: 0
     - serializedVersion: 16
       name: Skill2
-      takeName: cq09_rato_garimpeiro_Armature|Skill2
+      takeName: Skill2
       internalID: 8449717197578890089
       firstFrame: 0
       lastFrame: 48
@@ -207,7 +207,7 @@ ModelImporter:
       additiveReferencePoseFrame: 0
     - serializedVersion: 16
       name: Hit
-      takeName: cq09_rato_garimpeiro_Armature|Hit
+      takeName: Hit
       internalID: -6526840498346407831
       firstFrame: 0
       lastFrame: 18
@@ -236,7 +236,7 @@ ModelImporter:
       additiveReferencePoseFrame: 0
     - serializedVersion: 16
       name: Death
-      takeName: cq09_rato_garimpeiro_Armature|Death
+      takeName: Death
       internalID: 875545360149387964
       firstFrame: 0
       lastFrame: 45

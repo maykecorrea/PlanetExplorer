@@ -33,7 +33,7 @@ ModelImporter:
     clipAnimations:
     - serializedVersion: 16
       name: Spawn
-      takeName: cq14_manticora_alada_elemental_Armature|Spawn
+      takeName: Spawn
       internalID: 8551475277733287007
       firstFrame: 0
       lastFrame: 45
@@ -62,7 +62,7 @@ ModelImporter:
       additiveReferencePoseFrame: 0
     - serializedVersion: 16
       name: Idle
-      takeName: cq14_manticora_alada_elemental_Armature|Idle
+      takeName: Idle
       internalID: 8352013061385481684
       firstFrame: 0
       lastFrame: 90
@@ -91,7 +91,7 @@ ModelImporter:
       additiveReferencePoseFrame: 0
     - serializedVersion: 16
       name: Walk
-      takeName: cq14_manticora_alada_elemental_Armature|Walk
+      takeName: Walk
       internalID: -3971845311146586642
       firstFrame: 0
       lastFrame: 36
@@ -120,7 +120,7 @@ ModelImporter:
       additiveReferencePoseFrame: 0
     - serializedVersion: 16
       name: Attack
-      takeName: cq14_manticora_alada_elemental_Armature|Attack
+      takeName: Attack
       internalID: 224694181560401558
       firstFrame: 0
       lastFrame: 30
@@ -149,7 +149,7 @@ ModelImporter:
       additiveReferencePoseFrame: 0
     - serializedVersion: 16
       name: Skill
-      takeName: cq14_manticora_alada_elemental_Armature|Skill
+      takeName: Skill
       internalID: -6434059067261970830
       firstFrame: 0
       lastFrame: 42
@@ -178,7 +178,7 @@ ModelImporter:
       additiveReferencePoseFrame: 0
     - serializedVersion: 16
       name: Skill2
-      takeName: cq14_manticora_alada_elemental_Armature|Skill2
+      takeName: Skill2
       internalID: 8685764188979230544
       firstFrame: 0
       lastFrame: 48
@@ -207,7 +207,7 @@ ModelImporter:
       additiveReferencePoseFrame: 0
     - serializedVersion: 16
       name: Hit
-      takeName: cq14_manticora_alada_elemental_Armature|Hit
+      takeName: Hit
       internalID: -329200783676423911
       firstFrame: 0
       lastFrame: 18
@@ -236,7 +236,7 @@ ModelImporter:
       additiveReferencePoseFrame: 0
     - serializedVersion: 16
       name: Death
-      takeName: cq14_manticora_alada_elemental_Armature|Death
+      takeName: Death
       internalID: -6832326099811005235
       firstFrame: 0
       lastFrame: 45
