@@ -1,0 +1,6 @@
+path=GUIA_DA_BIBLIOTECA.md
+agent=mira
+task=fix-khardun-cenario-a-invisible-wall
+branch=agent/mira/fix-khardun-cenario-a-invisible-wall
+since=2027-01-02T03:51:25Z
+expires=1798890685
