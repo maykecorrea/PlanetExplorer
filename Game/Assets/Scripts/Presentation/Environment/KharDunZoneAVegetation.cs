@@ -114,6 +114,29 @@ namespace PlanetDiscover.Presentation
             }
         }
 
+        private const float CliffLipMarginMeters = -0.35f;
+        private const float MaxGroundedHeightAboveGrid = 0.65f;
+
+        private bool ShouldFilterCenarioACliffs()
+        {
+            return Data != null && (
+                string.Equals(Data.name, "ZoneA_Vegetation", StringComparison.OrdinalIgnoreCase)
+                || (gameObject.scene.IsValid() && string.Equals(gameObject.scene.name, "Scene_KharDun_CenarioA", StringComparison.OrdinalIgnoreCase)));
+        }
+
+        private static bool IsBlockedByCliffXZ(float x, float z, KharDunZoneAHeightField hf)
+        {
+            if (hf == null) return false;
+            if (!hf.IsWalkableAt(x, z)) return true;
+            if (hf.SignedDistAt(x, z) >= CliffLipMarginMeters) return true;
+            return KharDunZoneAHeightField.InHillRect(x, z);
+        }
+
+        private static bool IsElevatedAboveTerrain(float x, float z, float groundedY, KharDunZoneAHeightField hf)
+        {
+            return hf != null && groundedY > hf.GridYAt(x, z) + MaxGroundedHeightAboveGrid;
+        }
+
         // ------------------------------------------------------------------ construção dos pedaços
         private void EnsureBuilt()
         {
@@ -131,11 +154,13 @@ namespace PlanetDiscover.Presentation
                 keepOut.Add(new Vector4(p.x, p.z, CheckpointMonolithVisual.VegetationKeepOutRadius * CheckpointMonolithVisual.VegetationKeepOutRadius, 0f));
             }
             bool frontierActive = IsFrontierActive();
+            KharDunZoneAHeightField hf = ShouldFilterCenarioACliffs() ? KharDunZoneAHeightField.GetOrCreateShared() : null;
             for (int t = 0; t < Types.Length && t < perType.Count; t++)
             {
                 var map = new Dictionary<long, List<Instance>>();
                 foreach (var i in perType[t])
                 {
+                    if (IsBlockedByCliffXZ(i.Pos.x, i.Pos.z, hf)) continue;
                     bool blocked = false;
                     for (int k = 0; k < keepOut.Count && !blocked; k++)
                     {
@@ -154,27 +179,31 @@ namespace PlanetDiscover.Presentation
                     // embaralha determinístico: o "prefixo" de qualquer tamanho cobre o pedaço inteiro por igual
                     var rng = new System.Random(l.Count * 7919 + (int)(kv.Key & 0xffff));
                     for (int i = l.Count - 1; i > 0; i--) { int j = rng.Next(i + 1); var tmp = l[i]; l[i] = l[j]; l[j] = tmp; }
-                    var c = new Chunk { M = new Matrix4x4[l.Count] };
+                    var mats = new Matrix4x4[l.Count];
+                    int validCount = 0;
                     Vector3 mn = Vector3.positiveInfinity, mx = Vector3.negativeInfinity;
                     for (int i = 0; i < l.Count; i++)
                     {
                         var ins = l[i];
                         // Pos.y já vem assado a partir do KharDunZoneAHeightField no .bytes; evita reconstruir o heightfield
                         // por chunk ou disparar dezenas de milhares de Physics.Raycast síncronos no 1º frame de renderização.
-                        ins.Pos.y = ResolveGroundedY(ins.Pos.x, ins.Pos.z, ins.Pos.y, frontierActive);
+                        float groundedY = ResolveGroundedY(ins.Pos.x, ins.Pos.z, ins.Pos.y, frontierActive);
+                        if (IsElevatedAboveTerrain(ins.Pos.x, ins.Pos.z, groundedY, hf)) continue;
+                        ins.Pos.y = groundedY;
                         float tx = Mathf.Clamp(ins.TiltX, -10f, 10f);
                         float tz = Mathf.Clamp(ins.TiltZ, -10f, 10f);
-                        c.M[i] = Matrix4x4.TRS(ins.Pos, Quaternion.Euler(tx, ins.Yaw, tz), Vector3.one * ins.Scale);
+                        mats[validCount++] = Matrix4x4.TRS(ins.Pos, Quaternion.Euler(tx, ins.Yaw, tz), Vector3.one * ins.Scale);
                         mn = Vector3.Min(mn, ins.Pos); mx = Vector3.Max(mx, ins.Pos);
                     }
+                    if (validCount == 0) continue;
+                    if (validCount < mats.Length) Array.Resize(ref mats, validCount);
                     var b = new Bounds(); b.SetMinMax(mn - Vector3.one * 2.5f, mx + Vector3.one * 2.5f);
-                    c.Bounds = b;
-                    chunks.Add(c);
+                    chunks.Add(new Chunk { M = mats, Bounds = b });
                 }
                 _chunks[t] = chunks;
             }
             PrepareShrubs();
-            EnsureSolidRockColliders(perType, keepOut);
+            EnsureSolidRockColliders(perType, keepOut, hf);
         }
 
         private bool IsFrontierActive()
@@ -205,7 +234,8 @@ namespace PlanetDiscover.Presentation
             if (Data == null || Types == null || Types.Length <= 10) return 0;
             var perType = Decode(Data.bytes);
             var keepOut = CollectCheckpointKeepOuts();
-            return EnsureSolidRockColliders(perType, keepOut);
+            KharDunZoneAHeightField hf = ShouldFilterCenarioACliffs() ? KharDunZoneAHeightField.GetOrCreateShared() : null;
+            return EnsureSolidRockColliders(perType, keepOut, hf);
         }
 
         private List<Vector4> CollectCheckpointKeepOuts()
@@ -220,7 +250,7 @@ namespace PlanetDiscover.Presentation
             return keepOut;
         }
 
-        private int EnsureSolidRockColliders(List<List<Instance>> perType, List<Vector4> keepOut)
+        private int EnsureSolidRockColliders(List<List<Instance>> perType, List<Vector4> keepOut, KharDunZoneAHeightField hf)
         {
             if (perType == null || Types == null) return 0;
             Transform existing = transform.Find(RockCollidersRootName);
@@ -246,6 +276,7 @@ namespace PlanetDiscover.Presentation
                 {
                     var ins = list[i];
                     if (ins.Scale < SolidRockGroupMinScale) continue;
+                    if (IsBlockedByCliffXZ(ins.Pos.x, ins.Pos.z, hf)) continue;
                     bool blocked = false;
                     for (int k = 0; k < keepOut.Count && !blocked; k++)
                     {
@@ -254,10 +285,9 @@ namespace PlanetDiscover.Presentation
                     }
                     if (blocked) continue;
 
-                    Vector3 pos = new Vector3(
-                        ins.Pos.x,
-                        ResolveGroundedY(ins.Pos.x, ins.Pos.z, ins.Pos.y, frontierActive),
-                        ins.Pos.z);
+                    float groundedY = ResolveGroundedY(ins.Pos.x, ins.Pos.z, ins.Pos.y, frontierActive);
+                    if (IsElevatedAboveTerrain(ins.Pos.x, ins.Pos.z, groundedY, hf)) continue;
+                    Vector3 pos = new Vector3(ins.Pos.x, groundedY, ins.Pos.z);
                     float tx = Mathf.Clamp(ins.TiltX, -10f, 10f);
                     float tz = Mathf.Clamp(ins.TiltZ, -10f, 10f);
 

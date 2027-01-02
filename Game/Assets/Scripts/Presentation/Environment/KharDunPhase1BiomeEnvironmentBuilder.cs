@@ -29,6 +29,9 @@ namespace PlanetDiscover.Presentation.Environment
         public const string PhysicalCollidersRootName = "Biome_PhysicalColliders";
         public const float SpawnColliderClearanceRadiusMeters = 2.8f;
         public const float MaxSanitizedColliderExtentMeters = 60f;
+        public const string DecimatedCliffPropsPrefix = "Models/EnvironmentKit/Phase1/";
+        public const float OpenBackCliffMirrorPlaneFrac = 0.00f;
+        public const float OpenBackCliffBackDepthScale = 0.25f;
 
         private static KharDunCenarioAGridData _activeGrid;
 
@@ -40,6 +43,7 @@ namespace PlanetDiscover.Presentation.Environment
         private readonly List<Material> _ownedMaterials = new List<Material>(16);
         private Transform _collidersRoot;
         private readonly HashSet<int> _collidedPropIds = new HashSet<int>();
+        private readonly HashSet<string> _claimedCliffTileModels = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         private Shader _shLit;
         private Shader _shUnlit;
 
@@ -102,6 +106,7 @@ namespace PlanetDiscover.Presentation.Environment
             _gridRef = grid;
             _spawnedProps.Clear();
             _collidedPropIds.Clear();
+            _claimedCliffTileModels.Clear();
             var oldRoot = transform.Find(PhysicalCollidersRootName);
             if (oldRoot != null)
                 SafeDestroyObject(oldRoot.gameObject);
@@ -1359,6 +1364,105 @@ namespace PlanetDiscover.Presentation.Environment
         // =========================================================================
         // CAMADA 3..9: COMPOSICAO DE MUNDO PADRAO WOW / AION 2 (DS-232)
         // =========================================================================
+        public static bool IsOpenBackCliffModel(string modelName)
+        {
+            if (string.IsNullOrEmpty(modelName)) return false;
+            string m = modelName.ToLowerInvariant();
+            return m == "cliff_namaqualand_01"
+                || m == "cliff_namaqualand_02"
+                || m == "cliff_coastal_01"
+                || m == "quarry_rock_face_01"
+                || m == "quarry_rock_face_02";
+        }
+
+        private static string ResolveBackShellResourcePath(string modelName)
+        {
+            string m = modelName.ToLowerInvariant();
+            if (m == "cliff_namaqualand_01") return DecimatedCliffPropsPrefix + "kd_canyon_cliff_01";
+            if (m == "cliff_namaqualand_02") return DecimatedCliffPropsPrefix + "kd_canyon_cliff_02";
+            return ExternalScenarioPropsPrefix + modelName;
+        }
+
+        private GameObject AttachOpenBackCliffShell(
+            Transform parent,
+            GameObject frontInst,
+            string modelName,
+            string instanceName,
+            float yawDeg)
+        {
+            if (parent == null || frontInst == null || !IsOpenBackCliffModel(modelName)) return null;
+            if (!IsFinite(yawDeg)) yawDeg = 0f;
+
+            string backPath = ResolveBackShellResourcePath(modelName);
+            GameObject backPrefab = Resources.Load<GameObject>(backPath);
+            string fallbackPath = ExternalScenarioPropsPrefix + modelName;
+            if (backPrefab == null && !string.Equals(backPath, fallbackPath, StringComparison.Ordinal))
+                backPrefab = Resources.Load<GameObject>(fallbackPath);
+            if (backPrefab == null) return null;
+
+            if (!TryComputeYawLocalBounds(frontInst, yawDeg, out Bounds frontLb, out _)) return null;
+            if (frontLb.size.x < 1e-3f || frontLb.size.y < 1e-3f || frontLb.size.z < 1e-3f) return null;
+
+            Vector3 frontPos = frontInst.transform.position;
+            Quaternion yawRot = Quaternion.Euler(0f, yawDeg, 0f);
+
+            var shellRoot = new GameObject(instanceName + "_BackShell");
+            shellRoot.transform.SetParent(parent, false);
+            shellRoot.transform.position = frontPos;
+            shellRoot.transform.rotation = yawRot;
+            shellRoot.transform.localScale = Vector3.one;
+
+            var backInst = Instantiate(backPrefab, shellRoot.transform);
+            backInst.name = instanceName + "_BackShellMesh";
+            backInst.transform.localPosition = Vector3.zero;
+            backInst.transform.localScale = Vector3.one;
+
+            foreach (var col in backInst.GetComponentsInChildren<Collider>(true))
+                SafeDestroyComp(col, isCollider: true);
+            foreach (var lg in backInst.GetComponentsInChildren<LODGroup>(true))
+                SafeDestroyComp(lg, isCollider: false);
+            foreach (var rr in backInst.GetComponentsInChildren<Renderer>(true))
+            {
+                string rn = rr.name;
+                if (rn == "Cube" || ((rn.Contains("_LOD1") || rn.Contains("_LOD2") || rn.Contains("_LOD3")) && !OnlyLodIsLod1(backInst)))
+                    rr.gameObject.SetActive(false);
+            }
+
+            ApplyScenarioMaterials(backInst, modelName, overrideMat: null, isPalm: false, isFoliage: false);
+
+            if (!TryComputeYawLocalBounds(backInst, yawDeg, out Bounds backRawLb, out _)
+                || backRawLb.size.x < 1e-4f || backRawLb.size.y < 1e-4f || backRawLb.size.z < 1e-4f)
+            {
+                SafeDestroyObject(shellRoot);
+                return null;
+            }
+
+            float sx = frontLb.size.x / backRawLb.size.x;
+            float sy = frontLb.size.y / backRawLb.size.y;
+            float sz = frontLb.size.z / backRawLb.size.z;
+            float mirrorScaleZ = sz * OpenBackCliffBackDepthScale;
+            if (!IsFinite(sx) || !IsFinite(sy) || !IsFinite(mirrorScaleZ) || sx <= 1e-4f || sy <= 1e-4f || mirrorScaleZ <= 1e-4f)
+            {
+                SafeDestroyObject(shellRoot);
+                return null;
+            }
+
+            // Espelha no plano traseiro (frontLb.min.z) com profundidade 0.25x:
+            // - zero protrusao na face frontal (+Z)
+            // - fecha a cavidade oca traseira (-Z) com normais reais voltadas para fora e o mesmo material
+            // - mantem *_BackShell irmao de frontInst e fora de _spawnedProps para nao inflar PD_SolidCollider.
+            shellRoot.transform.localScale = new Vector3(sx, sy, -mirrorScaleZ);
+            backInst.transform.localPosition = new Vector3(
+                frontLb.center.x / sx - backRawLb.center.x,
+                frontLb.min.y / sy - backRawLb.min.y,
+                0f);
+
+            float planeZ = frontLb.min.z + OpenBackCliffMirrorPlaneFrac * frontLb.size.z;
+            float offsetZ = planeZ + mirrorScaleZ * backRawLb.min.z;
+            shellRoot.transform.position = frontPos + yawRot * new Vector3(0f, 0f, offsetZ);
+            return shellRoot;
+        }
+
         private GameObject PlaceGrounded(Transform parent, string model, string name, float gx, float gy, float yaw, Vector3 scale, float sink = 0.35f, bool isPalm = false, bool isFoliage = false, float pitch = 0f, float roll = 0f)
         {
             var inst = SpawnModel(parent, model, name, TilePos(_gridRef, gx, gy, 0f), yaw, scale, null, isPalm, isFoliage, pitch, roll);
@@ -1366,6 +1470,8 @@ namespace PlanetDiscover.Presentation.Environment
             Bounds b = ActiveBounds(inst);
             float g = SampleUnifiedGroundY(_gridRef, b.center.x, b.center.z);
             inst.transform.position += new Vector3(0f, g - b.min.y - sink, 0f);
+            if (IsOpenBackCliffModel(model) && Mathf.Abs(pitch) <= 0.01f && Mathf.Abs(roll) <= 0.01f)
+                AttachOpenBackCliffShell(parent, inst, model, name, yaw);
             return inst;
         }
 
@@ -1524,6 +1630,8 @@ namespace PlanetDiscover.Presentation.Environment
         private GameObject PlaceCliffSafe(Transform parent, string model, string name, float gx, float gy, float yaw, Vector3 scale, float sink = 1.0f)
         {
             if (!TrySnapCliffToRock(_gridRef, ref gx, ref gy, maxRadiusTiles: 6)) return null;
+            string claimKey = $"{model}|{Mathf.RoundToInt(gx)}|{Mathf.RoundToInt(gy)}";
+            if (!_claimedCliffTileModels.Add(claimKey)) return null;
             return PlaceGrounded(parent, model, name, gx, gy, yaw, scale, sink: sink);
         }
 
