@@ -1,0 +1,6 @@
+path=Game/Assets/Scripts/Presentation/SelvaVyr/SelvaVyrWorldBuilder.cs
+agent=pulsar
+task=adicionar-colisao-solida-corrimao
+branch=agent/pulsar/adicionar-colisao-solida-corrimao
+since=2027-01-02T07:49:31Z
+expires=1798904971
