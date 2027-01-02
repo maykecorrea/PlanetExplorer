@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using PlanetDiscover.Core;
 using PlanetDiscover.Core.Combat;
+using PlanetDiscover.Core.Items;
 using UnityEngine;
 using UnityEngine.UIElements;
 
@@ -18,12 +19,12 @@ namespace PlanetDiscover.Presentation.UI
     }
 
     /// <summary>
-    /// Mini-Modal Cósmico AAA de Notificações Transitórias em UI Toolkit:
-    /// - Substitui a antiga barra slim de texto sobreposta por um mini-modal compacto, limpo, personalizado e não-bloqueante;
+    /// Mini-Modal Cósmico limpo de Notificações Transitórias em UI Toolkit:
+    /// - Substitui a antiga barra slim de texto sobreposta por um aviso compacto, sem borda, levemente escuro e não-bloqueante;
     /// - Analisa a mensagem via <see cref="CosmicNotificationToastModel"/> (Kicker temático, Título, Subtítulo e Chips estruturados);
-    /// - Usa ícones PNG transparentes reais (ou ícone 2D do item) + cromo vetorial <c>Painter2D</c> + barra de tempo decrescente;
-    /// - Entra suavemente abaixo do cabeçalho (<c>top: 140px</c>), nunca invade a barra de recursos/abas, empilha até 3 itens,
-    ///   agrupa mensagens idênticas (<c>×2</c>) e sai automaticamente sem bloquear cliques.
+    /// - Usa ícones PNG transparentes reais + hook <c>CosmicMiniToastChromeElement</c> + barra discreta de tempo de 1px;
+    /// - Ancora no canto inferior esquerdo diretamente acima da barra de XP (<c>bottom: 98px; left: 18px</c>),
+    ///   empilha até 3 itens (<c>column-reverse</c>), agrupa mensagens idênticas (<c>×2</c>) e sai automaticamente sem bloquear cliques.
     /// </summary>
     public sealed class CombatFloatingFeedbackController : MonoBehaviour
     {
@@ -40,79 +41,24 @@ namespace PlanetDiscover.Presentation.UI
             public int RepeatCount;
         }
 
-        /// <summary>Cromo vetorial minimalista Painter2D (filete luminoso superior, pilar lateral e micro-cantoneiras cósmicas).</summary>
+        /// <summary>Camada vetorial Painter2D mantida limpa (sem pilar grosso, crista ou cantoneiras) para avisos sem borda acima da barra de XP.</summary>
         private sealed class CosmicMiniToastChromeElement : VisualElement
         {
-            private Color _accent;
+            private readonly Color _accent;
 
             public CosmicMiniToastChromeElement(Color accent)
             {
                 _accent = accent;
                 pickingMode = PickingMode.Ignore;
+                AddToClassList(SolidTextBackdrop.SkipClass);
                 AddToClassList("cmt-chrome-layer");
                 generateVisualContent += OnGenerateVisualContent;
             }
 
             private void OnGenerateVisualContent(MeshGenerationContext ctx)
             {
-                Rect r = contentRect;
-                if (r.width < 60f || r.height < 28f) return;
-                var p = ctx.painter2D;
-
-                // 1. Pilar luminoso vertical à esquerda junto ao medalhão
-                p.fillColor = new Color(_accent.r, _accent.g, _accent.b, 0.92f);
-                p.BeginPath();
-                p.MoveTo(new Vector2(2f, 9f));
-                p.LineTo(new Vector2(5f, 9f));
-                p.LineTo(new Vector2(5f, r.height - 11f));
-                p.LineTo(new Vector2(2f, r.height - 11f));
-                p.ClosePath();
-                p.Fill();
-
-                // 2. Filete especular superior centralizado + diamante cósmico discreto
-                float topY = 1.5f;
-                float inset = Mathf.Min(48f, r.width * 0.14f);
-                p.lineWidth = 1.25f;
-                p.strokeColor = new Color(_accent.r, _accent.g, _accent.b, 0.62f);
-                p.BeginPath();
-                p.MoveTo(new Vector2(inset, topY));
-                p.LineTo(new Vector2(r.width - inset, topY));
-                p.Stroke();
-
-                float cx = r.width * 0.5f;
-                p.fillColor = new Color(
-                    Mathf.Lerp(_accent.r, 1f, 0.45f),
-                    Mathf.Lerp(_accent.g, 1f, 0.45f),
-                    Mathf.Lerp(_accent.b, 1f, 0.45f),
-                    0.95f);
-                p.BeginPath();
-                p.MoveTo(new Vector2(cx, 0.2f));
-                p.LineTo(new Vector2(cx + 4.5f, 2.8f));
-                p.LineTo(new Vector2(cx, 5.4f));
-                p.LineTo(new Vector2(cx - 4.5f, 2.8f));
-                p.ClosePath();
-                p.Fill();
-
-                // 3. Micro-cantoneiras táticas no canto superior direito e inferior direito
-                float leg = 10f;
-                float pad = 5f;
-                p.lineWidth = 1.1f;
-                p.strokeColor = new Color(_accent.r, _accent.g, _accent.b, 0.42f);
-
-                // Top-Right
-                p.BeginPath();
-                p.MoveTo(new Vector2(r.width - pad - leg, pad));
-                p.LineTo(new Vector2(r.width - pad, pad));
-                p.LineTo(new Vector2(r.width - pad, pad + leg));
-                p.Stroke();
-
-                // Bottom-Right (acima da barra de tempo)
-                float botY = r.height - 7f;
-                p.BeginPath();
-                p.MoveTo(new Vector2(r.width - pad - leg, botY));
-                p.LineTo(new Vector2(r.width - pad, botY));
-                p.LineTo(new Vector2(r.width - pad, botY - leg));
-                p.Stroke();
+                // Visual limpo sem borda acima da barra de XP: mantem o hook Painter2D sem desenhar molduras/cristas.
+                if (ctx == null || _accent.a <= 0f) return;
             }
         }
 
@@ -132,7 +78,6 @@ namespace PlanetDiscover.Presentation.UI
         private VisualElement _cachedKillHudModal;
         private VisualElement _cachedWarningPill;
         private int _lastSpaceHudChildCount = -1;
-        private float _lastAppliedTopPx = -1f;
 
         private const float SpaceStoryFallbackBottomPx = 264f;
         private const float SpaceTopObstacleGapPx = 12f;
@@ -173,19 +118,27 @@ namespace PlanetDiscover.Presentation.UI
             _toastHost.pickingMode = PickingMode.Ignore;
             _toastHost.AddToClassList(CosmicThemeApplier.SkipClass);
             _toastHost.AddToClassList(SolidTextBackdrop.SkipClass);
-            _toastHost.style.position = Position.Absolute;
-            _toastHost.style.left = 0;
-            _toastHost.style.right = 0;
-            _toastHost.style.top = CosmicNotificationToastModel.DefaultTopSafeOffsetPx;
-            _lastAppliedTopPx = CosmicNotificationToastModel.DefaultTopSafeOffsetPx;
-            _toastHost.style.flexDirection = FlexDirection.Column;
-            _toastHost.style.alignItems = Align.Center;
+            ApplyBottomLeftAnchor();
 
             _sheet = Resources.Load<StyleSheet>(StyleSheetResourcePath);
             if (_sheet != null)
                 _toastHost.styleSheets.Add(_sheet);
 
             _ui.Root.Add(_toastHost);
+        }
+
+        private void ApplyBottomLeftAnchor()
+        {
+            if (_toastHost == null) return;
+            _toastHost.style.position = Position.Absolute;
+            _toastHost.style.left = HudNoticeLayoutRules.BottomLeftMarginX;
+            _toastHost.style.right = StyleKeyword.Auto;
+            _toastHost.style.top = StyleKeyword.Auto;
+            _toastHost.style.bottom = HudNoticeLayoutRules.AnchorBottomY;
+            _toastHost.style.width = 480f;
+            _toastHost.style.flexDirection = FlexDirection.ColumnReverse;
+            _toastHost.style.alignItems = Align.FlexStart;
+            _toastHost.style.justifyContent = Justify.FlexStart;
         }
 
         public void ShowToast(
@@ -253,16 +206,35 @@ namespace PlanetDiscover.Presentation.UI
             card.AddToClassList(SolidTextBackdrop.SkipClass);
             card.AddToClassList("cmt-card");
             card.AddToClassList("cmt-card--" + kindSuffix);
+            card.style.backgroundColor = new Color(
+                HudNoticeLayoutRules.BackdropR / 255f,
+                HudNoticeLayoutRules.BackdropG / 255f,
+                HudNoticeLayoutRules.BackdropB / 255f,
+                HudNoticeLayoutRules.TranslucentBackdropAlpha);
+            card.style.borderTopWidth = 0f;
+            card.style.borderRightWidth = 0f;
+            card.style.borderBottomWidth = 0f;
+            card.style.borderLeftWidth = 0f;
+            card.style.borderTopLeftRadius = 4f;
+            card.style.borderTopRightRadius = 4f;
+            card.style.borderBottomLeftRadius = 4f;
+            card.style.borderBottomRightRadius = 4f;
 
-            // 1. Cromo vetorial Painter2D personalizado
+            // 1. Camada vetorial Painter2D limpa (sem bordas/cristas pesadas)
             var chrome = new CosmicMiniToastChromeElement(accent);
             card.Add(chrome);
 
-            // 2. Medalhão esquerdo com ícone PNG transparente real (ou arte 2D do item)
+            // 2. Slot limpo esquerdo com ícone PNG transparente real (ou arte 2D do item)
             var iconSocket = new VisualElement { name = "CosmicMiniToastIconSocket" };
             iconSocket.pickingMode = PickingMode.Ignore;
+            iconSocket.AddToClassList(SolidTextBackdrop.SkipClass);
             iconSocket.AddToClassList("cmt-icon-socket");
             iconSocket.AddToClassList("cmt-icon-socket--" + kindSuffix);
+            iconSocket.style.backgroundColor = Color.clear;
+            iconSocket.style.borderTopWidth = 0f;
+            iconSocket.style.borderRightWidth = 0f;
+            iconSocket.style.borderBottomWidth = 0f;
+            iconSocket.style.borderLeftWidth = 0f;
 
             Texture2D iconTex = customIcon != null ? customIcon : LoadCachedIcon(parsed.IconResourcePath);
             var iconImg = new Image
@@ -272,6 +244,7 @@ namespace PlanetDiscover.Presentation.UI
                 scaleMode = ScaleMode.ScaleToFit,
                 pickingMode = PickingMode.Ignore
             };
+            iconImg.AddToClassList(SolidTextBackdrop.SkipClass);
             iconImg.AddToClassList("cmt-icon-img");
             iconSocket.Add(iconImg);
             card.Add(iconSocket);
@@ -279,30 +252,36 @@ namespace PlanetDiscover.Presentation.UI
             // 3. Corpo estruturado: Kicker + Contador ×N + Título + Subtítulo + Chips
             var body = new VisualElement();
             body.pickingMode = PickingMode.Ignore;
+            body.AddToClassList(SolidTextBackdrop.SkipClass);
             body.AddToClassList("cmt-body");
 
             var metaRow = new VisualElement();
             metaRow.pickingMode = PickingMode.Ignore;
+            metaRow.AddToClassList(SolidTextBackdrop.SkipClass);
             metaRow.AddToClassList("cmt-meta-row");
 
             var kickerLbl = new Label(parsed.Kicker) { name = "CosmicMiniToastKicker", pickingMode = PickingMode.Ignore };
+            kickerLbl.AddToClassList(SolidTextBackdrop.SkipClass);
             kickerLbl.AddToClassList("cmt-kicker");
             kickerLbl.AddToClassList("cmt-kicker--" + kindSuffix);
             metaRow.Add(kickerLbl);
 
             var repeatBadge = new Label("×2") { name = "CosmicMiniToastRepeatBadge", pickingMode = PickingMode.Ignore };
+            repeatBadge.AddToClassList(SolidTextBackdrop.SkipClass);
             repeatBadge.AddToClassList("cmt-repeat-badge");
             repeatBadge.style.display = DisplayStyle.None;
             metaRow.Add(repeatBadge);
             body.Add(metaRow);
 
             var titleLbl = new Label(parsed.Title) { name = "CosmicMiniToastTitle", pickingMode = PickingMode.Ignore };
+            titleLbl.AddToClassList(SolidTextBackdrop.SkipClass);
             titleLbl.AddToClassList("cmt-title");
             body.Add(titleLbl);
 
             if (!string.IsNullOrEmpty(parsed.Subtitle))
             {
                 var subLbl = new Label(parsed.Subtitle) { name = "CosmicMiniToastSubtitle", pickingMode = PickingMode.Ignore };
+                subLbl.AddToClassList(SolidTextBackdrop.SkipClass);
                 subLbl.AddToClassList("cmt-subtitle");
                 body.Add(subLbl);
             }
@@ -310,11 +289,13 @@ namespace PlanetDiscover.Presentation.UI
             if (parsed.Chips != null && parsed.Chips.Length > 0)
             {
                 var chipsRow = new VisualElement { name = "CosmicMiniToastChips", pickingMode = PickingMode.Ignore };
+                chipsRow.AddToClassList(SolidTextBackdrop.SkipClass);
                 chipsRow.AddToClassList("cmt-chips-row");
                 for (int i = 0; i < parsed.Chips.Length; i++)
                 {
                     string chipText = parsed.Chips[i];
                     var chipLbl = new Label(chipText) { pickingMode = PickingMode.Ignore };
+                    chipLbl.AddToClassList(SolidTextBackdrop.SkipClass);
                     chipLbl.AddToClassList("cmt-chip");
                     chipLbl.AddToClassList("cmt-chip--" + ResolveChipCssSuffix(parsed.Kind, chipText));
                     chipsRow.Add(chipLbl);
@@ -324,10 +305,12 @@ namespace PlanetDiscover.Presentation.UI
 
             card.Add(body);
 
-            // 4. Barra fina luminosa de tempo restante na base do mini-modal
+            // 4. Barra discreta de 1px de tempo restante na base do aviso
             var lifeTrack = new VisualElement { name = "CosmicMiniToastLifeTrack", pickingMode = PickingMode.Ignore };
+            lifeTrack.AddToClassList(SolidTextBackdrop.SkipClass);
             lifeTrack.AddToClassList("cmt-life-track");
             var lifeFill = new VisualElement { name = "CosmicMiniToastLifeFill", pickingMode = PickingMode.Ignore };
+            lifeFill.AddToClassList(SolidTextBackdrop.SkipClass);
             lifeFill.AddToClassList("cmt-life-fill");
             lifeFill.AddToClassList("cmt-life-fill--" + kindSuffix);
             lifeTrack.Add(lifeFill);
@@ -394,48 +377,26 @@ namespace PlanetDiscover.Presentation.UI
         {
             if (_toastHost == null) return false;
 
+            if (_toastHost.style.top.keyword != StyleKeyword.Auto
+                || _toastHost.style.bottom.keyword != StyleKeyword.Undefined
+                || Mathf.Abs(_toastHost.style.bottom.value.value - HudNoticeLayoutRules.AnchorBottomY) > 0.5f)
+            {
+                ApplyBottomLeftAnchor();
+            }
+
             EnsureSpaceHudRefs();
             bool spaceHudVisible = _cachedSpaceHudRoot != null
                 && IsElementVisibleInHierarchy(_cachedSpaceHudRoot, _ui?.Root);
 
             bool storyHudVisible = false;
-            float obstacleBottomY = 0f;
-
             if (spaceHudVisible)
             {
-                float rootTopY = float.IsNaN(_cachedSpaceHudRoot.worldBound.yMin) ? 0f : _cachedSpaceHudRoot.worldBound.yMin;
                 storyHudVisible = _cachedStoryHudWrap != null
                     && _cachedStoryHudWrap.style.display != DisplayStyle.None
                     && (_cachedStoryUxRoot == null || _cachedStoryUxRoot.style.display != DisplayStyle.None)
                     && IsElementVisibleInHierarchy(_cachedStoryHudWrap, _cachedSpaceHudRoot);
-
-                if (storyHudVisible)
-                {
-                    float storyBottom = MeasureElementBottomY(_cachedStoryHudCard, _cachedSpaceHudRoot, rootTopY);
-                    if (storyBottom <= 0f)
-                        storyBottom = MeasureElementBottomY(_cachedStoryHudWrap, _cachedSpaceHudRoot, rootTopY);
-                    obstacleBottomY = Mathf.Max(obstacleBottomY, storyBottom > 0f ? storyBottom : SpaceStoryFallbackBottomPx);
-                }
-
-                AccumulateElementBottomY(_cachedCosmicStrip, _cachedSpaceHudRoot, rootTopY, ref obstacleBottomY);
-                AccumulateElementBottomY(_cachedAutopilotPill, _cachedSpaceHudRoot, rootTopY, ref obstacleBottomY);
-                AccumulateElementBottomY(_cachedBossBar, _cachedSpaceHudRoot, rootTopY, ref obstacleBottomY);
-                AccumulateElementBottomY(_cachedKillHudModal, _cachedSpaceHudRoot, rootTopY, ref obstacleBottomY);
-                AccumulateElementBottomY(_cachedWarningPill, _cachedSpaceHudRoot, rootTopY, ref obstacleBottomY);
             }
 
-            float targetTop = ComputeToastTopOffsetPx(
-                spaceHudVisible,
-                storyHudVisible,
-                obstacleBottomY,
-                SkillStageLegendaryHudOverlay.IsBannerVisible,
-                SkillStageLegendaryHudOverlay.ActiveBannerBottomPx);
-
-            if (Mathf.Abs(targetTop - _lastAppliedTopPx) > 0.5f)
-            {
-                _lastAppliedTopPx = targetTop;
-                _toastHost.style.top = targetTop;
-            }
             return spaceHudVisible && storyHudVisible;
         }
 

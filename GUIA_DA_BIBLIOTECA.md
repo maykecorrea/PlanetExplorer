@@ -1464,3 +1464,10 @@ Pasta: `Game/Assets/Scripts/Core/` e `Core/Story/`
 | :--- | :--- |
 | `Game/Assets/Scripts/Core/SquadBattle/SquadTopHudRules.cs` (`+ .meta`, GUID `c2e87b139bf349048021f6293f68f686`) | Regras puro-Core do topo minimalista do HUD Conquista/RTS (largura dinâmica, oculta `TacticalBar`/sub-taxas/upkeep/relógio/manual wave/ociosos 0/popcap warn/spam de atalhos, auto-fade do hint e empilhamento sem sobreposição). |
 | `Game/Assets/Tests/EditMode/SquadTopHudMinimalistTests.cs` (`+ .meta`, GUID `8ed5f8c9551e42ea86861e05dc16c56f`) | Testes EditMode puro-Core validando a simplificação do topo Conquista/RTS, economia de espaço vertical nas 9 resoluções e guardas estruturais. |
+
+### Notificações Limpas Acima da Barra de XP (2027-01-01)
+
+| Arquivo / Pasta | Papel |
+| :--- | :--- |
+| `Game/Assets/Scripts/Core/Items/HudNoticeLayoutRules.cs` (`+ .meta`, GUID `decffcdd4b194cffa96a5fcccbbdec06`) | Regras puro-Core de posicionamento limpo das notificações acima da barra de XP inferior esquerda (`y=98`, `x=18`, fundo translúcido obsidiana `alpha=0.36`, texto sem borda). |
+| `Game/Assets/Tests/EditMode/HudNoticeAboveXpBarTests.cs` (`+ .meta`, GUID `009b101bbe6d40b4b7875fc12b84257b`) | Testes EditMode puro-Core validando ancoragem acima do XP, transparência neutra e guardas estruturais em `KharDunSceneRuntimeController`, `CombatFloatingFeedbackController` e `CosmicMiniToastModal.uss`. |
