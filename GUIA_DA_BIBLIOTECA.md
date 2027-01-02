@@ -1504,3 +1504,11 @@ Pasta: `Game/Assets/Scripts/Core/` e `Core/Story/`
 | Arquivo / Pasta | Papel |
 | :--- | :--- |
 | `Game/Assets/Tests/EditMode/MissionsChapter1EnigmaAndLayoutTests.cs` (`+ .meta`, GUID `318c9c77e4494cfda3b6f0ec82d56245`) | Suíte EditMode puro-Core validando catálogo do Cap. I (`anu_01_khar_dun`) sem `Bocca`/glifo `U+27C1`, flags de `VerifyCenarioBPillars` e `HasSolvedWorldEnigmaForChapter(1)`, avanço via `CompleteCenarioCBossAndPlayTremorVideo`, ocultação do `MountHudOverlay` atrás de menus, combate Khar-Dûn, `SyncMainStoryChapterOnline()`, `MissionsTab.cs` e ausência de cast azul-escuro/especificidade em `MissionsJournalTab.uss`. |
+
+### Recorte de Base Real dos Colisores de Falésias com Beiral em Khar-Dûn (2027-01-02)
+
+| Arquivo / Pasta | Papel |
+| :--- | :--- |
+| `Game/Assets/Scripts/Core/Navigation/OverhangingCliffFootprintRules.cs` (`+ .meta`, GUID `42bab0fe8368375b2303b03384d278a8`) | Regras puro-Core (sem `UnityEngine`) mapeando falésias com beiral (`cliff_namaqualand_01/02`, `kd_canyon_cliff_01/02`, `kd_cliff_mountainside`) em 4 faixas contínuas da base real (`-64%` a `-74%` de área XZ) e `kd_mountain_cave_entrance` em batentes laterais mais parede traseira com vão aberto. |
+| `Game/Assets/Scripts/Presentation/Environment/OverhangingCliffColliderSanitizer.cs` (`+ .meta`, GUID `c74b88b8b22bb61fbc0aab9c4547ed04`) | Sanitizer idempotente em runtime que percorre `Biome_PhysicalColliders`, substitui `SolidBox` cheios via `Mesh.bounds` (sem `isReadable`), desabilita a caixa antiga antes de destruir e chama `Physics.SyncTransforms()` antes de `RefreshPropNavigationBlocks()`. |
+| `Game/Assets/Tests/EditMode/OverhangingCliffColliderFootprintTests.cs` (`+ .meta`, GUID `ffe4ee300d9e4cf8b4a93e152d2c7987`) | Testes EditMode puro-Core validando coordenadas de `Quarry_Cliff_02`, redução de área `>= 60%` sem frestas em X, abertura da entrada da caverna, resolução por nós filhos do FBX e guardas estruturais do sanitizer em `KharDunSceneRuntimeController`. |
