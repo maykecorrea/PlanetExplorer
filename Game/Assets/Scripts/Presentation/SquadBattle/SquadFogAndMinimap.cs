@@ -27,7 +27,7 @@ namespace PlanetDiscover.Presentation.SquadBattle
         public event Action<Vector2> OnPingSoundRequested;
 
         private const float DefaultFogHeight = 0.35f;
-        private const float DefaultVeilOffset = 2.85f;
+        private const float DefaultVeilOffset = 1.65f;
         private const float DefaultVeilHeight = DefaultFogHeight + DefaultVeilOffset;
         private const float MinimapMinInterval = 0.055f; // ~18 FPS fluid minimap refresh
         private const float ManualPingCooldown = 0.25f;
