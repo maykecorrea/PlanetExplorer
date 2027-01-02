@@ -122,9 +122,34 @@ namespace PlanetDiscover.Tests.EditMode
             }
 
             Assert.AreEqual(1, spawns.Count(e => e.IsMiniBoss));
+            var miniBoss = spawns.Single(e => e.IsMiniBoss);
             var boss = spawns.Single(e => e.IsFinalBoss);
             Assert.AreEqual(EclipsePerpetuoIds.BicephalousVanguardBossId, boss.SpeciesId);
             Assert.AreEqual(88, boss.Level);
+
+            var orderedRegulars = spawns
+                .Where(e => !e.IsMiniBoss && !e.IsFinalBoss && !e.IsDilemmaWave && !e.IsHordeReinforcement)
+                .OrderBy(e => Vector2.Distance(new Vector2(e.PosX, e.PosZ), new Vector2(EclipsePerpetuoWorldData.DefaultSpawnX, EclipsePerpetuoWorldData.DefaultSpawnZ)))
+                .ToList();
+            Assert.IsNotEmpty(orderedRegulars);
+            for (int i = 1; i < orderedRegulars.Count; i++)
+            {
+                Assert.GreaterOrEqual(orderedRegulars[i].Level, orderedRegulars[i - 1].Level,
+                    $"Inversao de nivel por profundidade no Eclipse Perpetuo: {orderedRegulars[i - 1].SpawnId} (Lv.{orderedRegulars[i - 1].Level}) > {orderedRegulars[i].SpawnId} (Lv.{orderedRegulars[i].Level}).");
+            }
+            Assert.Less(orderedRegulars.Max(e => e.Level), miniBoss.Level, "Mobs regulares devem ficar abaixo do Mini-boss.");
+            Assert.Less(miniBoss.Level, boss.Level, "Mini-boss deve ficar estritamente abaixo do Boss final.");
+
+            var orderedHabitats = EclipsePerpetuoWorldData.GetPlanetaryHabitats()
+                .OrderBy(h => Vector2.Distance(new Vector2(h.CenterX, h.CenterZ), new Vector2(EclipsePerpetuoWorldData.DefaultSpawnX, EclipsePerpetuoWorldData.DefaultSpawnZ)))
+                .ToList();
+            for (int i = 1; i < orderedHabitats.Count; i++)
+            {
+                Assert.GreaterOrEqual(orderedHabitats[i].MinLevel, orderedHabitats[i - 1].MinLevel,
+                    $"Inversao de MinLevel de habitat no Eclipse: {orderedHabitats[i - 1].Id} > {orderedHabitats[i].Id}.");
+                Assert.GreaterOrEqual(orderedHabitats[i].MaxLevel, orderedHabitats[i - 1].MaxLevel,
+                    $"Inversao de MaxLevel de habitat no Eclipse: {orderedHabitats[i - 1].Id} > {orderedHabitats[i].Id}.");
+            }
 
             var host = new GameObject("TestEclipsePerpetuoSlotsHost");
             try

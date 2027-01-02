@@ -116,7 +116,7 @@ namespace PlanetDiscover.Tests.VaelMora
             {
                 var d = VaelMoraMobCatalog.Get(k);
                 Assert.IsNotNull(d, k.ToString());
-                Assert.That(d.Level, Is.InRange(14, 18), k + " nível da fase 3");
+                Assert.That(d.Level, Is.InRange(17, 22), k + " nível da fase 3");
                 Assert.IsNotNull(VaelMoraAssetSlots.Get(d.AssetSlotId), d.AssetSlotId);
                 Assert.Greater(VaelMoraCombatRules.MobMaxHp(d), 0);
             }

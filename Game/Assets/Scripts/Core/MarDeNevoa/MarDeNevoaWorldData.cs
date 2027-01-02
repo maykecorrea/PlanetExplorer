@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using PlanetDiscover.Core.Combat;
 using PlanetDiscover.Core.World;
 
 namespace PlanetDiscover.Core.MarDeNevoa
@@ -212,7 +213,7 @@ namespace PlanetDiscover.Core.MarDeNevoa
                     SubtitlePt = "Nau capitania corsaria sob chuva ionica branda",
                     SubtitleEn = "Corsair flagship deck beneath light ionic rain",
                     CenterX = -350f, CenterZ = -310f, RadiusX = 95f, RadiusZ = 100f, PrimaryElevationY = 0f,
-                    MinLevel = 86, MaxLevel = 88, EnvironmentEffect = HabitatEnvironmentEffect.None,
+                    MinLevel = 86, MaxLevel = 86, EnvironmentEffect = HabitatEnvironmentEffect.None,
                     FogTintRgb = new HabitatRgb(0.10f, 0.20f, 0.30f),
                     GroundTintRgb = new HabitatRgb(0.28f, 0.36f, 0.44f),
                     LightTintRgb = new HabitatRgb(0.46f, 0.80f, 1.00f),
@@ -227,7 +228,7 @@ namespace PlanetDiscover.Core.MarDeNevoa
                     SubtitlePt = "Tres conveses paralelos ligados por pontes aereas",
                     SubtitleEn = "Three parallel cargo decks linked by sky-bridges",
                     CenterX = -250f, CenterZ = 10f, RadiusX = 140f, RadiusZ = 155f, PrimaryElevationY = 2f,
-                    MinLevel = 87, MaxLevel = 90, EnvironmentEffect = HabitatEnvironmentEffect.IonicStormSquall,
+                    MinLevel = 86, MaxLevel = 88, EnvironmentEffect = HabitatEnvironmentEffect.IonicStormSquall,
                     FogTintRgb = new HabitatRgb(0.12f, 0.22f, 0.34f),
                     GroundTintRgb = new HabitatRgb(0.32f, 0.38f, 0.48f),
                     LightTintRgb = new HabitatRgb(0.60f, 0.86f, 1.00f),
@@ -257,7 +258,7 @@ namespace PlanetDiscover.Core.MarDeNevoa
                     SubtitlePt = "Calma barometrica em torno do Sextante Gravitacional",
                     SubtitleEn = "Barometric calm surrounding the Gravity Sextant",
                     CenterX = LighthouseCenterX, CenterZ = LighthouseCenterZ, RadiusX = 110f, RadiusZ = 110f, PrimaryElevationY = 4f,
-                    MinLevel = 89, MaxLevel = 91, EnvironmentEffect = HabitatEnvironmentEffect.PenumbraHarmony,
+                    MinLevel = 87, MaxLevel = 89, EnvironmentEffect = HabitatEnvironmentEffect.PenumbraHarmony,
                     FogTintRgb = new HabitatRgb(0.18f, 0.24f, 0.32f),
                     GroundTintRgb = new HabitatRgb(0.50f, 0.48f, 0.40f),
                     LightTintRgb = new HabitatRgb(1.00f, 0.84f, 0.46f),
@@ -272,7 +273,7 @@ namespace PlanetDiscover.Core.MarDeNevoa
                     SubtitlePt = "Ilhas-turbina partidas com arcos eletricos residuais",
                     SubtitleEn = "Shattered turbine isles humming with residual arcs",
                     CenterX = 310f, CenterZ = 10f, RadiusX = 125f, RadiusZ = 140f, PrimaryElevationY = 3f,
-                    MinLevel = 88, MaxLevel = 91, EnvironmentEffect = HabitatEnvironmentEffect.IonicStormSquall,
+                    MinLevel = 89, MaxLevel = 90, EnvironmentEffect = HabitatEnvironmentEffect.IonicStormSquall,
                     FogTintRgb = new HabitatRgb(0.09f, 0.18f, 0.30f),
                     GroundTintRgb = new HabitatRgb(0.24f, 0.30f, 0.38f),
                     LightTintRgb = new HabitatRgb(0.42f, 0.88f, 1.00f),
@@ -287,7 +288,7 @@ namespace PlanetDiscover.Core.MarDeNevoa
                     SubtitlePt = "Plataforma tatica de abordadores fora da nevoa pesada",
                     SubtitleEn = "Tactical boarder staging deck above the storm wall",
                     CenterX = -245f, CenterZ = 290f, RadiusX = 150f, RadiusZ = 105f, PrimaryElevationY = 3.2f,
-                    MinLevel = 90, MaxLevel = 91, EnvironmentEffect = HabitatEnvironmentEffect.ZeroGLowGravity,
+                    MinLevel = 88, MaxLevel = 90, EnvironmentEffect = HabitatEnvironmentEffect.ZeroGLowGravity,
                     FogTintRgb = new HabitatRgb(0.11f, 0.17f, 0.28f),
                     GroundTintRgb = new HabitatRgb(0.28f, 0.32f, 0.44f),
                     LightTintRgb = new HabitatRgb(0.56f, 0.78f, 1.00f),
@@ -829,54 +830,57 @@ namespace PlanetDiscover.Core.MarDeNevoa
 
             void Mob(string id, string species, string pt, string en, MarDeNevoaZoneId z, int lv, float x, float pz, string fb, float h, bool mini = false, bool boss = false)
             {
+                int resolvedLv = (mini || boss)
+                    ? lv
+                    : MapDepthLevelRules.ComputeLinearDepthLevel(x, pz, DefaultSpawnX, DefaultSpawnZ, 75f, 835f, 86, 90);
                 list.Add(new MarDeNevoaEnemySpawnSpec
                 {
                     SpawnId = id, SpeciesId = species, DisplayNamePt = pt, DisplayNameEn = en,
-                    Zone = z, Level = lv, IsMiniBoss = mini, IsFinalBoss = boss,
+                    Zone = z, Level = resolvedLv, IsMiniBoss = mini, IsFinalBoss = boss,
                     PosX = x, PosZ = pz, PatrolRadius = boss ? 5f : 7f,
                     DropInModelPath = $"{DropInModelsRoot}/{(boss ? "Bosses/boss_dreadnought_captain" : "Monsters/" + species)}",
                     FallbackModelPath = fb, VisualHeightMeters = h
                 });
             }
 
-            // Proa da Mare-Sem-Mapa (Lv. 86-87)
+            // Proa da Mare-Sem-Mapa (Lv. 86)
             Mob("nevoa_mob_01", "eclipse_hollow_knight", "Abordador da Frota Sombria", "Dark Fleet Boarder", MarDeNevoaZoneId.Zone09a_ProaMareSemMapa, 86, -320f, -246f, "Models/Monsters/monster_eclipse_hollow_knight", 2.25f);
-            Mob("nevoa_mob_02", "eclipse_shadow_inquisitor", "Atirador de Tempestade", "Storm Marksman", MarDeNevoaZoneId.Zone09a_ProaMareSemMapa, 87, -372f, -242f, "Models/Monsters/monster_photon_scorpion", 2.0f);
+            Mob("nevoa_mob_02", "eclipse_shadow_inquisitor", "Atirador de Tempestade", "Storm Marksman", MarDeNevoaZoneId.Zone09a_ProaMareSemMapa, 86, -372f, -242f, "Models/Monsters/monster_photon_scorpion", 2.0f);
 
-            // 3 Cargueiros Paralelos dos Refugiados (Lv. 87-90)
+            // 3 Cargueiros Paralelos dos Refugiados (Lv. 87-88)
             Mob("nevoa_mob_03", "eclipse_hollow_knight", "Corsario Renegado", "Renegade Corsair", MarDeNevoaZoneId.Zone09b_PassarelasTempestadeIonica, 87, -340f, -92f, "Models/Monsters/monster_obsidian_hound", 2.0f);
-            Mob("nevoa_mob_04", "anu_omega_sentinel", "Drone-Sentinela Ionico", "Ionic Sentinel Drone", MarDeNevoaZoneId.Zone09b_PassarelasTempestadeIonica, 88, -338f, 38f, "Models/Monsters/monster_mecha_bee", 1.95f);
-            Mob("nevoa_mob_05", "eclipse_hollow_knight", "Fuzileiro da Marinha Arconte", "Archon Navy Trooper", MarDeNevoaZoneId.Zone09b_PassarelasTempestadeIonica, 88, -245f, -72f, "Models/Monsters/monster_eclipse_hollow_knight", 2.25f);
-            Mob("nevoa_mob_06", "eclipse_shadow_inquisitor", "Sonda de Abordagem", "Boarding Probe", MarDeNevoaZoneId.Zone09b_PassarelasTempestadeIonica, 89, -245f, 88f, "Models/Monsters/monster_photon_scorpion", 2.05f);
-            Mob("nevoa_mob_07", "anu_omega_sentinel", "Guardiao do Porao Civil", "Civil Hold Warden", MarDeNevoaZoneId.Zone09b_PassarelasTempestadeIonica, 89, -155f, -45f, "Models/Monsters/monster_void_beetle", 2.15f);
-            Mob("nevoa_mob_08", "eclipse_hollow_knight", "Capataz do Bloqueio", "Blockade Enforcer", MarDeNevoaZoneId.Zone09b_PassarelasTempestadeIonica, 90, -155f, 82f, "Models/Monsters/monster_abyssal_paladin", 2.35f);
+            Mob("nevoa_mob_04", "anu_omega_sentinel", "Drone-Sentinela Ionico", "Ionic Sentinel Drone", MarDeNevoaZoneId.Zone09b_PassarelasTempestadeIonica, 87, -338f, 38f, "Models/Monsters/monster_mecha_bee", 1.95f);
+            Mob("nevoa_mob_05", "eclipse_hollow_knight", "Fuzileiro da Marinha Arconte", "Archon Navy Trooper", MarDeNevoaZoneId.Zone09b_PassarelasTempestadeIonica, 87, -245f, -72f, "Models/Monsters/monster_eclipse_hollow_knight", 2.25f);
+            Mob("nevoa_mob_06", "eclipse_shadow_inquisitor", "Sonda de Abordagem", "Boarding Probe", MarDeNevoaZoneId.Zone09b_PassarelasTempestadeIonica, 88, -245f, 88f, "Models/Monsters/monster_photon_scorpion", 2.05f);
+            Mob("nevoa_mob_07", "anu_omega_sentinel", "Guardiao do Porao Civil", "Civil Hold Warden", MarDeNevoaZoneId.Zone09b_PassarelasTempestadeIonica, 87, -155f, -45f, "Models/Monsters/monster_void_beetle", 2.15f);
+            Mob("nevoa_mob_08", "eclipse_hollow_knight", "Capataz do Bloqueio", "Blockade Enforcer", MarDeNevoaZoneId.Zone09b_PassarelasTempestadeIonica, 88, -155f, 82f, "Models/Monsters/monster_abyssal_paladin", 2.35f);
 
             // Recifes de Sal Ionico (Sul/SE, Lv. 87-89)
             Mob("nevoa_mob_09", "anu_omega_sentinel", "Besouro de Sal Ionico", "Ionic Salt Beetle", MarDeNevoaZoneId.Zone09b_PassarelasTempestadeIonica, 87, -125f, -295f, "Models/Monsters/monster_void_beetle", 2.0f);
-            Mob("nevoa_mob_10", "eclipse_shadow_inquisitor", "Escorpiao de Foton", "Photon Scorpion", MarDeNevoaZoneId.Zone09b_PassarelasTempestadeIonica, 88, -82f, -335f, "Models/Monsters/monster_photon_scorpion", 2.05f);
+            Mob("nevoa_mob_10", "eclipse_shadow_inquisitor", "Escorpiao de Foton", "Photon Scorpion", MarDeNevoaZoneId.Zone09b_PassarelasTempestadeIonica, 87, -82f, -335f, "Models/Monsters/monster_photon_scorpion", 2.05f);
             Mob("nevoa_mob_11", "anu_omega_sentinel", "Sentinela do Recife Leste", "East Reef Sentinel", MarDeNevoaZoneId.Zone09b_PassarelasTempestadeIonica, 88, 128f, -280f, "Models/Monsters/monster_mecha_bee", 2.0f);
-            Mob("nevoa_mob_12", "eclipse_hollow_knight", "Saqueador dos Recifes", "Reef Raider", MarDeNevoaZoneId.Zone09b_PassarelasTempestadeIonica, 89, 178f, -315f, "Models/Monsters/monster_eclipse_hollow_knight", 2.25f);
+            Mob("nevoa_mob_12", "eclipse_hollow_knight", "Saqueador dos Recifes", "Reef Raider", MarDeNevoaZoneId.Zone09b_PassarelasTempestadeIonica, 88, 178f, -315f, "Models/Monsters/monster_eclipse_hollow_knight", 2.25f);
             Mob("nevoa_mob_13", "eclipse_hollow_knight", "Cacador das Mares", "Tide Stalker", MarDeNevoaZoneId.Zone09b_PassarelasTempestadeIonica, 89, 326f, -185f, "Models/Monsters/monster_obsidian_hound", 2.1f);
 
-            // Farol do Sextante no Olho da Tempestade (Lv. 89-91)
-            Mob("nevoa_mob_14", "anu_omega_sentinel", "Sentinela do Sextante", "Sextant Sentinel", MarDeNevoaZoneId.Zone09c_ConsoleSextanteGravitacional, 89, -12f, 44f, "Models/Monsters/monster_void_beetle", 2.1f);
-            Mob("nevoa_mob_15", "anu_omega_sentinel", "Artilheiro EMP Imperial", "Imperial EMP Gunner", MarDeNevoaZoneId.Zone09c_ConsoleSextanteGravitacional, 90, 52f, 44f, "Models/Monsters/monster_photon_scorpion", 2.1f);
-            Mob("nevoa_mob_16", "eclipse_hollow_knight", "Cavaleiro do Farol", "Lighthouse Knight", MarDeNevoaZoneId.Zone09c_ConsoleSextanteGravitacional, 91, 20f, -52f, "Models/Monsters/monster_abyssal_paladin", 2.35f);
+            // Farol do Sextante no Olho da Tempestade (Lv. 88)
+            Mob("nevoa_mob_14", "anu_omega_sentinel", "Sentinela do Sextante", "Sextant Sentinel", MarDeNevoaZoneId.Zone09c_ConsoleSextanteGravitacional, 88, -12f, 44f, "Models/Monsters/monster_void_beetle", 2.1f);
+            Mob("nevoa_mob_15", "anu_omega_sentinel", "Artilheiro EMP Imperial", "Imperial EMP Gunner", MarDeNevoaZoneId.Zone09c_ConsoleSextanteGravitacional, 88, 52f, 44f, "Models/Monsters/monster_photon_scorpion", 2.1f);
+            Mob("nevoa_mob_16", "eclipse_hollow_knight", "Cavaleiro do Farol", "Lighthouse Knight", MarDeNevoaZoneId.Zone09c_ConsoleSextanteGravitacional, 88, 20f, -52f, "Models/Monsters/monster_abyssal_paladin", 2.35f);
 
-            // Cemiterio de Turbinas (Leste, Lv. 88-91)
+            // Cemiterio de Turbinas (Leste, Lv. 89-90 + Sub-Chefe Lv. 91)
             Mob("nevoa_mob_17", "anu_omega_sentinel", "Enxame de Turbina", "Turbine Swarm Drone", MarDeNevoaZoneId.Zone09b_PassarelasTempestadeIonica, 89, 275f, -5f, "Models/Monsters/monster_mecha_bee", 2.0f);
             Mob("nevoa_mob_18", "eclipse_hollow_knight", "Guardiao de Sucata Arconte", "Archon Scrap Warden", MarDeNevoaZoneId.Zone09b_PassarelasTempestadeIonica, 90, 342f, 18f, "Models/Monsters/monster_eclipse_hollow_knight", 2.3f);
             Mob("nevoa_mob_19", "anu_omega_sentinel", "Sub-Chefe · Rotor Omega", "Mini-Boss · Omega Rotor", MarDeNevoaZoneId.Zone09b_PassarelasTempestadeIonica, 91, 286f, 148f, "Models/Monsters/monster_iron_general", 3.0f, mini: true);
             Mob("nevoa_mob_20", "eclipse_shadow_inquisitor", "Vigia das Helices", "Propeller Sentry", MarDeNevoaZoneId.Zone09b_PassarelasTempestadeIonica, 90, 266f, 232f, "Models/Monsters/monster_photon_scorpion", 2.15f);
 
-            // Flanco dos Corsarios da Nevoa (NO, Lv. 90-91)
-            Mob("nevoa_mob_21", "eclipse_hollow_knight", "Duelista do Vazio", "Void Duelist", MarDeNevoaZoneId.Zone09b_PassarelasTempestadeIonica, 90, -325f, 265f, "Models/Monsters/monster_eclipse_hollow_knight", 2.3f);
-            Mob("nevoa_mob_22", "eclipse_shadow_inquisitor", "Atirador Corsario", "Corsair Sharpshooter", MarDeNevoaZoneId.Zone09b_PassarelasTempestadeIonica, 90, -245f, 325f, "Models/Monsters/monster_shadow_inquisitor", 2.2f);
-            Mob("nevoa_mob_23", "eclipse_hollow_knight", "Sub-Chefe · Almirante da Nevoa", "Mini-Boss · Mist Admiral", MarDeNevoaZoneId.Zone09b_PassarelasTempestadeIonica, 91, -155f, 282f, "Models/Monsters/monster_abyssal_paladin", 3.0f, mini: true);
+            // Flanco dos Corsarios da Nevoa (NO, Lv. 89 + Sub-Chefe Lv. 90)
+            Mob("nevoa_mob_21", "eclipse_hollow_knight", "Duelista do Vazio", "Void Duelist", MarDeNevoaZoneId.Zone09b_PassarelasTempestadeIonica, 89, -325f, 265f, "Models/Monsters/monster_eclipse_hollow_knight", 2.3f);
+            Mob("nevoa_mob_22", "eclipse_shadow_inquisitor", "Atirador Corsario", "Corsair Sharpshooter", MarDeNevoaZoneId.Zone09b_PassarelasTempestadeIonica, 89, -245f, 325f, "Models/Monsters/monster_shadow_inquisitor", 2.2f);
+            Mob("nevoa_mob_23", "eclipse_hollow_knight", "Sub-Chefe · Almirante da Nevoa", "Mini-Boss · Mist Admiral", MarDeNevoaZoneId.Zone09b_PassarelasTempestadeIonica, 90, -155f, 282f, "Models/Monsters/monster_abyssal_paladin", 3.0f, mini: true);
 
-            // Conves do Encouracado Imperial (Lv. 91 + Chefe Final Lv. 92)
-            Mob("nevoa_mob_24", "eclipse_hollow_knight", "Guarda de Conves Imperial", "Imperial Deck Guard", MarDeNevoaZoneId.Zone09d_ConvesEncouracadoImperial, 91, 35f, 305f, "Models/Monsters/monster_abyssal_paladin", 2.4f);
-            Mob("nevoa_mob_25", "anu_omega_sentinel", "Bateria Flak Arconte", "Archon Flak Battery", MarDeNevoaZoneId.Zone09d_ConvesEncouracadoImperial, 91, 108f, 342f, "Models/Monsters/monster_void_beetle", 2.25f);
+            // Conves do Encouracado Imperial (Lv. 89-90 + Chefe Final Lv. 92)
+            Mob("nevoa_mob_24", "eclipse_hollow_knight", "Guarda de Conves Imperial", "Imperial Deck Guard", MarDeNevoaZoneId.Zone09d_ConvesEncouracadoImperial, 89, 35f, 305f, "Models/Monsters/monster_abyssal_paladin", 2.4f);
+            Mob("nevoa_mob_25", "anu_omega_sentinel", "Bateria Flak Arconte", "Archon Flak Battery", MarDeNevoaZoneId.Zone09d_ConvesEncouracadoImperial, 90, 108f, 342f, "Models/Monsters/monster_void_beetle", 2.25f);
             Mob("nevoa_boss_dreadnought_captain", MarDeNevoaIds.DreadnoughtCaptainBossId,
                 "Capitao do Encouracado Imperial", "Imperial Dreadnought Captain",
                 MarDeNevoaZoneId.Zone09d_ConvesEncouracadoImperial, 92, ArenaCenterX, ArenaCenterZ + 4f,

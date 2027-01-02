@@ -112,9 +112,9 @@ namespace PlanetDiscover.Core.Story
             return false;
         }
 
-        public const int MinEnemyLevel = MapDepthLevelRules.CenarioCMinLevel;             // 5
-        public const int MaxNormalEnemyLevel = MapDepthLevelRules.CenarioCMaxNormalLevel; // 9
-        public const int BossEnemyLevel = MapDepthLevelRules.CenarioCBossLevel;           // 10
+        public const int MinEnemyLevel = MapDepthLevelRules.CenarioCMinLevel;             // 8
+        public const int MaxNormalEnemyLevel = MapDepthLevelRules.CenarioCMaxNormalLevel; // 13
+        public const int BossEnemyLevel = MapDepthLevelRules.CenarioCBossLevel;           // 15
 
         public readonly KharDunCenarioCTileKind[,] Kinds = new KharDunCenarioCTileKind[Width, Height];
         public readonly int[,] ElevationSteps = new int[Width, Height];
@@ -362,24 +362,24 @@ namespace PlanetDiscover.Core.Story
             AddSocket("Socket_KorrShelter_CriasEFeridos", KharDunCenarioCSocketCategory.KorrShelter, ox + 32, oy + 35, -90f, 0,
                 "camp_shelter_cube", "Abrigo das crias e feridos da tribo de Korr.");
 
-            // 5 Encontros Comuns originais do Setor Leste (E1..E5 — progressão por profundidade Leste → Oeste: Lv. 5..6)
+            // 5 Encontros Comuns originais do Setor Leste (E1..E5 — progressão por profundidade Leste → Oeste: Lv. 8..9)
             AddEncounterGroup("E1", ox + 39, oy + 14);
             AddEncounterGroup("E2", ox + 33, oy + 13);
             AddEncounterGroup("E3", ox + 26, oy + 9);
             AddEncounterGroup("E4", ox + 28, oy + 22);
             AddEncounterGroup("E5", ox + 21, oy + 24);
 
-            // 10 Novos Encontros Comuns ao longo da Caverna Expandida 5× (E6..E15 — escalando de Lv. 7 até Lv. 9 rumo ao Abismo)
-            AddEncounterGroup("E6",  ox + 8, oy + 21); // Antiga câmara (agora Salão dos Ecos — Lv. 7)
-            AddEncounterGroup("E7",  103, 15);         // Ala Norte Alagada Leste (Lv. 7)
-            AddEncounterGroup("E8",   85, 13);         // Ala Norte Alagada Oeste (Lv. 7..8)
-            AddEncounterGroup("E9",  100, 36);         // Salão Central das Águas Subterrâneas (Lv. 7)
-            AddEncounterGroup("E10", 102, 57);         // Ala Sul Submersa Leste (Lv. 7)
-            AddEncounterGroup("E11",  85, 57);         // Ala Sul Submersa Oeste (Lv. 7..8)
-            AddEncounterGroup("E12",  59, 16);         // Galeria Cristalina Norte Leste (Lv. 8..9)
-            AddCrystalBeetleEncounterGroup("E13",  41, 17); // Fundo da Caverna — Galeria Cristalina Norte Oeste (Besouros de Cristal Lv. 9)
-            AddCrystalBeetleEncounterGroup("E14",  57, 36); // Fundo da Caverna — Câmara dos Cristais Gigantes (Besouros de Cristal Lv. 8..9)
-            AddCrystalBeetleEncounterGroup("E15",  54, 56); // Fundo da Caverna — Lago Subterrâneo Sul (Besouros de Cristal Lv. 8..9)
+            // 10 Novos Encontros Comuns ao longo da Caverna Expandida 5× (E6..E15 — escalando de Lv. 10 até Lv. 13 rumo ao Abismo)
+            AddEncounterGroup("E6",  ox + 8, oy + 21); // Antiga câmara (agora Salão dos Ecos — Lv. 10)
+            AddEncounterGroup("E7",  103, 15);         // Ala Norte Alagada Leste (Lv. 10)
+            AddEncounterGroup("E8",   85, 13);         // Ala Norte Alagada Oeste (Lv. 11..12)
+            AddEncounterGroup("E9",  100, 36);         // Salão Central das Águas Subterrâneas (Lv. 10)
+            AddEncounterGroup("E10", 102, 57);         // Ala Sul Submersa Leste (Lv. 10)
+            AddEncounterGroup("E11",  85, 57);         // Ala Sul Submersa Oeste (Lv. 11..12)
+            AddEncounterGroup("E12",  59, 16);         // Galeria Cristalina Norte Leste (Lv. 12..13)
+            AddCrystalBeetleEncounterGroup("E13",  41, 17); // Fundo da Caverna — Galeria Cristalina Norte Oeste (Besouros de Cristal Lv. 13)
+            AddCrystalBeetleEncounterGroup("E14",  57, 36); // Fundo da Caverna — Câmara dos Cristais Gigantes (Besouros de Cristal Lv. 12..13)
+            AddCrystalBeetleEncounterGroup("E15",  54, 56); // Fundo da Caverna — Lago Subterrâneo Sul (Besouros de Cristal Lv. 12..13)
 
             // 2 Baús originais + 4 Novos Baús nas Galerias Profundas 5×
             AddSocket("Socket_Chest_C_North", KharDunCenarioCSocketCategory.TreasureChest, ox + 21, oy + 5, ChestYaw(ox + 21, oy + 5), 0,
@@ -400,7 +400,7 @@ namespace PlanetDiscover.Core.Story
             int lvScarab = MapDepthLevelRules.ComputeKharDunCenarioCLevel(ox + 26, oy + 9, isGeneral: true);
             int lvDeepGolem = MapDepthLevelRules.ComputeKharDunCenarioCLevel(82, 57, isGeneral: true);
             int lvAbyssScarab = MapDepthLevelRules.ComputeKharDunCenarioCLevel(63, 36, isGeneral: true);
-            int lvCrystalBeetleAlpha = MaxNormalEnemyLevel + PlanetDiscover.Core.Monsters.KharDunCrabRules.CrystalBeetleMiniBossLevelBonus; // +4 níveis acima dos monstros das profundezas
+            int lvCrystalBeetleAlpha = Math.Min(BossEnemyLevel - 1, MapDepthLevelRules.ComputeKharDunCenarioCLevel(29, 36, isGeneral: true) + PlanetDiscover.Core.Monsters.KharDunCrabRules.CrystalBeetleMiniBossLevelBonus); // 13 + 1 = 14 (< Boss 15)
             AddSocket("Socket_MiniBoss_C_Gate", KharDunCenarioCSocketCategory.MiniBoss, ox + 20, oy + 17, 90f, lvGate,
                 "monster_colosso_pedra_general", $"GENERAL (Lv. {lvGate}): Colosso de Pedra guardando a passagem para o Salão dos Ecos.");
             AddSocket("Socket_MiniBoss_C_Scarab", KharDunCenarioCSocketCategory.MiniBoss, ox + 26, oy + 9, 135f, lvScarab,
@@ -411,9 +411,9 @@ namespace PlanetDiscover.Core.Story
                 "monster_escaravelho_general", $"GENERAL DO ABISMO (Lv. {lvAbyssScarab}): Escaravelho Ósseo guardando a Câmara dos Cristais a leste do Santuário.");
             AddSocket(PlanetDiscover.Core.Monsters.KharDunCrabRules.CrystalBeetleAlphaSocketName, KharDunCenarioCSocketCategory.MiniBoss, 29, 36, 90f, lvCrystalBeetleAlpha,
                 PlanetDiscover.Core.Monsters.KharDunCrabRules.CrystalBeetleAssetId,
-                $"MINI-CHEFE GIGANTE (Lv. {lvCrystalBeetleAlpha} · +4 acima dos monstros das profundezas): Besouro de Cristal Alfa no centro da arena ampliada (drop garantido de Super Baú!).");
+                $"MINI-CHEFE GIGANTE (Lv. {lvCrystalBeetleAlpha} · +1 acima do teto das profundezas): Besouro de Cristal Alfa no centro da arena ampliada (drop garantido de Super Baú!).");
 
-            // 23 filhotes menores do Besouro de Cristal Alfa (Lv. 11–15, bem mais fracos) vagando pela arena ampliada em torno do Alfa
+            // 23 filhotes menores do Besouro de Cristal Alfa (Lv. 12–13, bem mais fracos) vagando pela arena ampliada em torno do Alfa
             AddCrystalBeetleBroodSwarm();
 
             // Checkpoint do Salão Central das Águas Subterrâneas, ao lado do pedestal de cristal com chifres (gx 100, gy 38),
@@ -476,12 +476,11 @@ namespace PlanetDiscover.Core.Story
 
             string assetId = PlanetDiscover.Core.Monsters.KharDunCrabRules.CrystalBeetleAssetId;
             string prefix = PlanetDiscover.Core.Monsters.KharDunCrabRules.CrystalBeetleBroodSocketPrefix;
-            int minLv = PlanetDiscover.Core.Monsters.KharDunCrabRules.CrystalBeetleBroodMinLevel;
-            int span = (PlanetDiscover.Core.Monsters.KharDunCrabRules.CrystalBeetleBroodMaxLevel - minLv) + 1;
             for (int i = 0; i < positions.Length; i++)
             {
-                int lv = minLv + (i % span); // 5×11, 5×12, 5×13, 4×14, 4×15 = 23 filhotes
                 var p = positions[i];
+                int baseLv = MapDepthLevelRules.ComputeKharDunCenarioCLevel(p.x, p.y);
+                int lv = i < 8 ? baseLv : Math.Max(MinEnemyLevel, baseLv - 1); // Anel interno (i < 8): 8×13; anel externo (i >= 8): 15×12 = 23 filhotes (12..13 < Alfa 14 < Boss 15)
                 AddSocket($"{prefix}{i + 1:00}", KharDunCenarioCSocketCategory.EncounterEnemy, p.x, p.y, p.yaw, lv,
                     assetId, $"Filhote {i + 1:00} do Besouro de Cristal Alfa (Lv.{lv}, versão menor e mais fraca).");
             }

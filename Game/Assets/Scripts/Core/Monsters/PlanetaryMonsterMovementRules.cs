@@ -681,9 +681,9 @@ namespace PlanetDiscover.Core.Monsters
                         }
                     }
 
-                    int lvSpan = Math.Max(0, def.MaxLevel - def.MinLevel);
-                    int level = def.MinLevel + (lvSpan > 0 ? (int)(Next01(ref rng) * (lvSpan + 0.999f)) : 0);
-                    if (level > def.MaxLevel) level = def.MaxLevel;
+                    int level = mapId == PlanetaryMonsterMapId.NoZero
+                        ? MapDepthLevelRules.ComputeRadialDepthLevel(chosenX, chosenZ, 0f, 0f, OuterFrontierMaxRadiusMeters, 110f, def.MinLevel, def.MaxLevel)
+                        : MapDepthLevelRules.ComputeLinearDepthLevel(chosenX, chosenZ, heroStartX, heroStartZ, InitialPlayerClearanceMeters, OuterFrontierMaxRadiusMeters, def.MinLevel, def.MaxLevel);
 
                     float yaw = Next01(ref rng) * TwoPi;
                     placedX.Add(chosenX);

@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using PlanetDiscover.Core.Combat;
 using PlanetDiscover.Core.World;
 
 namespace PlanetDiscover.Core.SelvaVyr
@@ -268,7 +269,7 @@ namespace PlanetDiscover.Core.SelvaVyr
                     CenterX = DeltaCenterX, CenterZ = DeltaCenterZ,
                     RadiusX = 122f, RadiusZ = 112f,
                     PrimaryElevationY = 0f,
-                    MinLevel = 64, MaxLevel = 67,
+                    MinLevel = 64, MaxLevel = 65,
                     EnvironmentEffect = HabitatEnvironmentEffect.BioNectarSanctuary,
                     FogTintRgb = new HabitatRgb(0.06f, 0.24f, 0.22f),
                     GroundTintRgb = new HabitatRgb(0.18f, 0.50f, 0.42f),
@@ -287,7 +288,7 @@ namespace PlanetDiscover.Core.SelvaVyr
                     CenterX = MangroveCenterX, CenterZ = MangroveCenterZ,
                     RadiusX = 132f, RadiusZ = 120f,
                     PrimaryElevationY = 1.2f,
-                    MinLevel = 67, MaxLevel = 70,
+                    MinLevel = 70, MaxLevel = 72,
                     EnvironmentEffect = HabitatEnvironmentEffect.AcidSporeMist,
                     FogTintRgb = new HabitatRgb(0.11f, 0.16f, 0.24f),
                     GroundTintRgb = new HabitatRgb(0.24f, 0.34f, 0.38f),
@@ -306,7 +307,7 @@ namespace PlanetDiscover.Core.SelvaVyr
                     CenterX = MushroomCenterX, CenterZ = MushroomCenterZ,
                     RadiusX = 124f, RadiusZ = 136f,
                     PrimaryElevationY = 2.0f,
-                    MinLevel = 69, MaxLevel = 72,
+                    MinLevel = 68, MaxLevel = 70,
                     EnvironmentEffect = HabitatEnvironmentEffect.AcidSporeMist,
                     FogTintRgb = new HabitatRgb(0.08f, 0.22f, 0.18f),
                     GroundTintRgb = new HabitatRgb(0.20f, 0.44f, 0.30f),
@@ -325,7 +326,7 @@ namespace PlanetDiscover.Core.SelvaVyr
                     CenterX = CanopyCenterX, CenterZ = CanopyCenterZ,
                     RadiusX = 132f, RadiusZ = 132f,
                     PrimaryElevationY = CanopyElevationY,
-                    MinLevel = 70, MaxLevel = 73,
+                    MinLevel = 69, MaxLevel = 71,
                     EnvironmentEffect = HabitatEnvironmentEffect.BioNectarSanctuary,
                     FogTintRgb = new HabitatRgb(0.10f, 0.28f, 0.26f),
                     GroundTintRgb = new HabitatRgb(0.30f, 0.62f, 0.48f),
@@ -344,7 +345,7 @@ namespace PlanetDiscover.Core.SelvaVyr
                     CenterX = NurseryCenterX, CenterZ = NurseryCenterZ,
                     RadiusX = 122f, RadiusZ = 132f,
                     PrimaryElevationY = 2.6f,
-                    MinLevel = 72, MaxLevel = 75,
+                    MinLevel = 73, MaxLevel = 75,
                     EnvironmentEffect = HabitatEnvironmentEffect.None,
                     FogTintRgb = new HabitatRgb(0.08f, 0.24f, 0.30f),
                     GroundTintRgb = new HabitatRgb(0.24f, 0.48f, 0.50f),
@@ -363,7 +364,7 @@ namespace PlanetDiscover.Core.SelvaVyr
                     CenterX = SpringCenterX, CenterZ = SpringCenterZ,
                     RadiusX = 118f, RadiusZ = 114f,
                     PrimaryElevationY = 3.2f,
-                    MinLevel = 73, MaxLevel = 76,
+                    MinLevel = 72, MaxLevel = 73,
                     EnvironmentEffect = HabitatEnvironmentEffect.BioNectarSanctuary,
                     FogTintRgb = new HabitatRgb(0.08f, 0.30f, 0.24f),
                     GroundTintRgb = new HabitatRgb(0.26f, 0.58f, 0.46f),
@@ -382,7 +383,7 @@ namespace PlanetDiscover.Core.SelvaVyr
                     CenterX = ArenaCenterX, CenterZ = ArenaCenterZ,
                     RadiusX = 118f, RadiusZ = 114f,
                     PrimaryElevationY = 4.0f,
-                    MinLevel = 75, MaxLevel = 78,
+                    MinLevel = 73, MaxLevel = 78,
                     EnvironmentEffect = HabitatEnvironmentEffect.AcidSporeMist,
                     FogTintRgb = new HabitatRgb(0.16f, 0.12f, 0.24f),
                     GroundTintRgb = new HabitatRgb(0.32f, 0.24f, 0.38f),
@@ -1070,39 +1071,39 @@ namespace PlanetDiscover.Core.SelvaVyr
         {
             return new List<SelvaVyrEnemySpawnSpec>(28)
             {
-                // --- 06a DELTA DOS ESPOROS SO (Lv. 64-67) ---
-                Mob("vyr_mob_01", SelvaVyrIds.CarnivoreBloomSpeciesId, "Planta Carnivora de Vyr", "Vyr Carnivore Bloom", SelvaVyrZoneId.Zone06a_PantanoDeEsporos, 64, -274f, -366f, 7f, 2.15f),
-                Mob("vyr_mob_02", SelvaVyrIds.CarnivoreBloomSpeciesId, "Planta Carnivora do Cais", "Pier Carnivore Bloom", SelvaVyrZoneId.Zone06a_PantanoDeEsporos, 65, -242f, -338f, 7f, 2.20f),
-                Mob("vyr_mob_03", SelvaVyrIds.VenomStalkerSpeciesId, "Predador de Esporos Acidos", "Acid Spore Stalker", SelvaVyrZoneId.Zone06a_PantanoDeEsporos, 66, -150f, -334f, 8f, 1.85f),
-                Mob("vyr_mob_04", SelvaVyrIds.CarnivoreBloomSpeciesId, "Planta Carnivora da Ponte", "Bridge Carnivore Bloom", SelvaVyrZoneId.Zone06a_PantanoDeEsporos, 67, -336f, -238f, 8f, 2.25f),
+                // --- 06a DELTA DOS ESPOROS SO (Lv. 64-66) ---
+                Mob("vyr_mob_01", SelvaVyrIds.CarnivoreBloomSpeciesId, "Planta Carnivora de Vyr", "Vyr Carnivore Bloom", SelvaVyrZoneId.Zone06a_PantanoDeEsporos, -274f, -366f, 7f, 2.15f),
+                Mob("vyr_mob_02", SelvaVyrIds.CarnivoreBloomSpeciesId, "Planta Carnivora do Cais", "Pier Carnivore Bloom", SelvaVyrZoneId.Zone06a_PantanoDeEsporos, -242f, -338f, 7f, 2.20f),
+                Mob("vyr_mob_03", SelvaVyrIds.VenomStalkerSpeciesId, "Predador de Esporos Acidos", "Acid Spore Stalker", SelvaVyrZoneId.Zone06a_PantanoDeEsporos, -150f, -334f, 8f, 1.85f),
+                Mob("vyr_mob_04", SelvaVyrIds.CarnivoreBloomSpeciesId, "Planta Carnivora da Ponte", "Bridge Carnivore Bloom", SelvaVyrZoneId.Zone06a_PantanoDeEsporos, -336f, -238f, 8f, 2.25f),
 
-                // --- 06a MANGUEZAL ACIDO SE (Lv. 67-70) ---
-                Mob("vyr_mob_05", SelvaVyrIds.VenomStalkerSpeciesId, "Predador do Manguezal", "Mangrove Venom Stalker", SelvaVyrZoneId.Zone06a_PantanoDeEsporos, 67, 198f, -296f, 8f, 1.95f),
-                Mob("vyr_mob_06", SelvaVyrIds.CarnivoreBloomSpeciesId, "Orquidea do Manguezal Acido", "Acid-Mangrove Bloom", SelvaVyrZoneId.Zone06a_PantanoDeEsporos, 68, 286f, -280f, 8f, 2.25f),
-                Mob("vyr_mob_07", SelvaVyrIds.VenomStalkerSpeciesId, "Emboscador das Aguas-Vivas", "Jellyfish-Mist Stalker", SelvaVyrZoneId.Zone06a_PantanoDeEsporos, 69, 326f, -240f, 8f, 2.00f),
-                Mob("vyr_mob_08", SelvaVyrIds.CrystalWyvernSpeciesId, "Serpe Jovem do Manguezal", "Young Mangrove Wyvern", SelvaVyrZoneId.Zone06a_PantanoDeEsporos, 70, 294f, -214f, 8f, 2.40f),
+                // --- 06a MANGUEZAL ACIDO SE (Lv. 70-72) ---
+                Mob("vyr_mob_05", SelvaVyrIds.VenomStalkerSpeciesId, "Predador do Manguezal", "Mangrove Venom Stalker", SelvaVyrZoneId.Zone06a_PantanoDeEsporos, 198f, -296f, 8f, 1.95f),
+                Mob("vyr_mob_06", SelvaVyrIds.CarnivoreBloomSpeciesId, "Orquidea do Manguezal Acido", "Acid-Mangrove Bloom", SelvaVyrZoneId.Zone06a_PantanoDeEsporos, 286f, -280f, 8f, 2.25f),
+                Mob("vyr_mob_07", SelvaVyrIds.VenomStalkerSpeciesId, "Emboscador das Aguas-Vivas", "Jellyfish-Mist Stalker", SelvaVyrZoneId.Zone06a_PantanoDeEsporos, 326f, -240f, 8f, 2.00f),
+                Mob("vyr_mob_08", SelvaVyrIds.CrystalWyvernSpeciesId, "Serpe Jovem do Manguezal", "Young Mangrove Wyvern", SelvaVyrZoneId.Zone06a_PantanoDeEsporos, 294f, -214f, 8f, 2.40f),
 
-                // --- 06b FLORESTA DE COGUMELOS OESTE (Lv. 69-72) ---
-                Mob("vyr_mob_09", SelvaVyrIds.VenomStalkerSpeciesId, "Predador das Raizes Vivas", "Living-Root Stalker", SelvaVyrZoneId.Zone06b_RaizesDaCopaMae, 69, -346f, -40f, 8f, 1.95f),
-                Mob("vyr_mob_10", SelvaVyrIds.CarnivoreBloomSpeciesId, "Cogumelo Predador Gigante", "Giant Predator Bloom", SelvaVyrZoneId.Zone06b_RaizesDaCopaMae, 70, -310f, 38f, 8f, 2.30f),
-                Mob("vyr_mob_11", SelvaVyrIds.CrystalWyvernSpeciesId, "Serpe-Cristal de Vyr", "Vyr Crystal Wyvern", SelvaVyrZoneId.Zone06b_RaizesDaCopaMae, 71, -372f, 44f, 8f, 2.45f),
-                Mob("vyr_mob_12", SelvaVyrIds.CrystalWyvernSpeciesId, "Serpe-Cristal da Floresta", "Forest Crystal Wyvern", SelvaVyrZoneId.Zone06b_RaizesDaCopaMae, 72, -338f, 118f, 8f, 2.55f),
+                // --- 06b FLORESTA DE COGUMELOS OESTE (Lv. 68-70) ---
+                Mob("vyr_mob_09", SelvaVyrIds.VenomStalkerSpeciesId, "Predador das Raizes Vivas", "Living-Root Stalker", SelvaVyrZoneId.Zone06b_RaizesDaCopaMae, -346f, -40f, 8f, 1.95f),
+                Mob("vyr_mob_10", SelvaVyrIds.CarnivoreBloomSpeciesId, "Cogumelo Predador Gigante", "Giant Predator Bloom", SelvaVyrZoneId.Zone06b_RaizesDaCopaMae, -310f, 38f, 8f, 2.30f),
+                Mob("vyr_mob_11", SelvaVyrIds.CrystalWyvernSpeciesId, "Serpe-Cristal de Vyr", "Vyr Crystal Wyvern", SelvaVyrZoneId.Zone06b_RaizesDaCopaMae, -372f, 44f, 8f, 2.45f),
+                Mob("vyr_mob_12", SelvaVyrIds.CrystalWyvernSpeciesId, "Serpe-Cristal da Floresta", "Forest Crystal Wyvern", SelvaVyrZoneId.Zone06b_RaizesDaCopaMae, -338f, 118f, 8f, 2.55f),
 
-                // --- 06b PASSARELAS ALTAS DA COPA-MAE CENTRO (Y = +18m · Lv. 70-73) ---
-                Mob("vyr_mob_13", SelvaVyrIds.VenomStalkerSpeciesId, "Sentinela da Copa Alta", "High-Canopy Sentinel", SelvaVyrZoneId.Zone06b_RaizesDaCopaMae, 70, 0f, -96f, 8f, 2.00f),
-                Mob("vyr_mob_14", SelvaVyrIds.CrystalWyvernSpeciesId, "Serpe Planadora da Copa", "Gliding Canopy Wyvern", SelvaVyrZoneId.Zone06b_RaizesDaCopaMae, 71, 94f, -28f, 8f, 2.50f),
-                Mob("vyr_mob_15", SelvaVyrIds.CrystalWyvernSpeciesId, "Serpe do Coracao da Arvore", "Tree-Heart Wyvern", SelvaVyrZoneId.Zone06b_RaizesDaCopaMae, 72, -94f, -28f, 8f, 2.55f),
-                Mob("vyr_mob_16", SelvaVyrIds.VenomStalkerSpeciesId, "Guardiao Elevado da Copa", "Elevated Canopy Guardian", SelvaVyrZoneId.Zone06b_RaizesDaCopaMae, 73, 0f, 96f, 8f, 2.05f),
+                // --- 06b PASSARELAS ALTAS DA COPA-MAE CENTRO (Y = +18m · Lv. 69-71) ---
+                Mob("vyr_mob_13", SelvaVyrIds.VenomStalkerSpeciesId, "Sentinela da Copa Alta", "High-Canopy Sentinel", SelvaVyrZoneId.Zone06b_RaizesDaCopaMae, 0f, -96f, 8f, 2.00f),
+                Mob("vyr_mob_14", SelvaVyrIds.CrystalWyvernSpeciesId, "Serpe Planadora da Copa", "Gliding Canopy Wyvern", SelvaVyrZoneId.Zone06b_RaizesDaCopaMae, 94f, -28f, 8f, 2.50f),
+                Mob("vyr_mob_15", SelvaVyrIds.CrystalWyvernSpeciesId, "Serpe do Coracao da Arvore", "Tree-Heart Wyvern", SelvaVyrZoneId.Zone06b_RaizesDaCopaMae, -94f, -28f, 8f, 2.55f),
+                Mob("vyr_mob_16", SelvaVyrIds.VenomStalkerSpeciesId, "Guardiao Elevado da Copa", "Elevated Canopy Guardian", SelvaVyrZoneId.Zone06b_RaizesDaCopaMae, 0f, 96f, 8f, 2.05f),
 
-                // --- 06b FONTE ANCESTRAL NO (Lv. 73-75) ---
-                Mob("vyr_mob_17", SelvaVyrIds.VenomStalkerSpeciesId, "Rastreador da Seiva", "Sap-Spring Stalker", SelvaVyrZoneId.Zone06b_RaizesDaCopaMae, 73, -310f, 272f, 8f, 2.05f),
-                Mob("vyr_mob_18", SelvaVyrIds.CrystalWyvernSpeciesId, "Serpe da Fonte Ancestral", "Ancestral Spring Wyvern", SelvaVyrZoneId.Zone06b_RaizesDaCopaMae, 74, -220f, 304f, 8f, 2.55f),
+                // --- 06b FONTE ANCESTRAL NO (Lv. 72-73) ---
+                Mob("vyr_mob_17", SelvaVyrIds.VenomStalkerSpeciesId, "Rastreador da Seiva", "Sap-Spring Stalker", SelvaVyrZoneId.Zone06b_RaizesDaCopaMae, -310f, 272f, 8f, 2.05f),
+                Mob("vyr_mob_18", SelvaVyrIds.CrystalWyvernSpeciesId, "Serpe da Fonte Ancestral", "Ancestral Spring Wyvern", SelvaVyrZoneId.Zone06b_RaizesDaCopaMae, -220f, 304f, 8f, 2.55f),
 
-                // --- 06c BERCARIO DRACONICO LESTE (Lv. 72-75 + Mini-Boss Soberana Lv. 75) ---
-                Mob("vyr_mob_19", SelvaVyrIds.VenomStalkerSpeciesId, "Rastreador do Bercario", "Nursery Venom Stalker", SelvaVyrZoneId.Zone06c_BercarioDraconico, 72, 326f, -12f, 7f, 2.00f),
-                Mob("vyr_mob_20", SelvaVyrIds.CarnivoreBloomSpeciesId, "Orquidea Predadora de Vitral", "Stained-Glass Bloom", SelvaVyrZoneId.Zone06c_BercarioDraconico, 73, 306f, 64f, 7f, 2.35f),
-                Mob("vyr_mob_21", SelvaVyrIds.CrystalWyvernSpeciesId, "Serpe-Cristal Guardia", "Guardian Crystal Wyvern", SelvaVyrZoneId.Zone06c_BercarioDraconico, 74, 376f, 80f, 7f, 2.60f),
-                Mob("vyr_mob_22", SelvaVyrIds.CrystalWyvernSpeciesId, "Serpe de Vitral Norte", "North Stained-Glass Wyvern", SelvaVyrZoneId.Zone06c_BercarioDraconico, 74, 302f, 128f, 7f, 2.60f),
+                // --- 06c BERCARIO DRACONICO LESTE (Lv. 73-75 + Mini-Boss Soberana Lv. 75) ---
+                Mob("vyr_mob_19", SelvaVyrIds.VenomStalkerSpeciesId, "Rastreador do Bercario", "Nursery Venom Stalker", SelvaVyrZoneId.Zone06c_BercarioDraconico, 326f, -12f, 7f, 2.00f),
+                Mob("vyr_mob_20", SelvaVyrIds.CarnivoreBloomSpeciesId, "Orquidea Predadora de Vitral", "Stained-Glass Bloom", SelvaVyrZoneId.Zone06c_BercarioDraconico, 306f, 64f, 7f, 2.35f),
+                Mob("vyr_mob_21", SelvaVyrIds.CrystalWyvernSpeciesId, "Serpe-Cristal Guardia", "Guardian Crystal Wyvern", SelvaVyrZoneId.Zone06c_BercarioDraconico, 376f, 80f, 7f, 2.60f),
+                Mob("vyr_mob_22", SelvaVyrIds.CrystalWyvernSpeciesId, "Serpe de Vitral Norte", "North Stained-Glass Wyvern", SelvaVyrZoneId.Zone06c_BercarioDraconico, 302f, 128f, 7f, 2.60f),
                 new SelvaVyrEnemySpawnSpec
                 {
                     SpawnId = "vyr_miniboss_bio_sovereign", SpeciesId = SelvaVyrIds.BioSovereignMiniBossId,
@@ -1114,11 +1115,11 @@ namespace PlanetDiscover.Core.SelvaVyr
                     FallbackModelPath = "Models/Monsters/monster_shroom_warden", VisualHeightMeters = 3.70f
                 },
 
-                // --- 06d SANTUARIO DA DRAGA ALQUIMICA NORTE (Lv. 75-78 + Boss Final Lv. 78) ---
-                Mob("vyr_mob_23", SelvaVyrIds.CrystalWyvernSpeciesId, "Serpe-Cristal Corrompida", "Corrupted Crystal Wyvern", SelvaVyrZoneId.Zone06d_SantuarioDragaAlquimica, 75, 42f, 272f, 7f, 2.60f),
-                Mob("vyr_mob_24", SelvaVyrIds.VenomStalkerSpeciesId, "Predador Alquimico Elite", "Elite Alchemical Stalker", SelvaVyrZoneId.Zone06d_SantuarioDragaAlquimica, 76, 80f, 272f, 7f, 2.10f),
-                Mob("vyr_mob_25", SelvaVyrIds.CrystalWyvernSpeciesId, "Serpe da Draga Incendiaria", "Incendiary Dredge Wyvern", SelvaVyrZoneId.Zone06d_SantuarioDragaAlquimica, 76, 36f, 344f, 7f, 2.65f),
-                Mob("vyr_mob_26", SelvaVyrIds.VenomStalkerSpeciesId, "Executor de Esporos da Ordem", "Order Spore Enforcer", SelvaVyrZoneId.Zone06d_SantuarioDragaAlquimica, 77, 84f, 344f, 7f, 2.15f),
+                // --- 06d SANTUARIO DA DRAGA ALQUIMICA NORTE (Lv. 73-78 + Boss Final Lv. 78) ---
+                Mob("vyr_mob_23", SelvaVyrIds.CrystalWyvernSpeciesId, "Serpe-Cristal Corrompida", "Corrupted Crystal Wyvern", SelvaVyrZoneId.Zone06d_SantuarioDragaAlquimica, 42f, 272f, 7f, 2.60f),
+                Mob("vyr_mob_24", SelvaVyrIds.VenomStalkerSpeciesId, "Predador Alquimico Elite", "Elite Alchemical Stalker", SelvaVyrZoneId.Zone06d_SantuarioDragaAlquimica, 80f, 272f, 7f, 2.10f),
+                Mob("vyr_mob_25", SelvaVyrIds.CrystalWyvernSpeciesId, "Serpe da Draga Incendiaria", "Incendiary Dredge Wyvern", SelvaVyrZoneId.Zone06d_SantuarioDragaAlquimica, 36f, 344f, 7f, 2.65f),
+                Mob("vyr_mob_26", SelvaVyrIds.VenomStalkerSpeciesId, "Executor de Esporos da Ordem", "Order Spore Enforcer", SelvaVyrZoneId.Zone06d_SantuarioDragaAlquimica, 84f, 344f, 7f, 2.15f),
                 new SelvaVyrEnemySpawnSpec
                 {
                     SpawnId = "vyr_boss_corrupted_alchemist", SpeciesId = SelvaVyrIds.CorruptedAlchemistBossId,
@@ -1134,7 +1135,7 @@ namespace PlanetDiscover.Core.SelvaVyr
 
         private static SelvaVyrEnemySpawnSpec Mob(
             string id, string species, string pt, string en,
-            SelvaVyrZoneId zone, int level, float x, float z, float patrol, float height)
+            SelvaVyrZoneId zone, float x, float z, float patrol, float height)
         {
             string drop;
             string fb;
@@ -1161,7 +1162,7 @@ namespace PlanetDiscover.Core.SelvaVyr
                 DisplayNamePt = pt,
                 DisplayNameEn = en,
                 Zone = zone,
-                Level = level,
+                Level = MapDepthLevelRules.ComputeLinearDepthLevel(x, z, DefaultSpawnX, DefaultSpawnZ, 45f, 825f, 64, 74),
                 PosX = x,
                 PosZ = z,
                 PatrolRadius = patrol,

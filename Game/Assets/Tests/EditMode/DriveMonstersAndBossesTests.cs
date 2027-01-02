@@ -1269,5 +1269,101 @@ namespace PlanetDiscover.Tests.EditMode
 
             Assert.IsEmpty(violations, "Drive runtime script violations:\n" + string.Join("\n", violations));
         }
+
+        // ------------------------------------------------------------------
+        // 8. Depth-Level Hierarchy & Stat Smoothness Guards (P3-P10)
+        // ------------------------------------------------------------------
+
+        [Test]
+        public void DriveCatalogs_EnforcePerPhaseLevelHierarchy_AcrossPhases3To10()
+        {
+            var phaseFinalCaps = new (DriveBossPhaseId Phase, int FinalLevel)[]
+            {
+                (DriveBossPhaseId.FerrumIX, 34),
+                (DriveBossPhaseId.NoZero, 44),
+                (DriveBossPhaseId.MiragemDeVidro, 68),
+                (DriveBossPhaseId.SelvaVyr, 78),
+                (DriveBossPhaseId.FendaDestrocos, 82),
+                (DriveBossPhaseId.EclipsePerpetuo, 88),
+                (DriveBossPhaseId.MarDeNevoa, 92),
+                (DriveBossPhaseId.CoracaoAnu, 100)
+            };
+
+            foreach (var spec in phaseFinalCaps)
+            {
+                var dms = DriveMonsterPackCatalog.GetMonstersForPhase(spec.Phase);
+                var minis = DriveBossFaltandoCatalog.MiniBosses.Where(m => m.Phase == spec.Phase).ToList();
+                var packBosses = DriveBossPackCatalog.GetBossesForPhase(spec.Phase);
+                var faltBosses = DriveBossFaltandoCatalog.Bosses.Where(b => b.Phase == spec.Phase).ToList();
+
+                var nonFinalLevels = packBosses.Where(b => !b.IsPhaseFinalBoss).Select(b => (Id: b.BossId, Level: b.Level))
+                    .Concat(faltBosses.Where(b => !b.IsPhaseFinalBoss).Select(b => (Id: b.Id, Level: b.Level)))
+                    .ToList();
+                var finalLevels = packBosses.Where(b => b.IsPhaseFinalBoss).Select(b => (Id: b.BossId, Level: b.Level))
+                    .Concat(faltBosses.Where(b => b.IsPhaseFinalBoss).Select(b => (Id: b.Id, Level: b.Level)))
+                    .ToList();
+
+                Assert.IsNotEmpty(minis, $"Expected BF MiniBosses in phase {spec.Phase}.");
+                Assert.IsNotEmpty(nonFinalLevels, $"Expected non-final bosses in phase {spec.Phase}.");
+
+                int minMini = minis.Min(m => m.Level);
+                int maxMini = minis.Max(m => m.Level);
+                int minNonFinal = nonFinalLevels.Min(b => b.Level);
+                int maxNonFinal = nonFinalLevels.Max(b => b.Level);
+
+                if (dms.Count > 0)
+                {
+                    int maxDm = dms.Max(m => m.Level);
+                    Assert.Less(maxDm, minMini,
+                        $"{spec.Phase}: max(DriveMonster.Level)={maxDm} must be < min(BF_MiniBoss.Level)={minMini}.");
+                }
+
+                Assert.Less(minMini, minNonFinal,
+                    $"{spec.Phase}: min(BF_MiniBoss.Level)={minMini} must be < min(NonFinalBoss.Level)={minNonFinal}.");
+                Assert.Less(maxMini, minNonFinal,
+                    $"{spec.Phase}: max(BF_MiniBoss.Level)={maxMini} must be < min(NonFinalBoss.Level)={minNonFinal}.");
+                Assert.Less(maxNonFinal, spec.FinalLevel,
+                    $"{spec.Phase}: non-final boss level {maxNonFinal} must be < PhaseFinalBoss level {spec.FinalLevel}.");
+
+                foreach (var fin in finalLevels)
+                {
+                    Assert.AreEqual(spec.FinalLevel, fin.Level,
+                        $"{spec.Phase}: final boss {fin.Id} expected Lv.{spec.FinalLevel} but was Lv.{fin.Level}.");
+                    Assert.Less(maxNonFinal, fin.Level,
+                        $"{spec.Phase}: non-final bosses must be strictly below final boss {fin.Id}.");
+                }
+            }
+
+            DriveBossFaltandoDef bf27 = DriveBossFaltandoCatalog.FindById("bf_27");
+            DriveBossFaltandoDef bf38 = DriveBossFaltandoCatalog.FindById("bf_38");
+            Assert.IsNotNull(bf27);
+            Assert.IsNotNull(bf38);
+            Assert.IsTrue(bf27.IsPhaseFinalBoss, "bf_27 must remain SelvaVyr final boss.");
+            Assert.Greater(bf27.Level, bf38.Level, "Final boss bf_27 must exceed non-final boss bf_38.");
+        }
+
+        [Test]
+        public void AllThirtyNineDriveBosses_EnforceSmoothAtkAndDefRatiosPerLevel()
+        {
+            var allBosses = DriveBossPackCatalog.AllBosses
+                .Select(b => (Id: b.BossId, Level: b.Level, Attack: b.Attack, Defense: b.Defense))
+                .Concat(DriveBossFaltandoCatalog.Bosses
+                    .Select(b => (Id: b.Id, Level: b.Level, Attack: b.Attack, Defense: b.Defense)))
+                .ToList();
+
+            Assert.AreEqual(39, allBosses.Count, "Expected 19 DriveBossPack + 20 DriveBossFaltando bosses = 39.");
+
+            foreach (var b in allBosses)
+            {
+                Assert.Greater(b.Level, 0, $"{b.Id}: invalid level.");
+                float atkPerLevel = b.Attack / b.Level;
+                float defPerLevel = b.Defense / b.Level;
+
+                Assert.That(atkPerLevel, Is.InRange(3.8f, 7.8f),
+                    $"{b.Id} (Lv.{b.Level}): ATK/Level={atkPerLevel:F3} outside [3.8, 7.8].");
+                Assert.That(defPerLevel, Is.InRange(1.8f, 3.4f),
+                    $"{b.Id} (Lv.{b.Level}): DEF/Level={defPerLevel:F3} outside [1.8, 3.4].");
+            }
+        }
     }
 }

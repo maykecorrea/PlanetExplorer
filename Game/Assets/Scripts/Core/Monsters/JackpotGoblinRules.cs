@@ -201,9 +201,9 @@ namespace PlanetDiscover.Core.Monsters
             new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase)
             {
                 { "Scene_KharDun_CenarioA", 4 },
-                { "Scene_KharDun_CenarioB", 5 },
-                { "Scene_KharDun_CenarioC", 10 },
-                { "Scene_VaelMora", 16 },
+                { "Scene_KharDun_CenarioB", 11 },
+                { "Scene_KharDun_CenarioC", 11 },
+                { "Scene_VaelMora", 21 },
                 { "Scene_FerrumIX", 28 },
                 { "Scene_NoZero", 37 },
                 { "Scene_MiragemDeVidro", 56 },

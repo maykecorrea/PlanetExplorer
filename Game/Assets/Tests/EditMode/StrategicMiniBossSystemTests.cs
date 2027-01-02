@@ -266,11 +266,11 @@ namespace PlanetDiscover.Tests.EditMode
             var sp = hydra.Species;
             Assert.IsNotNull(sp);
             Assert.AreEqual(7, hydra.Level);
-            Assert.GreaterOrEqual(sp.MaxHp, 3000f);
-            Assert.GreaterOrEqual(sp.MaxWard, 600f);
-            Assert.GreaterOrEqual(sp.Attack, 70f);
-            Assert.GreaterOrEqual(sp.SkillPower, 75f);
-            Assert.GreaterOrEqual(sp.Defense, 30f);
+            Assert.AreEqual(4950f, sp.MaxHp, 0.01f);
+            Assert.AreEqual(720f, sp.MaxWard, 0.01f);
+            Assert.AreEqual(68f, sp.Attack, 0.01f);
+            Assert.AreEqual(58f, sp.SkillPower, 0.01f);
+            Assert.AreEqual(32f, sp.Defense, 0.01f);
             Assert.AreEqual(900f, hydra.RespawnSeconds, 0.01f);
 
             // Socket_General_ deve ser sempre spawnado ao carregar o mapa

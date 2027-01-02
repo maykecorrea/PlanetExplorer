@@ -98,7 +98,7 @@ namespace PlanetDiscover.Tests.VaelMora
         [Test]
         public void Combat_UsesRealBalanceFormula()
         {
-            var h = CombatEarlyGameBalanceSystem.CreateBalancedHeroForLevel(18);
+            var h = CombatEarlyGameBalanceSystem.CreateBalancedHeroForLevel(22);
             var mob = VaelMoraMobCatalog.Get(VaelMoraMobKind.SlimeDivisorMeduso);
             var u = VaelMoraCombatRules.MobUnit(mob);
             Assert.AreEqual(mob.Level, u.Level);
@@ -112,7 +112,7 @@ namespace PlanetDiscover.Tests.VaelMora
             foreach (var d in VaelMoraMobCatalog.All)
             {
                 var mu = VaelMoraCombatRules.MobUnit(d);
-                int hit = VaelMoraCombatRules.HeroHit(18, h.EffectiveAtk, mu.Level, mu.EffectiveDef, 1f, false);
+                int hit = VaelMoraCombatRules.HeroHit(h.Level, h.EffectiveAtk, mu.Level, mu.EffectiveDef, 1f, false);
                 Assert.LessOrEqual(Mathf.CeilToInt(VaelMoraCombatRules.MobMaxHp(d) / (float)hit), 255, d.Kind.ToString());
             }
             Assert.Greater(VaelMoraCombatRules.MobMaxHp(VaelMoraMobCatalog.Get(VaelMoraMobKind.SentinelaEliteDeAnu)), VaelMoraCombatRules.MobMaxHp(VaelMoraMobCatalog.Get(VaelMoraMobKind.SlimeAcidoComum)));

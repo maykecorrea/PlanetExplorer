@@ -150,7 +150,7 @@ namespace PlanetDiscover.Core.Combat
         private int _meleeCycleIndex;
         private bool _pendingMeleeStrikeFired;
 
-        public CrabBossCombatBrain(int bossLevel = 6, float startX = 0f, float startZ = 10.5f)
+        public CrabBossCombatBrain(int bossLevel = MapDepthLevelRules.CenarioCBossLevel, float startX = 0f, float startZ = 10.5f)
         {
             Level = Math.Max(6, bossLevel);
             var rankProfile = CombatEarlyGameBalanceSystem.GetRankCombatProfile(MonsterCombatRank.UniqueBoss);

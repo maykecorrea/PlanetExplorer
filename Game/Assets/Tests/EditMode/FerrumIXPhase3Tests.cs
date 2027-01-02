@@ -150,15 +150,26 @@ namespace PlanetDiscover.Tests.EditMode
                     $"Modelo 3D de inimigo faltando em Resources para {s.SpawnId}: {s.FallbackModelPath}");
             }
 
-            // Progressao real da espiral descendente: 03a NO/N (+24..+20m) -> 03c NE (+18m) -> 03b O/SO (+14..+12m) -> 03d S/SE (+6..0m)
+            // Progressao real por distancia euclidiana da Plataforma da Fumaça (-360, 340): 03a < 03b < 03c < 03d
             double avg03a = spawns.Where(e => e.Zone == FerrumIXZoneId.Zone03a_PlataformaOxidada).Average(e => e.Level);
-            double avg03c = spawns.Where(e => e.Zone == FerrumIXZoneId.Zone03c_MalhaDePressao).Average(e => e.Level);
             double avg03b = spawns.Where(e => e.Zone == FerrumIXZoneId.Zone03b_CupulasCivis).Average(e => e.Level);
+            double avg03c = spawns.Where(e => e.Zone == FerrumIXZoneId.Zone03c_MalhaDePressao).Average(e => e.Level);
             double avg03d = spawns.Where(e => e.Zone == FerrumIXZoneId.Zone03d_NucleoDaRefinaria).Average(e => e.Level);
 
-            Assert.Less(avg03a, avg03c, "03c (NE +18m) deve ter nivel medio maior que 03a (NO/N +24..+20m).");
-            Assert.Less(avg03c, avg03b, "03b (O/SO +14..+12m) deve ter nivel medio maior que 03c (NE +18m).");
-            Assert.Less(avg03b, avg03d, "03d (S/SE +6..0m) deve ter nivel medio maior que 03b (O/SO +14..+12m).");
+            Assert.Less(avg03a, avg03b, "03b (O/SO) deve ter nivel medio maior que 03a (NO/N).");
+            Assert.Less(avg03b, avg03c, "03c (NE) deve ter nivel medio maior que 03b (O/SO).");
+            Assert.Less(avg03c, avg03d, "03d (S/SE) deve ter nivel medio maior que 03c (NE).");
+
+            var orderedRegulars = spawns
+                .Where(e => !e.IsMiniBoss && !e.IsFinalBoss && !e.IsHordeReinforcement)
+                .OrderBy(e => Vector2.Distance(new Vector2(e.PosX, e.PosZ), new Vector2(FerrumIXWorldData.DefaultSpawnX, FerrumIXWorldData.DefaultSpawnZ)))
+                .ToList();
+            Assert.IsNotEmpty(orderedRegulars);
+            for (int i = 1; i < orderedRegulars.Count; i++)
+            {
+                Assert.GreaterOrEqual(orderedRegulars[i].Level, orderedRegulars[i - 1].Level,
+                    $"Inversao de nivel por profundidade em Ferrum-IX: {orderedRegulars[i - 1].SpawnId} (Lv.{orderedRegulars[i - 1].Level}) > {orderedRegulars[i].SpawnId} (Lv.{orderedRegulars[i].Level}).");
+            }
 
             var miniBoss = spawns.Single(e => e.IsMiniBoss);
             Assert.AreEqual(FerrumIXIds.SiegeWalkerSpeciesId, miniBoss.SpeciesId);
@@ -167,6 +178,9 @@ namespace PlanetDiscover.Tests.EditMode
             var finalBoss = spawns.Single(e => e.IsFinalBoss);
             Assert.AreEqual(FerrumIXIds.IronGeneralBossId, finalBoss.SpeciesId);
             Assert.AreEqual(34, finalBoss.Level);
+
+            Assert.Less(orderedRegulars.Max(e => e.Level), miniBoss.Level, "Mobs regulares devem ficar abaixo do Mini-Boss.");
+            Assert.Less(miniBoss.Level, finalBoss.Level, "Mini-Boss deve ficar abaixo do Boss final.");
         }
 
         [Test]

@@ -281,7 +281,8 @@ namespace PlanetDiscover.Tests.EditMode
             Assert.AreEqual(PillarChoiceOutcome.Rejected, KharDunPillarPuzzle.Choose(s, 0, CavernPillarSymbol.ArcC));
             Assert.IsFalse(s.CenarioBCrystalBridgeMaterialized);
             Assert.GreaterOrEqual(KharDunPillarPuzzleData.WarMonsterCount, 20);
-            Assert.GreaterOrEqual(KharDunPillarPuzzleData.WarMinLevel, 3);
+            Assert.AreEqual(PlanetDiscover.Core.Combat.MapDepthLevelRules.CenarioBMinLevel, KharDunPillarPuzzleData.WarMinLevel);
+            Assert.AreEqual(PlanetDiscover.Core.Combat.MapDepthLevelRules.CenarioBMaxLevel, KharDunPillarPuzzleData.WarMaxLevel);
 
             KharDunPillarPuzzle.OnWarCleared(s);
             Assert.IsFalse(s.CenarioBPillarWarActive);

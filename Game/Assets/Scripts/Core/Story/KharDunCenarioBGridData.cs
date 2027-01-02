@@ -9,7 +9,7 @@ namespace PlanetDiscover.Core.Story
         AbyssPrecipice = 1,   // PRECIPÍCIO oval profundo entre o anel externo e a ilha central (não-andável!)
         EntryStairs = 2,      // Escada de entrada a Leste (vinda do Cenário A)
         TabletPlaza = 3,      // Plataforma da Placa "SÍMBOLOS DOS PILARES"
-        OuterRing = 4,        // Anel externo oval andável (onde ficam os 4 Pilares do Enigma + patrulhas Lv.3-5)
+        OuterRing = 4,        // Anel externo oval andável (onde ficam os 4 Pilares do Enigma; sem monstros fixos — guerra no erro: Lv. 8..13)
         PillarPad = 5,        // Base elevada de cada um dos 4 Pilares do Enigma
         CrystalBridge = 6,    // Ponte de Cristal (inativa antes do enigma; materializa-se ao resolver!)
         CentralIsland = 7,    // Ilha central cercada pelo precipício (onde flutua o Cristal no pedestal)
@@ -38,7 +38,7 @@ namespace PlanetDiscover.Core.Story
         public int GridX;
         public int GridY;
         public float YawDegrees;
-        public int SuggestedEnemyLevel; // Cenário B = Lv. 3..5 (com o 1º parceiro já na party!)
+        public int SuggestedEnemyLevel; // Cenário B: 0 fixo (puro puzzle; guerra no erro = Lv. 8..13 via MapDepthLevelRules)
         public string SuggestedAssetId;
         public string Notes;
     }
@@ -49,7 +49,7 @@ namespace PlanetDiscover.Core.Story
     /// - Eixo X = oeste -> leste (0..47). Eixo Y = norte -> sul (0..31).
     /// - Segue fielmente o esboço do Mayke:
     ///   * Leste (direita): Escada de entrada -> Placa "SÍMBOLOS DOS PILARES".
-    ///   * Anel externo oval andável com os 4 Pilares do Enigma (NE, SE, NW, SW) e encontros Lv. 3..5.
+    ///   * Anel externo oval andável com os 4 Pilares do Enigma (NE, SE, NW, SW; sem monstros fixos — guerra no erro: Lv. 8..13).
     ///   * PRECIPÍCIO oval profundo cercando a Ilha Central (atravessável apenas pela Ponte de Cristal).
     ///   * Ilha Central com o Cristal flutuando sobre o pedestal (cristal_destino_01).
     ///   * Extremo Oeste (esquerda): Portal oculto que abre com efeito de luz bem forte ao pegar o Cristal -> Cenário C!

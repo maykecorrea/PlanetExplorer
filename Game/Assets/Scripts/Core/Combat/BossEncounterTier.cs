@@ -364,7 +364,7 @@ namespace PlanetDiscover.Core.Combat
                         extraAddsMultiplier: 1.0f,
                         respawnSeconds: 900f)),
 
-                // Fase 2 — Vael-Mora: Vael — O Mestre do Tempo / Guardião do Cristal (Lv. 19)
+                // Fase 2 — Vael-Mora: Vael — O Mestre do Tempo / Guardião do Cristal (Lv. 26)
                 // 1x = CrystalGuardian (39000 HP, 900 Ward); 2x = Vael completo (105000 HP, 1800 Ward).
                 new BossEncounterProfile(
                     canonicalId: IdVaelMoraVael,
@@ -381,12 +381,12 @@ namespace PlanetDiscover.Core.Combat
                     isWorldBoss: true,
                     encounter1x: new BossTierStats(
                         BossEncounterTier.Encounter1x,
-                        level: 19,
+                        level: MapDepthLevelRules.Phase2VaelLevel,
                         maxHp: 39000,
-                        maxMp: 86,
-                        atk: 155,
-                        mag: 145,
-                        def: 59,
+                        maxMp: 114,
+                        atk: 228,
+                        mag: 213,
+                        def: 87,
                         ward: 900,
                         damageMultiplier: 1.0f,
                         visualScaleMultiplier: 1.0f,
@@ -395,12 +395,12 @@ namespace PlanetDiscover.Core.Combat
                         respawnSeconds: 900f),
                     rematch2x: new BossTierStats(
                         BossEncounterTier.Rematch2x,
-                        level: 19,
+                        level: MapDepthLevelRules.Phase2VaelLevel,
                         maxHp: 105000,
-                        maxMp: 129,
-                        atk: 209,
-                        mag: 196,
-                        def: 77,
+                        maxMp: 171,
+                        atk: 308,
+                        mag: 288,
+                        def: 113,
                         ward: 1800,
                         damageMultiplier: 1.35f,
                         visualScaleMultiplier: 1.15f,

@@ -861,7 +861,7 @@ namespace PlanetDiscover.Presentation
             int heroLevel = ResolveMainHeroLevel();
             int recLevel = (!isAether && spec != null)
                 ? Mathf.Max(12, spec.GuardianRecommendedLevel)
-                : (isGlacial ? 28 : 12);
+                : (isGlacial ? 48 : 12);
             _sanctuaryEnemyLevel = Mathf.Clamp(Mathf.Max(recLevel, heroLevel + 2), 1, 105);
             var guardianSnap = ProgressionBalanceCurve.EvaluateEnemyStatsForLevel(_sanctuaryEnemyLevel, MonsterCombatRank.UniqueBoss);
 
@@ -1093,7 +1093,7 @@ namespace PlanetDiscover.Presentation
                     Name = fallbackName,
                     Biome = ResolveSecretPlanetBiome(targetId, null, spec),
                     DangerLevel = spec != null ? Mathf.Max(1, spec.PlanetTier) : (IsTalassaGeladaPlanetId(targetId) ? 3 : 2),
-                    RequiredMinLevel = IsTalassaGeladaPlanetId(targetId) ? 48 : (spec != null ? Mathf.Max(1, spec.GuardianRecommendedLevel) : 12),
+                    RequiredMinLevel = IsTalassaGeladaPlanetId(targetId) ? 48 : (spec != null ? Mathf.Max(1, spec.RequiredMinLevel > 0 ? spec.RequiredMinLevel : spec.GuardianRecommendedLevel) : 12),
                     Rarity = PlanetRarity.Rare,
                     IsColonized = false,
                     OrbitalDefenseCleared = true

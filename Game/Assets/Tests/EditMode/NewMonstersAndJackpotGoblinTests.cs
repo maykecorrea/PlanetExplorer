@@ -292,10 +292,10 @@ namespace PlanetDiscover.Tests.EditMode
 
             // Ignora entradas invalidas (<= 0)
             Assert.AreEqual(
-                16,
+                21,
                 JackpotGoblinRules.ResolveSectorMonsterLevel(
                     "Scene_VaelMora",
-                    new[] { 0, -3, 14, 16, 99 },
+                    new[] { 0, -3, 19, 21, 99 },
                     fallbackHeroLevel: 50));
 
             // Lista apenas com valores invalidos cai para o padrao da cena
@@ -310,9 +310,9 @@ namespace PlanetDiscover.Tests.EditMode
             var expectedDefaults = new (string Scene, int Level)[]
             {
                 ("Scene_KharDun_CenarioA", 4),
-                ("Scene_KharDun_CenarioB", 5),
-                ("Scene_KharDun_CenarioC", 10),
-                ("Scene_VaelMora", 16),
+                ("Scene_KharDun_CenarioB", 11),
+                ("Scene_KharDun_CenarioC", 11),
+                ("Scene_VaelMora", 21),
                 ("Scene_FerrumIX", 28),
                 ("Scene_NoZero", 37),
                 ("Scene_MiragemDeVidro", 56),

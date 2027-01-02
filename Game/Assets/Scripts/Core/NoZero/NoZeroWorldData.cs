@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using PlanetDiscover.Core.Combat;
 using PlanetDiscover.Core.World;
 
 namespace PlanetDiscover.Core.NoZero
@@ -275,7 +276,7 @@ namespace PlanetDiscover.Core.NoZero
                     SubtitlePt = "Ancoradouro temporal seguro · SO",
                     SubtitleEn = "Safe temporal landing dock · SW",
                     CenterX = -300f, CenterZ = -295f, RadiusX = 118f, RadiusZ = 118f,
-                    PrimaryElevationY = OuterRingY, MinLevel = 30, MaxLevel = 32,
+                    PrimaryElevationY = OuterRingY, MinLevel = 30, MaxLevel = 31,
                     EnvironmentEffect = HabitatEnvironmentEffect.ChronoEchoField,
                     FogTintRgb = new HabitatRgb(0.03f, 0.08f, 0.16f),
                     GroundTintRgb = new HabitatRgb(0.12f, 0.20f, 0.32f),
@@ -291,7 +292,7 @@ namespace PlanetDiscover.Core.NoZero
                     SubtitlePt = "Avenida congelada no último minuto · NO",
                     SubtitleEn = "District frozen at the final minute · NW",
                     CenterX = -300f, CenterZ = 295f, RadiusX = 122f, RadiusZ = 122f,
-                    PrimaryElevationY = OuterRingY, MinLevel = 32, MaxLevel = 35,
+                    PrimaryElevationY = OuterRingY, MinLevel = 30, MaxLevel = 31,
                     EnvironmentEffect = HabitatEnvironmentEffect.ChronoEchoField,
                     FogTintRgb = new HabitatRgb(0.08f, 0.04f, 0.16f),
                     GroundTintRgb = new HabitatRgb(0.18f, 0.12f, 0.28f),
@@ -307,7 +308,7 @@ namespace PlanetDiscover.Core.NoZero
                     SubtitlePt = "Refrações e estátuas de luz · SE",
                     SubtitleEn = "Refractions & light statues · SE",
                     CenterX = 300f, CenterZ = -295f, RadiusX = 122f, RadiusZ = 122f,
-                    PrimaryElevationY = OuterRingY, MinLevel = 34, MaxLevel = 37,
+                    PrimaryElevationY = OuterRingY, MinLevel = 30, MaxLevel = 31,
                     EnvironmentEffect = HabitatEnvironmentEffect.MirageRefraction,
                     FogTintRgb = new HabitatRgb(0.16f, 0.04f, 0.14f),
                     GroundTintRgb = new HabitatRgb(0.28f, 0.10f, 0.26f),
@@ -323,7 +324,7 @@ namespace PlanetDiscover.Core.NoZero
                     SubtitlePt = "Bastilha quântica do Paladino · NE",
                     SubtitleEn = "Quantum bastion of the Paladin · NE",
                     CenterX = 300f, CenterZ = 295f, RadiusX = 126f, RadiusZ = 126f,
-                    PrimaryElevationY = OuterRingY, MinLevel = 37, MaxLevel = 42,
+                    PrimaryElevationY = OuterRingY, MinLevel = 30, MaxLevel = 42,
                     EnvironmentEffect = HabitatEnvironmentEffect.IonicStormSquall,
                     FogTintRgb = new HabitatRgb(0.02f, 0.14f, 0.20f),
                     GroundTintRgb = new HabitatRgb(0.06f, 0.24f, 0.32f),
@@ -339,7 +340,7 @@ namespace PlanetDiscover.Core.NoZero
                     SubtitlePt = "Anel médio oeste e ressonadores · Oeste",
                     SubtitleEn = "Middle ring west & resonators · West",
                     CenterX = -240f, CenterZ = 0f, RadiusX = 108f, RadiusZ = 148f,
-                    PrimaryElevationY = MiddleRingY, MinLevel = 37, MaxLevel = 40,
+                    PrimaryElevationY = MiddleRingY, MinLevel = 36, MaxLevel = 38,
                     EnvironmentEffect = HabitatEnvironmentEffect.ChronoEchoField,
                     FogTintRgb = new HabitatRgb(0.04f, 0.09f, 0.20f),
                     GroundTintRgb = new HabitatRgb(0.12f, 0.20f, 0.36f),
@@ -355,7 +356,7 @@ namespace PlanetDiscover.Core.NoZero
                     SubtitlePt = "Santuário harmônico · Anel Médio Leste",
                     SubtitleEn = "Harmonic sanctuary · Middle Ring East",
                     CenterX = 240f, CenterZ = 0f, RadiusX = 108f, RadiusZ = 148f,
-                    PrimaryElevationY = MiddleRingY, MinLevel = 38, MaxLevel = 41,
+                    PrimaryElevationY = MiddleRingY, MinLevel = 36, MaxLevel = 38,
                     EnvironmentEffect = HabitatEnvironmentEffect.PenumbraHarmony,
                     FogTintRgb = new HabitatRgb(0.16f, 0.09f, 0.08f),
                     GroundTintRgb = new HabitatRgb(0.28f, 0.20f, 0.18f),
@@ -371,7 +372,7 @@ namespace PlanetDiscover.Core.NoZero
                     SubtitlePt = "Disco da Sentinela do Ontem · Centro",
                     SubtitleEn = "Sentinel of Yesterday's Disc · Center",
                     CenterX = 0f, CenterZ = 0f, RadiusX = 96f, RadiusZ = 96f,
-                    PrimaryElevationY = CentralDiscY, MinLevel = 42, MaxLevel = 44,
+                    PrimaryElevationY = CentralDiscY, MinLevel = 41, MaxLevel = 44,
                     EnvironmentEffect = HabitatEnvironmentEffect.ZeroGLowGravity,
                     FogTintRgb = new HabitatRgb(0.14f, 0.08f, 0.04f),
                     GroundTintRgb = new HabitatRgb(0.28f, 0.20f, 0.12f),
@@ -752,7 +753,7 @@ namespace PlanetDiscover.Core.NoZero
         }
 
         /// <summary>
-        /// 26 spawns oficiais escalando pelos 3 anéis giroscópicos (Lv. 30 Doca SO → Lv. 44 Santuário Central).
+        /// 26 spawns oficiais escalando radialmente ao redor de (0,0) (R=420..140m → Lv. 30..41; Mini-Boss Lv. 42; Boss Lv. 44).
         /// </summary>
         public static List<NoZeroEnemySpawnSpec> GetEnemySpawns()
         {
@@ -761,31 +762,31 @@ namespace PlanetDiscover.Core.NoZero
             string crabDrop = $"{NoZeroIds.DropInModelsRoot}/Monsters/monster_nozero_crystal_crab";
             string wraithDrop = $"{NoZeroIds.DropInModelsRoot}/Monsters/monster_nozero_loop_wraith";
 
-            return new List<NoZeroEnemySpawnSpec>
+            var spawns = new List<NoZeroEnemySpawnSpec>
             {
-                // Anel Externo — arredores da Doca de Memória SO (Lv. 30–32)
-                new NoZeroEnemySpawnSpec { SpawnId = "nozero_mob_01", SpeciesId = NoZeroIds.CrystalCrabSpeciesId, DisplayNamePt = "Caranguejo-Cristal da Doca", DisplayNameEn = "Dock Crystal Crab", Zone = NoZeroZoneId.Zone04a_PracaOnzeMinutos, Level = 30, PosX = -182f, PosZ = -376f, PatrolRadius = 7f, DropInModelPath = crabDrop, FallbackModelPath = crab, VisualHeightMeters = 1.65f },
-                new NoZeroEnemySpawnSpec { SpawnId = "nozero_mob_02", SpeciesId = NoZeroIds.LoopWraithSpeciesId, DisplayNamePt = "Espectro do Cais Oeste", DisplayNameEn = "West Quay Loop Wraith", Zone = NoZeroZoneId.Zone04a_PracaOnzeMinutos, Level = 31, PosX = -384f, PosZ = -170f, PatrolRadius = 8f, DropInModelPath = wraithDrop, FallbackModelPath = wraith, VisualHeightMeters = 2.05f },
-                new NoZeroEnemySpawnSpec { SpawnId = "nozero_mob_03", SpeciesId = NoZeroIds.CrystalCrabSpeciesId, DisplayNamePt = "Caranguejo-Cristal da Rampa Sul", DisplayNameEn = "South Ramp Crystal Crab", Zone = NoZeroZoneId.Zone04a_PracaOnzeMinutos, Level = 32, PosX = -65f, PosZ = -414f, PatrolRadius = 8f, DropInModelPath = crabDrop, FallbackModelPath = crab, VisualHeightMeters = 1.72f },
+                // Anel Externo — arredores da Doca de Memória SO (Lv. 30 radial)
+                new NoZeroEnemySpawnSpec { SpawnId = "nozero_mob_01", SpeciesId = NoZeroIds.CrystalCrabSpeciesId, DisplayNamePt = "Caranguejo-Cristal da Doca", DisplayNameEn = "Dock Crystal Crab", Zone = NoZeroZoneId.Zone04a_PracaOnzeMinutos, PosX = -182f, PosZ = -376f, PatrolRadius = 7f, DropInModelPath = crabDrop, FallbackModelPath = crab, VisualHeightMeters = 1.65f },
+                new NoZeroEnemySpawnSpec { SpawnId = "nozero_mob_02", SpeciesId = NoZeroIds.LoopWraithSpeciesId, DisplayNamePt = "Espectro do Cais Oeste", DisplayNameEn = "West Quay Loop Wraith", Zone = NoZeroZoneId.Zone04a_PracaOnzeMinutos, PosX = -384f, PosZ = -170f, PatrolRadius = 8f, DropInModelPath = wraithDrop, FallbackModelPath = wraith, VisualHeightMeters = 2.05f },
+                new NoZeroEnemySpawnSpec { SpawnId = "nozero_mob_03", SpeciesId = NoZeroIds.CrystalCrabSpeciesId, DisplayNamePt = "Caranguejo-Cristal da Rampa Sul", DisplayNameEn = "South Ramp Crystal Crab", Zone = NoZeroZoneId.Zone04a_PracaOnzeMinutos, PosX = -65f, PosZ = -414f, PatrolRadius = 8f, DropInModelPath = crabDrop, FallbackModelPath = crab, VisualHeightMeters = 1.72f },
 
-                // Anel Externo — Distrito do Loop 11:00 NO (Lv. 32–35)
-                new NoZeroEnemySpawnSpec { SpawnId = "nozero_mob_04", SpeciesId = NoZeroIds.CrystalCrabSpeciesId, DisplayNamePt = "Caranguejo-Cristal do Relógio", DisplayNameEn = "Clockwork Crystal Crab", Zone = NoZeroZoneId.Zone04a_PracaOnzeMinutos, Level = 32, PosX = -416f, PosZ = 0f, PatrolRadius = 8f, DropInModelPath = crabDrop, FallbackModelPath = crab, VisualHeightMeters = 1.75f },
-                new NoZeroEnemySpawnSpec { SpawnId = "nozero_mob_05", SpeciesId = NoZeroIds.LoopWraithSpeciesId, DisplayNamePt = "Espectro de Loop 11:00", DisplayNameEn = "11:00 Loop Wraith", Zone = NoZeroZoneId.Zone04a_PracaOnzeMinutos, Level = 33, PosX = -380f, PosZ = 172f, PatrolRadius = 8f, DropInModelPath = wraithDrop, FallbackModelPath = wraith, VisualHeightMeters = 2.10f },
-                new NoZeroEnemySpawnSpec { SpawnId = "nozero_mob_06", SpeciesId = NoZeroIds.CrystalCrabSpeciesId, DisplayNamePt = "Caranguejo-Cristal Residencial", DisplayNameEn = "District Crystal Crab", Zone = NoZeroZoneId.Zone04a_PracaOnzeMinutos, Level = 34, PosX = -270f, PosZ = 318f, PatrolRadius = 8f, DropInModelPath = crabDrop, FallbackModelPath = crab, VisualHeightMeters = 1.78f },
-                new NoZeroEnemySpawnSpec { SpawnId = "nozero_mob_07", SpeciesId = NoZeroIds.LoopWraithSpeciesId, DisplayNamePt = "Espectro da Rampa Norte", DisplayNameEn = "North Ramp Wraith", Zone = NoZeroZoneId.Zone04a_PracaOnzeMinutos, Level = 35, PosX = -132f, PosZ = 398f, PatrolRadius = 8f, DropInModelPath = wraithDrop, FallbackModelPath = wraith, VisualHeightMeters = 2.12f },
-                new NoZeroEnemySpawnSpec { SpawnId = "nozero_mob_08", SpeciesId = NoZeroIds.CrystalCrabSpeciesId, DisplayNamePt = "Caranguejo-Cristal Setentrional", DisplayNameEn = "Northern Ring Crab", Zone = NoZeroZoneId.Zone04c_BastilhaServidores, Level = 35, PosX = 88f, PosZ = 408f, PatrolRadius = 8f, DropInModelPath = crabDrop, FallbackModelPath = crab, VisualHeightMeters = 1.80f },
+                // Anel Externo — Distrito do Loop 11:00 NO (Lv. 30 radial)
+                new NoZeroEnemySpawnSpec { SpawnId = "nozero_mob_04", SpeciesId = NoZeroIds.CrystalCrabSpeciesId, DisplayNamePt = "Caranguejo-Cristal do Relógio", DisplayNameEn = "Clockwork Crystal Crab", Zone = NoZeroZoneId.Zone04a_PracaOnzeMinutos, PosX = -416f, PosZ = 0f, PatrolRadius = 8f, DropInModelPath = crabDrop, FallbackModelPath = crab, VisualHeightMeters = 1.75f },
+                new NoZeroEnemySpawnSpec { SpawnId = "nozero_mob_05", SpeciesId = NoZeroIds.LoopWraithSpeciesId, DisplayNamePt = "Espectro de Loop 11:00", DisplayNameEn = "11:00 Loop Wraith", Zone = NoZeroZoneId.Zone04a_PracaOnzeMinutos, PosX = -380f, PosZ = 172f, PatrolRadius = 8f, DropInModelPath = wraithDrop, FallbackModelPath = wraith, VisualHeightMeters = 2.10f },
+                new NoZeroEnemySpawnSpec { SpawnId = "nozero_mob_06", SpeciesId = NoZeroIds.CrystalCrabSpeciesId, DisplayNamePt = "Caranguejo-Cristal Residencial", DisplayNameEn = "District Crystal Crab", Zone = NoZeroZoneId.Zone04a_PracaOnzeMinutos, PosX = -270f, PosZ = 318f, PatrolRadius = 8f, DropInModelPath = crabDrop, FallbackModelPath = crab, VisualHeightMeters = 1.78f },
+                new NoZeroEnemySpawnSpec { SpawnId = "nozero_mob_07", SpeciesId = NoZeroIds.LoopWraithSpeciesId, DisplayNamePt = "Espectro da Rampa Norte", DisplayNameEn = "North Ramp Wraith", Zone = NoZeroZoneId.Zone04a_PracaOnzeMinutos, PosX = -132f, PosZ = 398f, PatrolRadius = 8f, DropInModelPath = wraithDrop, FallbackModelPath = wraith, VisualHeightMeters = 2.12f },
+                new NoZeroEnemySpawnSpec { SpawnId = "nozero_mob_08", SpeciesId = NoZeroIds.CrystalCrabSpeciesId, DisplayNamePt = "Caranguejo-Cristal Setentrional", DisplayNameEn = "Northern Ring Crab", Zone = NoZeroZoneId.Zone04c_BastilhaServidores, PosX = 88f, PosZ = 408f, PatrolRadius = 8f, DropInModelPath = crabDrop, FallbackModelPath = crab, VisualHeightMeters = 1.80f },
 
-                // Anel Externo — Jardins de Hologramas Quebrados SE (Lv. 34–37)
-                new NoZeroEnemySpawnSpec { SpawnId = "nozero_mob_09", SpeciesId = NoZeroIds.LoopWraithSpeciesId, DisplayNamePt = "Espectro dos Hologramas", DisplayNameEn = "Hologram Garden Wraith", Zone = NoZeroZoneId.Zone04c_BastilhaServidores, Level = 34, PosX = 112f, PosZ = -402f, PatrolRadius = 8f, DropInModelPath = wraithDrop, FallbackModelPath = wraith, VisualHeightMeters = 2.10f },
-                new NoZeroEnemySpawnSpec { SpawnId = "nozero_mob_10", SpeciesId = NoZeroIds.CrystalCrabSpeciesId, DisplayNamePt = "Caranguejo-Cristal Prismático", DisplayNameEn = "Prismatic Garden Crab", Zone = NoZeroZoneId.Zone04c_BastilhaServidores, Level = 35, PosX = 270f, PosZ = -322f, PatrolRadius = 8f, DropInModelPath = crabDrop, FallbackModelPath = crab, VisualHeightMeters = 1.80f },
-                new NoZeroEnemySpawnSpec { SpawnId = "nozero_mob_11", SpeciesId = NoZeroIds.LoopWraithSpeciesId, DisplayNamePt = "Espectro de Refração", DisplayNameEn = "Refraction Loop Wraith", Zone = NoZeroZoneId.Zone04c_BastilhaServidores, Level = 36, PosX = 368f, PosZ = -194f, PatrolRadius = 8f, DropInModelPath = wraithDrop, FallbackModelPath = wraith, VisualHeightMeters = 2.15f },
-                new NoZeroEnemySpawnSpec { SpawnId = "nozero_mob_12", SpeciesId = NoZeroIds.CrystalCrabSpeciesId, DisplayNamePt = "Caranguejo-Cristal da Rampa Leste", DisplayNameEn = "East Ramp Crystal Crab", Zone = NoZeroZoneId.Zone04c_BastilhaServidores, Level = 37, PosX = 414f, PosZ = -40f, PatrolRadius = 8f, DropInModelPath = crabDrop, FallbackModelPath = crab, VisualHeightMeters = 1.82f },
+                // Anel Externo — Jardins de Hologramas Quebrados SE (Lv. 30 radial)
+                new NoZeroEnemySpawnSpec { SpawnId = "nozero_mob_09", SpeciesId = NoZeroIds.LoopWraithSpeciesId, DisplayNamePt = "Espectro dos Hologramas", DisplayNameEn = "Hologram Garden Wraith", Zone = NoZeroZoneId.Zone04c_BastilhaServidores, PosX = 112f, PosZ = -402f, PatrolRadius = 8f, DropInModelPath = wraithDrop, FallbackModelPath = wraith, VisualHeightMeters = 2.10f },
+                new NoZeroEnemySpawnSpec { SpawnId = "nozero_mob_10", SpeciesId = NoZeroIds.CrystalCrabSpeciesId, DisplayNamePt = "Caranguejo-Cristal Prismático", DisplayNameEn = "Prismatic Garden Crab", Zone = NoZeroZoneId.Zone04c_BastilhaServidores, PosX = 270f, PosZ = -322f, PatrolRadius = 8f, DropInModelPath = crabDrop, FallbackModelPath = crab, VisualHeightMeters = 1.80f },
+                new NoZeroEnemySpawnSpec { SpawnId = "nozero_mob_11", SpeciesId = NoZeroIds.LoopWraithSpeciesId, DisplayNamePt = "Espectro de Refração", DisplayNameEn = "Refraction Loop Wraith", Zone = NoZeroZoneId.Zone04c_BastilhaServidores, PosX = 368f, PosZ = -194f, PatrolRadius = 8f, DropInModelPath = wraithDrop, FallbackModelPath = wraith, VisualHeightMeters = 2.15f },
+                new NoZeroEnemySpawnSpec { SpawnId = "nozero_mob_12", SpeciesId = NoZeroIds.CrystalCrabSpeciesId, DisplayNamePt = "Caranguejo-Cristal da Rampa Leste", DisplayNameEn = "East Ramp Crystal Crab", Zone = NoZeroZoneId.Zone04c_BastilhaServidores, PosX = 414f, PosZ = -40f, PatrolRadius = 8f, DropInModelPath = crabDrop, FallbackModelPath = crab, VisualHeightMeters = 1.82f },
 
-                // Anel Externo — Arquivo Submerso de Servidores NE (Lv. 37–40 + Mini-Boss Lv. 42)
-                new NoZeroEnemySpawnSpec { SpawnId = "nozero_mob_13", SpeciesId = NoZeroIds.LoopWraithSpeciesId, DisplayNamePt = "Espectro de Fibra Óptica", DisplayNameEn = "Optic Fiber Wraith", Zone = NoZeroZoneId.Zone04c_BastilhaServidores, Level = 37, PosX = 398f, PosZ = 128f, PatrolRadius = 8f, DropInModelPath = wraithDrop, FallbackModelPath = wraith, VisualHeightMeters = 2.15f },
-                new NoZeroEnemySpawnSpec { SpawnId = "nozero_mob_14", SpeciesId = NoZeroIds.CrystalCrabSpeciesId, DisplayNamePt = "Caranguejo-Cristal de Dados", DisplayNameEn = "Data Vault Crystal Crab", Zone = NoZeroZoneId.Zone04c_BastilhaServidores, Level = 38, PosX = 258f, PosZ = 330f, PatrolRadius = 8f, DropInModelPath = crabDrop, FallbackModelPath = crab, VisualHeightMeters = 1.85f },
-                new NoZeroEnemySpawnSpec { SpawnId = "nozero_mob_15", SpeciesId = NoZeroIds.LoopWraithSpeciesId, DisplayNamePt = "Espectro dos Servidores Elite", DisplayNameEn = "Elite Server Wraith", Zone = NoZeroZoneId.Zone04c_BastilhaServidores, Level = 39, PosX = 342f, PosZ = 242f, PatrolRadius = 8f, DropInModelPath = wraithDrop, FallbackModelPath = wraith, VisualHeightMeters = 2.20f },
-                new NoZeroEnemySpawnSpec { SpawnId = "nozero_mob_16", SpeciesId = NoZeroIds.CrystalCrabSpeciesId, DisplayNamePt = "Caranguejo Blindado NE", DisplayNameEn = "Armored Archive Crab", Zone = NoZeroZoneId.Zone04c_BastilhaServidores, Level = 40, PosX = 198f, PosZ = 368f, PatrolRadius = 7f, DropInModelPath = crabDrop, FallbackModelPath = crab, VisualHeightMeters = 1.88f },
+                // Anel Externo — Arquivo Submerso de Servidores NE (Lv. 30 radial + Mini-Boss Lv. 42)
+                new NoZeroEnemySpawnSpec { SpawnId = "nozero_mob_13", SpeciesId = NoZeroIds.LoopWraithSpeciesId, DisplayNamePt = "Espectro de Fibra Óptica", DisplayNameEn = "Optic Fiber Wraith", Zone = NoZeroZoneId.Zone04c_BastilhaServidores, PosX = 398f, PosZ = 128f, PatrolRadius = 8f, DropInModelPath = wraithDrop, FallbackModelPath = wraith, VisualHeightMeters = 2.15f },
+                new NoZeroEnemySpawnSpec { SpawnId = "nozero_mob_14", SpeciesId = NoZeroIds.CrystalCrabSpeciesId, DisplayNamePt = "Caranguejo-Cristal de Dados", DisplayNameEn = "Data Vault Crystal Crab", Zone = NoZeroZoneId.Zone04c_BastilhaServidores, PosX = 258f, PosZ = 330f, PatrolRadius = 8f, DropInModelPath = crabDrop, FallbackModelPath = crab, VisualHeightMeters = 1.85f },
+                new NoZeroEnemySpawnSpec { SpawnId = "nozero_mob_15", SpeciesId = NoZeroIds.LoopWraithSpeciesId, DisplayNamePt = "Espectro dos Servidores Elite", DisplayNameEn = "Elite Server Wraith", Zone = NoZeroZoneId.Zone04c_BastilhaServidores, PosX = 342f, PosZ = 242f, PatrolRadius = 8f, DropInModelPath = wraithDrop, FallbackModelPath = wraith, VisualHeightMeters = 2.20f },
+                new NoZeroEnemySpawnSpec { SpawnId = "nozero_mob_16", SpeciesId = NoZeroIds.CrystalCrabSpeciesId, DisplayNamePt = "Caranguejo Blindado NE", DisplayNameEn = "Armored Archive Crab", Zone = NoZeroZoneId.Zone04c_BastilhaServidores, PosX = 198f, PosZ = 368f, PatrolRadius = 7f, DropInModelPath = crabDrop, FallbackModelPath = crab, VisualHeightMeters = 1.88f },
 
                 // Mini-Boss no Arquivo Submerso de Servidores NE: Paladino Abissal Alado (Lv. 42)
                 new NoZeroEnemySpawnSpec
@@ -799,15 +800,15 @@ namespace PlanetDiscover.Core.NoZero
                     FallbackModelPath = "Models/Monsters/monster_abyssal_paladin", VisualHeightMeters = 3.25f
                 },
 
-                // Anel Médio — Avenida do Metrônomo (360°, Lv. 38–41)
-                new NoZeroEnemySpawnSpec { SpawnId = "nozero_mob_17", SpeciesId = NoZeroIds.CrystalCrabSpeciesId, DisplayNamePt = "Caranguejo-Cristal do Metrônomo", DisplayNameEn = "Metronome Crystal Crab", Zone = NoZeroZoneId.Zone04b_AvenidaDosReflexos, Level = 38, PosX = -168f, PosZ = -170f, PatrolRadius = 7f, DropInModelPath = crabDrop, FallbackModelPath = crab, VisualHeightMeters = 1.85f },
-                new NoZeroEnemySpawnSpec { SpawnId = "nozero_mob_18", SpeciesId = NoZeroIds.LoopWraithSpeciesId, DisplayNamePt = "Espectro do Anel Médio", DisplayNameEn = "Middle Ring Wraith", Zone = NoZeroZoneId.Zone04b_AvenidaDosReflexos, Level = 38, PosX = -238f, PosZ = -26f, PatrolRadius = 7f, DropInModelPath = wraithDrop, FallbackModelPath = wraith, VisualHeightMeters = 2.18f },
-                new NoZeroEnemySpawnSpec { SpawnId = "nozero_mob_19", SpeciesId = NoZeroIds.CrystalCrabSpeciesId, DisplayNamePt = "Caranguejo-Cristal Harmônico", DisplayNameEn = "Harmonic Ring Crab", Zone = NoZeroZoneId.Zone04b_AvenidaDosReflexos, Level = 39, PosX = -224f, PosZ = 82f, PatrolRadius = 7f, DropInModelPath = crabDrop, FallbackModelPath = crab, VisualHeightMeters = 1.88f },
-                new NoZeroEnemySpawnSpec { SpawnId = "nozero_mob_20", SpeciesId = NoZeroIds.LoopWraithSpeciesId, DisplayNamePt = "Espectro Dissonante", DisplayNameEn = "Dissonant Ring Wraith", Zone = NoZeroZoneId.Zone04b_AvenidaDosReflexos, Level = 39, PosX = -168f, PosZ = 170f, PatrolRadius = 7f, DropInModelPath = wraithDrop, FallbackModelPath = wraith, VisualHeightMeters = 2.20f },
-                new NoZeroEnemySpawnSpec { SpawnId = "nozero_mob_21", SpeciesId = NoZeroIds.CrystalCrabSpeciesId, DisplayNamePt = "Caranguejo-Cristal Septentrional", DisplayNameEn = "North Arc Crystal Crab", Zone = NoZeroZoneId.Zone04b_AvenidaDosReflexos, Level = 40, PosX = 0f, PosZ = 240f, PatrolRadius = 7f, DropInModelPath = crabDrop, FallbackModelPath = crab, VisualHeightMeters = 1.90f },
-                new NoZeroEnemySpawnSpec { SpawnId = "nozero_mob_22", SpeciesId = NoZeroIds.LoopWraithSpeciesId, DisplayNamePt = "Espectro do Arco Nordeste", DisplayNameEn = "NE Arc Loop Wraith", Zone = NoZeroZoneId.Zone04b_AvenidaDosReflexos, Level = 40, PosX = 168f, PosZ = 170f, PatrolRadius = 7f, DropInModelPath = wraithDrop, FallbackModelPath = wraith, VisualHeightMeters = 2.22f },
-                new NoZeroEnemySpawnSpec { SpawnId = "nozero_mob_23", SpeciesId = NoZeroIds.CrystalCrabSpeciesId, DisplayNamePt = "Caranguejo do Arco Sudeste", DisplayNameEn = "SE Arc Crystal Crab", Zone = NoZeroZoneId.Zone04b_AvenidaDosReflexos, Level = 40, PosX = 168f, PosZ = -170f, PatrolRadius = 7f, DropInModelPath = crabDrop, FallbackModelPath = crab, VisualHeightMeters = 1.90f },
-                new NoZeroEnemySpawnSpec { SpawnId = "nozero_mob_24", SpeciesId = NoZeroIds.LoopWraithSpeciesId, DisplayNamePt = "Arauto da Barreira de Fase", DisplayNameEn = "Phase Barrier Herald", Zone = NoZeroZoneId.Zone04d_TorreMetronomo, Level = 41, PosX = 0f, PosZ = -142f, PatrolRadius = 6f, DropInModelPath = wraithDrop, FallbackModelPath = wraith, VisualHeightMeters = 2.25f },
+                // Anel Médio — Avenida do Metrônomo (360°, Lv. 37 radial; Arauto Lv. 41 radial)
+                new NoZeroEnemySpawnSpec { SpawnId = "nozero_mob_17", SpeciesId = NoZeroIds.CrystalCrabSpeciesId, DisplayNamePt = "Caranguejo-Cristal do Metrônomo", DisplayNameEn = "Metronome Crystal Crab", Zone = NoZeroZoneId.Zone04b_AvenidaDosReflexos, PosX = -168f, PosZ = -170f, PatrolRadius = 7f, DropInModelPath = crabDrop, FallbackModelPath = crab, VisualHeightMeters = 1.85f },
+                new NoZeroEnemySpawnSpec { SpawnId = "nozero_mob_18", SpeciesId = NoZeroIds.LoopWraithSpeciesId, DisplayNamePt = "Espectro do Anel Médio", DisplayNameEn = "Middle Ring Wraith", Zone = NoZeroZoneId.Zone04b_AvenidaDosReflexos, PosX = -238f, PosZ = -26f, PatrolRadius = 7f, DropInModelPath = wraithDrop, FallbackModelPath = wraith, VisualHeightMeters = 2.18f },
+                new NoZeroEnemySpawnSpec { SpawnId = "nozero_mob_19", SpeciesId = NoZeroIds.CrystalCrabSpeciesId, DisplayNamePt = "Caranguejo-Cristal Harmônico", DisplayNameEn = "Harmonic Ring Crab", Zone = NoZeroZoneId.Zone04b_AvenidaDosReflexos, PosX = -224f, PosZ = 82f, PatrolRadius = 7f, DropInModelPath = crabDrop, FallbackModelPath = crab, VisualHeightMeters = 1.88f },
+                new NoZeroEnemySpawnSpec { SpawnId = "nozero_mob_20", SpeciesId = NoZeroIds.LoopWraithSpeciesId, DisplayNamePt = "Espectro Dissonante", DisplayNameEn = "Dissonant Ring Wraith", Zone = NoZeroZoneId.Zone04b_AvenidaDosReflexos, PosX = -168f, PosZ = 170f, PatrolRadius = 7f, DropInModelPath = wraithDrop, FallbackModelPath = wraith, VisualHeightMeters = 2.20f },
+                new NoZeroEnemySpawnSpec { SpawnId = "nozero_mob_21", SpeciesId = NoZeroIds.CrystalCrabSpeciesId, DisplayNamePt = "Caranguejo-Cristal Septentrional", DisplayNameEn = "North Arc Crystal Crab", Zone = NoZeroZoneId.Zone04b_AvenidaDosReflexos, PosX = 0f, PosZ = 240f, PatrolRadius = 7f, DropInModelPath = crabDrop, FallbackModelPath = crab, VisualHeightMeters = 1.90f },
+                new NoZeroEnemySpawnSpec { SpawnId = "nozero_mob_22", SpeciesId = NoZeroIds.LoopWraithSpeciesId, DisplayNamePt = "Espectro do Arco Nordeste", DisplayNameEn = "NE Arc Loop Wraith", Zone = NoZeroZoneId.Zone04b_AvenidaDosReflexos, PosX = 168f, PosZ = 170f, PatrolRadius = 7f, DropInModelPath = wraithDrop, FallbackModelPath = wraith, VisualHeightMeters = 2.22f },
+                new NoZeroEnemySpawnSpec { SpawnId = "nozero_mob_23", SpeciesId = NoZeroIds.CrystalCrabSpeciesId, DisplayNamePt = "Caranguejo do Arco Sudeste", DisplayNameEn = "SE Arc Crystal Crab", Zone = NoZeroZoneId.Zone04b_AvenidaDosReflexos, PosX = 168f, PosZ = -170f, PatrolRadius = 7f, DropInModelPath = crabDrop, FallbackModelPath = crab, VisualHeightMeters = 1.90f },
+                new NoZeroEnemySpawnSpec { SpawnId = "nozero_mob_24", SpeciesId = NoZeroIds.LoopWraithSpeciesId, DisplayNamePt = "Arauto da Barreira de Fase", DisplayNameEn = "Phase Barrier Herald", Zone = NoZeroZoneId.Zone04d_TorreMetronomo, PosX = 0f, PosZ = -142f, PatrolRadius = 6f, DropInModelPath = wraithDrop, FallbackModelPath = wraith, VisualHeightMeters = 2.25f },
 
                 // Chefe Final da 4ª Fase: Sentinela do Ontem (Lv. 44 — Disco Central!)
                 new NoZeroEnemySpawnSpec
@@ -821,6 +822,15 @@ namespace PlanetDiscover.Core.NoZero
                     FallbackModelPath = "Models/Monsters/monster_anu_titan", VisualHeightMeters = 3.85f
                 }
             };
+
+            for (int i = 0; i < spawns.Count; i++)
+            {
+                var spawn = spawns[i];
+                if (!spawn.IsMiniBoss && !spawn.IsFinalBoss)
+                    spawn.Level = MapDepthLevelRules.ComputeRadialDepthLevel(spawn.PosX, spawn.PosZ, 0f, 0f, 420f, 140f, 30, 41);
+            }
+
+            return spawns;
         }
 
         private static bool TrySampleCardinalSpan(

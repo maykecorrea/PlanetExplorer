@@ -62,7 +62,7 @@ namespace PlanetDiscover.Tests.EditMode
                 }
             }
 
-            // 15 encontros comuns (E1..E15) × 3 inimigos = 45 sockets regulares + 23 filhotes do Besouro de Cristal Alfa (Lv. 11..15)
+            // 15 encontros comuns (E1..E15) × 3 inimigos = 45 sockets regulares + 23 filhotes do Besouro de Cristal Alfa (Lv. 12..13)
             var allEncounters = grid.Sockets.Where(s => s.Category == KharDunCenarioCSocketCategory.EncounterEnemy).ToList();
             var broodEncounters = allEncounters.Where(s => KharDunCrabRules.IsCrystalBeetleBroodSocketOrSpecies(s.Name)).ToList();
             var regularEncounters = allEncounters.Except(broodEncounters).ToList();
@@ -91,7 +91,7 @@ namespace PlanetDiscover.Tests.EditMode
 
             // Boss removido do antigo ponto curto (LegacyOffsetX + 8) e relocado lá no extremo final Oeste (gx < 20)
             var boss = grid.Sockets.First(s => s.Category == KharDunCenarioCSocketCategory.FinalBoss);
-            Assert.AreEqual(KharDunCenarioCGridData.BossEnemyLevel, boss.SuggestedEnemyLevel, "Colosso Subterrâneo (BOSS) deve ser Lv. 10.");
+            Assert.AreEqual(KharDunCenarioCGridData.BossEnemyLevel, boss.SuggestedEnemyLevel, "Colosso Subterrâneo (BOSS) deve ser Lv. 15.");
             Assert.Less(boss.GridX, 20, "Colosso Subterrâneo deve estar no extremo final oeste do mapa 5×.");
             Assert.IsFalse(grid.IsBossArenaTile(KharDunCenarioCGridData.LegacyOffsetX + 8, KharDunCenarioCGridData.LegacyOffsetY + 21),
                 "Antigo ponto curto do Boss não pode mais ser BossArena.");
@@ -626,8 +626,10 @@ namespace PlanetDiscover.Tests.EditMode
             Assert.GreaterOrEqual(distAlphaToCheckpoint, 20.0f,
                 $"Checkpoint deve ficar bem fora do alcance de combate do Mini-Chefe ({distAlphaToCheckpoint:F1}m < 20m; SightRange=13m).");
             Assert.Greater(alpha.GridX, boss.GridX, "Mini-Chefe deve ficar antes da Cidadela do Boss.");
-            Assert.AreEqual(KharDunCenarioCGridData.MaxNormalEnemyLevel + 4, alpha.SuggestedEnemyLevel,
-                "Mini-Chefe Besouro de Cristal Alfa deve ser exatamente 4 níveis mais forte que os monstros das profundezas.");
+            Assert.AreEqual(KharDunCenarioCGridData.MaxNormalEnemyLevel + KharDunCrabRules.CrystalBeetleMiniBossLevelBonus, alpha.SuggestedEnemyLevel,
+                "Mini-Chefe Besouro de Cristal Alfa deve usar CrystalBeetleMiniBossLevelBonus acima dos monstros das profundezas (13 + 1 = 14).");
+            Assert.Less(alpha.SuggestedEnemyLevel, boss.SuggestedEnemyLevel,
+                "Mini-Chefe Besouro de Cristal Alfa deve ficar abaixo do Boss final da caverna (15).");
             Assert.GreaterOrEqual(KharDunCrabRules.CrystalBeetleAlphaHeightMeters, KharDunCrabRules.CrystalBeetleCommonHeightMeters * 2.0f,
                 "Mini-Chefe Besouro de Cristal Alfa deve ser pelo menos 2x maior que os besouros comuns.");
             Assert.LessOrEqual(KharDunCrabRules.CrystalBeetleBroodHeightMeters, KharDunCrabRules.CrystalBeetleCommonHeightMeters * 0.6f,

@@ -1,4 +1,5 @@
 using System;
+using PlanetDiscover.Core.Combat;
 
 namespace PlanetDiscover.Core.Story
 {
@@ -37,8 +38,8 @@ namespace PlanetDiscover.Core.Story
 
         public const int AttemptsBeforePartnerSolves = 2;
         public const int WarMonsterCount = 20;
-        public const int WarMinLevel = 4;
-        public const int WarMaxLevel = 6;
+        public const int WarMinLevel = MapDepthLevelRules.CenarioBMinLevel; // 8
+        public const int WarMaxLevel = MapDepthLevelRules.CenarioBMaxLevel; // 13
         public const string PartnerLine = "Deixa que eu resolvo.";
         public const string PartnerName = "Valerius Korr";
         public const string ModalQuestion = "Qual você quer ativar?";

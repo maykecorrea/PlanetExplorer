@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using PlanetDiscover.Core.Combat;
 using PlanetDiscover.Core.World;
 
 namespace PlanetDiscover.Core.FerrumIX
@@ -477,7 +478,7 @@ namespace PlanetDiscover.Core.FerrumIX
                     SubtitlePt = "Base de pouso industrial · NO",
                     SubtitleEn = "Industrial landing deck · NW",
                     CenterX = -360f, CenterZ = 340f, RadiusX = 95f, RadiusZ = 95f,
-                    PrimaryElevationY = 24f, MinLevel = 22, MaxLevel = 24,
+                    PrimaryElevationY = 24f, MinLevel = 22, MaxLevel = 23,
                     EnvironmentEffect = HabitatEnvironmentEffect.GeothermalUpdraft,
                     FogTintRgb = new HabitatRgb(0.32f, 0.17f, 0.10f),
                     GroundTintRgb = new HabitatRgb(0.40f, 0.28f, 0.20f),
@@ -493,7 +494,7 @@ namespace PlanetDiscover.Core.FerrumIX
                     SubtitlePt = "Dunas metálicas e tempestades · Norte",
                     SubtitleEn = "Metallic dunes & ash squalls · North",
                     CenterX = 20f, CenterZ = 380f, RadiusX = 148f, RadiusZ = 96f,
-                    PrimaryElevationY = 20f, MinLevel = 24, MaxLevel = 26,
+                    PrimaryElevationY = 20f, MinLevel = 25, MaxLevel = 27,
                     EnvironmentEffect = HabitatEnvironmentEffect.SandstormGust,
                     FogTintRgb = new HabitatRgb(0.28f, 0.20f, 0.14f),
                     GroundTintRgb = new HabitatRgb(0.34f, 0.26f, 0.22f),
@@ -509,7 +510,7 @@ namespace PlanetDiscover.Core.FerrumIX
                     SubtitlePt = "3 Manômetros Alfa, Beta e Gama · NE",
                     SubtitleEn = "3 Manometers Alpha, Beta & Gamma · NE",
                     CenterX = 300f, CenterZ = 260f, RadiusX = 116f, RadiusZ = 112f,
-                    PrimaryElevationY = 18f, MinLevel = 26, MaxLevel = 29,
+                    PrimaryElevationY = 18f, MinLevel = 28, MaxLevel = 30,
                     EnvironmentEffect = HabitatEnvironmentEffect.IonicStormSquall,
                     FogTintRgb = new HabitatRgb(0.34f, 0.22f, 0.12f),
                     GroundTintRgb = new HabitatRgb(0.46f, 0.30f, 0.20f),
@@ -525,7 +526,7 @@ namespace PlanetDiscover.Core.FerrumIX
                     SubtitlePt = "Viadutos suspensos sobre magma · Oeste-Centro",
                     SubtitleEn = "Viaducts suspended over magma · West-Center",
                     CenterX = -160f, CenterZ = 40f, RadiusX = 130f, RadiusZ = 104f,
-                    PrimaryElevationY = 14f, MinLevel = 26, MaxLevel = 29,
+                    PrimaryElevationY = 14f, MinLevel = 25, MaxLevel = 27,
                     EnvironmentEffect = HabitatEnvironmentEffect.GeothermalUpdraft,
                     FogTintRgb = new HabitatRgb(0.38f, 0.16f, 0.08f),
                     GroundTintRgb = new HabitatRgb(0.42f, 0.20f, 0.12f),
@@ -541,7 +542,7 @@ namespace PlanetDiscover.Core.FerrumIX
                     SubtitlePt = "Abrigo de Dra. Neda & 400 Operários · SO",
                     SubtitleEn = "Dr. Neda's Shelter & 400 Workers · SW",
                     CenterX = -320f, CenterZ = -280f, RadiusX = 114f, RadiusZ = 114f,
-                    PrimaryElevationY = 12f, MinLevel = 25, MaxLevel = 28,
+                    PrimaryElevationY = 12f, MinLevel = 28, MaxLevel = 30,
                     EnvironmentEffect = HabitatEnvironmentEffect.None,
                     FogTintRgb = new HabitatRgb(0.14f, 0.22f, 0.26f),
                     GroundTintRgb = new HabitatRgb(0.28f, 0.34f, 0.38f),
@@ -557,7 +558,7 @@ namespace PlanetDiscover.Core.FerrumIX
                     SubtitlePt = "Trincheiras ácidas e antecâmara · Sul",
                     SubtitleEn = "Acid trenches & antechamber · South",
                     CenterX = 60f, CenterZ = -360f, RadiusX = 132f, RadiusZ = 96f,
-                    PrimaryElevationY = 6f, MinLevel = 29, MaxLevel = 32,
+                    PrimaryElevationY = 6f, MinLevel = 30, MaxLevel = 32,
                     EnvironmentEffect = HabitatEnvironmentEffect.AcidSporeMist,
                     FogTintRgb = new HabitatRgb(0.22f, 0.24f, 0.10f),
                     GroundTintRgb = new HabitatRgb(0.26f, 0.30f, 0.18f),
@@ -573,7 +574,7 @@ namespace PlanetDiscover.Core.FerrumIX
                     SubtitlePt = "Arena do General Blindado · SE",
                     SubtitleEn = "Armored General's Arena · SE",
                     CenterX = ArenaCenterX, CenterZ = ArenaCenterZ, RadiusX = 76f, RadiusZ = 76f,
-                    PrimaryElevationY = 0f, MinLevel = 33, MaxLevel = 34,
+                    PrimaryElevationY = 0f, MinLevel = 32, MaxLevel = 34,
                     EnvironmentEffect = HabitatEnvironmentEffect.SolarHeatPolarity,
                     FogTintRgb = new HabitatRgb(0.42f, 0.12f, 0.06f),
                     GroundTintRgb = new HabitatRgb(0.32f, 0.12f, 0.08f),
@@ -966,43 +967,65 @@ namespace PlanetDiscover.Core.FerrumIX
             string droneDrop = $"{FerrumIXIds.DropInModelsRoot}/Monsters/monster_ferrum_smog_drone";
             string trooperDrop = $"{FerrumIXIds.DropInModelsRoot}/Monsters/monster_ferrum_rail_trooper";
 
+            static FerrumIXEnemySpawnSpec Mob(
+                string spawnId, string speciesId, string pt, string en,
+                FerrumIXZoneId zone, float posX, float posZ, float patrolRadius,
+                string dropIn, string fallback, float height)
+            {
+                return new FerrumIXEnemySpawnSpec
+                {
+                    SpawnId = spawnId,
+                    SpeciesId = speciesId,
+                    DisplayNamePt = pt,
+                    DisplayNameEn = en,
+                    Zone = zone,
+                    Level = MapDepthLevelRules.ComputeLinearDepthLevel(posX, posZ, DefaultSpawnX, DefaultSpawnZ, 50f, 825f, 22, 31),
+                    PosX = posX,
+                    PosZ = posZ,
+                    PatrolRadius = patrolRadius,
+                    DropInModelPath = dropIn,
+                    FallbackModelPath = fallback,
+                    VisualHeightMeters = height
+                };
+            }
+
             return new List<FerrumIXEnemySpawnSpec>
             {
-                // H1: Plataforma da Fumaça NO (saída leste/sul, longe do spawn seguro) — Lv. 22-23
-                new FerrumIXEnemySpawnSpec { SpawnId = "ferrum_mob_01", SpeciesId = FerrumIXIds.SlagHoundSpeciesId, DisplayNamePt = "Cão de Escória da Plataforma", DisplayNameEn = "Platform Slag Hound", Zone = FerrumIXZoneId.Zone03a_PlataformaOxidada, Level = 22, PosX = -308f, PosZ = 342f, PatrolRadius = 7f, DropInModelPath = hound, FallbackModelPath = hound, VisualHeightMeters = 1.65f },
-                new FerrumIXEnemySpawnSpec { SpawnId = "ferrum_mob_02", SpeciesId = FerrumIXIds.SmogDroneSpeciesId, DisplayNamePt = "Drone de Fumaça Ácida", DisplayNameEn = "Acid Smog Drone", Zone = FerrumIXZoneId.Zone03a_PlataformaOxidada, Level = 23, PosX = -326f, PosZ = 278f, PatrolRadius = 7f, DropInModelPath = droneDrop, FallbackModelPath = drone, VisualHeightMeters = 1.85f },
+                // H1: Plataforma da Fumaça NO (saída leste/sul, longe do spawn seguro) — Lv. 22
+                Mob("ferrum_mob_01", FerrumIXIds.SlagHoundSpeciesId, "Cão de Escória da Plataforma", "Platform Slag Hound", FerrumIXZoneId.Zone03a_PlataformaOxidada, -308f, 342f, 7f, hound, hound, 1.65f),
+                Mob("ferrum_mob_02", FerrumIXIds.SmogDroneSpeciesId, "Drone de Fumaça Ácida", "Acid Smog Drone", FerrumIXZoneId.Zone03a_PlataformaOxidada, -326f, 278f, 7f, droneDrop, drone, 1.85f),
 
-                // H2: Deserto de Cinzas Magnéticas N — Lv. 24-26
-                new FerrumIXEnemySpawnSpec { SpawnId = "ferrum_mob_03", SpeciesId = FerrumIXIds.SlagHoundSpeciesId, DisplayNamePt = "Cão de Escória das Cinzas", DisplayNameEn = "Ash Desert Slag Hound", Zone = FerrumIXZoneId.Zone03a_PlataformaOxidada, Level = 24, PosX = -152f, PosZ = 372f, PatrolRadius = 8f, DropInModelPath = hound, FallbackModelPath = hound, VisualHeightMeters = 1.70f },
-                new FerrumIXEnemySpawnSpec { SpawnId = "ferrum_mob_04", SpeciesId = FerrumIXIds.SmogDroneSpeciesId, DisplayNamePt = "Drone Magnético", DisplayNameEn = "Magnetic Ash Drone", Zone = FerrumIXZoneId.Zone03a_PlataformaOxidada, Level = 24, PosX = -32f, PosZ = 398f, PatrolRadius = 8f, DropInModelPath = droneDrop, FallbackModelPath = drone, VisualHeightMeters = 1.85f },
-                new FerrumIXEnemySpawnSpec { SpawnId = "ferrum_mob_05", SpeciesId = FerrumIXIds.SlagHoundSpeciesId, DisplayNamePt = "Matilha de Escória Alfa", DisplayNameEn = "Alpha Slag Hound", Zone = FerrumIXZoneId.Zone03a_PlataformaOxidada, Level = 25, PosX = 28f, PosZ = 360f, PatrolRadius = 9f, DropInModelPath = hound, FallbackModelPath = hound, VisualHeightMeters = 1.75f },
-                new FerrumIXEnemySpawnSpec { SpawnId = "ferrum_mob_06", SpeciesId = FerrumIXIds.RailTrooperSpeciesId, DisplayNamePt = "Patrulheiro das Cinzas", DisplayNameEn = "Ash Rail Patrol", Zone = FerrumIXZoneId.Zone03a_PlataformaOxidada, Level = 25, PosX = 86f, PosZ = 382f, PatrolRadius = 8f, DropInModelPath = trooperDrop, FallbackModelPath = trooper, VisualHeightMeters = 2.0f },
-                new FerrumIXEnemySpawnSpec { SpawnId = "ferrum_mob_07", SpeciesId = FerrumIXIds.SmogDroneSpeciesId, DisplayNamePt = "Drone de Vapor Quente", DisplayNameEn = "Steam Ash Drone", Zone = FerrumIXZoneId.Zone03c_MalhaDePressao, Level = 26, PosX = 186f, PosZ = 334f, PatrolRadius = 8f, DropInModelPath = droneDrop, FallbackModelPath = drone, VisualHeightMeters = 1.88f },
+                // H2: Deserto de Cinzas Magnéticas N — profundidade linear Lv. 24-28
+                Mob("ferrum_mob_03", FerrumIXIds.SlagHoundSpeciesId, "Cão de Escória das Cinzas", "Ash Desert Slag Hound", FerrumIXZoneId.Zone03a_PlataformaOxidada, -152f, 372f, 8f, hound, hound, 1.70f),
+                Mob("ferrum_mob_04", FerrumIXIds.SmogDroneSpeciesId, "Drone Magnético", "Magnetic Ash Drone", FerrumIXZoneId.Zone03a_PlataformaOxidada, -32f, 398f, 8f, droneDrop, drone, 1.85f),
+                Mob("ferrum_mob_05", FerrumIXIds.SlagHoundSpeciesId, "Matilha de Escória Alfa", "Alpha Slag Hound", FerrumIXZoneId.Zone03a_PlataformaOxidada, 28f, 360f, 9f, hound, hound, 1.75f),
+                Mob("ferrum_mob_06", FerrumIXIds.RailTrooperSpeciesId, "Patrulheiro das Cinzas", "Ash Rail Patrol", FerrumIXZoneId.Zone03a_PlataformaOxidada, 86f, 382f, 8f, trooperDrop, trooper, 2.0f),
+                Mob("ferrum_mob_07", FerrumIXIds.SmogDroneSpeciesId, "Drone de Vapor Quente", "Steam Ash Drone", FerrumIXZoneId.Zone03c_MalhaDePressao, 186f, 334f, 8f, droneDrop, drone, 1.88f),
 
-                // H3: Torres de Vapor da Malha de Pressão NE — Lv. 26-29
-                new FerrumIXEnemySpawnSpec { SpawnId = "ferrum_mob_08", SpeciesId = FerrumIXIds.RailTrooperSpeciesId, DisplayNamePt = "Soldado Balístico da Ordem", DisplayNameEn = "Order Rail Trooper", Zone = FerrumIXZoneId.Zone03c_MalhaDePressao, Level = 26, PosX = 268f, PosZ = 278f, PatrolRadius = 8f, DropInModelPath = trooperDrop, FallbackModelPath = trooper, VisualHeightMeters = 2.0f },
-                new FerrumIXEnemySpawnSpec { SpawnId = "ferrum_mob_09", SpeciesId = FerrumIXIds.SlagHoundSpeciesId, DisplayNamePt = "Cão da Caldeira NE", DisplayNameEn = "NE Boiler Slag Hound", Zone = FerrumIXZoneId.Zone03c_MalhaDePressao, Level = 27, PosX = 326f, PosZ = 298f, PatrolRadius = 7f, DropInModelPath = hound, FallbackModelPath = hound, VisualHeightMeters = 1.78f },
-                new FerrumIXEnemySpawnSpec { SpawnId = "ferrum_mob_10", SpeciesId = FerrumIXIds.SmogDroneSpeciesId, DisplayNamePt = "Drone de Alta Pressão", DisplayNameEn = "High-Pressure Smog Drone", Zone = FerrumIXZoneId.Zone03c_MalhaDePressao, Level = 28, PosX = 344f, PosZ = 248f, PatrolRadius = 8f, DropInModelPath = droneDrop, FallbackModelPath = drone, VisualHeightMeters = 1.95f },
-                new FerrumIXEnemySpawnSpec { SpawnId = "ferrum_mob_11", SpeciesId = FerrumIXIds.RailTrooperSpeciesId, DisplayNamePt = "Atirador Balístico Elite", DisplayNameEn = "Elite Rail Trooper", Zone = FerrumIXZoneId.Zone03c_MalhaDePressao, Level = 29, PosX = 304f, PosZ = 186f, PatrolRadius = 8f, DropInModelPath = trooperDrop, FallbackModelPath = trooper, VisualHeightMeters = 2.05f },
+                // H3: Torres de Vapor da Malha de Pressão NE — profundidade linear Lv. 29-30
+                Mob("ferrum_mob_08", FerrumIXIds.RailTrooperSpeciesId, "Soldado Balístico da Ordem", "Order Rail Trooper", FerrumIXZoneId.Zone03c_MalhaDePressao, 268f, 278f, 8f, trooperDrop, trooper, 2.0f),
+                Mob("ferrum_mob_09", FerrumIXIds.SlagHoundSpeciesId, "Cão da Caldeira NE", "NE Boiler Slag Hound", FerrumIXZoneId.Zone03c_MalhaDePressao, 326f, 298f, 7f, hound, hound, 1.78f),
+                Mob("ferrum_mob_10", FerrumIXIds.SmogDroneSpeciesId, "Drone de Alta Pressão", "High-Pressure Smog Drone", FerrumIXZoneId.Zone03c_MalhaDePressao, 344f, 248f, 8f, droneDrop, drone, 1.95f),
+                Mob("ferrum_mob_11", FerrumIXIds.RailTrooperSpeciesId, "Atirador Balístico Elite", "Elite Rail Trooper", FerrumIXZoneId.Zone03c_MalhaDePressao, 304f, 186f, 8f, trooperDrop, trooper, 2.05f),
 
-                // H4: Aquedutos de Ferro Líquido Oeste-Centro — Lv. 26-29
-                new FerrumIXEnemySpawnSpec { SpawnId = "ferrum_mob_12", SpeciesId = FerrumIXIds.SlagHoundSpeciesId, DisplayNamePt = "Cão da Descida Oeste", DisplayNameEn = "West Ridge Slag Hound", Zone = FerrumIXZoneId.Zone03a_PlataformaOxidada, Level = 26, PosX = -254f, PosZ = 166f, PatrolRadius = 8f, DropInModelPath = hound, FallbackModelPath = hound, VisualHeightMeters = 1.75f },
-                new FerrumIXEnemySpawnSpec { SpawnId = "ferrum_mob_13", SpeciesId = FerrumIXIds.SmogDroneSpeciesId, DisplayNamePt = "Drone do Aqueduto", DisplayNameEn = "Aqueduct Smog Drone", Zone = FerrumIXZoneId.Zone03b_CupulasCivis, Level = 27, PosX = -176f, PosZ = 68f, PatrolRadius = 8f, DropInModelPath = droneDrop, FallbackModelPath = drone, VisualHeightMeters = 1.90f },
-                new FerrumIXEnemySpawnSpec { SpawnId = "ferrum_mob_14", SpeciesId = FerrumIXIds.RailTrooperSpeciesId, DisplayNamePt = "Sentinela do Viaduto", DisplayNameEn = "Viaduct Rail Sentry", Zone = FerrumIXZoneId.Zone03b_CupulasCivis, Level = 28, PosX = -112f, PosZ = 24f, PatrolRadius = 8f, DropInModelPath = trooperDrop, FallbackModelPath = trooper, VisualHeightMeters = 2.0f },
-                new FerrumIXEnemySpawnSpec { SpawnId = "ferrum_mob_15", SpeciesId = FerrumIXIds.SlagHoundSpeciesId, DisplayNamePt = "Cão da Ponte de Ferro", DisplayNameEn = "Iron Bridge Slag Hound", Zone = FerrumIXZoneId.Zone03d_NucleoDaRefinaria, Level = 28, PosX = 30f, PosZ = 130f, PatrolRadius = 8f, DropInModelPath = hound, FallbackModelPath = hound, VisualHeightMeters = 1.80f },
-                new FerrumIXEnemySpawnSpec { SpawnId = "ferrum_mob_16", SpeciesId = FerrumIXIds.RailTrooperSpeciesId, DisplayNamePt = "Vigilante da Espiral Leste", DisplayNameEn = "East Spiral Enforcer", Zone = FerrumIXZoneId.Zone03c_MalhaDePressao, Level = 29, PosX = 292f, PosZ = 28f, PatrolRadius = 8f, DropInModelPath = trooperDrop, FallbackModelPath = trooper, VisualHeightMeters = 2.05f },
+                // H4: Aquedutos de Ferro Líquido Oeste-Centro — profundidade linear Lv. 24-30
+                Mob("ferrum_mob_12", FerrumIXIds.SlagHoundSpeciesId, "Cão da Descida Oeste", "West Ridge Slag Hound", FerrumIXZoneId.Zone03a_PlataformaOxidada, -254f, 166f, 8f, hound, hound, 1.75f),
+                Mob("ferrum_mob_13", FerrumIXIds.SmogDroneSpeciesId, "Drone do Aqueduto", "Aqueduct Smog Drone", FerrumIXZoneId.Zone03b_CupulasCivis, -176f, 68f, 8f, droneDrop, drone, 1.90f),
+                Mob("ferrum_mob_14", FerrumIXIds.RailTrooperSpeciesId, "Sentinela do Viaduto", "Viaduct Rail Sentry", FerrumIXZoneId.Zone03b_CupulasCivis, -112f, 24f, 8f, trooperDrop, trooper, 2.0f),
+                Mob("ferrum_mob_15", FerrumIXIds.SlagHoundSpeciesId, "Cão da Ponte de Ferro", "Iron Bridge Slag Hound", FerrumIXZoneId.Zone03d_NucleoDaRefinaria, 30f, 130f, 8f, hound, hound, 1.80f),
+                Mob("ferrum_mob_16", FerrumIXIds.RailTrooperSpeciesId, "Vigilante da Espiral Leste", "East Spiral Enforcer", FerrumIXZoneId.Zone03c_MalhaDePressao, 292f, 28f, 8f, trooperDrop, trooper, 2.05f),
 
-                // H5: Acesso à Cúpula Sul SO (mantém interior da Cúpula Sul seguro para Dra. Neda) — Lv. 27-28
-                new FerrumIXEnemySpawnSpec { SpawnId = "ferrum_mob_17", SpeciesId = FerrumIXIds.SmogDroneSpeciesId, DisplayNamePt = "Drone Tóxico da Cúpula", DisplayNameEn = "Dome Periphery Smog Drone", Zone = FerrumIXZoneId.Zone03b_CupulasCivis, Level = 27, PosX = -268f, PosZ = -154f, PatrolRadius = 8f, DropInModelPath = droneDrop, FallbackModelPath = drone, VisualHeightMeters = 1.90f },
-                new FerrumIXEnemySpawnSpec { SpawnId = "ferrum_mob_18", SpeciesId = FerrumIXIds.SlagHoundSpeciesId, DisplayNamePt = "Cão das Trincheiras Ácidas", DisplayNameEn = "Acid Trench Slag Hound", Zone = FerrumIXZoneId.Zone03b_CupulasCivis, Level = 28, PosX = -212f, PosZ = -308f, PatrolRadius = 7f, DropInModelPath = hound, FallbackModelPath = hound, VisualHeightMeters = 1.80f },
+                // H5: Acesso à Cúpula Sul SO (mantém interior da Cúpula Sul seguro para Dra. Neda) — profundidade linear Lv. 27-29
+                Mob("ferrum_mob_17", FerrumIXIds.SmogDroneSpeciesId, "Drone Tóxico da Cúpula", "Dome Periphery Smog Drone", FerrumIXZoneId.Zone03b_CupulasCivis, -268f, -154f, 8f, droneDrop, drone, 1.90f),
+                Mob("ferrum_mob_18", FerrumIXIds.SlagHoundSpeciesId, "Cão das Trincheiras Ácidas", "Acid Trench Slag Hound", FerrumIXZoneId.Zone03b_CupulasCivis, -212f, -308f, 7f, hound, hound, 1.80f),
 
-                // H6: Fossas Abissais de Escavação Sul — Lv. 29-32
-                new FerrumIXEnemySpawnSpec { SpawnId = "ferrum_mob_19", SpeciesId = FerrumIXIds.RailTrooperSpeciesId, DisplayNamePt = "Guarda das Fossas", DisplayNameEn = "Excavation Pit Guard", Zone = FerrumIXZoneId.Zone03b_CupulasCivis, Level = 29, PosX = -92f, PosZ = -344f, PatrolRadius = 8f, DropInModelPath = trooperDrop, FallbackModelPath = trooper, VisualHeightMeters = 2.05f },
-                new FerrumIXEnemySpawnSpec { SpawnId = "ferrum_mob_20", SpeciesId = FerrumIXIds.SmogDroneSpeciesId, DisplayNamePt = "Drone do Abismo Sul", DisplayNameEn = "South Abyss Drone", Zone = FerrumIXZoneId.Zone03d_NucleoDaRefinaria, Level = 30, PosX = -18f, PosZ = -192f, PatrolRadius = 7f, DropInModelPath = droneDrop, FallbackModelPath = drone, VisualHeightMeters = 1.95f },
-                new FerrumIXEnemySpawnSpec { SpawnId = "ferrum_mob_21", SpeciesId = FerrumIXIds.SlagHoundSpeciesId, DisplayNamePt = "Cão de Fundição Sul", DisplayNameEn = "South Foundry Slag Hound", Zone = FerrumIXZoneId.Zone03d_NucleoDaRefinaria, Level = 30, PosX = 24f, PosZ = -376f, PatrolRadius = 8f, DropInModelPath = hound, FallbackModelPath = hound, VisualHeightMeters = 1.85f },
-                new FerrumIXEnemySpawnSpec { SpawnId = "ferrum_mob_22", SpeciesId = FerrumIXIds.RailTrooperSpeciesId, DisplayNamePt = "Atirador das Trincheiras", DisplayNameEn = "Trench Rail Marksman", Zone = FerrumIXZoneId.Zone03d_NucleoDaRefinaria, Level = 31, PosX = 88f, PosZ = -346f, PatrolRadius = 8f, DropInModelPath = trooperDrop, FallbackModelPath = trooper, VisualHeightMeters = 2.08f },
-                new FerrumIXEnemySpawnSpec { SpawnId = "ferrum_mob_23", SpeciesId = FerrumIXIds.RailTrooperSpeciesId, DisplayNamePt = "Guarda Balístico da Refinaria", DisplayNameEn = "Refinery Rail Guard", Zone = FerrumIXZoneId.Zone03d_NucleoDaRefinaria, Level = 31, PosX = 224f, PosZ = -148f, PatrolRadius = 7f, DropInModelPath = trooperDrop, FallbackModelPath = trooper, VisualHeightMeters = 2.08f },
-                new FerrumIXEnemySpawnSpec { SpawnId = "ferrum_mob_24", SpeciesId = FerrumIXIds.SmogDroneSpeciesId, DisplayNamePt = "Drone de Escolta do Núcleo", DisplayNameEn = "Core Escort Drone", Zone = FerrumIXZoneId.Zone03d_NucleoDaRefinaria, Level = 32, PosX = 148f, PosZ = -302f, PatrolRadius = 6f, DropInModelPath = droneDrop, FallbackModelPath = drone, VisualHeightMeters = 1.98f },
+                // H6: Fossas Abissais de Escavação Sul — profundidade linear Lv. 29-31
+                Mob("ferrum_mob_19", FerrumIXIds.RailTrooperSpeciesId, "Guarda das Fossas", "Excavation Pit Guard", FerrumIXZoneId.Zone03b_CupulasCivis, -92f, -344f, 8f, trooperDrop, trooper, 2.05f),
+                Mob("ferrum_mob_20", FerrumIXIds.SmogDroneSpeciesId, "Drone do Abismo Sul", "South Abyss Drone", FerrumIXZoneId.Zone03d_NucleoDaRefinaria, -18f, -192f, 7f, droneDrop, drone, 1.95f),
+                Mob("ferrum_mob_21", FerrumIXIds.SlagHoundSpeciesId, "Cão de Fundição Sul", "South Foundry Slag Hound", FerrumIXZoneId.Zone03d_NucleoDaRefinaria, 24f, -376f, 8f, hound, hound, 1.85f),
+                Mob("ferrum_mob_22", FerrumIXIds.RailTrooperSpeciesId, "Atirador das Trincheiras", "Trench Rail Marksman", FerrumIXZoneId.Zone03d_NucleoDaRefinaria, 88f, -346f, 8f, trooperDrop, trooper, 2.08f),
+                Mob("ferrum_mob_23", FerrumIXIds.RailTrooperSpeciesId, "Guarda Balístico da Refinaria", "Refinery Rail Guard", FerrumIXZoneId.Zone03d_NucleoDaRefinaria, 224f, -148f, 7f, trooperDrop, trooper, 2.08f),
+                Mob("ferrum_mob_24", FerrumIXIds.SmogDroneSpeciesId, "Drone de Escolta do Núcleo", "Core Escort Drone", FerrumIXZoneId.Zone03d_NucleoDaRefinaria, 148f, -302f, 6f, droneDrop, drone, 1.98f),
 
                 // Mini-Boss da Antecâmara SE: Andarilho de Cerco de Ferrum-IX (Lv. 32)
                 new FerrumIXEnemySpawnSpec

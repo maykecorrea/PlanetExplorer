@@ -1,6 +1,8 @@
 using System;
 using System.Collections.Generic;
 using PlanetDiscover.Core.Combat;
+using PlanetDiscover.Core.Monsters;
+using PlanetDiscover.Core.Story;
 
 namespace PlanetDiscover.Core
 {
@@ -205,7 +207,7 @@ namespace PlanetDiscover.Core
 
             // Fase 1 — Khar-Dûn (Cenário C: Mini-Bosses e Generais da Caverna)
             Add(
-                StoneColossusGeneralId, 1, 11, false,
+                StoneColossusGeneralId, 1, MapDepthLevelRules.ComputeKharDunCenarioCLevel(KharDunCenarioCGridData.LegacyOffsetX + 20, KharDunCenarioCGridData.LegacyOffsetY + 17, isGeneral: true), false,
                 "Textures/UI/Bestiary/monster_colosso_pedra_general",
                 "General Colosso de Pedra da Crosta",
                 "General Colosso de Pedra da Crosta",
@@ -215,7 +217,7 @@ namespace PlanetDiscover.Core
                 "地壳石像巨兽将军",
                 "الجنرال العملاق الحجري للقشرة");
             Add(
-                ScarabGeneralId, 1, 11, false,
+                ScarabGeneralId, 1, MapDepthLevelRules.ComputeKharDunCenarioCLevel(KharDunCenarioCGridData.LegacyOffsetX + 26, KharDunCenarioCGridData.LegacyOffsetY + 9, isGeneral: true), false,
                 "Textures/UI/Bestiary/monster_escaravelho_general",
                 "General Escaravelho Ósseo da Crosta",
                 "General Escaravelho Ósseo da Crosta",
@@ -225,7 +227,7 @@ namespace PlanetDiscover.Core
                 "地壳骸骨圣甲虫将军",
                 "الجنرال الجعران العظمي للقشرة");
             Add(
-                CenarioCDeepGolemId, 1, 12, false,
+                CenarioCDeepGolemId, 1, MapDepthLevelRules.ComputeKharDunCenarioCLevel(82, 57, isGeneral: true), false,
                 "Textures/UI/Bestiary/monster_colosso_pedra_general",
                 "General das Profundezas · Colosso de Pedra",
                 "General das Profundezas · Colosso de Pedra",
@@ -235,7 +237,7 @@ namespace PlanetDiscover.Core
                 "深渊将军·石像巨兽",
                 "جنرال الأعماق · العملاق الحجري");
             Add(
-                CenarioCAbyssScarabId, 1, 13, false,
+                CenarioCAbyssScarabId, 1, MapDepthLevelRules.ComputeKharDunCenarioCLevel(63, 36, isGeneral: true), false,
                 "Textures/UI/Bestiary/monster_escaravelho_general",
                 "General do Abismo · Escaravelho Ósseo",
                 "General do Abismo · Escaravelho Ósseo",
@@ -245,7 +247,7 @@ namespace PlanetDiscover.Core
                 "深渊将军·骸骨圣甲虫",
                 "جنرال الهاوية · الجعران العظمي");
             Add(
-                CrystalBeetleAlphaId, 1, 17, false,
+                CrystalBeetleAlphaId, 1, MapDepthLevelRules.CenarioCMaxNormalLevel + KharDunCrabRules.CrystalBeetleMiniBossLevelBonus, false,
                 "Textures/UI/Bestiary/monster_besouro_cristal",
                 "Besouro de Cristal Alfa",
                 "Besouro de Cristal Alfa",
@@ -257,7 +259,7 @@ namespace PlanetDiscover.Core
 
             // Fase 1 — Khar-Dûn (Cenário A: 5 Mini-Bosses Estratégicos)
             Add(
-                "mb_escorpiao_carmesim", 1, 6, false,
+                "mb_escorpiao_carmesim", 1, MapDepthLevelRules.ComputeKharDunCenarioALevel(31, 6, isMiniBoss: true), false,
                 "Textures/UI/StrategicMiniBosses/Portraits/portrait_mb_escorpiao_carmesim",
                 "Arconte-Escorpião Carmesim",
                 "Arconte-Escorpião Carmesim",
@@ -267,7 +269,7 @@ namespace PlanetDiscover.Core
                 "绯红蝎执政官",
                 "أركون العقرب القرمزي");
             Add(
-                "mb_cerbero_ossario", 1, 6, false,
+                "mb_cerbero_ossario", 1, MapDepthLevelRules.ComputeKharDunCenarioALevel(21, 35, isMiniBoss: true), false,
                 "Textures/UI/StrategicMiniBosses/Portraits/portrait_mb_cerbero_ossario",
                 "Bicéfalo do Ossário",
                 "Bicéfalo do Ossário",
@@ -277,7 +279,7 @@ namespace PlanetDiscover.Core
                 "骸骨双首猎犬",
                 "كلب المقبرة ذو الرأسين");
             Add(
-                "mb_devorador_fauces", 1, 7, false,
+                "mb_devorador_fauces", 1, MapDepthLevelRules.ComputeKharDunCenarioALevel(43, 8, isMiniBoss: true), false,
                 "Textures/UI/StrategicMiniBosses/Portraits/portrait_mb_devorador_fauces",
                 "Devorador das Mil Fauces",
                 "Devorador das Mil Fauces",
@@ -287,7 +289,7 @@ namespace PlanetDiscover.Core
                 "千颚吞噬者",
                 "مفترس الألف فك");
             Add(
-                "mb_cao_basalto_magma", 1, 8, false,
+                "mb_cao_basalto_magma", 1, MapDepthLevelRules.ComputeKharDunCenarioALevel(39, 37, isMiniBoss: true), false,
                 "Textures/UI/StrategicMiniBosses/Portraits/portrait_mb_cao_basalto_magma",
                 "Mastim de Basalto Vulcânico",
                 "Mastim de Basalto Vulcânico",
@@ -297,7 +299,7 @@ namespace PlanetDiscover.Core
                 "火山玄武冥犬",
                 "كلب البازلت البركاني");
             Add(
-                "khardun_general_dragao_tres_cabecas", 1, 7, false,
+                "khardun_general_dragao_tres_cabecas", 1, MapDepthLevelRules.CenarioAGeneralDragonLevel, false,
                 "Textures/UI/StrategicMiniBosses/Portraits/portrait_khardun_general_dragao_tres_cabecas",
                 "General Hidra-Dragão de 3 Cabeças",
                 "General Hidra-Dragão de 3 Cabeças",
@@ -493,7 +495,7 @@ namespace PlanetDiscover.Core
                 "副首领·欧米茄转子",
                 "الزعيم الفرعي · دوار أوميغا");
             Add(
-                "nevoa_mob_23", 9, 91, false,
+                "nevoa_mob_23", 9, 90, false,
                 DefaultFallbackPortraitPath,
                 "Sub-Chefe · Almirante da Névoa",
                 "Subchefe · Almirante da Névoa",
@@ -515,7 +517,7 @@ namespace PlanetDiscover.Core
 
             // Fase 10 — Coração de ANU
             Add(
-                "anu_garrison_03", 10, 96, false,
+                "anu_garrison_03", 10, 97, false,
                 DefaultFallbackPortraitPath,
                 "Sub-Chefe · Bastião Solar",
                 "Subchefe · Bastião Solar",
@@ -557,7 +559,7 @@ namespace PlanetDiscover.Core
 
             // Drive Bosses (db_110..db_128 — Fases 3 a 10)
             Add(
-                "db_110_capitao_nevoa", 9, 92, false,
+                "db_110_capitao_nevoa", 9, 91, false,
                 "Textures/UI/DriveBosses/Portraits/portrait_db_110_capitao_nevoa",
                 "Capitão Abissal da Névoa",
                 "Capitão Abissal da Névoa",
@@ -567,7 +569,7 @@ namespace PlanetDiscover.Core
                 "深渊迷雾舰长",
                 "قبطان الضباب السحيق");
             Add(
-                "db_111_tita_carmesim", 3, 34, false,
+                "db_111_tita_carmesim", 3, 32, false,
                 "Textures/UI/DriveBosses/Portraits/portrait_db_111_tita_carmesim",
                 "Titã Carmesim da Forja",
                 "Titã Carmesim da Forja",
@@ -577,7 +579,7 @@ namespace PlanetDiscover.Core
                 "绯红熔炉泰坦",
                 "عملاق المسبك القرمزي");
             Add(
-                "db_112_comandante_fenda", 7, 82, false,
+                "db_112_comandante_fenda", 7, 81, false,
                 "Textures/UI/DriveBosses/Portraits/portrait_db_112_comandante_fenda",
                 "Comandante da Fenda Sombria",
                 "Comandante da Fenda Sombria",
@@ -587,7 +589,7 @@ namespace PlanetDiscover.Core
                 "暗影裂隙指挥官",
                 "قائد الصدع المظلم");
             Add(
-                "db_113_vanguarda_bicefala", 8, 88, false,
+                "db_113_vanguarda_bicefala", 8, 86, false,
                 "Textures/UI/DriveBosses/Portraits/portrait_db_113_vanguarda_bicefala",
                 "Vanguarda Bicéfala do Eclipse",
                 "Vanguarda Bicéfala do Eclipse",
@@ -597,7 +599,7 @@ namespace PlanetDiscover.Core
                 "日蚀双首先锋",
                 "طليعة الكسوف ذات الرأسين");
             Add(
-                "db_114_arauto_runico", 10, 95, false,
+                "db_114_arauto_runico", 10, 98, false,
                 "Textures/UI/DriveBosses/Portraits/portrait_db_114_arauto_runico",
                 "Arauto Rúnico de ANU",
                 "Arauto Rúnico de ANU",
@@ -607,7 +609,7 @@ namespace PlanetDiscover.Core
                 "阿努符文先驱",
                 "بشير أنو الروني");
             Add(
-                "db_115_senhor_draconico", 10, 96, false,
+                "db_115_senhor_draconico", 10, 97, false,
                 "Textures/UI/DriveBosses/Portraits/portrait_db_115_senhor_draconico",
                 "Senhor Dracônico Áureo",
                 "Senhor Dracónico Áureo",
@@ -617,7 +619,7 @@ namespace PlanetDiscover.Core
                 "曜金龙王",
                 "سيد التنانين الذهبي");
             Add(
-                "db_116_lobo_astral", 8, 85, false,
+                "db_116_lobo_astral", 8, 86, false,
                 "Textures/UI/DriveBosses/Portraits/portrait_db_116_lobo_astral",
                 "Lobo Astral do Eclipse",
                 "Lobo Astral do Eclipse",
@@ -637,7 +639,7 @@ namespace PlanetDiscover.Core
                 "虚空紫晶巨像",
                 "عملاق الجمشت الفراغي");
             Add(
-                "db_118_arquiteto_soberano", 10, 100, true,
+                "db_118_arquiteto_soberano", 10, 98, false,
                 "Textures/UI/DriveBosses/Portraits/portrait_db_118_arquiteto_soberano",
                 "Soberano Fraturado Malakor",
                 "Soberano Fraturado Malakor",
@@ -647,7 +649,7 @@ namespace PlanetDiscover.Core
                 "裂骸君主马拉科尔",
                 "الحاكم المنشطر مالاكور");
             Add(
-                "db_119_tita_fraturado", 10, 98, false,
+                "db_119_tita_fraturado", 10, 97, false,
                 "Textures/UI/DriveBosses/Portraits/portrait_db_119_tita_fraturado",
                 "Titã Fraturado de ANU",
                 "Titã Fraturado de ANU",
@@ -657,7 +659,7 @@ namespace PlanetDiscover.Core
                 "阿努裂骸泰坦",
                 "عملاق أنو المنشطر");
             Add(
-                "db_120_oraculo_opala", 5, 68, false,
+                "db_120_oraculo_opala", 5, 66, false,
                 "Textures/UI/DriveBosses/Portraits/portrait_db_120_oraculo_opala",
                 "Oráculo Psíquico de Opala",
                 "Oráculo Psíquico de Opala",
@@ -667,7 +669,7 @@ namespace PlanetDiscover.Core
                 "蛋白石心灵先知",
                 "عراف الأوبال النفسي");
             Add(
-                "db_121_guardiao_aureo", 4, 44, false,
+                "db_121_guardiao_aureo", 4, 42, false,
                 "Textures/UI/DriveBosses/Portraits/portrait_db_121_guardiao_aureo",
                 "Guardião Real do Tempo",
                 "Guardião Real do Tempo",
@@ -677,7 +679,7 @@ namespace PlanetDiscover.Core
                 "皇家时间守卫",
                 "الحارس الملكي للزمن");
             Add(
-                "db_122_pangolim_forja", 3, 36, false,
+                "db_122_pangolim_forja", 3, 33, false,
                 "Textures/UI/DriveBosses/Portraits/portrait_db_122_pangolim_forja",
                 "Pangolim Blindado da Forja",
                 "Pangolim Blindado da Forja",
@@ -687,7 +689,7 @@ namespace PlanetDiscover.Core
                 "熔炉重甲穿山甲",
                 "آكل النمل المدرع للمسبك");
             Add(
-                "db_123_sacerdote_abissal", 9, 93, false,
+                "db_123_sacerdote_abissal", 9, 91, false,
                 "Textures/UI/DriveBosses/Portraits/portrait_db_123_sacerdote_abissal",
                 "Sacerdote Abissal da Névoa",
                 "Sacerdote Abissal da Névoa",
@@ -697,7 +699,7 @@ namespace PlanetDiscover.Core
                 "深渊迷雾祭司",
                 "كاهن الضباب السحيق");
             Add(
-                "db_124_rainha_aracnidea", 7, 84, false,
+                "db_124_rainha_aracnidea", 7, 81, false,
                 "Textures/UI/DriveBosses/Portraits/portrait_db_124_rainha_aracnidea",
                 "Rainha Aracnídea da Fenda",
                 "Rainha Aracnídea da Fenda",
@@ -707,7 +709,7 @@ namespace PlanetDiscover.Core
                 "裂隙蛛后",
                 "ملكة العناكب للصدع");
             Add(
-                "db_125_colosso_fornalha", 3, 38, false,
+                "db_125_colosso_fornalha", 3, 33, false,
                 "Textures/UI/DriveBosses/Portraits/portrait_db_125_colosso_fornalha",
                 "Colosso Chifrudo da Fornalha",
                 "Colosso Chifrudo da Fornalha",
@@ -717,7 +719,7 @@ namespace PlanetDiscover.Core
                 "巨角熔炉巨像",
                 "عملاق الأتون ذو القرون");
             Add(
-                "db_126_beemote_glacial", 4, 46, false,
+                "db_126_beemote_glacial", 4, 43, false,
                 "Textures/UI/DriveBosses/Portraits/portrait_db_126_beemote_glacial",
                 "Beemote Glacial de Nó-Zero",
                 "Beemote Glacial de Nó-Zero",
@@ -727,7 +729,7 @@ namespace PlanetDiscover.Core
                 "零节点冰川巨兽",
                 "بهيموث الجليد للعقدة صفر");
             Add(
-                "db_127_hidra_tri_elemental", 9, 94, false,
+                "db_127_hidra_tri_elemental", 9, 90, false,
                 "Textures/UI/DriveBosses/Portraits/portrait_db_127_hidra_tri_elemental",
                 "Hidra Tri-Elemental da Névoa",
                 "Hidra Tri-Elemental da Névoa",
@@ -737,7 +739,7 @@ namespace PlanetDiscover.Core
                 "迷雾三元素九头蛇",
                 "هيدرا الضباب ثلاثية العناصر");
             Add(
-                "db_128_senhor_draconato", 5, 70, false,
+                "db_128_senhor_draconato", 5, 67, false,
                 "Textures/UI/DriveBosses/Portraits/portrait_db_128_senhor_draconato",
                 "Senhor Draconato de Bronze",
                 "Senhor Draconato de Bronze",

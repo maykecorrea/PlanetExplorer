@@ -1,4 +1,5 @@
 using System;
+using PlanetDiscover.Core.Combat;
 
 namespace PlanetDiscover.Core.Monsters
 {
@@ -32,22 +33,22 @@ namespace PlanetDiscover.Core.Monsters
         public const string ScarabGeneralDisplayName = "Escaravelho Ósseo da Crosta";
         public const string ScarabGeneralSocketName = "Socket_MiniBoss_C_Scarab";
 
-        // Besouro de Cristal (fundo da caverna de Khar-Dûn Cenário C, antes do Boss) + Mini-Chefe Alfa (+4 níveis, bem maior, dropa Baú)
+        // Besouro de Cristal (fundo da caverna de Khar-Dûn Cenário C, antes do Boss) + Mini-Chefe Alfa (+1 nível, Lv. 14 < Colosso 15, bem maior, dropa Baú)
         public const string CrystalBeetleAssetId = "monster_besouro_cristal";
         public const string CrystalBeetleSpeciesId = "monster_besouro_cristal";
         public const string CrystalBeetleDisplayName = "Besouro de Cristal";
         public const string CrystalBeetleAlphaSpeciesId = "monster_besouro_cristal_alfa";
         public const string CrystalBeetleAlphaDisplayName = "Besouro de Cristal Alfa";
         public const string CrystalBeetleAlphaSocketName = "Socket_MiniBoss_C_CrystalBeetleAlpha";
-        public const int CrystalBeetleMiniBossLevelBonus = 4;
+        public const int CrystalBeetleMiniBossLevelBonus = 1;
         public const float CrystalBeetleCommonHeightMeters = 1.55f;
         public const float CrystalBeetleAlphaHeightMeters = 3.25f;
         public const string CrystalBeetleBroodSpeciesId = "monster_besouro_cristal_filhote";
         public const string CrystalBeetleBroodDisplayName = "Besouro de Cristal Filhote";
         public const string CrystalBeetleBroodSocketPrefix = "Socket_Encounter_BeetleBrood_";
         public const int CrystalBeetleBroodCount = 23;
-        public const int CrystalBeetleBroodMinLevel = 11;
-        public const int CrystalBeetleBroodMaxLevel = 15;
+        public const int CrystalBeetleBroodMinLevel = MapDepthLevelRules.CenarioCMaxNormalLevel - 1; // 12
+        public const int CrystalBeetleBroodMaxLevel = MapDepthLevelRules.CenarioCMaxNormalLevel;     // 13
         public const float CrystalBeetleBroodHeightMeters = 0.68f;
         public const float CrystalBeetleBroodRadiusMeters = 0.44f;
         public const float CrystalBeetleBroodHpMultiplier = 0.30f;
@@ -132,7 +133,7 @@ namespace PlanetDiscover.Core.Monsters
             return Has(name, CrystalScorpionAssetId) || Has(name, "escorpiao_cristal") || Has(name, "crystal_scorpion") || Has(name, "crystalscorpion");
         }
 
-        /// <summary>Socket ou espécie do Mini-Chefe gigante Besouro de Cristal Alfa (+4 níveis, drop garantido de Baú).</summary>
+        /// <summary>Socket ou espécie do Mini-Chefe gigante Besouro de Cristal Alfa (+1 nível, Lv. 14 &lt; Colosso 15, drop garantido de Baú).</summary>
         public static bool IsCrystalBeetleAlphaSocketOrSpecies(string socketOrSpecies)
         {
             if (string.IsNullOrEmpty(socketOrSpecies)) return false;
@@ -142,7 +143,7 @@ namespace PlanetDiscover.Core.Monsters
                 || Has(socketOrSpecies, "besouro_cristal_alfa");
         }
 
-        /// <summary>Socket ou espécie dos filhotes menores do Besouro de Cristal Alfa (Lv. 11–15, bem mais fracos).</summary>
+        /// <summary>Socket ou espécie dos filhotes menores do Besouro de Cristal Alfa (Lv. 12–13, bem mais fracos).</summary>
         public static bool IsCrystalBeetleBroodSocketOrSpecies(string socketOrSpecies)
         {
             if (string.IsNullOrEmpty(socketOrSpecies)) return false;

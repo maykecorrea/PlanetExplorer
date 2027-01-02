@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using PlanetDiscover.Core.Combat;
 using PlanetDiscover.Core.World;
 
 namespace PlanetDiscover.Core.FendaDestrocos
@@ -190,7 +191,7 @@ namespace PlanetDiscover.Core.FendaDestrocos
                     SubtitlePt = "Cascos partidos suspensos no vazio",
                     SubtitleEn = "Split hulls drifting through the rift",
                     CenterX = -60f, CenterZ = -340f, RadiusX = 145f, RadiusZ = 92f, PrimaryElevationY = 1.0f,
-                    MinLevel = 76, MaxLevel = 77,
+                    MinLevel = 76, MaxLevel = 78,
                     EnvironmentEffect = HabitatEnvironmentEffect.ZeroGLowGravity,
                     FogTintRgb = new HabitatRgb(0.05f, 0.09f, 0.17f),
                     GroundTintRgb = new HabitatRgb(0.18f, 0.23f, 0.34f),
@@ -206,7 +207,7 @@ namespace PlanetDiscover.Core.FendaDestrocos
                     SubtitlePt = "Ilhas de carga e boias magneticas",
                     SubtitleEn = "Floating freight islands and mag-buoys",
                     CenterX = 310f, CenterZ = -240f, RadiusX = 128f, RadiusZ = 116f, PrimaryElevationY = 2.0f,
-                    MinLevel = 77, MaxLevel = 79,
+                    MinLevel = 78, MaxLevel = 80,
                     EnvironmentEffect = HabitatEnvironmentEffect.ZeroGLowGravity,
                     FogTintRgb = new HabitatRgb(0.07f, 0.10f, 0.18f),
                     GroundTintRgb = new HabitatRgb(0.24f, 0.26f, 0.35f),
@@ -222,7 +223,7 @@ namespace PlanetDiscover.Core.FendaDestrocos
                     SubtitlePt = "Quilha central entre correntes de vacuo",
                     SubtitleEn = "Central keel linking both rift flanks",
                     CenterX = 0f, CenterZ = 0f, RadiusX = 132f, RadiusZ = 120f, PrimaryElevationY = 3.0f,
-                    MinLevel = 78, MaxLevel = 80,
+                    MinLevel = 77, MaxLevel = 79,
                     EnvironmentEffect = HabitatEnvironmentEffect.ZeroGLowGravity,
                     FogTintRgb = new HabitatRgb(0.06f, 0.08f, 0.20f),
                     GroundTintRgb = new HabitatRgb(0.19f, 0.22f, 0.36f),
@@ -238,7 +239,7 @@ namespace PlanetDiscover.Core.FendaDestrocos
                     SubtitlePt = "Rebocador avariado sobre a fenda oeste",
                     SubtitleEn = "Stranded tugboat above the western abyss",
                     CenterX = -335f, CenterZ = 30f, RadiusX = 122f, RadiusZ = 118f, PrimaryElevationY = 4.0f,
-                    MinLevel = 78, MaxLevel = 80,
+                    MinLevel = 76, MaxLevel = 78,
                     EnvironmentEffect = HabitatEnvironmentEffect.ZeroGLowGravity,
                     FogTintRgb = new HabitatRgb(0.10f, 0.09f, 0.16f),
                     GroundTintRgb = new HabitatRgb(0.28f, 0.23f, 0.26f),
@@ -872,39 +873,59 @@ namespace PlanetDiscover.Core.FendaDestrocos
             string dropRaider = $"{FendaDestrocosIds.DropInModelsRoot}/Monsters/monster_fenda_hull_raider";
             string dropHunter = $"{FendaDestrocosIds.DropInModelsRoot}/Monsters/monster_fenda_rift_hunter";
 
+            FendaDestrocosEnemySpawnSpec MakeMob(
+                string spawnId, string speciesId, string namePt, string nameEn,
+                FendaDestrocosZoneId zone, float posX, float posZ, float patrolRadius,
+                string dropInModelPath, string fallbackModelPath, float visualHeightMeters)
+                => new FendaDestrocosEnemySpawnSpec
+                {
+                    SpawnId = spawnId,
+                    SpeciesId = speciesId,
+                    DisplayNamePt = namePt,
+                    DisplayNameEn = nameEn,
+                    Zone = zone,
+                    Level = MapDepthLevelRules.ComputeLinearDepthLevel(posX, posZ, DefaultSpawnX, DefaultSpawnZ, 225f, 905f, 76, 81),
+                    PosX = posX,
+                    PosZ = posZ,
+                    PatrolRadius = patrolRadius,
+                    DropInModelPath = dropInModelPath,
+                    FallbackModelPath = fallbackModelPath,
+                    VisualHeightMeters = visualHeightMeters
+                };
+
             return new List<FendaDestrocosEnemySpawnSpec>(26)
             {
-                // --- Docas & Cemiterio de Fragatas (SW -> S, 5 spawns, Lv. 76-77) ---
-                new FendaDestrocosEnemySpawnSpec { SpawnId = "fenda_mob_01", SpeciesId = FendaDestrocosIds.HullRaiderSpeciesId, DisplayNamePt = "Saqueador de Cascos", DisplayNameEn = "Hull Raider", Zone = FendaDestrocosZoneId.Zone07a_CemiterioDeCascos, Level = 76, PosX = -152f, PosZ = -342f, PatrolRadius = 8f, DropInModelPath = dropRaider, FallbackModelPath = mRaider, VisualHeightMeters = 2.0f },
-                new FendaDestrocosEnemySpawnSpec { SpawnId = "fenda_mob_02", SpeciesId = FendaDestrocosIds.RiftHunterSpeciesId, DisplayNamePt = "Cacador da Fenda", DisplayNameEn = "Rift Hunter", Zone = FendaDestrocosZoneId.Zone07a_CemiterioDeCascos, Level = 76, PosX = -98f, PosZ = -352f, PatrolRadius = 8f, DropInModelPath = dropHunter, FallbackModelPath = mHunter, VisualHeightMeters = 2.25f },
-                new FendaDestrocosEnemySpawnSpec { SpawnId = "fenda_mob_03", SpeciesId = FendaDestrocosIds.HullRaiderSpeciesId, DisplayNamePt = "Corsario da Gravidade Zero", DisplayNameEn = "Zero-G Raider", Zone = FendaDestrocosZoneId.Zone07a_CemiterioDeCascos, Level = 77, PosX = -46f, PosZ = -318f, PatrolRadius = 9f, DropInModelPath = dropRaider, FallbackModelPath = mEye, VisualHeightMeters = 2.1f },
-                new FendaDestrocosEnemySpawnSpec { SpawnId = "fenda_mob_04", SpeciesId = FendaDestrocosIds.RiftHunterSpeciesId, DisplayNamePt = "Cacador de Fragata", DisplayNameEn = "Frigate Hunter", Zone = FendaDestrocosZoneId.Zone07a_CemiterioDeCascos, Level = 77, PosX = 8f, PosZ = -356f, PatrolRadius = 9f, DropInModelPath = dropHunter, FallbackModelPath = mHunter, VisualHeightMeters = 2.25f },
-                new FendaDestrocosEnemySpawnSpec { SpawnId = "fenda_mob_05", SpeciesId = FendaDestrocosIds.HullRaiderSpeciesId, DisplayNamePt = "Saqueador da Ponte Sul", DisplayNameEn = "South Bridge Raider", Zone = FendaDestrocosZoneId.Zone07a_CemiterioDeCascos, Level = 77, PosX = 112f, PosZ = -304f, PatrolRadius = 8f, DropInModelPath = dropRaider, FallbackModelPath = mRaider, VisualHeightMeters = 2.05f },
+                // --- Docas & Cemiterio de Fragatas (SW -> S, 5 spawns, Lv. 76-78) ---
+                MakeMob("fenda_mob_01", FendaDestrocosIds.HullRaiderSpeciesId, "Saqueador de Cascos", "Hull Raider", FendaDestrocosZoneId.Zone07a_CemiterioDeCascos, -152f, -342f, 8f, dropRaider, mRaider, 2.0f),
+                MakeMob("fenda_mob_02", FendaDestrocosIds.RiftHunterSpeciesId, "Cacador da Fenda", "Rift Hunter", FendaDestrocosZoneId.Zone07a_CemiterioDeCascos, -98f, -352f, 8f, dropHunter, mHunter, 2.25f),
+                MakeMob("fenda_mob_03", FendaDestrocosIds.HullRaiderSpeciesId, "Corsario da Gravidade Zero", "Zero-G Raider", FendaDestrocosZoneId.Zone07a_CemiterioDeCascos, -46f, -318f, 9f, dropRaider, mEye, 2.1f),
+                MakeMob("fenda_mob_04", FendaDestrocosIds.RiftHunterSpeciesId, "Cacador de Fragata", "Frigate Hunter", FendaDestrocosZoneId.Zone07a_CemiterioDeCascos, 8f, -356f, 9f, dropHunter, mHunter, 2.25f),
+                MakeMob("fenda_mob_05", FendaDestrocosIds.HullRaiderSpeciesId, "Saqueador da Ponte Sul", "South Bridge Raider", FendaDestrocosZoneId.Zone07a_CemiterioDeCascos, 112f, -304f, 8f, dropRaider, mRaider, 2.05f),
 
-                // --- Campo de Conteineres a Deriva (SE, 5 spawns, Lv. 77-79) ---
-                new FendaDestrocosEnemySpawnSpec { SpawnId = "fenda_mob_06", SpeciesId = FendaDestrocosIds.HullRaiderSpeciesId, DisplayNamePt = "Pirata de Conteiner", DisplayNameEn = "Freight Pirate", Zone = FendaDestrocosZoneId.Zone07a_CemiterioDeCascos, Level = 78, PosX = 248f, PosZ = -268f, PatrolRadius = 9f, DropInModelPath = dropRaider, FallbackModelPath = mRaider, VisualHeightMeters = 2.05f },
-                new FendaDestrocosEnemySpawnSpec { SpawnId = "fenda_mob_07", SpeciesId = FendaDestrocosIds.RiftHunterSpeciesId, DisplayNamePt = "Vigia de Carga Magnetica", DisplayNameEn = "Mag-Cargo Stalker", Zone = FendaDestrocosZoneId.Zone07a_CemiterioDeCascos, Level = 78, PosX = 336f, PosZ = -278f, PatrolRadius = 9f, DropInModelPath = dropHunter, FallbackModelPath = mHunter, VisualHeightMeters = 2.25f },
-                new FendaDestrocosEnemySpawnSpec { SpawnId = "fenda_mob_08", SpeciesId = FendaDestrocosIds.HullRaiderSpeciesId, DisplayNamePt = "Saqueador do Deposito SE", DisplayNameEn = "SE Depot Raider", Zone = FendaDestrocosZoneId.Zone07a_CemiterioDeCascos, Level = 78, PosX = 358f, PosZ = -210f, PatrolRadius = 9f, DropInModelPath = dropRaider, FallbackModelPath = mEye, VisualHeightMeters = 2.15f },
-                new FendaDestrocosEnemySpawnSpec { SpawnId = "fenda_mob_09", SpeciesId = FendaDestrocosIds.RiftHunterSpeciesId, DisplayNamePt = "Predador da Ilha de Carga", DisplayNameEn = "Cargo-Island Predator", Zone = FendaDestrocosZoneId.Zone07a_CemiterioDeCascos, Level = 79, PosX = 292f, PosZ = -182f, PatrolRadius = 9f, DropInModelPath = dropHunter, FallbackModelPath = mHunter, VisualHeightMeters = 2.3f },
-                new FendaDestrocosEnemySpawnSpec { SpawnId = "fenda_mob_10", SpeciesId = FendaDestrocosIds.HullRaiderSpeciesId, DisplayNamePt = "Batedor do Viaduto SE", DisplayNameEn = "SE Viaduct Scout", Zone = FendaDestrocosZoneId.Zone07a_CemiterioDeCascos, Level = 79, PosX = 162f, PosZ = -112f, PatrolRadius = 8f, DropInModelPath = dropRaider, FallbackModelPath = mRaider, VisualHeightMeters = 2.1f },
+                // --- Campo de Conteineres a Deriva (SE, 5 spawns, Lv. 79-80) ---
+                MakeMob("fenda_mob_06", FendaDestrocosIds.HullRaiderSpeciesId, "Pirata de Conteiner", "Freight Pirate", FendaDestrocosZoneId.Zone07a_CemiterioDeCascos, 248f, -268f, 9f, dropRaider, mRaider, 2.05f),
+                MakeMob("fenda_mob_07", FendaDestrocosIds.RiftHunterSpeciesId, "Vigia de Carga Magnetica", "Mag-Cargo Stalker", FendaDestrocosZoneId.Zone07a_CemiterioDeCascos, 336f, -278f, 9f, dropHunter, mHunter, 2.25f),
+                MakeMob("fenda_mob_08", FendaDestrocosIds.HullRaiderSpeciesId, "Saqueador do Deposito SE", "SE Depot Raider", FendaDestrocosZoneId.Zone07a_CemiterioDeCascos, 358f, -210f, 9f, dropRaider, mEye, 2.15f),
+                MakeMob("fenda_mob_09", FendaDestrocosIds.RiftHunterSpeciesId, "Predador da Ilha de Carga", "Cargo-Island Predator", FendaDestrocosZoneId.Zone07a_CemiterioDeCascos, 292f, -182f, 9f, dropHunter, mHunter, 2.3f),
+                MakeMob("fenda_mob_10", FendaDestrocosIds.HullRaiderSpeciesId, "Batedor do Viaduto SE", "SE Viaduct Scout", FendaDestrocosZoneId.Zone07a_CemiterioDeCascos, 162f, -112f, 8f, dropRaider, mRaider, 2.1f),
 
-                // --- Espinha Dorsal do Encouracado Partido (Centro, 4 spawns, Lv. 78-80) ---
-                new FendaDestrocosEnemySpawnSpec { SpawnId = "fenda_mob_11", SpeciesId = FendaDestrocosIds.RiftHunterSpeciesId, DisplayNamePt = "Cacador do Vazio Partido", DisplayNameEn = "Split-Void Hunter", Zone = FendaDestrocosZoneId.Zone07a_CemiterioDeCascos, Level = 78, PosX = -46f, PosZ = -26f, PatrolRadius = 9f, DropInModelPath = dropHunter, FallbackModelPath = mHunter, VisualHeightMeters = 2.25f },
-                new FendaDestrocosEnemySpawnSpec { SpawnId = "fenda_mob_12", SpeciesId = FendaDestrocosIds.HullRaiderSpeciesId, DisplayNamePt = "Batedor do Cruzador Sombrio", DisplayNameEn = "Dark Cruiser Scout", Zone = FendaDestrocosZoneId.Zone07a_CemiterioDeCascos, Level = 79, PosX = 52f, PosZ = -28f, PatrolRadius = 9f, DropInModelPath = dropRaider, FallbackModelPath = mRaider, VisualHeightMeters = 2.15f },
-                new FendaDestrocosEnemySpawnSpec { SpawnId = "fenda_mob_13", SpeciesId = FendaDestrocosIds.RiftHunterSpeciesId, DisplayNamePt = "Sentinela da Quilha Central", DisplayNameEn = "Central Keel Sentinel", Zone = FendaDestrocosZoneId.Zone07a_CemiterioDeCascos, Level = 79, PosX = -22f, PosZ = 56f, PatrolRadius = 9f, DropInModelPath = dropHunter, FallbackModelPath = mEye, VisualHeightMeters = 2.25f },
-                new FendaDestrocosEnemySpawnSpec { SpawnId = "fenda_mob_14", SpeciesId = FendaDestrocosIds.HullRaiderSpeciesId, DisplayNamePt = "Artifice do Casco Partido", DisplayNameEn = "Split-Hull Raider", Zone = FendaDestrocosZoneId.Zone07a_CemiterioDeCascos, Level = 80, PosX = 48f, PosZ = 52f, PatrolRadius = 9f, DropInModelPath = dropRaider, FallbackModelPath = mIron, VisualHeightMeters = 2.25f },
+                // --- Espinha Dorsal do Encouracado Partido (Centro, 4 spawns, Lv. 78-79) ---
+                MakeMob("fenda_mob_11", FendaDestrocosIds.RiftHunterSpeciesId, "Cacador do Vazio Partido", "Split-Void Hunter", FendaDestrocosZoneId.Zone07a_CemiterioDeCascos, -46f, -26f, 9f, dropHunter, mHunter, 2.25f),
+                MakeMob("fenda_mob_12", FendaDestrocosIds.HullRaiderSpeciesId, "Batedor do Cruzador Sombrio", "Dark Cruiser Scout", FendaDestrocosZoneId.Zone07a_CemiterioDeCascos, 52f, -28f, 9f, dropRaider, mRaider, 2.15f),
+                MakeMob("fenda_mob_13", FendaDestrocosIds.RiftHunterSpeciesId, "Sentinela da Quilha Central", "Central Keel Sentinel", FendaDestrocosZoneId.Zone07a_CemiterioDeCascos, -22f, 56f, 9f, dropHunter, mEye, 2.25f),
+                MakeMob("fenda_mob_14", FendaDestrocosIds.HullRaiderSpeciesId, "Artifice do Casco Partido", "Split-Hull Raider", FendaDestrocosZoneId.Zone07a_CemiterioDeCascos, 48f, 52f, 9f, dropRaider, mIron, 2.25f),
 
-                // --- Passarela do Abismo da Piloto Vex (Oeste, 4 spawns, Lv. 78-80) ---
-                new FendaDestrocosEnemySpawnSpec { SpawnId = "fenda_mob_15", SpeciesId = FendaDestrocosIds.HullRaiderSpeciesId, DisplayNamePt = "Abordador da Passarela", DisplayNameEn = "Catwalk Boarder", Zone = FendaDestrocosZoneId.Zone07b_PassarelaSobreAbismo, Level = 78, PosX = -182f, PosZ = 16f, PatrolRadius = 8f, DropInModelPath = dropRaider, FallbackModelPath = mRaider, VisualHeightMeters = 2.1f },
-                new FendaDestrocosEnemySpawnSpec { SpawnId = "fenda_mob_16", SpeciesId = FendaDestrocosIds.RiftHunterSpeciesId, DisplayNamePt = "Ceifador de Rebocador", DisplayNameEn = "Tugboat Reaper", Zone = FendaDestrocosZoneId.Zone07b_PassarelaSobreAbismo, Level = 79, PosX = -298f, PosZ = -34f, PatrolRadius = 9f, DropInModelPath = dropHunter, FallbackModelPath = mHunter, VisualHeightMeters = 2.3f },
-                new FendaDestrocosEnemySpawnSpec { SpawnId = "fenda_mob_17", SpeciesId = FendaDestrocosIds.RiftHunterSpeciesId, DisplayNamePt = "Observador de Singularidade", DisplayNameEn = "Singularity Watcher", Zone = FendaDestrocosZoneId.Zone07b_PassarelaSobreAbismo, Level = 80, PosX = -324f, PosZ = 82f, PatrolRadius = 9f, DropInModelPath = dropHunter, FallbackModelPath = mEye, VisualHeightMeters = 2.25f },
-                new FendaDestrocosEnemySpawnSpec { SpawnId = "fenda_mob_18", SpeciesId = FendaDestrocosIds.HullRaiderSpeciesId, DisplayNamePt = "Emboscador da Curva Oeste", DisplayNameEn = "West Curve Ambusher", Zone = FendaDestrocosZoneId.Zone07b_PassarelaSobreAbismo, Level = 80, PosX = -246f, PosZ = 168f, PatrolRadius = 8f, DropInModelPath = dropRaider, FallbackModelPath = mRaider, VisualHeightMeters = 2.15f },
+                // --- Passarela do Abismo da Piloto Vex (Oeste, 4 spawns, Lv. 77-78) ---
+                MakeMob("fenda_mob_15", FendaDestrocosIds.HullRaiderSpeciesId, "Abordador da Passarela", "Catwalk Boarder", FendaDestrocosZoneId.Zone07b_PassarelaSobreAbismo, -182f, 16f, 8f, dropRaider, mRaider, 2.1f),
+                MakeMob("fenda_mob_16", FendaDestrocosIds.RiftHunterSpeciesId, "Ceifador de Rebocador", "Tugboat Reaper", FendaDestrocosZoneId.Zone07b_PassarelaSobreAbismo, -298f, -34f, 9f, dropHunter, mHunter, 2.3f),
+                MakeMob("fenda_mob_17", FendaDestrocosIds.RiftHunterSpeciesId, "Observador de Singularidade", "Singularity Watcher", FendaDestrocosZoneId.Zone07b_PassarelaSobreAbismo, -324f, 82f, 9f, dropHunter, mEye, 2.25f),
+                MakeMob("fenda_mob_18", FendaDestrocosIds.HullRaiderSpeciesId, "Emboscador da Curva Oeste", "West Curve Ambusher", FendaDestrocosZoneId.Zone07b_PassarelaSobreAbismo, -246f, 168f, 8f, dropRaider, mRaider, 2.15f),
 
                 // --- Cinturao das 3 Ancoras de Realidade (NO/N, 4 mobs + 1 Mini-Boss, Lv. 79-81) ---
-                new FendaDestrocosEnemySpawnSpec { SpawnId = "fenda_mob_19", SpeciesId = FendaDestrocosIds.RiftHunterSpeciesId, DisplayNamePt = "Eco Predador Plano A", DisplayNameEn = "Plane-A Echo Hunter", Zone = FendaDestrocosZoneId.Zone07c_EcosDaRealidadePartida, Level = 79, PosX = -194f, PosZ = 278f, PatrolRadius = 9f, DropInModelPath = dropHunter, FallbackModelPath = mHunter, VisualHeightMeters = 2.3f },
-                new FendaDestrocosEnemySpawnSpec { SpawnId = "fenda_mob_20", SpeciesId = FendaDestrocosIds.HullRaiderSpeciesId, DisplayNamePt = "Saqueador de Eco", DisplayNameEn = "Echo Hull Raider", Zone = FendaDestrocosZoneId.Zone07c_EcosDaRealidadePartida, Level = 80, PosX = -68f, PosZ = 236f, PatrolRadius = 9f, DropInModelPath = dropRaider, FallbackModelPath = mRaider, VisualHeightMeters = 2.2f },
-                new FendaDestrocosEnemySpawnSpec { SpawnId = "fenda_mob_21", SpeciesId = FendaDestrocosIds.RiftHunterSpeciesId, DisplayNamePt = "Espectro do Farol Beta", DisplayNameEn = "Beta Beacon Wraith", Zone = FendaDestrocosZoneId.Zone07c_EcosDaRealidadePartida, Level = 80, PosX = -22f, PosZ = 312f, PatrolRadius = 9f, DropInModelPath = dropHunter, FallbackModelPath = mEye, VisualHeightMeters = 2.3f },
-                new FendaDestrocosEnemySpawnSpec { SpawnId = "fenda_mob_22", SpeciesId = FendaDestrocosIds.HullRaiderSpeciesId, DisplayNamePt = "Guarda da Ponte do Cruzador", DisplayNameEn = "Cruiser Viaduct Guard", Zone = FendaDestrocosZoneId.Zone07c_EcosDaRealidadePartida, Level = 81, PosX = 88f, PosZ = 294f, PatrolRadius = 8f, DropInModelPath = dropRaider, FallbackModelPath = mIron, VisualHeightMeters = 2.35f },
+                MakeMob("fenda_mob_19", FendaDestrocosIds.RiftHunterSpeciesId, "Eco Predador Plano A", "Plane-A Echo Hunter", FendaDestrocosZoneId.Zone07c_EcosDaRealidadePartida, -194f, 278f, 9f, dropHunter, mHunter, 2.3f),
+                MakeMob("fenda_mob_20", FendaDestrocosIds.HullRaiderSpeciesId, "Saqueador de Eco", "Echo Hull Raider", FendaDestrocosZoneId.Zone07c_EcosDaRealidadePartida, -68f, 236f, 9f, dropRaider, mRaider, 2.2f),
+                MakeMob("fenda_mob_21", FendaDestrocosIds.RiftHunterSpeciesId, "Espectro do Farol Beta", "Beta Beacon Wraith", FendaDestrocosZoneId.Zone07c_EcosDaRealidadePartida, -22f, 312f, 9f, dropHunter, mEye, 2.3f),
+                MakeMob("fenda_mob_22", FendaDestrocosIds.HullRaiderSpeciesId, "Guarda da Ponte do Cruzador", "Cruiser Viaduct Guard", FendaDestrocosZoneId.Zone07c_EcosDaRealidadePartida, 88f, 294f, 8f, dropRaider, mIron, 2.35f),
                 new FendaDestrocosEnemySpawnSpec
                 {
                     SpawnId = "fenda_miniboss_rift_warden", SpeciesId = FendaDestrocosIds.RiftHunterSpeciesId,
@@ -917,8 +938,8 @@ namespace PlanetDiscover.Core.FendaDestrocos
                 },
 
                 // --- Antecamara & Ponte de Comando do Cruzador Negro (NE, 2 mobs + Chefe Final, Lv. 81-82) ---
-                new FendaDestrocosEnemySpawnSpec { SpawnId = "fenda_mob_23", SpeciesId = FendaDestrocosIds.HullRaiderSpeciesId, DisplayNamePt = "Guarda da Eclusa Sombria", DisplayNameEn = "Dark Airlock Guard", Zone = FendaDestrocosZoneId.Zone07d_CruzadorSombrio, Level = 81, PosX = 188f, PosZ = 312f, PatrolRadius = 8f, DropInModelPath = dropRaider, FallbackModelPath = mIron, VisualHeightMeters = 2.35f },
-                new FendaDestrocosEnemySpawnSpec { SpawnId = "fenda_mob_24", SpeciesId = FendaDestrocosIds.RiftHunterSpeciesId, DisplayNamePt = "Atirador de Singularidade", DisplayNameEn = "Singularity Striker", Zone = FendaDestrocosZoneId.Zone07d_CruzadorSombrio, Level = 81, PosX = 228f, PosZ = 304f, PatrolRadius = 8f, DropInModelPath = dropHunter, FallbackModelPath = mHunter, VisualHeightMeters = 2.35f },
+                MakeMob("fenda_mob_23", FendaDestrocosIds.HullRaiderSpeciesId, "Guarda da Eclusa Sombria", "Dark Airlock Guard", FendaDestrocosZoneId.Zone07d_CruzadorSombrio, 188f, 312f, 8f, dropRaider, mIron, 2.35f),
+                MakeMob("fenda_mob_24", FendaDestrocosIds.RiftHunterSpeciesId, "Atirador de Singularidade", "Singularity Striker", FendaDestrocosZoneId.Zone07d_CruzadorSombrio, 228f, 304f, 8f, dropHunter, mHunter, 2.35f),
                 new FendaDestrocosEnemySpawnSpec
                 {
                     SpawnId = "fenda_boss_dark_cruiser_commander", SpeciesId = FendaDestrocosIds.DarkCruiserCommanderBossId,

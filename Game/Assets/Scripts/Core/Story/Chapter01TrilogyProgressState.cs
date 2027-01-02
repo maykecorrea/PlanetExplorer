@@ -47,12 +47,12 @@ namespace PlanetDiscover.Core.Story
         // Conclusão da 1ª Fase (Cenário C)
         public bool KoorDwarfShopTutorialCompleted;
         public bool Phase1Completed;
-        public string ActiveObjectiveText = "Explore a Cratera da Nave, fortaleça-se nos 3 caminhos (Lv. 1–5) e encontre Valerius Korr na Entrada da Caverna a Leste.";
+        public string ActiveObjectiveText = "Explore a Cratera da Nave, fortaleça-se nos 3 caminhos (Lv. 1–7) e encontre Valerius Korr na Entrada da Caverna a Leste.";
 
         public const string CenarioCTalkToDwarfObjectiveText =
             "Cenário C: Converse com O Anão na Cidade do Koor para conhecer a Loja e se equipar antes do Boss.";
         public const string CenarioCBossObjectiveText =
-            "Cenário C: Atravesse as cavernas da Cidade do Koor (Lv. 5–9) e enfrente o Colosso Subterrâneo (BOSS Lv. 10) a Oeste!";
+            "Cenário C: Atravesse as cavernas da Cidade do Koor (Lv. 8–13) e enfrente o Colosso Subterrâneo (BOSS Lv. 15) a Oeste!";
 
         public bool IsEncounterCleared(string encounterId) =>
             !string.IsNullOrEmpty(encounterId) && ClearedEncounterIds.Contains(encounterId);
@@ -390,12 +390,12 @@ namespace PlanetDiscover.Core.Story
         }
 
         public const string DefaultCrateraObjectiveText =
-            "Explore a Cratera da Nave, fortaleça-se nos 3 caminhos (Lv. 1–5) e encontre Valerius Korr na Entrada da Caverna a Leste.";
+            "Explore a Cratera da Nave, fortaleça-se nos 3 caminhos (Lv. 1–7) e encontre Valerius Korr na Entrada da Caverna a Leste.";
 
         public const string ValeriusLeapOfFaithObjectiveText =
             "Execute o Salto da Fé [F] na borda do Pico de Valerius Korr para descer ao vale e seguir até a Entrada da Caverna.";
 
-        public const string ValeriusNextObjectiveText = "Atravesse a Entrada da Caverna com Valerius Korr até o Cenário B (Lv. 3–5).";
+        public const string ValeriusNextObjectiveText = "Atravesse a Entrada da Caverna com Valerius Korr até o Cenário B (Lv. 8–13).";
 
         public bool NeedsValeriusLeapOfFaith =>
             (ValeriusKorrRecruited || IsPartyMember(PartyCompanionIds.ValeriusKorr))

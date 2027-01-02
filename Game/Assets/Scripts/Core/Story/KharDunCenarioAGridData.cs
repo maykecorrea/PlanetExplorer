@@ -58,7 +58,7 @@ namespace PlanetDiscover.Core.Story
         public int GridX;
         public int GridY;
         public float YawDegrees;
-        public int SuggestedEnemyLevel; // Cenário A = Lv. 1..5 (por profundidade) | Cenário B = Lv. 4..6 (Guerra dos Pilares)
+        public int SuggestedEnemyLevel; // Cenário A = Lv. 1..7 (por profundidade) | Cenário B = Lv. 8..13 (Guerra dos Pilares)
         public string SuggestedEnemyAssetId;
         public string Notes;
     }
@@ -76,7 +76,7 @@ namespace PlanetDiscover.Core.Story
     /// Planta mestre determinística 72×44 do Cenário A de Khar-Dûn ("A Cratera da Nave"):
     /// - 1 tile = 3,2 m (v2 ampliada; era 1,6 m) | 1 degrau de altura = 0,45 m | Mapa total = 230,4 m × 140,8 m.
     /// - Eixo X = oeste -> leste (0..71). Eixo Y = norte -> sul (0..43).
-    /// - Progressão de nível por profundidade (MapDepthLevelRules): Cenário A = Lv. 1..5 (quanto mais para dentro, maior o nível) | Cenário B = Lv. 4..6.
+    /// - Progressão de nível por profundidade (MapDepthLevelRules): Cenário A = Lv. 1..7 (quanto mais para dentro, maior o nível) | Cenário B = Lv. 8..13.
     /// - Alturas andáveis: 0..3 (com >= 2 níveis táticos em TODA arena).
     /// - Massas de rocha entre caminhos: não-andáveis, altura 3..6 degraus.
     /// </summary>
@@ -91,7 +91,7 @@ namespace PlanetDiscover.Core.Story
 
         // Faixas oficiais de nível vinculadas por cenário e escaladas por profundidade (MapDepthLevelRules)
         public const int CenarioAMinEnemyLevel = MapDepthLevelRules.CenarioAMinLevel; // 1
-        public const int CenarioAMaxEnemyLevel = MapDepthLevelRules.CenarioAMaxLevel; // 5
+        public const int CenarioAMaxEnemyLevel = MapDepthLevelRules.CenarioAMaxLevel; // 7
         public const int CenarioBMinEnemyLevel = MapDepthLevelRules.CenarioBMinLevel; // 8
         public const int CenarioBMaxEnemyLevel = MapDepthLevelRules.CenarioBMaxLevel; // 13
 
@@ -583,7 +583,7 @@ namespace PlanetDiscover.Core.Story
             AddSocket("Socket_Wreckage_07", KharDunSocketCategory.Wreckage, 11, 26, -15f, "Estabilizador lateral");
             AddSocket("Socket_Wreckage_08", KharDunSocketCategory.Wreckage, 12, 19, 30f, "Destroço na saída da cratera");
 
-            // 3.2 Caminho de Cima (Norte) — Progressão por profundidade: Lv. 1..5
+            // 3.2 Caminho de Cima (Norte) — Progressão por profundidade: Lv. 1..7
             AddEncounterSocket("Socket_Encounter_C1_Enemy_01", 19, 6, 225f, "Batedor C1 #1", "khardun_scout_weak");
             AddEncounterSocket("Socket_Encounter_C1_Enemy_02", 22, 5, 240f, "Batedor C1 #2", "khardun_scout_weak");
             AddEncounterSocket("Socket_Encounter_C1_Enemy_03", 21, 9, 270f, "Batedor C1 #3", "khardun_scout_strong");
@@ -591,7 +591,7 @@ namespace PlanetDiscover.Core.Story
             AddMiniBossSocket("Socket_MiniBoss_C", 38, 4, 245f, "Mini Chefe C · Guardião do Oásis", "monster_garca_mecanica");
             AddSocket("Socket_Checkpoint_C", KharDunSocketCategory.Checkpoint, 52, 6, 180f, "Checkpoint Norte");
 
-            // 3.3 Caminho do Meio (Central) — 3 encontros progressivos Lv. 1 → Lv. 2 → Lv. 3 → Mini Chefe Lv. 5
+            // 3.3 Caminho do Meio (Central) — 3 encontros progressivos Lv. 1 → Lv. 2..3 → Lv. 3..4 → Mini Chefe Lv. 6
             AddEncounterSocket("Socket_Encounter_M1_Enemy_01", 23, 19, 270f, "Batedor M1 #1", "khardun_scout_weak");
             AddEncounterSocket("Socket_Encounter_M1_Enemy_02", 25, 21, 270f, "Batedor M1 #2", "khardun_scout_weak");
             AddEncounterSocket("Socket_Encounter_M1_Enemy_03", 24, 23, 270f, "Batedor M1 #3", "khardun_scout_weak");
@@ -607,7 +607,7 @@ namespace PlanetDiscover.Core.Story
             AddMiniBossSocket("Socket_MiniBoss_M", 52, 20, 270f, "Mini Chefe M · Arauto do Obelisco", "monster_cavaleiro_espectral");
             AddSocket("Socket_Chest_M", KharDunSocketCategory.Chest, 51, 28, ChestYaw(51, 28), "Baú M (bolso sem saída sul do caminho central)");
 
-            // 3.4 Caminho de Baixo (Sul) — Progressão por profundidade: Lv. 1 → Lv. 2 → Lv. 3 → Mini Chefe Lv. 5
+            // 3.4 Caminho de Baixo (Sul) — Progressão por profundidade: Lv. 1 → Lv. 2..3 → Lv. 3..4 → Mini Chefe Lv. 6
             AddEncounterSocket("Socket_Encounter_B1_Enemy_01", 17, 30, 330f, "Batedor B1 #1", "khardun_scout_weak");
             AddEncounterSocket("Socket_Encounter_B1_Enemy_02", 20, 31, 315f, "Batedor B1 #2", "khardun_scout_weak");
             AddEncounterSocket("Socket_Encounter_B1_Enemy_03", 18, 33, 0f, "Batedor B1 #3", "khardun_scout_weak");
@@ -656,20 +656,20 @@ namespace PlanetDiscover.Core.Story
 
         public static readonly ZoneAPackDef[] ZoneAPacks =
         {
-            // OÁSIS DA MIRAGEM (Norte-Oeste): Sapos Autômatos + Ave Relojoeira (Garça Mecânica) — Lv. 2..3
+            // OÁSIS DA MIRAGEM (Norte-Oeste): Sapos Autômatos + Ave Relojoeira (Garça Mecânica) — Lv. 2 (calculado por profundidade; MinLv/MaxLv legados)
             new ZoneAPackDef { Id = "N1", CenterX = 24, CenterY = 11, Count = 4, MinLv = 2, MaxLv = 3, Assets = new[] { "monster_sapo_automato", "monster_garca_mecanica", "monster_sapo_automato", "monster_garca_mecanica" } },
-            // PRAÇA DO OBELISCO CÓSMICO (Centro-Norte): Olho Cósmico + Cavaleiro Espectral — Lv. 4..5
+            // PRAÇA DO OBELISCO CÓSMICO (Centro-Norte): Olho Cósmico + Cavaleiro Espectral — Lv. 4 (calculado por profundidade; MinLv/MaxLv legados)
             new ZoneAPackDef { Id = "N2", CenterX = 43, CenterY = 8,  Count = 5, MinLv = 4, MaxLv = 5, Assets = new[] { "monster_olho_cosmico", "monster_cavaleiro_espectral", "monster_olho_cosmico", "monster_cavaleiro_espectral" } },
             new ZoneAPackDef { Id = "N3", CenterX = 57, CenterY = 11, Count = 4, MinLv = 5, MaxLv = 6, Assets = new[] { "monster_cavaleiro_espectral", "monster_olho_cosmico", "monster_escorpiao_cristal" } },
-            // JARDIM HOSTIL & CLAREIRA DE ESPOROS (Oeste/Sudoeste): Planta Carnívora + Golem-Cogumelo + Escorpião — Lv. 1..3
+            // JARDIM HOSTIL & CLAREIRA DE ESPOROS (Oeste/Sudoeste): Planta Carnívora + Golem-Cogumelo + Escorpião — Lv. 1..2 (calculado por profundidade; MinLv/MaxLv legados)
             new ZoneAPackDef { Id = "S1", CenterX = 19, CenterY = 26, Count = 3, MinLv = 1, MaxLv = 2, Assets = new[] { "monster_planta_carnivora", "monster_escorpiao_cristal", "monster_planta_carnivora" } },
             new ZoneAPackDef { Id = "S2", CenterX = 21, CenterY = 36, Count = 4, MinLv = 2, MaxLv = 3, Assets = new[] { "monster_golem_cogumelo", "monster_planta_carnivora", "monster_golem_cogumelo" } },
-            // PINÁCULOS DE CRISTAL & BASTIÃO QUEBRADO (Centro/Sul-Leste): Vespa Mecânica, Dragãozinho, Juggernaut — Lv. 3..6
+            // PINÁCULOS DE CRISTAL & BASTIÃO QUEBRADO (Centro/Sul-Leste): Vespa Mecânica, Dragãozinho, Juggernaut — Lv. 3..4 (calculado por profundidade; MinLv/MaxLv legados)
             new ZoneAPackDef { Id = "E1", CenterX = 35, CenterY = 21, Count = 5, MinLv = 3, MaxLv = 4, Assets = new[] { "monster_vespa_mecanica", "monster_dragaozinho_cristal", "monster_vespa_mecanica", "monster_dragaozinho_cristal" } },
             new ZoneAPackDef { Id = "E2", CenterX = 39, CenterY = 37, Count = 4, MinLv = 5, MaxLv = 6, Assets = new[] { "monster_juggernaut_blindado", "monster_escorpiao_cristal", "monster_juggernaut_blindado" } },
-            // BOCA DA CAVERNA / APROXIMAÇÃO LESTE: Guardas de Elite Lv. 6..7
+            // BOCA DA CAVERNA / APROXIMAÇÃO LESTE: Guardas de Elite — Lv. 6..7 (calculado por profundidade; MinLv/MaxLv legados)
             new ZoneAPackDef { Id = "K1", CenterX = 65, CenterY = 16, Count = 6, MinLv = 6, MaxLv = 7, Assets = new[] { "monster_juggernaut_blindado", "monster_cavaleiro_espectral", "monster_dragaozinho_cristal", "monster_escorpiao_cristal" } },
-            // SOLTOS (1 por região/bioma)
+            // SOLTOS (1 por região/bioma; MinLv/MaxLv legados — nível real vem de MapDepthLevelRules.ComputeKharDunCenarioALevel)
             new ZoneAPackDef { Id = "L1", CenterX = 21, CenterY = 17, Count = 1, MinLv = 1, MaxLv = 2, Assets = new[] { "monster_planta_carnivora" }, Loose = true },
             new ZoneAPackDef { Id = "L2", CenterX = 50, CenterY = 20, Count = 1, MinLv = 5, MaxLv = 5, Assets = new[] { "monster_olho_cosmico" }, Loose = true },
             new ZoneAPackDef { Id = "L3", CenterX = 23, CenterY = 4,  Count = 1, MinLv = 2, MaxLv = 3, Assets = new[] { "monster_garca_mecanica" }, Loose = true },

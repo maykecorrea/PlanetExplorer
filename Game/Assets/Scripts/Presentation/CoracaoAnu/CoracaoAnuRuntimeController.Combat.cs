@@ -1420,7 +1420,7 @@ namespace PlanetDiscover.Presentation.CoracaoAnu
             string IWorldCombatTarget.SpawnId => BossId;
             string IWorldCombatTarget.SpeciesId => BossId;
             string IWorldCombatTarget.DisplayName => Def != null ? Def.GetName(IsEnglish) : BossId;
-            int IWorldCombatTarget.Level => Def != null ? Def.Level : 1;
+            int IWorldCombatTarget.Level => Def != null ? Def.Level : 98;
             bool IWorldCombatTarget.IsMiniBoss => Def != null && !Def.IsPhaseFinalBoss;
             bool IWorldCombatTarget.IsFinalBoss => Def != null && Def.IsPhaseFinalBoss;
             bool IWorldCombatTarget.IsBoss => true;
@@ -1788,7 +1788,7 @@ namespace PlanetDiscover.Presentation.CoracaoAnu
             string IWorldCombatTarget.SpawnId => MonsterId;
             string IWorldCombatTarget.SpeciesId => MonsterId;
             string IWorldCombatTarget.DisplayName => Def != null ? Def.GetName(IsEnglish) : MonsterId;
-            int IWorldCombatTarget.Level => Def != null ? Def.Level : 1;
+            int IWorldCombatTarget.Level => (Director != null && Director.TryGetMonsterLevel(MonsterId, out int dLv)) ? dLv : (Def != null ? Def.Level : 97);
             bool IWorldCombatTarget.IsMiniBoss => false;
             bool IWorldCombatTarget.IsFinalBoss => false;
             bool IWorldCombatTarget.IsBoss => false;

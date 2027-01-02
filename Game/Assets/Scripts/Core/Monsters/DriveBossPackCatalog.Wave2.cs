@@ -10,11 +10,11 @@ namespace PlanetDiscover.Core
     {
         private static void RegisterWave2Bosses()
         {
-            // 122 — Pangolim da Forja (Ferrum-IX, Lv 36)
+            // 122 — Pangolim da Forja (Ferrum-IX, Lv 33)
             Register(
                 id: IdPangolimForja, zipNumber: 122, phase: DriveBossPhaseId.FerrumIX,
-                level: 36, isPhaseFinalBoss: false, rig: DriveBossRigArchetype.BipedTail,
-                scaleMeters: 4.8f, maxHp: 16000f, attack: 152f, defense: 76f,
+                level: 33, isPhaseFinalBoss: false, rig: DriveBossRigArchetype.BipedTail,
+                scaleMeters: 4.8f, maxHp: 16000f, attack: 144f, defense: 72f,
                 aggroRange: 22f, leashRange: 54f, respawnSeconds: DefaultRespawnSeconds,
                 primaryHex: "#A855F7", secondaryHex: "#C48A3A",
                 nameBr: "Pangolim da Forja", nameEn: "Forge Pangolin",
@@ -74,10 +74,10 @@ namespace PlanetDiscover.Core
                     StatusEffectType.Burn, 5.5f, 3.10f, 28.0f, 26.0f, 2.88f, 0f, true,
                     "#A855F7", "#C48A3A", 2, 0.78f, "SafePocketCircles"));
 
-            // 123 — Sacerdote Abissal da Bruma (Mar de Névoa, Lv 93)
+            // 123 — Sacerdote Abissal da Bruma (Mar de Névoa, Lv 91)
             Register(
                 id: IdSacerdoteAbissal, zipNumber: 123, phase: DriveBossPhaseId.MarDeNevoa,
-                level: 93, isPhaseFinalBoss: false, rig: DriveBossRigArchetype.BipedTail,
+                level: 91, isPhaseFinalBoss: false, rig: DriveBossRigArchetype.BipedTail,
                 scaleMeters: 5.0f, maxHp: 76000f, attack: 580f, defense: 242f,
                 aggroRange: 26f, leashRange: 62f, respawnSeconds: DefaultRespawnSeconds,
                 primaryHex: "#E0B14A", secondaryHex: "#4B3A6B",
@@ -138,11 +138,11 @@ namespace PlanetDiscover.Core
                     StatusEffectType.Silence, 3.8f, 3.30f, 29.0f, 28.0f, 3.00f, 0f, true,
                     "#E0B14A", "#4B3A6B", 2, 0.88f, "ClockRays360"));
 
-            // 124 — Rainha Aracnídea da Fenda (Fenda dos Destroços, Lv 84)
+            // 124 — Rainha Aracnídea da Fenda (Fenda dos Destroços, Lv 81)
             Register(
                 id: IdRainhaAracnidea, zipNumber: 124, phase: DriveBossPhaseId.FendaDestrocos,
-                level: 84, isPhaseFinalBoss: false, rig: DriveBossRigArchetype.Crustacean,
-                scaleMeters: 5.1f, maxHp: 55000f, attack: 455f, defense: 192f,
+                level: 81, isPhaseFinalBoss: false, rig: DriveBossRigArchetype.Crustacean,
+                scaleMeters: 5.1f, maxHp: 55000f, attack: 426f, defense: 182f,
                 aggroRange: 25f, leashRange: 60f, respawnSeconds: DefaultRespawnSeconds,
                 primaryHex: "#38BDF8", secondaryHex: "#7C3AED",
                 nameBr: "Rainha Aracnídea da Fenda", nameEn: "Rift Arachnid Queen",
@@ -202,11 +202,11 @@ namespace PlanetDiscover.Core
                     StatusEffectType.Immobilize, 3.0f, 3.15f, 29.0f, 28.0f, 2.95f, 0f, true,
                     "#38BDF8", "#7C3AED", 2, 0.85f, "SweepingStraightLines"));
 
-            // 125 — Colosso da Fornalha (Ferrum-IX, Lv 38)
+            // 125 — Colosso da Fornalha (Ferrum-IX, Lv 33)
             Register(
                 id: IdColossoFornalha, zipNumber: 125, phase: DriveBossPhaseId.FerrumIX,
-                level: 38, isPhaseFinalBoss: false, rig: DriveBossRigArchetype.BipedTail,
-                scaleMeters: 5.2f, maxHp: 18500f, attack: 168f, defense: 84f,
+                level: 33, isPhaseFinalBoss: false, rig: DriveBossRigArchetype.BipedTail,
+                scaleMeters: 5.2f, maxHp: 18500f, attack: 148f, defense: 74f,
                 aggroRange: 23f, leashRange: 56f, respawnSeconds: DefaultRespawnSeconds,
                 primaryHex: "#FF6B2B", secondaryHex: "#6E4B3A",
                 nameBr: "Colosso da Fornalha", nameEn: "Furnace Colossus",
@@ -266,11 +266,11 @@ namespace PlanetDiscover.Core
                     StatusEffectType.Burn, 6.0f, 3.15f, 28.0f, 26.0f, 2.90f, 0f, true,
                     "#FF6B2B", "#6E4B3A", 2, 0.80f, "ExpandingShockRings"));
 
-            // 126 — Beemote Glacial do Musgo (Nó-Zero, Lv 46)
+            // 126 — Beemote Glacial do Musgo (Nó-Zero, Lv 43)
             Register(
                 id: IdBeemoteGlacial, zipNumber: 126, phase: DriveBossPhaseId.NoZero,
-                level: 46, isPhaseFinalBoss: false, rig: DriveBossRigArchetype.BipedTail,
-                scaleMeters: 5.0f, maxHp: 24000f, attack: 205f, defense: 98f,
+                level: 43, isPhaseFinalBoss: false, rig: DriveBossRigArchetype.BipedTail,
+                scaleMeters: 5.0f, maxHp: 24000f, attack: 184f, defense: 88f,
                 aggroRange: 23f, leashRange: 56f, respawnSeconds: DefaultRespawnSeconds,
                 primaryHex: "#38E8FF", secondaryHex: "#4E7A42",
                 nameBr: "Beemote Glacial do Musgo", nameEn: "Glacial Moss Behemoth",
@@ -330,11 +330,11 @@ namespace PlanetDiscover.Core
                     StatusEffectType.Stop, 2.8f, 3.20f, 29.0f, 27.0f, 2.92f, 0f, true,
                     "#38E8FF", "#4E7A42", 2, 0.81f, "ExpandingShockRings"));
 
-            // 127 — Hidra Tri-Elemental (Mar de Névoa, Lv 94)
+            // 127 — Hidra Tri-Elemental (Mar de Névoa, Lv 90)
             Register(
                 id: IdHidraTriElemental, zipNumber: 127, phase: DriveBossPhaseId.MarDeNevoa,
-                level: 94, isPhaseFinalBoss: false, rig: DriveBossRigArchetype.BipedTail,
-                scaleMeters: 5.6f, maxHp: 82000f, attack: 620f, defense: 260f,
+                level: 90, isPhaseFinalBoss: false, rig: DriveBossRigArchetype.BipedTail,
+                scaleMeters: 5.6f, maxHp: 82000f, attack: 575f, defense: 244f,
                 aggroRange: 27f, leashRange: 64f, respawnSeconds: DefaultRespawnSeconds,
                 primaryHex: "#22D3EE", secondaryHex: "#FF6B2B",
                 nameBr: "Hidra Tri-Elemental", nameEn: "Tri-Elemental Hydra",
@@ -394,11 +394,11 @@ namespace PlanetDiscover.Core
                     StatusEffectType.Doom, 6.5f, 3.80f, 32.0f, 30.0f, 3.25f, 0f, true,
                     "#22D3EE", "#FF6B2B", 2, 0.93f, "MultiBeatSequence"));
 
-            // 128 — Senhor Draconato de Bronze (Miragem de Vidro, Lv 70)
+            // 128 — Senhor Draconato de Bronze (Miragem de Vidro, Lv 67)
             Register(
                 id: IdSenhorDraconato, zipNumber: 128, phase: DriveBossPhaseId.MiragemDeVidro,
-                level: 70, isPhaseFinalBoss: false, rig: DriveBossRigArchetype.BipedTail,
-                scaleMeters: 5.2f, maxHp: 40000f, attack: 335f, defense: 148f,
+                level: 67, isPhaseFinalBoss: false, rig: DriveBossRigArchetype.BipedTail,
+                scaleMeters: 5.2f, maxHp: 40000f, attack: 318f, defense: 142f,
                 aggroRange: 25f, leashRange: 58f, respawnSeconds: DefaultRespawnSeconds,
                 primaryHex: "#D4AF37", secondaryHex: "#A855F7",
                 nameBr: "Senhor Draconato de Bronze", nameEn: "Bronze Dragonkin Warlord",

@@ -421,6 +421,8 @@ namespace PlanetDiscover.Presentation.SelvaVyr
             {
                 float angle = (i / (float)extra) * Mathf.PI * 2f;
                 bool isWyvern = (i % 2) == 1;
+                float posX = SelvaVyrWorldData.AntechamberCenterX + Mathf.Cos(angle) * 24f;
+                float posZ = SelvaVyrWorldData.AntechamberCenterZ + Mathf.Sin(angle) * 14f;
                 var sp = new SelvaVyrEnemySpawnSpec
                 {
                     SpawnId = $"vyr_horde_{i + 1:00}",
@@ -428,10 +430,13 @@ namespace PlanetDiscover.Presentation.SelvaVyr
                     DisplayNamePt = isWyvern ? "Serpe-Cristal da Horda Tóxica" : "Predador de Esporos da Horda",
                     DisplayNameEn = isWyvern ? "Toxic Horde Crystal Wyvern" : "Horde Acid Spore Stalker",
                     Zone = SelvaVyrZoneId.Zone06d_SantuarioDragaAlquimica,
-                    Level = 75 + (i % 2),
+                    Level = MapDepthLevelRules.ComputeLinearDepthLevel(
+                        posX, posZ,
+                        SelvaVyrWorldData.DefaultSpawnX, SelvaVyrWorldData.DefaultSpawnZ,
+                        45f, 825f, 64, 74),
                     IsHordeReinforcement = true,
-                    PosX = SelvaVyrWorldData.AntechamberCenterX + Mathf.Cos(angle) * 24f,
-                    PosZ = SelvaVyrWorldData.AntechamberCenterZ + Mathf.Sin(angle) * 14f,
+                    PosX = posX,
+                    PosZ = posZ,
                     PatrolRadius = 8f,
                     DropInModelPath = isWyvern
                         ? $"{SelvaVyrIds.DropInModelsRoot}/Monsters/monster_vyr_crystal_wyvern"
@@ -1586,7 +1591,10 @@ namespace PlanetDiscover.Presentation.SelvaVyr
             string IWorldCombatTarget.SpawnId => _monsterId;
             string IWorldCombatTarget.SpeciesId => _monsterId;
             string IWorldCombatTarget.DisplayName => _def != null ? _def.GetName(_owner != null && _owner.IsEnglish) : _monsterId;
-            int IWorldCombatTarget.Level => _def != null ? _def.Level : 70;
+            int IWorldCombatTarget.Level => _owner != null && _owner._driveMonsterDirector != null
+                && _owner._driveMonsterDirector.TryGetMonsterLevel(_monsterId, out int dLv)
+                ? dLv
+                : (_def != null ? _def.Level : 70);
             bool IWorldCombatTarget.IsMiniBoss => false;
             bool IWorldCombatTarget.IsFinalBoss => false;
             bool IWorldCombatTarget.IsBoss => false;
@@ -1968,7 +1976,7 @@ namespace PlanetDiscover.Presentation.SelvaVyr
                 { "bf_27", SampleDriveMonsterGround(new Vector3(SelvaVyrWorldData.ArenaCenterX, 0f, SelvaVyrWorldData.ArenaCenterZ)) },
                 { "bf_32", SampleDriveMonsterGround(new Vector3(SelvaVyrWorldData.MangroveCenterX, 0f, SelvaVyrWorldData.MangroveCenterZ)) },
                 { "bf_37", SampleDriveMonsterGround(new Vector3(SelvaVyrWorldData.MushroomCenterX, 0f, SelvaVyrWorldData.MushroomCenterZ)) },
-                { "bf_24", SampleDriveMonsterGround(new Vector3(SelvaVyrWorldData.MangroveCenterX + 28f, 0f, SelvaVyrWorldData.MangroveCenterZ - 24f)) }
+                { "bf_24", SampleDriveMonsterGround(new Vector3(SelvaVyrWorldData.MangroveCenterX - 28f, 0f, SelvaVyrWorldData.MangroveCenterZ - 24f)) }
             };
         }
 

@@ -1611,7 +1611,7 @@ namespace PlanetDiscover.Presentation.VaelMora
 
         // ================================================================ Escalamento de monstros (curva oficial + profundidade)
         /// <summary>
-        /// Mantém o catálogo canônico (Lv.13–18 + bônus de profundidade 0..+3 = até Lv.20) para jogadores já upados,
+        /// Mantém o catálogo canônico (Lv.17–22 + bônus de profundidade 0..+3 = até Lv.25) para jogadores já upados,
         /// e evita parede impossível quando o jogador chega direto da Fase 1 em nível mais baixo, sempre preservando
         /// a progressão crescente quanto mais fundo o jogador avança no mapa ou na Grande Caverna.
         /// </summary>

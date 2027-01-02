@@ -804,7 +804,7 @@ namespace PlanetDiscover.Core.Cosmos
                 GuardianFallbackModelPath = "Models/StrategicMiniBosses/mb_cao_basalto_magma",
                 GuardianNamePt = "Guardião de Obsidiana",
                 GuardianNameEn = "Obsidian Guardian",
-                GuardianRecommendedLevel = 24,
+                GuardianRecommendedLevel = 45,
                 GuardianMaxHpBase = 780,
                 GuardianAtkBase = 34,
 
@@ -962,7 +962,7 @@ namespace PlanetDiscover.Core.Cosmos
                 GuardianFallbackModelPath = "Models/Monsters/monster_mechanical_dragon",
                 GuardianNamePt = "Wyvern Guardião de Draconis",
                 GuardianNameEn = "Draconis Wyvern Guardian",
-                GuardianRecommendedLevel = 38,
+                GuardianRecommendedLevel = 68,
                 GuardianMaxHpBase = 1250,
                 GuardianAtkBase = 48,
 
@@ -1120,7 +1120,7 @@ namespace PlanetDiscover.Core.Cosmos
                 GuardianFallbackModelPath = "Models/Monsters/monster_abyssal_paladin",
                 GuardianNamePt = "Guardião Criogênico de Tálassa",
                 GuardianNameEn = "Thalassa Cryo Guardian",
-                GuardianRecommendedLevel = 28,
+                GuardianRecommendedLevel = 48,
                 GuardianMaxHpBase = 880,
                 GuardianAtkBase = 37,
 
@@ -1279,7 +1279,7 @@ namespace PlanetDiscover.Core.Cosmos
                 GuardianFallbackModelPath = "Models/Monsters/monster_abyssal_paladin",
                 GuardianNamePt = "Guardião Autômato da Forja",
                 GuardianNameEn = "Forge Automaton Guardian",
-                GuardianRecommendedLevel = 30,
+                GuardianRecommendedLevel = 72,
                 GuardianMaxHpBase = 980,
                 GuardianAtkBase = 40,
 
@@ -1438,7 +1438,7 @@ namespace PlanetDiscover.Core.Cosmos
                 GuardianFallbackModelPath = "Models/Monsters/monster_anu_titan",
                 GuardianNamePt = "Sentinela Celestial",
                 GuardianNameEn = "Celestial Sentinel",
-                GuardianRecommendedLevel = 46,
+                GuardianRecommendedLevel = 88,
                 GuardianMaxHpBase = 1620,
                 GuardianAtkBase = 58,
 

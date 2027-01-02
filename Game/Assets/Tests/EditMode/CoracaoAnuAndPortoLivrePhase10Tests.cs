@@ -131,6 +131,39 @@ namespace PlanetDiscover.Tests.EditMode
             Assert.AreEqual(CoracaoAnuIds.MalakorBossId, boss.SpeciesId);
             Assert.AreEqual(100, boss.Level);
 
+            var orderedRegulars = spawns
+                .Where(e => !e.IsMiniBoss && !e.IsFinalBoss && !e.IsHordeReinforcement)
+                .OrderBy(e => Vector2.Distance(new Vector2(e.PosX, e.PosZ), new Vector2(CoracaoAnuWorldData.DefaultSpawnX, CoracaoAnuWorldData.DefaultSpawnZ)))
+                .ToList();
+            Assert.IsNotEmpty(orderedRegulars);
+            for (int i = 1; i < orderedRegulars.Count; i++)
+            {
+                Assert.GreaterOrEqual(orderedRegulars[i].Level, orderedRegulars[i - 1].Level,
+                    $"Inversao de nivel por profundidade no Coracao de ANU: {orderedRegulars[i - 1].SpawnId} (Lv.{orderedRegulars[i - 1].Level}) > {orderedRegulars[i].SpawnId} (Lv.{orderedRegulars[i].Level}).");
+            }
+
+            var garrisonMini = spawns.Single(e => e.SpawnId == "anu_garrison_03");
+            var canyonMini = spawns.Single(e => e.SpawnId == "anu_canyon_03");
+            var thresholdMini = spawns.Single(e => e.SpawnId == "anu_threshold_01");
+            Assert.AreEqual(97, garrisonMini.Level);
+            Assert.AreEqual(97, canyonMini.Level);
+            Assert.AreEqual(98, thresholdMini.Level);
+            Assert.AreEqual(garrisonMini.Level, canyonMini.Level, "Sub-chefes simetricos da Guarnicao e do Canion devem ter o mesmo nivel.");
+            Assert.Less(garrisonMini.Level, thresholdMini.Level, "Sub-chefes das alas iniciais devem ficar abaixo do Tita do Limiar.");
+            Assert.LessOrEqual(orderedRegulars.Max(e => e.Level), thresholdMini.Level);
+            Assert.Less(thresholdMini.Level, boss.Level, "Sub-chefes devem ficar estritamente abaixo de Malakor.");
+
+            var orderedHabitats = CoracaoAnuWorldData.GetPlanetaryHabitats()
+                .OrderBy(h => Vector2.Distance(new Vector2(h.CenterX, h.CenterZ), new Vector2(CoracaoAnuWorldData.DefaultSpawnX, CoracaoAnuWorldData.DefaultSpawnZ)))
+                .ToList();
+            for (int i = 1; i < orderedHabitats.Count; i++)
+            {
+                Assert.GreaterOrEqual(orderedHabitats[i].MinLevel, orderedHabitats[i - 1].MinLevel,
+                    $"Inversao de MinLevel de habitat no Coracao de ANU: {orderedHabitats[i - 1].Id} > {orderedHabitats[i].Id}.");
+                Assert.GreaterOrEqual(orderedHabitats[i].MaxLevel, orderedHabitats[i - 1].MaxLevel,
+                    $"Inversao de MaxLevel de habitat no Coracao de ANU: {orderedHabitats[i - 1].Id} > {orderedHabitats[i].Id}.");
+            }
+
             var host = new GameObject("TestCoracaoAnuSlotsHost");
             try
             {
