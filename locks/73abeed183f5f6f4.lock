@@ -1,0 +1,6 @@
+path=GUIA_DA_BIBLIOTECA.md
+agent=mira
+task=fix-missions-chapter-1-enigma-and-layout
+branch=agent/mira/fix-missions-chapter-1-enigma-and-layout
+since=2027-01-02T03:11:25Z
+expires=1798888285
