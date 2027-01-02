@@ -1556,3 +1556,9 @@ Pasta: `Game/Assets/Scripts/Core/` e `Core/Story/`
 | `Game/Assets/Scripts/Presentation/Party/PartyCompanionDirector.cs` | Fallback de `NextObjective` em `BuildJoinContent()` aponta para `ValeriusLeapOfFaithObjectiveText`; `OnTutorialNext()` (ao concluir) e `OnTutorialSkip()` chamam `Scene?.NotifyPartyTutorialClosedForMissionGuide()`. |
 | `Game/Assets/Tests/EditMode/{PartyJoinAndPartnerAiTests,CaveEntranceAndMissionMinimapTests,LeapOfFaithRulesTests}.cs` | Cobertura EditMode da sequência completa do Cenário A (`VALERIUS KORR` -> `SALTO DA FÉ` -> `ENTRADA DA CAVERNA`), regras puro-Core (`NeedsValeriusLeapOfFaith`, idempotência, `EnterCenarioB`, `ReconcileChronologicalState`), contratos de código e trava Zero-Emoji. |
 
+### Auditoria do Oásis, Bounds/LoS/Overlay e AnimStacks de Monstros (2027-01-02)
+
+| Arquivo / Pasta | Papel |
+| :--- | :--- |
+| `Game/Assets/Tests/EditMode/OasisAndAllPhasesMonsterAuditTests.cs` (`+ .meta`, GUID `5e5fa15a725e47c1ba487ec0071b988e`) | Suíte EditMode puro-Core (`5` testes) validando spawns secos e folga >= `1,2` tiles de `Oasis_ShoreRock_*` (`mb_escorpiao_carmesim`, `N1`, `L3` e todos `Socket_Encounter_Z*`), guardas estruturais de bounds medidos (`KharDunCustomMonsterAnimator`, `MonsterAnimationController`), `HasDirectAttackLineOfSight` / `ComputeFullBodySphereCenterY` / `ShouldIgnoreInitialSideGraze` / `ResolveVantageVerticalDelta`, `IsMounted` em `PlanetaryMonsterSkillUxOverlay` e `StrategicMiniBosses`, blend aditivo (`BlendMode.One`) em `BuildFoamMaterial` e paridade de `takeName` em todos os `monster_*.fbx.meta` contra os `AnimStack` reais dos FBXs (incluindo os `4` de `EclipsePerpetuo/Monsters/`). |
+

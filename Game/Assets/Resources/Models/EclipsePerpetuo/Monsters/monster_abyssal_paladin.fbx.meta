@@ -33,7 +33,7 @@ ModelImporter:
     clipAnimations:
     - serializedVersion: 16
       name: Idle
-      takeName: Armature|Armature|Idle
+      takeName: Armature|Idle
       internalID: 229689172361292019
       firstFrame: 0
       lastFrame: 39
@@ -62,7 +62,7 @@ ModelImporter:
       additiveReferencePoseFrame: 0
     - serializedVersion: 16
       name: Walk
-      takeName: Armature|Armature|Walk
+      takeName: Armature|Walk
       internalID: -5261804050463354872
       firstFrame: 0
       lastFrame: 39
@@ -91,7 +91,7 @@ ModelImporter:
       additiveReferencePoseFrame: 0
     - serializedVersion: 16
       name: Attack
-      takeName: Armature|Armature|Attack
+      takeName: Armature|Attack
       internalID: 6738357911714281211
       firstFrame: 0
       lastFrame: 27
@@ -120,7 +120,7 @@ ModelImporter:
       additiveReferencePoseFrame: 0
     - serializedVersion: 16
       name: Skill
-      takeName: Armature|Armature|Skill
+      takeName: Armature|Skill
       internalID: -6309530051337659301
       firstFrame: 0
       lastFrame: 35
@@ -149,7 +149,7 @@ ModelImporter:
       additiveReferencePoseFrame: 0
     - serializedVersion: 16
       name: Hit
-      takeName: Armature|Armature|Hit
+      takeName: Armature|Hit
       internalID: -1383198785839678415
       firstFrame: 0
       lastFrame: 15
@@ -178,7 +178,7 @@ ModelImporter:
       additiveReferencePoseFrame: 0
     - serializedVersion: 16
       name: Death
-      takeName: Armature|Armature|Death
+      takeName: Armature|Death
       internalID: -6591320809645031204
       firstFrame: 0
       lastFrame: 29
