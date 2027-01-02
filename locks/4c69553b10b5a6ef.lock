@@ -1,0 +1,6 @@
+path=Game/Assets/Resources/UI/CosmicMiniToastModal.uss
+agent=mira
+task=move-hud-info-above-xp-bar-clean
+branch=agent/mira/move-hud-info-above-xp-bar-clean
+since=2027-01-02T00:39:44Z
+expires=1798879184
