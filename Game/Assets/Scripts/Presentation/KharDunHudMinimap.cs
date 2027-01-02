@@ -75,6 +75,11 @@ namespace PlanetDiscover.Presentation
         bool TryFastTravelTo(string checkpointId);
     }
 
+    public interface IKharDunHeroLevelSource
+    {
+        int HeroLevel { get; }
+    }
+
     /// <summary>
     /// Minimapa holográfico das cenas de Khar-Dûn (Cratera, Caverna dos 4 Pilares, Cidade do Koor).
     /// Antes ele só existia no HUD do GameBootstrap (cena PlanetDiscover), que é destruído no LoadScene,
@@ -99,6 +104,8 @@ namespace PlanetDiscover.Presentation
             public string Label;
             /// <summary>Quando true, ignora a névoa de guerra e gruda na borda do minimapa (ex.: chefes ativos marcados após o Portão de Luz).</summary>
             public bool AlwaysVisible;
+            /// <summary>Nível do inimigo/chefe quando conhecido (0 se não aplicável ou desconhecido).</summary>
+            public int Level;
         }
 
         public const string RootName = "PD_KharDunMinimap";
@@ -1923,6 +1930,7 @@ namespace PlanetDiscover.Presentation
                 _markerTimer = 0.1f;
                 _scratch.Clear();
                 _src.CollectMarkers(_scratch);
+                RefreshEnemyAvgLevelSnapshot();
                 if (_src.Partner != null)
                     _scratch.Add(new Marker { Kind = MarkerKind.Ally, WorldX = _src.Partner.position.x, WorldZ = _src.Partner.position.z });
                 if (_baseMarked)
@@ -2407,7 +2415,7 @@ namespace PlanetDiscover.Presentation
     }
 
     /// <summary>Adaptador da cena real de Khar-Dûn para o minimapa.</summary>
-    public sealed class KharDunMinimapSceneSource : IKharDunMinimapSource, IKharDunExtraBeamTargetsSource
+    public sealed class KharDunMinimapSceneSource : IKharDunMinimapSource, IKharDunExtraBeamTargetsSource, IKharDunHeroLevelSource
     {
         private readonly KharDunSceneRuntimeController _ctrl;
         private readonly List<KharDunWorldCombatController.SfxEnemyView> _enemies = new List<KharDunWorldCombatController.SfxEnemyView>(48);
@@ -2417,6 +2425,8 @@ namespace PlanetDiscover.Presentation
         private float _nextChestScan;
 
         public KharDunMinimapSceneSource(KharDunSceneRuntimeController ctrl) { _ctrl = ctrl; }
+
+        public int HeroLevel => _ctrl != null && _ctrl.WorldCombat != null && _ctrl.WorldCombat.SfxHero != null ? _ctrl.WorldCombat.SfxHero.Level : 0;
 
         public bool TryGetBaseWorldPosition(out float wx, out float wz)
         {
@@ -2723,12 +2733,12 @@ namespace PlanetDiscover.Presentation
                     }
                     if (StrategicMiniBossCatalog.IsStrategicMiniBossId(e.SpeciesId))
                         continue;
-                    into.Add(new KharDunHudMinimap.Marker { Kind = KharDunHudMinimap.MarkerKind.Enemy, WorldX = e.T.position.x, WorldZ = e.T.position.z });
+                    into.Add(new KharDunHudMinimap.Marker { Kind = KharDunHudMinimap.MarkerKind.Enemy, WorldX = e.T.position.x, WorldZ = e.T.position.z, Level = e.Level });
                 }
                 wc.CollectStrategicMiniBossMinimapMarkers(into);
                 var boss = wc.SfxBossTransform;
                 if (boss != null && boss.gameObject.activeInHierarchy)
-                    into.Add(new KharDunHudMinimap.Marker { Kind = KharDunHudMinimap.MarkerKind.Boss, WorldX = boss.position.x, WorldZ = boss.position.z });
+                    into.Add(new KharDunHudMinimap.Marker { Kind = KharDunHudMinimap.MarkerKind.Boss, WorldX = boss.position.x, WorldZ = boss.position.z, Level = wc.SfxBossLevel });
             }
             var extraAlly = _ctrl.ExtraAllyTransform;
             if (extraAlly != null && extraAlly != _ctrl.PartnerTransform && extraAlly.gameObject.activeInHierarchy)

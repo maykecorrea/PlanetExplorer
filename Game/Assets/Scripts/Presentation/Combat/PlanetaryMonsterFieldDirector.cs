@@ -634,6 +634,7 @@ namespace PlanetDiscover.Presentation.Combat
                     WorldX = inst.Root.position.x,
                     WorldZ = inst.Root.position.z,
                     Label = isApex ? inst.Species.NamePt : string.Empty,
+                    Level = inst.Level,
                     AlwaysVisible = isApex
                 });
             }

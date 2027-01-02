@@ -19,6 +19,7 @@ namespace PlanetDiscover.Presentation
         {
             public object Key;                 // identidade estável do inimigo (mesmo objeto no renascimento)
             public string SpeciesId;
+            public int Level;
             public int Hp;
             public int MaxHp;
             public SfxEnemyState State;
@@ -42,6 +43,7 @@ namespace PlanetDiscover.Presentation
                 {
                     Key = e,
                     SpeciesId = e.SpeciesId,
+                    Level = e.Level,
                     Hp = e.Hp,
                     MaxHp = e.MaxHp,
                     State = (SfxEnemyState)(int)e.State,
@@ -57,6 +59,7 @@ namespace PlanetDiscover.Presentation
         /// <summary>Controlador do Boss (Cenário C) ou null.</summary>
         public KharDunCrabBossController SfxBoss => _boss != null ? _boss.Boss : null;
         public Transform SfxBossTransform => _boss != null ? _boss.T : null;
+        public int SfxBossLevel => _boss != null ? _boss.Level : 0;
         public bool SfxBossEngaged => _bossEngaged;
         public List<ActiveStatusEffect> SfxBossStatuses =>
             _boss != null && _enemyStatus.TryGetValue(_boss, out var u) && u != null ? u.Statuses : null;
