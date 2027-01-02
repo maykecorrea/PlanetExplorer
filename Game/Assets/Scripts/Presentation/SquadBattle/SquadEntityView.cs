@@ -474,34 +474,68 @@ namespace PlanetDiscover.Presentation.SquadBattle
                 bool organic = e.DefId == SquadCatalog.ResOrganic;
                 bool crimsonCrystal = !metal && !organic && nearVoidBase;
                 Color resColor = metal ? SquadVisualKit.MetalColor : organic ? SquadVisualKit.OrganicColor : crimsonCrystal ? VoidCrystalColor : SquadVisualKit.CrystalColor;
-                GameObject prefab;
+                GameObject prefab = null;
+                string usedResourcePath = null;
                 if (metal)
                 {
-                    prefab = Resources.Load<GameObject>("Models/Props/resource_source_metals")
-                        ?? Resources.Load<GameObject>("Models/Props/ore_pile_unit");
+                    prefab = Resources.Load<GameObject>("Models/Props/resource_source_metals");
+                    if (prefab != null) usedResourcePath = "Models/Props/resource_source_metals";
+                    if (prefab == null)
+                    {
+                        prefab = Resources.Load<GameObject>("Models/Props/ore_pile_unit");
+                        if (prefab != null) usedResourcePath = "Models/Props/ore_pile_unit";
+                    }
                 }
                 else if (organic)
                 {
-                    prefab = Resources.Load<GameObject>(SquadVisualKit.ResourceOrganicSporeNodePath)
-                        ?? Resources.Load<GameObject>("Models/Props/resource_source_organics")
-                        ?? Resources.Load<GameObject>("Models/SelvaVyr/Props/prop_vyr_crystal_root_node")
-                        ?? Resources.Load<GameObject>("Models/Props/CrystalCluster");
+                    prefab = Resources.Load<GameObject>(SquadVisualKit.ResourceOrganicSporeNodePath);
+                    if (prefab != null) usedResourcePath = SquadVisualKit.ResourceOrganicSporeNodePath;
+                    if (prefab == null)
+                    {
+                        prefab = Resources.Load<GameObject>("Models/Props/resource_source_organics");
+                        if (prefab != null) usedResourcePath = "Models/Props/resource_source_organics";
+                    }
+                    if (prefab == null)
+                    {
+                        prefab = Resources.Load<GameObject>("Models/SelvaVyr/Props/prop_vyr_crystal_root_node");
+                        if (prefab != null) usedResourcePath = "Models/SelvaVyr/Props/prop_vyr_crystal_root_node";
+                    }
+                    if (prefab == null)
+                    {
+                        prefab = Resources.Load<GameObject>("Models/Props/CrystalCluster");
+                        if (prefab != null) usedResourcePath = "Models/Props/CrystalCluster";
+                    }
                 }
                 else if (crimsonCrystal)
                 {
-                    prefab = Resources.Load<GameObject>(SquadVisualKit.ArchonCrimsonCrystalNodePath)
-                        ?? Resources.Load<GameObject>("Models/TerraNova/tn_ore_crystal_node")
-                        ?? Resources.Load<GameObject>("Models/Props/CrystalCluster");
+                    prefab = Resources.Load<GameObject>(SquadVisualKit.ArchonCrimsonCrystalNodePath);
+                    if (prefab != null) usedResourcePath = SquadVisualKit.ArchonCrimsonCrystalNodePath;
+                    if (prefab == null)
+                    {
+                        prefab = Resources.Load<GameObject>("Models/TerraNova/tn_ore_crystal_node");
+                        if (prefab != null) usedResourcePath = "Models/TerraNova/tn_ore_crystal_node";
+                    }
+                    if (prefab == null)
+                    {
+                        prefab = Resources.Load<GameObject>("Models/Props/CrystalCluster");
+                        if (prefab != null) usedResourcePath = "Models/Props/CrystalCluster";
+                    }
                 }
                 else
                 {
-                    prefab = Resources.Load<GameObject>("Models/TerraNova/tn_ore_crystal_node")
-                        ?? Resources.Load<GameObject>("Models/Props/CrystalCluster");
+                    prefab = Resources.Load<GameObject>("Models/TerraNova/tn_ore_crystal_node");
+                    if (prefab != null) usedResourcePath = "Models/TerraNova/tn_ore_crystal_node";
+                    if (prefab == null)
+                    {
+                        prefab = Resources.Load<GameObject>("Models/Props/CrystalCluster");
+                        if (prefab != null) usedResourcePath = "Models/Props/CrystalCluster";
+                    }
                 }
                 GameObject m;
                 if (prefab != null)
                 {
                     m = Instantiate(prefab, transform);
+                    SquadBattleModelVisuals.ApplyTexturesIfUntextured(m, usedResourcePath);
                     foreach (var col in m.GetComponentsInChildren<Collider>(true)) SquadVisualKit.SafeDestroy(col);
                 }
                 else
@@ -596,6 +630,7 @@ namespace PlanetDiscover.Presentation.SquadBattle
                     if (prefab != null)
                     {
                         m = Instantiate(prefab, _motionRoot);
+                        SquadBattleModelVisuals.ApplyTexturesIfUntextured(m, usedModelPath);
                         m.transform.localPosition = Vector3.zero;
                         m.transform.localRotation = Quaternion.identity;
                         var animator = m.GetComponentInChildren<Animator>(true);
@@ -628,6 +663,7 @@ namespace PlanetDiscover.Presentation.SquadBattle
                         if (chassisPrefab != null)
                         {
                             m = Instantiate(chassisPrefab, _motionRoot);
+                            SquadBattleModelVisuals.ApplyTexturesIfUntextured(m, "Models/TerraNova/tn_rts_unit_chassis");
                             SquadVisualKit.FitToHeight(m.transform, def.ModelHeight);
                             TintEmissive(m.transform, team, 1.15f);
                         }

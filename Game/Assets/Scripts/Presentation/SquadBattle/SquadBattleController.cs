@@ -1291,6 +1291,7 @@ namespace PlanetDiscover.Presentation.SquadBattle
                 _markerPrefabLoaded = false;
                 SquadEntityView.ClearStaticCaches();
                 SquadVisualKit.ClearStaticCaches();
+                SquadBattleModelVisuals.ClearStaticCaches();
             }
         }
 
@@ -1565,12 +1566,23 @@ namespace PlanetDiscover.Presentation.SquadBattle
 
         private static GameObject PickPrefab(Dictionary<string, GameObject> cache, string[] paths, System.Random rng)
         {
+            return PickPrefab(cache, paths, rng, out _);
+        }
+
+        private static GameObject PickPrefab(Dictionary<string, GameObject> cache, string[] paths, System.Random rng, out string pickedPath)
+        {
+            pickedPath = null;
             if (paths == null || paths.Length == 0) return null;
             int start = rng.Next(paths.Length);
             for (int i = 0; i < paths.Length; i++)
             {
-                var pf = LoadPrefabCached(cache, paths[(start + i) % paths.Length]);
-                if (pf != null) return pf;
+                string candidate = paths[(start + i) % paths.Length];
+                var pf = LoadPrefabCached(cache, candidate);
+                if (pf != null)
+                {
+                    pickedPath = candidate;
+                    return pf;
+                }
             }
             return null;
         }
@@ -1731,6 +1743,15 @@ namespace PlanetDiscover.Presentation.SquadBattle
                 if (_groundMat.HasProperty("_BumpScale")) _groundMat.SetFloat("_BumpScale", 1.15f);
                 _groundMat.EnableKeyword("_NORMALMAP");
             }
+            if (SquadVisualKit.HasAuthoredGroundTexture(layoutKind))
+            {
+                float groundTiles = Mathf.Clamp(size / 10.5f, 8f, 24f);
+                var tileScale = new Vector2(groundTiles, groundTiles);
+                if (_groundMat.HasProperty("_BaseMap")) _groundMat.SetTextureScale("_BaseMap", tileScale);
+                if (_groundMat.HasProperty("_MainTex")) _groundMat.SetTextureScale("_MainTex", tileScale);
+                if (_groundNormalTex != null && _groundMat.HasProperty("_BumpMap"))
+                    _groundMat.SetTextureScale("_BumpMap", tileScale);
+            }
             // Textura procedural já aplica a paleta completa do bioma (evita lavar/escurecer duplamente)
             Color groundTint = Color.white;
             _groundMat.SetColor("_BaseColor", groundTint);
@@ -1837,16 +1858,16 @@ namespace PlanetDiscover.Presentation.SquadBattle
                 else if (kind == "creep_ring" && creepRingPrefab != null)
                 {
                     existingCreepRingPositions.Add(new Vector2(d.Pos.X, d.Pos.Z));
-                    go = SpawnDecorPrefab(creepRingPrefab, "CreepCampRing_" + (++k), d.Pos, d.YawDeg, 0.014f, 0f, Mathf.Max(4.5f, 6.2f * d.Scale));
+                    go = SpawnDecorPrefab(creepRingPrefab, "CreepCampRing_" + (++k), d.Pos, d.YawDeg, 0.014f, 0f, Mathf.Max(4.5f, 6.2f * d.Scale), resourcePath: SquadVisualKit.PropCreepCampRingPath);
                 }
                 else if (kind == "ruin" && ruinPrefab != null)
                 {
                     hasRuinDecor = true;
-                    go = SpawnDecorPrefab(ruinPrefab, "RuinedMonolith_" + (++k), d.Pos, d.YawDeg, 0f, 3.6f * Mathf.Clamp(d.Scale, 0.7f, 1.8f));
+                    go = SpawnDecorPrefab(ruinPrefab, "RuinedMonolith_" + (++k), d.Pos, d.YawDeg, 0f, 3.6f * Mathf.Clamp(d.Scale, 0.7f, 1.8f), resourcePath: SquadVisualKit.PropRuinedMonolithPath);
                 }
                 else if (kind == "spore_node" && sporeNodePrefab != null)
                 {
-                    go = SpawnDecorPrefab(sporeNodePrefab, "SporeNodeDecor_" + (++k), d.Pos, d.YawDeg, 0f, 1.8f * Mathf.Clamp(d.Scale, 0.7f, 1.5f));
+                    go = SpawnDecorPrefab(sporeNodePrefab, "SporeNodeDecor_" + (++k), d.Pos, d.YawDeg, 0f, 1.8f * Mathf.Clamp(d.Scale, 0.7f, 1.5f), resourcePath: SquadVisualKit.ResourceOrganicSporeNodePath);
                 }
                 else if (kind == "wall" || kind == "wall_tower" || kind == "gate" || kind == "bridge" || kind == "banner" || kind == "brazier" || kind == "statue" || kind == "barricade" || kind == "floor_tile" || kind == "spire" || kind == "shrine")
                 {
@@ -1859,7 +1880,7 @@ namespace PlanetDiscover.Presentation.SquadBattle
                         float y = isFloorTile ? -0.002f : 0f;
                         float h = DecorTargetHeight(kind) * Mathf.Clamp(d.Scale, 0.7f, 1.6f);
                         float fp = kind == "bridge" ? Mathf.Max(9.5f, 11.5f * d.Scale) : isFloorTile ? Mathf.Max(4.2f, 5.2f * d.Scale) : 0f;
-                        go = SpawnDecorPrefab(dp, kind + "_" + (++k), d.Pos, yaw, y, h, fp, clampTopZero: isFloorTile);
+                        go = SpawnDecorPrefab(dp, kind + "_" + (++k), d.Pos, yaw, y, h, fp, clampTopZero: isFloorTile, resourcePath: path);
                         if (kind == "brazier" || kind == "shrine" || kind == "spire")
                         {
                             Color lCol = kind == "shrine"
@@ -1907,10 +1928,11 @@ namespace PlanetDiscover.Presentation.SquadBattle
 
                     if (kind == "cliff" && rng.NextDouble() < 0.36)
                     {
-                        var crysPf = PickPrefab(prefabCache, envKit.Crystals, rng);
+                        var crysPf = PickPrefab(prefabCache, envKit.Crystals, rng, out string crysPath);
                         if (crysPf != null)
                         {
                             var c = Instantiate(crysPf, go.transform);
+                            SquadBattleModelVisuals.ApplyTexturesIfUntextured(c, crysPath);
                             foreach (var col in c.GetComponentsInChildren<Collider>(true)) SquadVisualKit.SafeDestroy(col);
                             c.transform.localPosition = new Vector3((float)(rng.NextDouble() - 0.5) * 1.1f, 0.25f, (float)(rng.NextDouble() - 0.5) * 1.1f);
                             c.transform.localRotation = Quaternion.Euler((float)(rng.NextDouble() - 0.5) * 18f, (float)rng.NextDouble() * 360f, (float)(rng.NextDouble() - 0.5) * 18f);
@@ -2099,10 +2121,11 @@ namespace PlanetDiscover.Presentation.SquadBattle
                     string[] pool = isCorner || roll < 0.60
                         ? envKit.Cliffs
                         : (roll < 0.84 ? envKit.Trees : (roll < 0.94 ? envKit.Rocks : envKit.Crystals));
-                    var pf = PickPrefab(prefabCache, pool, rng);
+                    var pf = PickPrefab(prefabCache, pool, rng, out string pickedPath);
                     if (pf == null) continue;
 
                     var go = Instantiate(pf, borderRoot);
+                    SquadBattleModelVisuals.ApplyTexturesIfUntextured(go, pickedPath);
                     go.name = $"BorderProp_{side}_{++idx}";
                     foreach (var col in go.GetComponentsInChildren<Collider>(true)) SquadVisualKit.SafeDestroy(col);
                     var targetPos = new Vector3(x, -0.55f, z);
@@ -2166,9 +2189,11 @@ namespace PlanetDiscover.Presentation.SquadBattle
             }
         }
 
-        private GameObject SpawnDecorPrefab(GameObject prefab, string name, Vec2 pos, float yawDeg, float y, float targetHeight, float footprintMax = 0f, bool clampTopZero = false)
+        private GameObject SpawnDecorPrefab(GameObject prefab, string name, Vec2 pos, float yawDeg, float y, float targetHeight, float footprintMax = 0f, bool clampTopZero = false, string resourcePath = null)
         {
             var go = Instantiate(prefab, _decorRoot);
+            if (!string.IsNullOrEmpty(resourcePath))
+                SquadBattleModelVisuals.ApplyTexturesIfUntextured(go, resourcePath);
             go.name = name;
             foreach (var col in go.GetComponentsInChildren<Collider>(true)) SquadVisualKit.SafeDestroy(col);
             go.transform.position = new Vector3(pos.X, y, pos.Z);
@@ -2287,7 +2312,7 @@ namespace PlanetDiscover.Presentation.SquadBattle
             if (IsDecorSlotBlocked(kind, pos, clearRadius)) return null;
             var pf = Resources.Load<GameObject>(path);
             if (pf == null) return null;
-            var go = SpawnDecorPrefab(pf, name, pos, yaw, y, targetH);
+            var go = SpawnDecorPrefab(pf, name, pos, yaw, y, targetH, resourcePath: path);
             if (lightCol.HasValue)
                 AddLocalPointLight(go.transform, name + "_Light", new Vector3(0f, Mathf.Max(1.6f, targetH * 0.72f), 0f), lightCol.Value, 2.3f, 13.5f);
             SetLayerRecursive(go, WorldLayer);
@@ -2372,7 +2397,7 @@ namespace PlanetDiscover.Presentation.SquadBattle
                     }
                     if (alreadyPlaced) continue;
                     float ringSize = camp.Level >= 8 ? 10.5f : camp.Level >= 6 ? 8.2f : 6.4f;
-                    var ringGo = SpawnDecorPrefab(creepRingPrefab, $"CreepCampRing_Camp{camp.Id}", camp.Center, i * 37f, 0.012f, 0f, ringSize);
+                    var ringGo = SpawnDecorPrefab(creepRingPrefab, $"CreepCampRing_Camp{camp.Id}", camp.Center, i * 37f, 0.012f, 0f, ringSize, resourcePath: SquadVisualKit.PropCreepCampRingPath);
                     SetLayerRecursive(ringGo, WorldLayer);
                     _decor.Add((ringGo, Sim.Grid.TileX(camp.Center.X), Sim.Grid.TileZ(camp.Center.Z)));
                 }
@@ -2566,7 +2591,9 @@ namespace PlanetDiscover.Presentation.SquadBattle
                 GameObject pillarGo;
                 if (pillarPrefab != null)
                 {
+                    string pillarPath = relayBeaconPrefab != null ? SquadVisualKit.AnuRelayBeaconPath : TnRtsAscensionPillarPath;
                     pillarGo = Instantiate(pillarPrefab, root.transform);
+                    SquadBattleModelVisuals.ApplyTexturesIfUntextured(pillarGo, pillarPath);
                     pillarGo.name = relayBeaconPrefab != null ? "AnuRelayBeacon" : "RelayPillar";
                     foreach (var col in pillarGo.GetComponentsInChildren<Collider>(true)) SquadVisualKit.SafeDestroy(col);
                     SquadVisualKit.FitToHeight(pillarGo.transform, 4.4f);
@@ -2875,8 +2902,12 @@ namespace PlanetDiscover.Presentation.SquadBattle
             {
                 bool voidSide = IsNearVoidBase(new Vec2(waypoints[i].x, waypoints[i].z));
                 var chosen = voidSide ? (archonFloor ?? lanePrefab) : (anuFloor ?? lanePrefab);
+                string chosenPath = voidSide
+                    ? (archonFloor != null ? SquadVisualKit.ArchonFloorTilePath : TnRtsLaneTilePath)
+                    : (anuFloor != null ? SquadVisualKit.AnuFloorTilePath : TnRtsLaneTilePath);
                 if (chosen == null) continue;
                 var tile = Instantiate(chosen, laneRoot);
+                SquadBattleModelVisuals.ApplyTexturesIfUntextured(tile, chosenPath);
                 tile.name = "LaneFlagstone_" + i;
                 foreach (var col in tile.GetComponentsInChildren<Collider>(true)) SquadVisualKit.SafeDestroy(col);
                 tile.transform.rotation = Quaternion.Euler(0f, i < 5 ? 45f : 0f, 0f);
@@ -2897,10 +2928,11 @@ namespace PlanetDiscover.Presentation.SquadBattle
             }
 
             // Pontes ANU e Arconde em escala RTS realista (11.5m x 2.2m) sobre cruzamentos diagonais
-            void SpawnLaneBridge(GameObject bridgePrefab, string brName, Vector3 wp)
+            void SpawnLaneBridge(GameObject bridgePrefab, string bridgePath, string brName, Vector3 wp)
             {
                 if (bridgePrefab == null) return;
                 var br = Instantiate(bridgePrefab, laneRoot);
+                SquadBattleModelVisuals.ApplyTexturesIfUntextured(br, bridgePath);
                 br.name = brName;
                 foreach (var col in br.GetComponentsInChildren<Collider>(true)) SquadVisualKit.SafeDestroy(col);
                 br.transform.rotation = Quaternion.Euler(0f, 45f + 90f, 0f);
@@ -2919,8 +2951,8 @@ namespace PlanetDiscover.Presentation.SquadBattle
                 SetLayerRecursive(br, WorldLayer);
             }
 
-            SpawnLaneBridge(anuBridge, "AnuLaneBridge", new Vector3(Mathf.Lerp(a.X, b.X, 0.34f), 0f, Mathf.Lerp(a.Z, b.Z, 0.34f)));
-            SpawnLaneBridge(archonBridge, "ArchonLaneBridge", new Vector3(Mathf.Lerp(a.X, b.X, 0.66f), 0f, Mathf.Lerp(a.Z, b.Z, 0.66f)));
+            SpawnLaneBridge(anuBridge, SquadVisualKit.AnuBridgePath, "AnuLaneBridge", new Vector3(Mathf.Lerp(a.X, b.X, 0.34f), 0f, Mathf.Lerp(a.Z, b.Z, 0.34f)));
+            SpawnLaneBridge(archonBridge, SquadVisualKit.ArchonBridgePath, "ArchonLaneBridge", new Vector3(Mathf.Lerp(a.X, b.X, 0.66f), 0f, Mathf.Lerp(a.Z, b.Z, 0.66f)));
         }
 
         private Texture2D BuildGroundTextureSafe(Texture2D custom, out bool ownsTexture)

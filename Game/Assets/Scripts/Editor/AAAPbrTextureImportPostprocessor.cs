@@ -108,6 +108,43 @@ namespace PlanetDiscover.Editor
                 return;
             }
 
+            if (normalized.Contains("Resources/Textures/SquadBattle/Models/"))
+            {
+                bool isSquadNormal = normalized.EndsWith("_normal.png", System.StringComparison.OrdinalIgnoreCase);
+                bool isSquadMetallicSmoothness = normalized.EndsWith("_metallic_smoothness.png", System.StringComparison.OrdinalIgnoreCase);
+                bool isSquadEmissive = normalized.EndsWith("_emissive.png", System.StringComparison.OrdinalIgnoreCase);
+
+                importer.mipmapEnabled = true;
+                importer.wrapMode = TextureWrapMode.Repeat;
+                importer.filterMode = FilterMode.Trilinear;
+                importer.textureCompression = TextureImporterCompression.Compressed;
+                importer.crunchedCompression = false;
+                importer.compressionQuality = 85;
+
+                if (isSquadNormal)
+                {
+                    importer.textureType = TextureImporterType.NormalMap;
+                    importer.sRGBTexture = false;
+                    importer.anisoLevel = 8;
+                    importer.maxTextureSize = 512;
+                }
+                else if (isSquadMetallicSmoothness)
+                {
+                    importer.textureType = TextureImporterType.Default;
+                    importer.sRGBTexture = false;
+                    importer.anisoLevel = 4;
+                    importer.maxTextureSize = 512;
+                }
+                else
+                {
+                    importer.textureType = TextureImporterType.Default;
+                    importer.sRGBTexture = true;
+                    importer.anisoLevel = 8;
+                    importer.maxTextureSize = isSquadEmissive ? 512 : 1024;
+                }
+                return;
+            }
+
             if (!normalized.Contains("Resources/Textures/PBR/")) return;
 
             bool isNormal = normalized.EndsWith("_normal.png", System.StringComparison.OrdinalIgnoreCase);

@@ -952,7 +952,7 @@ namespace PlanetDiscover.Presentation.ArchonBase
                 }
                 if (pf == null) return;
                 float y = ArchonBaseWorldData.SampleTerrainVisualY(x, z);
-                SpawnCalderaProp(host.transform, pf, name, new Vector3(x, y, z), Quaternion.Euler(0f, yaw, 0f), height, solid);
+                SpawnCalderaProp(host.transform, pf, name, new Vector3(x, y, z), Quaternion.Euler(0f, yaw, 0f), height, solid, path);
             }
 
             // Colunata imperial emoldurando o spawn (0, -188) rumo ao Portao Sul
@@ -1053,7 +1053,7 @@ namespace PlanetDiscover.Presentation.ArchonBase
                         : Mathf.Lerp(7f, 16f, (float)rng.NextDouble());
                 float y = ArchonBaseWorldData.SampleTerrainVisualY(x, z) - 0.35f;
                 var rot = Quaternion.Euler((float)(rng.NextDouble() - 0.5) * 10f, (float)rng.NextDouble() * 360f, (float)(rng.NextDouble() - 0.5) * 10f);
-                SpawnCalderaProp(host.transform, pf, $"CalderaMid_{i}", new Vector3(x, y, z), rot, h, false);
+                SpawnCalderaProp(host.transform, pf, $"CalderaMid_{i}", new Vector3(x, y, z), rot, h, false, path);
             }
 
             // 6 Pocos de Braseiros Rituais na borda da caldeira (r=238..268m)
@@ -1084,7 +1084,7 @@ namespace PlanetDiscover.Presentation.ArchonBase
                 if (brazierPrefab != null)
                 {
                     SpawnCalderaProp(host.transform, brazierPrefab, $"CalderaBrazier_{i}", new Vector3(x, y, z),
-                        Quaternion.Euler(0f, poolAnglesDeg[i] + 90f, 0f), 6.4f, false);
+                        Quaternion.Euler(0f, poolAnglesDeg[i] + 90f, 0f), 6.4f, false, brazierPoolPath);
                 }
                 AddPointLight(host.transform, $"CalderaPoolLight_{i}", new Vector3(x, y + 4.8f, z),
                     new Color(1.00f, 0.28f, 0.18f), 2.8f, 28f);
@@ -1104,7 +1104,7 @@ namespace PlanetDiscover.Presentation.ArchonBase
                 float y = ArchonBaseWorldData.SampleTerrainVisualY(x, z) - 0.6f;
                 float h = Mathf.Lerp(16f, 34f, (float)rng.NextDouble());
                 var rot = Quaternion.Euler((float)(rng.NextDouble() - 0.5) * 10f, (float)rng.NextDouble() * 360f, (float)(rng.NextDouble() - 0.5) * 10f);
-                SpawnCalderaProp(host.transform, pf, $"CalderaRidge_{i}", new Vector3(x, y, z), rot, h, false);
+                SpawnCalderaProp(host.transform, pf, $"CalderaRidge_{i}", new Vector3(x, y, z), rot, h, false, path);
             }
 
             // Anel 3 (r=390..460m): megalitos monumentais na crista da caldeira
@@ -1121,14 +1121,16 @@ namespace PlanetDiscover.Presentation.ArchonBase
                 float h = Mathf.Lerp(24f, 46f, (float)rng.NextDouble());
                 float yawToCenter = Mathf.Atan2(-x, -z) * Mathf.Rad2Deg + (float)(rng.NextDouble() - 0.5) * 40f;
                 var rot = Quaternion.Euler((float)(rng.NextDouble() - 0.5) * 8f, yawToCenter, (float)(rng.NextDouble() - 0.5) * 8f);
-                SpawnCalderaProp(host.transform, pf, $"CalderaRim_{i}", new Vector3(x, y, z), rot, h, false);
+                SpawnCalderaProp(host.transform, pf, $"CalderaRim_{i}", new Vector3(x, y, z), rot, h, false, path);
             }
         }
 
-        private void SpawnCalderaProp(Transform parent, GameObject prefab, string name, Vector3 pos, Quaternion rot, float targetHeight, bool solidCollider)
+        private void SpawnCalderaProp(Transform parent, GameObject prefab, string name, Vector3 pos, Quaternion rot, float targetHeight, bool solidCollider, string resourcePath = null)
         {
             if (prefab == null) return;
             var inst = Instantiate(prefab, parent);
+            if (!string.IsNullOrEmpty(resourcePath))
+                SquadBattleModelVisuals.ApplyTexturesIfUntextured(inst, resourcePath);
             inst.name = name;
             inst.transform.position = pos;
             inst.transform.rotation = rot;
@@ -1266,11 +1268,13 @@ namespace PlanetDiscover.Presentation.ArchonBase
             root.transform.rotation = Quaternion.Euler(0f, yawDegrees, 0f);
 
             GameObject prefab = null;
+            string usedModelPath = null;
             if (!string.IsNullOrEmpty(primaryPath))
             {
                 prefab = Resources.Load<GameObject>(primaryPath);
                 if (prefab != null)
                 {
+                    usedModelPath = primaryPath;
                     usedDropIn = true;
                     LoadedDropInCount++;
                 }
@@ -1281,6 +1285,7 @@ namespace PlanetDiscover.Presentation.ArchonBase
                 prefab = Resources.Load<GameObject>(fallbackPath);
                 if (prefab != null)
                 {
+                    usedModelPath = fallbackPath;
                     if (countAsFallback) LoadedFallbackCount++;
                     else LoadedScenicPropCount++;
                 }
@@ -1291,6 +1296,7 @@ namespace PlanetDiscover.Presentation.ArchonBase
                 prefab = Resources.Load<GameObject>(secondaryFallbackPath);
                 if (prefab != null)
                 {
+                    usedModelPath = secondaryFallbackPath;
                     if (countAsFallback) LoadedFallbackCount++;
                     else LoadedScenicPropCount++;
                 }
@@ -1299,6 +1305,7 @@ namespace PlanetDiscover.Presentation.ArchonBase
             if (prefab != null)
             {
                 var inst = Instantiate(prefab, root.transform);
+                SquadBattleModelVisuals.ApplyTexturesIfUntextured(inst, usedModelPath);
                 inst.name = name + "_Model";
                 inst.transform.localPosition = Vector3.zero;
                 inst.transform.localRotation = Quaternion.identity;

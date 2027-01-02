@@ -66,6 +66,7 @@ namespace PlanetDiscover.Presentation.SquadBattle
             _lit = null;
             _unlit = null;
             _particles = null;
+            SquadBattleModelVisuals.ClearStaticCaches();
         }
 
         public static Mesh SharedUnitSphereMesh
@@ -684,6 +685,10 @@ namespace PlanetDiscover.Presentation.SquadBattle
         public static Texture2D LoadAuthoredGroundNormalMap(SquadTheaterLayoutKind layout)
             => Resources.Load<Texture2D>(GroundNormalResourcePath(layout));
 
+        /// <summary>Indica se existe textura difusa PBR autorada em Resources para o layout.</summary>
+        public static bool HasAuthoredGroundTexture(SquadTheaterLayoutKind layout)
+            => LoadAuthoredGroundTexture(layout) != null;
+
         private static SquadTheaterLayoutKind ResolveGroundLayout(SquadBattleSim sim)
             => sim?.ActiveTheater != null ? sim.ActiveTheater.LayoutKind : SquadTheaterLayoutKind.FendaDeAurora;
 
@@ -708,7 +713,7 @@ namespace PlanetDiscover.Presentation.SquadBattle
                 var copy = new Texture2D(source.width, source.height, TextureFormat.RGBA32, true, linear)
                 {
                     name = cloneName,
-                    wrapMode = TextureWrapMode.Clamp,
+                    wrapMode = source.wrapMode,
                     anisoLevel = 4
                 };
                 copy.SetPixels32(source.GetPixels32());
@@ -729,7 +734,7 @@ namespace PlanetDiscover.Presentation.SquadBattle
                     var copy = new Texture2D(w, h, TextureFormat.RGBA32, true, false)
                     {
                         name = cloneName,
-                        wrapMode = TextureWrapMode.Clamp,
+                        wrapMode = source.wrapMode,
                         anisoLevel = 4
                     };
                     copy.ReadPixels(new Rect(0, 0, w, h), 0, 0);
@@ -1199,16 +1204,24 @@ namespace PlanetDiscover.Presentation.SquadBattle
             return !string.IsNullOrEmpty(def.ModelPath) ? def.ModelPath : ResolveDefaultTerraNovaBuildingPath(def);
         }
 
-        private static GameObject LoadBuildingPrefabWithTier(string basePath, int level)
+        private static GameObject LoadBuildingPrefabWithTier(string basePath, int level, out string usedPath)
         {
+            usedPath = null;
             if (string.IsNullOrWhiteSpace(basePath)) return null;
             string tierPath = TryResolveBuildingTierModelPath(basePath, level);
             if (!string.IsNullOrEmpty(tierPath))
             {
                 var tierPrefab = Resources.Load<GameObject>(tierPath);
-                if (tierPrefab != null) return tierPrefab;
+                if (tierPrefab != null)
+                {
+                    usedPath = tierPath;
+                    return tierPrefab;
+                }
             }
-            return Resources.Load<GameObject>(basePath);
+            var basePrefab = Resources.Load<GameObject>(basePath);
+            if (basePrefab != null)
+                usedPath = basePath;
+            return basePrefab;
         }
 
         private static Material GetOrCreateEmissiveMaterial(Material src, Color emissionColor)
@@ -1249,20 +1262,31 @@ namespace PlanetDiscover.Presentation.SquadBattle
             var root = new GameObject("Visual_" + def.Id);
             root.transform.SetParent(parent, false);
             GameObject prefab = null;
+            string usedModelPath = null;
             if (!string.IsNullOrEmpty(def.ModelPath))
-                prefab = LoadBuildingPrefabWithTier(def.ModelPath, level);
+                prefab = LoadBuildingPrefabWithTier(def.ModelPath, level, out usedModelPath);
             if (prefab == null)
-                prefab = LoadBuildingPrefabWithTier(ResolveDefaultTerraNovaBuildingPath(def), level);
+                prefab = LoadBuildingPrefabWithTier(ResolveDefaultTerraNovaBuildingPath(def), level, out usedModelPath);
             if (prefab == null && !string.IsNullOrEmpty(def.FallbackModelPath))
+            {
                 prefab = Resources.Load<GameObject>(def.FallbackModelPath);
+                if (prefab != null)
+                    usedModelPath = def.FallbackModelPath;
+            }
             if (prefab == null)
-                prefab = Resources.Load<GameObject>(ResolveLegacyTerraNovaBuildingPath(def));
+            {
+                string legacyPath = ResolveLegacyTerraNovaBuildingPath(def);
+                prefab = Resources.Load<GameObject>(legacyPath);
+                if (prefab != null)
+                    usedModelPath = legacyPath;
+            }
 
             float size = def.FootprintTiles * SquadGrid.TileSize;
             var teamCol = FactionColor(def.Faction);
             if (prefab != null)
             {
                 var go = Object.Instantiate(prefab, root.transform);
+                SquadBattleModelVisuals.ApplyTexturesIfUntextured(go, usedModelPath);
                 foreach (var col in go.GetComponentsInChildren<Collider>(true)) SafeDestroy(col);
                 bool isImposing = def.IsMain
                     || def.StructureBranch == SquadStructureBranch.Citadel
