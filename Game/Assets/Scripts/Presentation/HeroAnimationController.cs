@@ -2170,11 +2170,12 @@ namespace PlanetDiscover.Presentation
             }
 
             // Embainhamento automático AAA fora de combate (hubs como Nave-Mãe, Aurea Nexo e exploração pacífica):
-            // mantém os 23 idles autorais de classe com mãos 100% livres (adagas/1M no quadril; 2M/escudos nas costas)
+            // vale para TODOS os heróis e companheiros (incluindo Valerius Korr quando está na party) sempre que AllowAutoHolster == true.
+            // Só permanece sacada em vitrines/cutscenes quando AllowAutoHolster == false.
+            // Mantém os 23 idles autorais de classe com mãos 100% livres (adagas/1M no quadril; 2M/escudos nas costas)
             // e saca instantaneamente para a mão fechada assim que entra em combate, golpe ou magia!
             if (Application.isPlaying && !_useUnscaledTime && _cachedWeaponController != null
-                && _cachedWeaponController.AllowAutoHolster
-                && !CharacterWeaponAttachmentController.IsValeriusProfile(_cachedWeaponController.ActiveProfileId))
+                && _cachedWeaponController.AllowAutoHolster)
             {
                 bool drawnForCombat = !ForceHolsterWeaponsDuringOverride && !IsDead && (IsInCombatStance || CombatReadyIdleActive || IsTimedActionActive
                     || IsCastAnimationActive || _actionOverrideTimer > 0f);

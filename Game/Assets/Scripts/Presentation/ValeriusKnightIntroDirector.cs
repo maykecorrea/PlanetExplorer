@@ -71,8 +71,8 @@ namespace PlanetDiscover.Presentation
         }
 
         /// <summary>
-        /// Equipa de forma idempotente a espada de lava de Valerius Korr (`void_greatsword` + `LavaBladeLook`,
-        /// escala 1,15×) na mão direita — usado tanto no 1º encontro no Cenário A quanto no parceiro em B/C.
+        /// Equipa de forma idempotente a espada de lava de Valerius Korr (`party_valerius`: `void_greatsword` + `LavaBladeLook`,
+        /// escala 1,15× aplicada dentro do mount para mão e costas) — usado tanto no 1º encontro no Cenário A quanto no parceiro em B/C.
         /// </summary>
         public static CharacterWeaponAttachmentController EquipValeriusLavaBlade(Transform actor)
         {
@@ -81,13 +81,10 @@ namespace PlanetDiscover.Presentation
                 ?? actor.gameObject.AddComponent<CharacterWeaponAttachmentController>();
             bool alreadyLavaBlade = weapons.RightHandWeapon != null
                 && weapons.RightHandWeapon.GetComponent<LavaBladeLook>() != null;
-            weapons.AttachWeapons(ArmedWeaponPath);
-            if (weapons.RightHandWeapon != null && !alreadyLavaBlade)
-            {
-                // a espada do vídeo é enorme: 15% maior que a greatsword padrão na mão
-                weapons.RightHandWeapon.transform.localScale *= 1.15f;
-                LavaBladeLook.Apply(weapons.RightHandWeapon);
-            }
+            if (alreadyLavaBlade && CharacterWeaponAttachmentController.IsValeriusProfile(weapons.ActiveProfileId))
+                return weapons;
+
+            weapons.ApplyLoadoutForProfile("party_valerius");
             return weapons;
         }
 
@@ -106,7 +103,12 @@ namespace PlanetDiscover.Presentation
             if (attachAmbient)
                 ctrl = HeroRuntimeSpawnAndLocomotion.AttachAmbientHumanoidAnimation(mentor.gameObject, HeroMotionState.IdleOrStop, 0.3f,
                     combatStance: false, optionalProfileId: "grao_arquiteto_lamina");
-            EquipValeriusLavaBlade(mentor);
+            var weapons = EquipValeriusLavaBlade(mentor);
+            if (weapons != null)
+            {
+                weapons.AllowAutoHolster = false;
+                weapons.SetWeaponsHolstered(false);
+            }
             if (ctrl != null)
             {
                 ctrl.SetPreferredIdleClip(CharacterIdlePersonalityCatalog.IdleParadoMasculino, refreshNow: false);

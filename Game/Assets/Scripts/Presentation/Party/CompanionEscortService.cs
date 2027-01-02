@@ -184,6 +184,7 @@ namespace PlanetDiscover.Presentation.Party
             var wpn = go.GetComponent<CharacterWeaponAttachmentController>()
                 ?? go.AddComponent<CharacterWeaponAttachmentController>();
             wpn.ApplyLoadoutForUnit(unit, profile, weaponEnchants);
+            wpn.AllowAutoHolster = true;
 
             footOffsetY = HeroRuntimeSpawnAndLocomotion.ComputeFootOffsetY(go.transform);
             float groundY = HeroRuntimeSpawnAndLocomotion.SampleGroundY(go.transform.position, fallbackGroundY, go.transform, ignoreOther);
