@@ -657,7 +657,7 @@ namespace PlanetDiscover.Core.Story
         public static readonly ZoneAPackDef[] ZoneAPacks =
         {
             // OÁSIS DA MIRAGEM (Norte-Oeste): Sapos Autômatos + Ave Relojoeira (Garça Mecânica) — Lv. 2..3
-            new ZoneAPackDef { Id = "N1", CenterX = 24, CenterY = 7,  Count = 4, MinLv = 2, MaxLv = 3, Assets = new[] { "monster_sapo_automato", "monster_garca_mecanica", "monster_sapo_automato", "monster_garca_mecanica" } },
+            new ZoneAPackDef { Id = "N1", CenterX = 24, CenterY = 11, Count = 4, MinLv = 2, MaxLv = 3, Assets = new[] { "monster_sapo_automato", "monster_garca_mecanica", "monster_sapo_automato", "monster_garca_mecanica" } },
             // PRAÇA DO OBELISCO CÓSMICO (Centro-Norte): Olho Cósmico + Cavaleiro Espectral — Lv. 4..5
             new ZoneAPackDef { Id = "N2", CenterX = 43, CenterY = 8,  Count = 5, MinLv = 4, MaxLv = 5, Assets = new[] { "monster_olho_cosmico", "monster_cavaleiro_espectral", "monster_olho_cosmico", "monster_cavaleiro_espectral" } },
             new ZoneAPackDef { Id = "N3", CenterX = 57, CenterY = 11, Count = 4, MinLv = 5, MaxLv = 6, Assets = new[] { "monster_cavaleiro_espectral", "monster_olho_cosmico", "monster_escorpiao_cristal" } },
@@ -672,7 +672,7 @@ namespace PlanetDiscover.Core.Story
             // SOLTOS (1 por região/bioma)
             new ZoneAPackDef { Id = "L1", CenterX = 21, CenterY = 17, Count = 1, MinLv = 1, MaxLv = 2, Assets = new[] { "monster_planta_carnivora" }, Loose = true },
             new ZoneAPackDef { Id = "L2", CenterX = 50, CenterY = 20, Count = 1, MinLv = 5, MaxLv = 5, Assets = new[] { "monster_olho_cosmico" }, Loose = true },
-            new ZoneAPackDef { Id = "L3", CenterX = 27, CenterY = 5,  Count = 1, MinLv = 2, MaxLv = 3, Assets = new[] { "monster_garca_mecanica" }, Loose = true },
+            new ZoneAPackDef { Id = "L3", CenterX = 23, CenterY = 4,  Count = 1, MinLv = 2, MaxLv = 3, Assets = new[] { "monster_garca_mecanica" }, Loose = true },
             new ZoneAPackDef { Id = "L4", CenterX = 20, CenterY = 39, Count = 1, MinLv = 2, MaxLv = 3, Assets = new[] { "monster_golem_cogumelo" }, Loose = true },
             new ZoneAPackDef { Id = "L5", CenterX = 33, CenterY = 37, Count = 1, MinLv = 4, MaxLv = 4, Assets = new[] { "monster_escorpiao_cristal" }, Loose = true },
             new ZoneAPackDef { Id = "L6", CenterX = 69, CenterY = 16, Count = 1, MinLv = 6, MaxLv = 7, Assets = new[] { "monster_dragaozinho_cristal" }, Loose = true },
@@ -695,7 +695,7 @@ namespace PlanetDiscover.Core.Story
                 {
                     // espaça 1 tile (3,2 m) entre membros: pula vizinhos já usados
                     int x = pk.CenterX + ring[i].dx, y = pk.CenterY + ring[i].dy;
-                    if (x < 1 || y < 1 || x >= Width - 1 || y >= Height - 1 || !Walkable[x, y]) continue;
+                    if (x < 1 || y < 1 || x >= Width - 1 || y >= Height - 1 || !Walkable[x, y] || WaterTiles[x, y]) continue;
                     if (taken.Contains((x, y))) continue;
                     if (placed > 0 && ((ring[i].dx + ring[i].dy) & 1) != 0) continue; // tabuleiro: ninguém colado
                     int lv = MapDepthLevelRules.ComputeKharDunCenarioALevel(x, y, isMiniBoss: false);

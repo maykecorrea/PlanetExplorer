@@ -2714,27 +2714,29 @@ namespace PlanetDiscover.Presentation.Environment
 
         private Material BuildFoamMaterial()
         {
-            var m = new Material(_shLit) { name = "Mat_Oasis_ShoreFoam_URP" };
+            var foamShader = Shader.Find("Universal Render Pipeline/Unlit") ?? _shLit;
+            var m = new Material(foamShader) { name = "Mat_Oasis_ShoreFoam_URP" };
             var foamTex = LoadTex("water_foam_diff");
             if (foamTex != null)
             {
-                if (m.HasProperty("_BaseMap")) { m.SetTexture("_BaseMap", foamTex); m.SetTextureScale("_BaseMap", new Vector2(8f, 8f)); }
-                if (m.HasProperty("_MainTex")) { m.SetTexture("_MainTex", foamTex); m.SetTextureScale("_MainTex", new Vector2(8f, 8f)); }
+                if (m.HasProperty("_BaseMap")) { m.SetTexture("_BaseMap", foamTex); m.SetTextureScale("_BaseMap", new Vector2(10f, 3f)); }
+                if (m.HasProperty("_MainTex")) { m.SetTexture("_MainTex", foamTex); m.SetTextureScale("_MainTex", new Vector2(10f, 3f)); }
             }
-            Color foamCol = new Color(0.86f, 0.94f, 0.94f, 0.22f);
+            Color foamCol = new Color(0.75f, 0.92f, 0.95f, 0.24f);
             if (m.HasProperty("_BaseColor")) m.SetColor("_BaseColor", foamCol);
             if (m.HasProperty("_Color")) m.SetColor("_Color", foamCol);
-            if (m.HasProperty("_Smoothness")) m.SetFloat("_Smoothness", 0.35f);
-            if (m.HasProperty("_Glossiness")) m.SetFloat("_Glossiness", 0.35f);
+            if (m.HasProperty("_Smoothness")) m.SetFloat("_Smoothness", 0.20f);
+            if (m.HasProperty("_Glossiness")) m.SetFloat("_Glossiness", 0.20f);
             if (m.HasProperty("_Mode")) m.SetFloat("_Mode", 3f);
             if (m.HasProperty("_Surface")) m.SetFloat("_Surface", 1f);
-            if (m.HasProperty("_Blend")) m.SetFloat("_Blend", 0f);
+            if (m.HasProperty("_Blend")) m.SetFloat("_Blend", 2f);
             if (m.HasProperty("_SrcBlend")) m.SetFloat("_SrcBlend", (float)BlendMode.SrcAlpha);
-            if (m.HasProperty("_DstBlend")) m.SetFloat("_DstBlend", (float)BlendMode.OneMinusSrcAlpha);
+            if (m.HasProperty("_DstBlend")) m.SetFloat("_DstBlend", (float)BlendMode.One);
             if (m.HasProperty("_ZWrite")) m.SetFloat("_ZWrite", 0f);
             m.SetOverrideTag("RenderType", "Transparent");
             m.EnableKeyword("_SURFACE_TYPE_TRANSPARENT");
             m.EnableKeyword("_ALPHABLEND_ON");
+            m.DisableKeyword("_ALPHATEST_ON");
             m.renderQueue = (int)RenderQueue.Transparent;
             return m;
         }

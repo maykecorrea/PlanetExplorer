@@ -90,7 +90,7 @@ namespace PlanetDiscover.Presentation
 
         private bool IsStrategicMiniBossCardActive()
         {
-            if (_miniBossOverlay == null || !Application.isPlaying || ShouldSuppressMiniBossOverlay())
+            if (_miniBossOverlay == null || !_miniBossOverlay.IsMounted || !Application.isPlaying || ShouldSuppressMiniBossOverlay())
                 return false;
             if (_miniBossCardOwner == null || !_miniBossCardOwner.IsStrategicMiniBoss || !IsAlive(_miniBossCardOwner))
                 return false;
@@ -101,7 +101,7 @@ namespace PlanetDiscover.Presentation
 
         private bool IsStrategicMiniBossOverlayOwningTarget(WorldEnemy e)
         {
-            if (e == null || !e.IsStrategicMiniBoss || _miniBossOverlay == null || !Application.isPlaying)
+            if (e == null || !e.IsStrategicMiniBoss || _miniBossOverlay == null || !_miniBossOverlay.IsMounted || !Application.isPlaying)
                 return false;
             if (ShouldSuppressMiniBossOverlay())
                 return false;
@@ -188,12 +188,19 @@ namespace PlanetDiscover.Presentation
                 go.transform.SetParent(transform, false);
                 _miniBossVfxRoot = go.transform;
             }
-            if (_miniBossOverlay == null && Application.isPlaying)
+            if (Application.isPlaying)
             {
-                _miniBossOverlay = new PlanetaryMonsterSkillUxOverlay();
-                _miniBossOverlay.EnsureMounted(null);
-                _miniBossOverlay.HideAll();
-                _miniBossOverlay.SetVisible(false);
+                if (_miniBossOverlay == null)
+                    _miniBossOverlay = new PlanetaryMonsterSkillUxOverlay();
+                if (!_miniBossOverlay.IsMounted)
+                {
+                    _miniBossOverlay.EnsureMounted(null);
+                    if (_miniBossOverlay.IsMounted)
+                    {
+                        _miniBossOverlay.HideAll();
+                        _miniBossOverlay.SetVisible(false);
+                    }
+                }
             }
         }
 
@@ -590,7 +597,7 @@ namespace PlanetDiscover.Presentation
                     if (targetInSafeArea || Mathf.Abs(GroundAt(e).y - alignedTargetPos.y) > MiniBossMaxAttackYDeltaMeters)
                         return false;
 
-                    bool hasClearLos = HasFullBodyLineOfSight(e, GroundAt(e), alignedTargetPos, targetTransform);
+                    bool hasClearLos = HasDirectAttackLineOfSight(e, GroundAt(e), alignedTargetPos, targetTransform);
                     if (!hasClearLos)
                         return false;
                 }
@@ -1058,11 +1065,15 @@ namespace PlanetDiscover.Presentation
         private void TickStrategicMiniBossOverlay(float dt, Vector3 heroPos)
         {
             if (!Application.isPlaying) return;
-            if (_miniBossOverlay == null)
+            if (_miniBossOverlay == null || !_miniBossOverlay.IsMounted)
             {
                 if (!HasAnyStrategicMiniBoss()) return;
                 EnsureMiniBossInfrastructure();
-                if (_miniBossOverlay == null) return;
+                if (_miniBossOverlay == null || !_miniBossOverlay.IsMounted)
+                {
+                    _miniBossCardOwner = null;
+                    return;
+                }
             }
 
             // Detecta troca de líder (ex.: [TAB] em PartnerAi.cs) e reconstrói pills do novo herói
