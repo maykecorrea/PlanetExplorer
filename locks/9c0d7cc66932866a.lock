@@ -1,6 +1,0 @@
-path=BlenderSource/Scripts/mount_recipes/mount_astral_siren_leviathan.py
-agent=altair
-task=fix-showcase-camera-and-siren-tail
-branch=agent/altair/fix-showcase-camera-and-siren-tail
-since=2027-01-02T00:50:22Z
-expires=1798879822
