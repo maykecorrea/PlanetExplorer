@@ -161,13 +161,19 @@ namespace PlanetDiscover.Presentation
             return HasCombatLineOfSight(fromFeetOrPos, toFeetOrPos, ignoreRootA, ignoreRootB, rayHeight);
         }
 
+        public static float ComputeFullBodySphereCenterY(float sphereRadius)
+            => Mathf.Max(0.90f, sphereRadius + 0.35f);
+
+        public static bool ShouldIgnoreInitialSideGraze(float hitDistance)
+            => hitDistance <= 0.0001f;
+
         /// <summary>
         /// Linha de visão de combate consciente do corpo inteiro do monstro (Zero-GC):
         /// - Valida <paramref name="gridLineClear"/> quando informado;
         /// - Testa raios finos na cintura (0,72 m, ignorando degraus com bounds.max.y &lt;= minGroundY + 0,65 m),
         ///   peito (0,95 m) e parte superior proporcional à altura do monstro (Clamp(monsterHeight * 0,72, 1,35..1,85 m));
-        /// - Executa SphereCast na altura de 0,90 m com largura proporcional ao corpo
-        ///   (Clamp(bodyRadius * 0,65, 0,14..0,72 m), reduzido em distâncias curtas).
+        /// - Executa SphereCast na altura <see cref="ComputeFullBodySphereCenterY"/> com largura proporcional ao corpo
+        ///   (Clamp(bodyRadius * 0,65, 0,14..0,72 m), reduzido em distâncias curtas), ignorando roçadas laterais iniciais.
         /// </summary>
         public static bool HasFullBodyCombatLineOfSight(
             Vector3 fromFeet,
@@ -205,14 +211,15 @@ namespace PlanetDiscover.Presentation
             if (SegmentHitsWorldObstacle(aUpper, bUpper, out _, ignoreRootA, ignoreRootB, 0.10f, float.NegativeInfinity, mask))
                 return false;
 
-            // 4. Varredura esférica larga na cintura/peito (0,90 m) com raio proporcional ao corpo
-            Vector3 aSphere = fromFeet + Vector3.up * 0.90f;
-            Vector3 bSphere = toFeet + Vector3.up * 0.90f;
-            Vector3 sphereDelta = bSphere - aSphere;
+            // 4. Varredura esférica larga com raio proporcional ao corpo e base >= 0,35 m acima do piso
+            Vector3 sphereDelta = toFeet - fromFeet;
             float totalDist = sphereDelta.magnitude;
             float sphereRadius = Mathf.Clamp(bodyRadius * 0.65f, 0.14f, 0.72f);
             if (totalDist < 2f * sphereRadius + 0.2f)
                 sphereRadius = Mathf.Max(0.05f, (totalDist - 0.2f) * 0.5f);
+
+            float sphereCenterY = ComputeFullBodySphereCenterY(sphereRadius);
+            Vector3 aSphere = fromFeet + Vector3.up * sphereCenterY;
 
             float startTrim = 0.10f;
             float farTrim = Mathf.Max(0.10f, sphereRadius + 0.05f);
@@ -234,9 +241,89 @@ namespace PlanetDiscover.Presentation
                 {
                     var hit = RayHits[i];
                     if (!IsBlockingWorldObstacle(hit, ignoreRootA, ignoreRootB)) continue;
-                    float hitFrac = hit.distance <= 0.0001f
-                        ? Mathf.Clamp01(startTrim / totalDist)
-                        : Mathf.Clamp01((startTrim + hit.distance) / totalDist);
+                    // Os 3 raios centrais já passaram limpos; sobreposição inicial da esfera larga é apenas roçada lateral.
+                    if (ShouldIgnoreInitialSideGraze(hit.distance)) continue;
+                    float hitFrac = Mathf.Clamp01((startTrim + hit.distance) / totalDist);
+                    float localGroundY = Mathf.Lerp(fromFeet.y, toFeet.y, hitFrac);
+                    if (hit.collider.bounds.max.y <= localGroundY + 0.65f) continue;
+                    return false;
+                }
+            }
+
+            return true;
+        }
+
+        /// <summary>
+        /// Linha de visão direta de ataque (Zero-GC): valida <paramref name="gridLineClear"/>,
+        /// os 3 raios centrais (cintura 0,72 m, peito 0,95 m e superior proporcional à altura)
+        /// e uma varredura esférica estreita (0,14 m a 0,95 m), bloqueando paredes/pilares/rochas sólidos
+        /// diretamente no caminho sem falsos positivos de roçada lateral em bosses largos.
+        /// </summary>
+        public static bool HasDirectAttackLineOfSight(
+            Vector3 fromFeet,
+            Vector3 toFeet,
+            float monsterHeight,
+            Transform ignoreRootA = null,
+            Transform ignoreRootB = null,
+            Func<Vector3, Vector3, bool> gridLineClear = null)
+        {
+            if (!IsFinite(fromFeet) || !IsFinite(toFeet))
+                return false;
+            if (gridLineClear != null && !gridLineClear(fromFeet, toFeet))
+                return false;
+
+            float minGroundY = Mathf.Min(fromFeet.y, toFeet.y);
+            int mask = CharacterCollisionSweep.ObstacleLayerMask;
+
+            // 1. Raio baixo/cintura (0,72 m, logo acima do degrau caminhável de 0,62 m)
+            Vector3 aWaist = fromFeet + Vector3.up * 0.72f;
+            Vector3 bWaist = toFeet + Vector3.up * 0.72f;
+            if (SegmentHitsWorldObstacle(aWaist, bWaist, out _, ignoreRootA, ignoreRootB, 0.10f, minGroundY + 0.65f, mask))
+                return false;
+
+            // 2. Raio no peito (0,95 m)
+            Vector3 aChest = fromFeet + Vector3.up * 0.95f;
+            Vector3 bChest = toFeet + Vector3.up * 0.95f;
+            if (SegmentHitsWorldObstacle(aChest, bChest, out _, ignoreRootA, ignoreRootB, 0.10f, float.NegativeInfinity, mask))
+                return false;
+
+            // 3. Raio superior proporcional à altura do monstro (1,35..1,85 m)
+            float upperHeight = Mathf.Clamp(monsterHeight * 0.72f, 1.35f, 1.85f);
+            Vector3 aUpper = fromFeet + Vector3.up * upperHeight;
+            Vector3 bUpper = toFeet + Vector3.up * upperHeight;
+            if (SegmentHitsWorldObstacle(aUpper, bUpper, out _, ignoreRootA, ignoreRootB, 0.10f, float.NegativeInfinity, mask))
+                return false;
+
+            // 4. Varredura esférica estreita (0,14 m) no peito (0,95 m)
+            Vector3 sphereDelta = toFeet - fromFeet;
+            float totalDist = sphereDelta.magnitude;
+            float sphereRadius = 0.14f;
+            if (totalDist < 2f * sphereRadius + 0.2f)
+                sphereRadius = Mathf.Max(0.05f, (totalDist - 0.2f) * 0.5f);
+
+            Vector3 aSphere = fromFeet + Vector3.up * 0.95f;
+            float startTrim = 0.10f;
+            float farTrim = Mathf.Max(0.10f, sphereRadius + 0.05f);
+            float castDist = totalDist - startTrim - farTrim;
+            if (totalDist > 0.30f && sphereRadius >= 0.05f && castDist > 0.05f)
+            {
+                Vector3 dir = sphereDelta / totalDist;
+                Vector3 castStart = aSphere + dir * startTrim;
+                int count = Physics.SphereCastNonAlloc(
+                    castStart,
+                    sphereRadius,
+                    dir,
+                    RayHits,
+                    castDist,
+                    mask,
+                    QueryTriggerInteraction.Ignore);
+
+                for (int i = 0; i < count; i++)
+                {
+                    var hit = RayHits[i];
+                    if (!IsBlockingWorldObstacle(hit, ignoreRootA, ignoreRootB)) continue;
+                    if (ShouldIgnoreInitialSideGraze(hit.distance)) continue;
+                    float hitFrac = Mathf.Clamp01((startTrim + hit.distance) / totalDist);
                     float localGroundY = Mathf.Lerp(fromFeet.y, toFeet.y, hitFrac);
                     if (hit.collider.bounds.max.y <= localGroundY + 0.65f) continue;
                     return false;

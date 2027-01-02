@@ -144,6 +144,23 @@ namespace PlanetDiscover.Presentation
                 GridLineClear);
         }
 
+        private bool HasDirectAttackLineOfSight(WorldEnemy e, Vector3 fromFeet, Vector3 toFeet, Transform targetTransform)
+        {
+            fromFeet = GroundAlignPointForActor(e, fromFeet, targetTransform);
+            toFeet = GroundAlignPointForActor(e, toFeet, targetTransform);
+            if (!IsFiniteVector3(fromFeet) || !IsFiniteVector3(toFeet))
+                return false;
+
+            float bodyH = GetSafeBodyHeight(e);
+            return CombatLineOfSightAndDetour.HasDirectAttackLineOfSight(
+                fromFeet,
+                toFeet,
+                bodyH,
+                e != null ? e.T : null,
+                targetTransform,
+                GridLineClear);
+        }
+
         private bool IsClearFullBodyLunge(WorldEnemy e, Vector3 targetPos, Transform targetTransform)
         {
             if (e == null || e.T == null || !IsFiniteVector3(targetPos)) return false;
@@ -865,6 +882,9 @@ namespace PlanetDiscover.Presentation
             return false;
         }
 
+        internal static float ResolveVantageVerticalDelta(float maxStepUp)
+            => Mathf.Max(maxStepUp + 0.55f, 1.25f);
+
         private Vector3 ComputeVantageGoalWhenBlocked(WorldEnemy e, Vector3 targetPos, out float vantageStopDist)
         {
             vantageStopDist = 0.55f;
@@ -884,7 +904,7 @@ namespace PlanetDiscover.Presentation
             float bodyR = GetSafeBodyRadius(e);
             float bodyH = GetSafeBodyHeight(e);
             float maxStepUp = CharacterCollisionSweep.DefaultMaxStepUpMeters;
-            float maxVantageVerticalDelta = maxStepUp + 0.10f;
+            float maxVantageVerticalDelta = ResolveVantageVerticalDelta(maxStepUp);
             var nav = Nav;
             Transform[] ignore = FillSmartAvoidIgnore(e.T, null);
             bool currentlyOverlapping = CharacterCollisionSweep.IsBlockedAt(
@@ -931,7 +951,7 @@ namespace PlanetDiscover.Presentation
                     if (CharacterCollisionSweep.IsBlockedAt(candPos, gy, bodyR, bodyH, maxStepUp, ignore))
                         continue;
 
-                    bool clearFromTarget = HasFullBodyLineOfSight(e, candPos, targetPos, null);
+                    bool clearFromTarget = HasDirectAttackLineOfSight(e, candPos, targetPos, null);
                     if (clearFromTarget)
                     {
                         e.ProgressState.DetourSide = trySide;
@@ -1009,7 +1029,10 @@ namespace PlanetDiscover.Presentation
                     return candPos;
             }
 
-            return pFeet;
+            // Fallback final: nao retornar pFeet (evita deadlock distGoal == 0); devolver targetPos
+            // permite que FollowPathSmooth + ComputeSmartObstacleAvoidanceVelocity + TryProcessStuckProgressAndRecover executem.
+            vantageStopDist = Mathf.Clamp(bodyR * 0.45f, 0.45f, 0.85f);
+            return targetPos;
         }
 
         private bool TryFindRingEscapePoint(
