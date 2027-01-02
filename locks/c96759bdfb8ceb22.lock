@@ -1,0 +1,6 @@
+path=Game/Assets/Scripts/Presentation/GameSettingsManager.cs
+agent=mira
+task=fix-pending-batch-a-loc-ui-hygiene-docs
+branch=agent/mira/fix-pending-batch-a-loc-ui-hygiene-docs
+since=2027-01-02T13:17:53Z
+expires=1798924673
