@@ -1,0 +1,6 @@
+path=Game/Assets/Scripts/Core/Story/AnuAiGuideTutorialCatalog.cs
+agent=altair
+task=desativar-auto-lvl-up-e-tutorial-nivel
+branch=agent/altair/desativar-auto-lvl-up-e-tutorial-nivel
+since=2027-01-02T15:33:26Z
+expires=1798932806
