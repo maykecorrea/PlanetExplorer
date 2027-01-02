@@ -9,6 +9,7 @@ using PlanetDiscover.Core.Cosmos;
 using PlanetDiscover.Core.Farming;
 using PlanetDiscover.Core.Items;
 using PlanetDiscover.Core.Mounts;
+using PlanetDiscover.Core.Navigation;
 using PlanetDiscover.Core.PvP;
 using PlanetDiscover.Core.Quests;
 using PlanetDiscover.Core.SquadBattle;
@@ -2033,6 +2034,7 @@ namespace PlanetDiscover.Presentation
                     {
                         Action enterCavernVisual = () =>
                         {
+                            ClearSurfaceClickMove();
                             _dirtyVisual = true;
                             RefreshVisualsNow();
                             _cameraRig?.SnapToFocus(PlanetSurfaceRenderer.TileToWorldPos(Session.HeroWorldX, Session.HeroWorldZ, 2.8f));
@@ -2135,6 +2137,49 @@ namespace PlanetDiscover.Presentation
             }
 
             _hasSurfaceClickGoal = true;
+            return true;
+        }
+
+        public bool TryNavigateSurfaceToWorldPoint(float worldX, float worldZ)
+        {
+            if (Session == null || Session.CurrentMode != GameModeState.FarmAndExplore || Session.ActiveGrid == null)
+                return false;
+            if (ShouldSuppressPlanetaryWorldAndHud())
+                return false;
+            if (Session.IsInChapter01KharDun && Session.Chapter01 != null && Session.Chapter01.HasActiveDialogue)
+                return false;
+            // Nao bloqueia em MenuOpenState.BigMapOpen: o minimapa chama este metodo antes de fechar [M].
+            if (IsAnyOverlayOrBuildMenuOpen || UIInputBlocker.AreGameplayKeysBlocked || GameInputBindings.IsTextInputFocused())
+                return false;
+
+            var nav = _hud?.ActiveMinimapNav;
+            if (!MapDoubleClickWalkRules.TryResolveGridDestination(
+                nav,
+                worldX,
+                worldZ,
+                MapDoubleClickWalkRules.DefaultSnapRadiusCells,
+                out float resolvedWorldX,
+                out float resolvedWorldZ))
+            {
+                return false;
+            }
+
+            float tileScale = PlanetSurfaceRenderer.TileScale;
+            var hitWorldPoint = new Vector3(resolvedWorldX, 0f, resolvedWorldZ);
+            var clickedTile = new TileCoord(
+                TerraNovaLocomotionRules.RoundTile(resolvedWorldX / tileScale),
+                TerraNovaLocomotionRules.RoundTile(resolvedWorldZ / tileScale));
+            return TryStartSurfaceClickMove(hitWorldPoint, clickedTile);
+        }
+
+        public bool TryGetActiveSurfaceWalkDestination(out float worldX, out float worldZ)
+        {
+            worldX = 0f;
+            worldZ = 0f;
+            if (!_hasSurfaceClickGoal || Session == null || Session.CurrentMode != GameModeState.FarmAndExplore)
+                return false;
+            worldX = _surfaceClickGoalTile.x * PlanetSurfaceRenderer.TileScale;
+            worldZ = _surfaceClickGoalTile.y * PlanetSurfaceRenderer.TileScale;
             return true;
         }
 
@@ -2654,6 +2699,8 @@ namespace PlanetDiscover.Presentation
 
             Action applySwitch = () =>
             {
+                if (isMapTransition || mode != GameModeState.FarmAndExplore)
+                    ClearSurfaceClickMove();
                 Session.CurrentMode = mode;
                 if (mode != GameModeState.FarmAndExplore)
                     SyncHeroMountRig(false);
@@ -5746,6 +5793,7 @@ namespace PlanetDiscover.Presentation
             }
             if (comingFromSurface)
             {
+                ClearSurfaceClickMove();
                 Session.ConsolidateSessionXpAndSaveCheckpoint(
                     "Nave-Mãe Planetária · Base Central",
                     out long bankedXp,

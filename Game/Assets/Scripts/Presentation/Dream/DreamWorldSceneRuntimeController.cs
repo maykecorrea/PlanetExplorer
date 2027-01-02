@@ -5,6 +5,7 @@ using PlanetDiscover.Core;
 using PlanetDiscover.Core.Combat;
 using PlanetDiscover.Core.Dream;
 using PlanetDiscover.Core.Loading;
+using PlanetDiscover.Core.Navigation;
 using PlanetDiscover.Presentation.Input;
 using PlanetDiscover.Presentation.Loading;
 using PlanetDiscover.Presentation.UI;
@@ -85,6 +86,17 @@ namespace PlanetDiscover.Presentation.Dream
         private const float CompanionMaxSafeDrop = 3.2f;
         private const float CompanionHeroClearance = 0.96f;
         private readonly List<PlanetDiscover.Core.Navigation.SolidBodyCircle> _dreamBodyScratch = new List<PlanetDiscover.Core.Navigation.SolidBodyCircle>(2);
+        private const float MapWalkStuckTimeoutSeconds = 1.25f;
+        private const float MapWalkMinProgressMeters = 0.2f;
+        private readonly List<NavPoint> _mapWalkPath = new List<NavPoint>(32);
+        private int _mapWalkIndex;
+        private bool _hasMapWalkTarget;
+        private float _mapWalkDestX;
+        private float _mapWalkDestZ;
+        private float _mapWalkStuckTimer;
+        private float _mapWalkLastX;
+        private float _mapWalkLastZ;
+        private bool _mapWalkProgressInitialized;
         private Transform _pendingTeleport;
         private SurrealTeleporter _talkingTp;
         private readonly List<Renderer> _hiddenBridgeRenderers = new List<Renderer>();
@@ -263,6 +275,7 @@ namespace PlanetDiscover.Presentation.Dream
         {
             // load de save no meio do sonho: o save restaura a cena — só limpamos o estado local e retorno pendente
             _waking = true;
+            ClearMapWalkTarget();
             _dreamBasicCombo.Reset();
             _dreamBasicComboStep = 0;
             KharDunSceneRuntimeController.PendingDreamReturn = default;
@@ -758,6 +771,7 @@ namespace PlanetDiscover.Presentation.Dream
                 {
                     movingWithKeys = true;
                     if (move.sqrMagnitude > 1f) move.Normalize();
+                    ClearMapWalkTarget();
                     _dreamAutoHuntChain = false;
                     if (AutoAttackToggleRules.ShouldDropTargetOnManualMove(true, _dreamExplicitClickedEcho))
                     {
@@ -769,12 +783,24 @@ namespace PlanetDiscover.Presentation.Dream
                 sprint = DesktopInputRouter.IsSprintHeld();
             }
 
-            TickDreamAutoAttackToggle(dt, talking || keysBlocked); // t812u
+            if (!_hasMapWalkTarget)
+                TickDreamAutoAttackToggle(dt, talking || keysBlocked); // t812u
             if (!movingWithKeys && !talking && !keysBlocked && _pendingTeleport == null && !_pendingFallSafePos.HasValue)
             {
                 Vector3 autoDir = ResolveDreamNightmareAutoMove(dt);
                 if (autoDir.sqrMagnitude > 0.001f)
+                {
+                    ClearMapWalkTarget();
                     move = autoDir;
+                }
+                else if (_dreamTargetEcho != null || _dreamTargetJackpot != null)
+                {
+                    ClearMapWalkTarget();
+                }
+                else
+                {
+                    move = ResolveDreamMapWalkMove(dt);
+                }
             }
             else
             {
@@ -1185,6 +1211,108 @@ namespace PlanetDiscover.Presentation.Dream
             return baseDir;
         }
 
+        private void ClearMapWalkTarget()
+        {
+            _hasMapWalkTarget = false;
+            _mapWalkIndex = 0;
+            _mapWalkDestX = 0f;
+            _mapWalkDestZ = 0f;
+            _mapWalkStuckTimer = 0f;
+            _mapWalkLastX = 0f;
+            _mapWalkLastZ = 0f;
+            _mapWalkProgressInitialized = false;
+            _mapWalkPath.Clear();
+        }
+
+        private Vector3 ResolveDreamMapWalkMove(float dt)
+        {
+            if (!_hasMapWalkTarget || _hero == null)
+                return Vector3.zero;
+
+            Vector3 heroFeet = _hero.position - Vector3.up * _heroFoot;
+            if (MapDoubleClickWalkRules.HasArrivedXZ(
+                    heroFeet.x, heroFeet.z,
+                    _mapWalkDestX, _mapWalkDestZ,
+                    MapDoubleClickWalkRules.DefaultArrivalDistanceMeters))
+            {
+                ClearMapWalkTarget();
+                return Vector3.zero;
+            }
+
+            if (!_mapWalkProgressInitialized)
+            {
+                _mapWalkLastX = heroFeet.x;
+                _mapWalkLastZ = heroFeet.z;
+                _mapWalkStuckTimer = 0f;
+                _mapWalkProgressInitialized = true;
+            }
+            else
+            {
+                float progressX = heroFeet.x - _mapWalkLastX;
+                float progressZ = heroFeet.z - _mapWalkLastZ;
+                if (progressX * progressX + progressZ * progressZ >= MapWalkMinProgressMeters * MapWalkMinProgressMeters)
+                {
+                    _mapWalkLastX = heroFeet.x;
+                    _mapWalkLastZ = heroFeet.z;
+                    _mapWalkStuckTimer = 0f;
+                }
+                else
+                {
+                    _mapWalkStuckTimer += dt;
+                    if (_mapWalkStuckTimer >= MapWalkStuckTimeoutSeconds)
+                    {
+                        ClearMapWalkTarget();
+                        return Vector3.zero;
+                    }
+                }
+            }
+
+            const float waypointReachMeters = 0.85f;
+            while (_mapWalkIndex < _mapWalkPath.Count - 1)
+            {
+                NavPoint wp = _mapWalkPath[_mapWalkIndex];
+                if (MapDoubleClickWalkRules.HasArrivedXZ(heroFeet.x, heroFeet.z, wp.X, wp.Z, waypointReachMeters))
+                    _mapWalkIndex++;
+                else
+                    break;
+            }
+
+            float targetX = _mapWalkDestX;
+            float targetZ = _mapWalkDestZ;
+            if (_mapWalkIndex < _mapWalkPath.Count)
+            {
+                NavPoint cur = _mapWalkPath[_mapWalkIndex];
+                targetX = cur.X;
+                targetZ = cur.Z;
+            }
+
+            float dx = targetX - heroFeet.x;
+            float dz = targetZ - heroFeet.z;
+            float distSq = dx * dx + dz * dz;
+            if (distSq <= 1e-4f)
+            {
+                if (_mapWalkIndex < _mapWalkPath.Count - 1)
+                {
+                    _mapWalkIndex++;
+                    NavPoint next = _mapWalkPath[_mapWalkIndex];
+                    dx = next.X - heroFeet.x;
+                    dz = next.Z - heroFeet.z;
+                    distSq = dx * dx + dz * dz;
+                }
+                else
+                {
+                    ClearMapWalkTarget();
+                    return Vector3.zero;
+                }
+            }
+
+            if (distSq <= 1e-4f)
+                return Vector3.zero;
+
+            float invDist = 1f / Mathf.Sqrt(distSq);
+            return new Vector3(dx * invDist, 0f, dz * invDist);
+        }
+
         private void MoveHero(Vector3 vel, float dt, bool sprint, bool jumpPressed = false)
         {
             var pos = _hero.position; var feet = pos - Vector3.up * _heroFoot;
@@ -1348,6 +1476,7 @@ namespace PlanetDiscover.Presentation.Dream
         {
             _pendingTeleport = null;
             _pendingFallSafePos = null;
+            ClearMapWalkTarget();
             ClearDreamCombatTargets();
             if (_hero == null) return;
             float g = SampleGround(p + Vector3.up * 3f) ?? p.y;
@@ -1547,6 +1676,7 @@ namespace PlanetDiscover.Presentation.Dream
                     var intent = AutoCombatRules.ResolveWorldClickIntent(leftClick, rightClick, hitEcho != null);
                     if (intent != WorldPointerClickIntent.None)
                     {
+                        ClearMapWalkTarget();
                         _dreamTargetEcho = hitEcho;
                         _dreamTargetJackpot = null;
                         _dreamExplicitClickedEcho = hitEcho != null;
@@ -1787,6 +1917,7 @@ namespace PlanetDiscover.Presentation.Dream
                 {
                     _heroHp = 0f;
                     _deathT = 0f;
+                    ClearMapWalkTarget();
                     _dreamBasicCombo.Reset();
                     _dreamBasicComboStep = 0;
                     _heroAnim?.TriggerDeath();
@@ -2274,7 +2405,7 @@ namespace PlanetDiscover.Presentation.Dream
                 Vector3 heroFwd = _hero.forward;
                 heroFwd.y = 0f;
                 bool hasCombatTarget = _dreamTargetEcho != null || _dreamTargetJackpot != null;
-                bool heroMoving = DesktopInputRouter.GetMoveVector().sqrMagnitude > 0.02f || hasCombatTarget;
+                bool heroMoving = DesktopInputRouter.GetMoveVector().sqrMagnitude > 0.02f || hasCombatTarget || _hasMapWalkTarget;
                 CameraAutoFollowRules.StepFluidFollow(
                     GameSettingsManager.CameraMode,
                     dt,

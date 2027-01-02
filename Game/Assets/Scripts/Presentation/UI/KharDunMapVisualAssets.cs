@@ -71,6 +71,8 @@ namespace PlanetDiscover.Presentation.UI
         private static Sprite _enemyIcon;
         private static Sprite _baseCrestIcon;
         private static Sprite _routeChevron;
+        private static Sprite _walkDestinationPinIcon;
+        private static Sprite _walkDestinationReticleIcon;
 
         // =====================================================================
         // Cache - Molduras Obsidiana + Ouro Envelhecido Existentes
@@ -201,6 +203,16 @@ namespace PlanetDiscover.Presentation.UI
         public static Sprite RouteChevron
         {
             get { return LoadCached(MinimapFolder + "minimap_route_chevron", CenterPivot, Vector4.zero, ref _routeChevron); }
+        }
+
+        public static Sprite WalkDestinationPinIcon
+        {
+            get { return LoadCached("Textures/UI/ConquestHud/Icons/icon_pc_ping", CenterPivot, Vector4.zero, ref _walkDestinationPinIcon); }
+        }
+
+        public static Sprite WalkDestinationReticleIcon
+        {
+            get { return LoadCached("Textures/UI/Hud/Overhead/hud_target_lock_reticle", CenterPivot, Vector4.zero, ref _walkDestinationReticleIcon); }
         }
 
         // =====================================================================

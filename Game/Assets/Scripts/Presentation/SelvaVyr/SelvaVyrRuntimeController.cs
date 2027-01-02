@@ -7,6 +7,7 @@ using PlanetDiscover.Core.Cosmos;
 using PlanetDiscover.Core.Items;
 using PlanetDiscover.Core.Monsters;
 using PlanetDiscover.Core.Mounts;
+using PlanetDiscover.Core.Navigation;
 using PlanetDiscover.Core.SelvaVyr;
 using PlanetDiscover.Core.Story;
 using PlanetDiscover.Presentation.Audio;
@@ -66,6 +67,18 @@ namespace PlanetDiscover.Presentation.SelvaVyr
         // Auto-movimento por clique no solo
         private bool _hasMoveTarget;
         private Vector3 _moveTargetPos;
+
+        // Rota A* para duplo clique no mapa expandido [M]
+        private readonly List<NavPoint> _mapWalkPath = new List<NavPoint>();
+        private int _mapWalkIndex;
+        private bool _hasMapWalkTarget;
+        private Vector3 _mapWalkFinalGoal;
+        private Vector3 _mapWalkActiveWaypoint;
+        private const float MapWalkStuckTimeoutSeconds = 1.25f;
+        private const float MapWalkStuckMinProgressMeters = 0.2f;
+        private float _mapWalkStuckTimer;
+        private Vector3 _mapWalkStuckAnchorPos;
+        private bool _mapWalkStuckAnchorValid;
 
         // Nyra Astria acompanhando em campo após recrutamento
         private Transform _nyraFollowActor;
@@ -224,6 +237,7 @@ namespace PlanetDiscover.Presentation.SelvaVyr
 
         private void OnDisable()
         {
+            ClearMapWalkPath(clearMoveTarget: true);
             _narrativeModalOpen = false;
             UIInputBlocker.SetModalOpen("selva_vyr_modal", false);
             HideLegacyTargetAndOverheadUi();
@@ -232,6 +246,7 @@ namespace PlanetDiscover.Presentation.SelvaVyr
 
         private void OnDestroy()
         {
+            ClearMapWalkPath(clearMoveTarget: true);
             _smartOccluderFader.RestoreAll();
             DisposePlanetaryMonsters();
             _combatService?.Dispose();
@@ -264,6 +279,8 @@ namespace PlanetDiscover.Presentation.SelvaVyr
             }
             else
             {
+                if (_isRewindingDeath && _hasMapWalkTarget)
+                    ClearMapWalkPath(clearMoveTarget: true);
                 TickPlanetaryMonsters(dt, uiBlocked: true);
                 HideLegacyTargetAndOverheadUi();
                 _worldPrompt.Hide(dt);
@@ -524,6 +541,118 @@ namespace PlanetDiscover.Presentation.SelvaVyr
             return true;
         }
 
+        public bool TryNavigateToWorldPoint(float worldX, float worldZ)
+        {
+            if (_world == null || _heroActor == null || _isRewindingDeath)
+                return false;
+            if (_heroUnit != null && _heroUnit.CurrentHp <= 0)
+                return false;
+            if (_narrativeModalOpen || (_saveSlotsModal != null && _saveSlotsModal.IsOpen))
+                return false;
+
+            WalkGridNavGraph nav = _minimapSource?.Nav;
+            if (nav == null)
+                return false;
+
+            if (!MapDoubleClickWalkRules.TryResolveGridDestination(
+                    nav,
+                    worldX,
+                    worldZ,
+                    MapDoubleClickWalkRules.DefaultSnapRadiusCells,
+                    out float rx,
+                    out float rz))
+            {
+                return false;
+            }
+
+            Vector3 hp = _heroActor.position;
+            if (MapDoubleClickWalkRules.HasArrivedXZ(
+                    hp.x,
+                    hp.z,
+                    rx,
+                    rz,
+                    MapDoubleClickWalkRules.DefaultArrivalDistanceMeters))
+            {
+                ClearMapWalkPath(clearMoveTarget: true);
+                return true;
+            }
+
+            _mapWalkPath.Clear();
+            bool hasPath = nav.FindPathWorld(
+                hp.x,
+                hp.z,
+                rx,
+                rz,
+                _mapWalkPath,
+                MapDoubleClickWalkRules.DefaultSnapRadiusCells);
+            if (!hasPath || _mapWalkPath.Count == 0)
+                _mapWalkPath.Clear();
+
+            _mapWalkIndex = _mapWalkPath.Count > 1 ? 1 : 0;
+            float finalY = SelvaVyrWorldData.SampleWalkableFloorY(rx, rz, out bool finalOk);
+            _mapWalkFinalGoal = new Vector3(rx, finalOk ? finalY : _floorY, rz);
+            _hasMapWalkTarget = true;
+            _mapWalkStuckTimer = 0f;
+            _mapWalkStuckAnchorPos = hp;
+            _mapWalkStuckAnchorValid = true;
+            _combatService?.CancelJackpotChase();
+            ApplyCurrentMapWalkWaypoint();
+            return true;
+        }
+
+        public bool TryGetActiveWalkDestination(out float worldX, out float worldZ)
+        {
+            bool invalid = _isRewindingDeath
+                || (_heroUnit != null && _heroUnit.CurrentHp <= 0)
+                || !_hasMoveTarget
+                || (_moveTargetPos - _mapWalkActiveWaypoint).sqrMagnitude > 0.0001f;
+            if (!_hasMapWalkTarget || invalid)
+            {
+                if (_hasMapWalkTarget && invalid)
+                    ClearMapWalkPath(clearMoveTarget: false);
+                worldX = 0f;
+                worldZ = 0f;
+                return false;
+            }
+
+            worldX = _mapWalkFinalGoal.x;
+            worldZ = _mapWalkFinalGoal.z;
+            return true;
+        }
+
+        private void ClearMapWalkPath(bool clearMoveTarget)
+        {
+            _mapWalkPath.Clear();
+            _mapWalkIndex = 0;
+            _hasMapWalkTarget = false;
+            _mapWalkFinalGoal = Vector3.zero;
+            _mapWalkActiveWaypoint = Vector3.zero;
+            _mapWalkStuckTimer = 0f;
+            _mapWalkStuckAnchorPos = Vector3.zero;
+            _mapWalkStuckAnchorValid = false;
+            if (clearMoveTarget)
+                _hasMoveTarget = false;
+        }
+
+        private void ApplyCurrentMapWalkWaypoint()
+        {
+            Vector3 wp;
+            if (_mapWalkIndex >= 0 && _mapWalkIndex < _mapWalkPath.Count - 1)
+            {
+                NavPoint pt = _mapWalkPath[_mapWalkIndex];
+                float wy = SelvaVyrWorldData.SampleWalkableFloorY(pt.X, pt.Z, out bool wOk);
+                wp = new Vector3(pt.X, wOk ? wy : pt.Y, pt.Z);
+            }
+            else
+            {
+                wp = _mapWalkFinalGoal;
+            }
+
+            _mapWalkActiveWaypoint = wp;
+            _moveTargetPos = wp;
+            _hasMoveTarget = true;
+        }
+
         private void TickHeroLocomotionAndGroundClick(float dt)
         {
             bool keysBlocked = UIInputBlocker.AreGameplayKeysBlocked;
@@ -534,12 +663,58 @@ namespace PlanetDiscover.Presentation.SelvaVyr
             if (mouse != null && mouse.leftButton.wasPressedThisFrame && !UIInputBlocker.IsWorldPointerBlocked)
                 HandleWorldLeftClick(mouse.position.ReadValue());
 
+            if (_hasMapWalkTarget
+                && (_isRewindingDeath
+                    || (_heroUnit != null && _heroUnit.CurrentHp <= 0)
+                    || !_hasMoveTarget
+                    || (_moveTargetPos - _mapWalkActiveWaypoint).sqrMagnitude > 0.0001f))
+            {
+                ClearMapWalkPath(clearMoveTarget: false);
+            }
+
             Vector3 wishDir = Vector3.zero;
             if (move.sqrMagnitude > 0.01f)
             {
-                _hasMoveTarget = false;
+                ClearMapWalkPath(clearMoveTarget: true);
                 Quaternion yawQ = Quaternion.Euler(0f, OrbitYawDegrees, 0f);
                 wishDir = (yawQ * new Vector3(move.x, 0f, move.y)).normalized;
+            }
+            else if (_hasMapWalkTarget)
+            {
+                while (_mapWalkIndex < _mapWalkPath.Count - 1)
+                {
+                    NavPoint mid = _mapWalkPath[_mapWalkIndex];
+                    float mdx = mid.X - _heroActor.position.x;
+                    float mdz = mid.Z - _heroActor.position.z;
+                    if (mdx * mdx + mdz * mdz <= 1.35f * 1.35f)
+                    {
+                        _mapWalkIndex++;
+                        ApplyCurrentMapWalkWaypoint();
+                    }
+                    else
+                    {
+                        break;
+                    }
+                }
+
+                if (MapDoubleClickWalkRules.HasArrivedXZ(
+                        _heroActor.position.x,
+                        _heroActor.position.z,
+                        _mapWalkFinalGoal.x,
+                        _mapWalkFinalGoal.z,
+                        MapDoubleClickWalkRules.DefaultArrivalDistanceMeters))
+                {
+                    ClearMapWalkPath(clearMoveTarget: true);
+                }
+                else
+                {
+                    Vector3 toTarget = _moveTargetPos - _heroActor.position;
+                    toTarget.y = 0f;
+                    if (toTarget.sqrMagnitude > 0.0025f)
+                        wishDir = toTarget.normalized;
+                    else
+                        ClearMapWalkPath(clearMoveTarget: true);
+                }
             }
             else if (_hasMoveTarget)
             {
@@ -683,6 +858,33 @@ namespace PlanetDiscover.Presentation.SelvaVyr
             }
 
             EnforceSelvaVyrCharacterBodySeparation();
+
+            if (_hasMapWalkTarget)
+            {
+                Vector3 afterPos = _heroActor.position;
+                if (!_mapWalkStuckAnchorValid)
+                {
+                    _mapWalkStuckAnchorPos = afterPos;
+                    _mapWalkStuckAnchorValid = true;
+                    _mapWalkStuckTimer = 0f;
+                }
+                else
+                {
+                    float pdx = afterPos.x - _mapWalkStuckAnchorPos.x;
+                    float pdz = afterPos.z - _mapWalkStuckAnchorPos.z;
+                    if (pdx * pdx + pdz * pdz >= MapWalkStuckMinProgressMeters * MapWalkStuckMinProgressMeters)
+                    {
+                        _mapWalkStuckAnchorPos = afterPos;
+                        _mapWalkStuckTimer = 0f;
+                    }
+                    else
+                    {
+                        _mapWalkStuckTimer += dt;
+                        if (_mapWalkStuckTimer >= MapWalkStuckTimeoutSeconds)
+                            ClearMapWalkPath(clearMoveTarget: true);
+                    }
+                }
+            }
         }
 
         private readonly List<PlanetDiscover.Core.Navigation.SolidBodyCircle> _selvaBodyScratch = new List<PlanetDiscover.Core.Navigation.SolidBodyCircle>(24);
@@ -1525,6 +1727,7 @@ namespace PlanetDiscover.Presentation.SelvaVyr
 
         public void ReturnToMotherShipFromSelvaVyr()
         {
+            ClearMapWalkPath(clearMoveTarget: true);
             PersistProgress();
             if (_session != null)
             {

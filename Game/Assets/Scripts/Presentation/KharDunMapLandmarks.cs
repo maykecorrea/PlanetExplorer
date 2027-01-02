@@ -1166,6 +1166,7 @@ namespace PlanetDiscover.Presentation
         public Action<Vector2> OnDragDelta;     // delta em pixels de tela
         public Action<float, Vector2> OnWheel; // y da roda, posição de tela
         public Action OnDoubleClick;
+        public Action<Vector2> OnDoubleClickAt;
 
         public void OnPointerEnter(PointerEventData e) => OnHover?.Invoke(true);
         public void OnPointerExit(PointerEventData e) => OnHover?.Invoke(false);
@@ -1174,6 +1175,13 @@ namespace PlanetDiscover.Presentation
         public void OnDrag(PointerEventData e) { if (e.button == PointerEventData.InputButton.Left || e.button == PointerEventData.InputButton.Middle) OnDragDelta?.Invoke(e.delta); }
         public void OnEndDrag(PointerEventData e) => OnDragState?.Invoke(false);
         public void OnScroll(PointerEventData e) => OnWheel?.Invoke(e.scrollDelta.y, e.position);
-        public void OnPointerClick(PointerEventData e) { if (e.clickCount >= 2 && e.button == PointerEventData.InputButton.Left) OnDoubleClick?.Invoke(); }
+        public void OnPointerClick(PointerEventData e)
+        {
+            if (e.clickCount >= 2 && e.button == PointerEventData.InputButton.Left)
+            {
+                if (OnDoubleClickAt != null) OnDoubleClickAt.Invoke(e.position);
+                else OnDoubleClick?.Invoke();
+            }
+        }
     }
 }

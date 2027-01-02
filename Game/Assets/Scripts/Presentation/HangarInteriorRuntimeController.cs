@@ -4,6 +4,7 @@ using PlanetDiscover.Backend;
 using PlanetDiscover.Core;
 using PlanetDiscover.Core.Combat;
 using PlanetDiscover.Core.Cosmos;
+using PlanetDiscover.Core.Navigation;
 using PlanetDiscover.Core.World;
 using PlanetDiscover.Presentation.Audio;
 using PlanetDiscover.Presentation.Input;
@@ -141,6 +142,8 @@ namespace PlanetDiscover.Presentation
 
         private bool _hasClickTarget;
         private Vector3 _clickTarget;
+        private readonly List<NavPoint> _clickWaypoints = new List<NavPoint>();
+        private int _clickWaypointIndex;
         private RuntimeSpot _pendingInteractSpot;
 
         private bool _orbitDragging;
@@ -227,6 +230,7 @@ namespace PlanetDiscover.Presentation
 
         private void OnDisable()
         {
+            ClearClickMoveTarget();
             SplitCharacterModalPanel.OnUnitEquipmentChanged -= OnModalUnitEquipmentChanged;
             UIInputBlocker.SetModalOpen(ModalGateOwner, false);
             GameCursorTheme.SetUiPointerRequired(HangarCursorOwner, false);
@@ -1046,8 +1050,7 @@ namespace PlanetDiscover.Presentation
 
         private void ExecuteStationInteraction(HangarStationKind kind)
         {
-            _hasClickTarget = false;
-            _pendingInteractSpot = null;
+            ClearClickMoveTarget();
 
             switch (kind)
             {
@@ -1441,6 +1444,7 @@ namespace PlanetDiscover.Presentation
                 ShowToast(res.Message);
                 return false;
             }
+            ClearClickMoveTarget();
             _session.KoorDwarfMerchant?.ClearBuybackOnLeaveShip();
             KharDunSceneRuntimeController.SharedPhase1Session = _session;
             GameBootstrapController.PendingCrossScenePlanetResume = true;
@@ -1456,6 +1460,7 @@ namespace PlanetDiscover.Presentation
 
         public void ExitHangarToReturnScene()
         {
+            ClearClickMoveTarget();
             if (_session != null)
                 KharDunSceneRuntimeController.SharedPhase1Session = _session;
 
@@ -1815,6 +1820,8 @@ namespace PlanetDiscover.Presentation
                     RuntimeSpot picked = FindSpotNearPoint(hit.point, 2.4f);
                     if (HangarInteriorGridData.ResolveNearestWalkable(hit.point.x, hit.point.z, out float rx, out float rz, out float ry))
                     {
+                        _clickWaypoints.Clear();
+                        _clickWaypointIndex = 0;
                         _hasClickTarget = true;
                         _clickTarget = new Vector3(rx, ry, rz);
                         _pendingInteractSpot = picked;
@@ -1827,8 +1834,7 @@ namespace PlanetDiscover.Presentation
 
             if (move.sqrMagnitude > 0.005f)
             {
-                _hasClickTarget = false;
-                _pendingInteractSpot = null;
+                ClearClickMoveTarget();
                 Vector3 fwd = HangarCamera.transform.forward;
                 fwd.y = 0f;
                 if (fwd.sqrMagnitude < 0.001f) fwd = Vector3.back;
@@ -1838,9 +1844,6 @@ namespace PlanetDiscover.Presentation
             }
             else if (_hasClickTarget)
             {
-                Vector3 toTarget = _clickTarget - _heroActor.position;
-                toTarget.y = 0f;
-                float dist = toTarget.magnitude;
                 if (_pendingInteractSpot != null)
                 {
                     float dSpot = Vector2.Distance(
@@ -1849,21 +1852,53 @@ namespace PlanetDiscover.Presentation
                     if (dSpot <= _pendingInteractSpot.Def.InteractionRadiusMeters)
                     {
                         var sp = _pendingInteractSpot;
-                        _hasClickTarget = false;
-                        _pendingInteractSpot = null;
+                        ClearClickMoveTarget();
                         sp.OnInteract?.Invoke();
                         return;
                     }
                 }
-                if (dist <= 0.32f)
+
+                if (MapDoubleClickWalkRules.HasArrivedXZ(
+                        _heroActor.position.x,
+                        _heroActor.position.z,
+                        _clickTarget.x,
+                        _clickTarget.z,
+                        0.32f))
                 {
-                    _hasClickTarget = false;
-                    _pendingInteractSpot = null;
+                    ClearClickMoveTarget();
                 }
                 else
                 {
-                    worldDir = toTarget / dist;
-                    maxStep = dist;
+                    while (_clickWaypointIndex < _clickWaypoints.Count)
+                    {
+                        NavPoint wp = _clickWaypoints[_clickWaypointIndex];
+                        if (MapDoubleClickWalkRules.HasArrivedXZ(
+                                _heroActor.position.x,
+                                _heroActor.position.z,
+                                wp.X,
+                                wp.Z,
+                                0.48f))
+                        {
+                            _clickWaypointIndex++;
+                        }
+                        else
+                        {
+                            break;
+                        }
+                    }
+
+                    Vector3 activeGoal = _clickWaypointIndex < _clickWaypoints.Count
+                        ? new Vector3(_clickWaypoints[_clickWaypointIndex].X, _clickTarget.y, _clickWaypoints[_clickWaypointIndex].Z)
+                        : _clickTarget;
+
+                    Vector3 toTarget = activeGoal - _heroActor.position;
+                    toTarget.y = 0f;
+                    float dist = toTarget.magnitude;
+                    if (dist > 0.001f)
+                    {
+                        worldDir = toTarget / dist;
+                        maxStep = dist;
+                    }
                 }
             }
 

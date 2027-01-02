@@ -8,6 +8,7 @@ using PlanetDiscover.Core.FerrumIX;
 using PlanetDiscover.Core.Items;
 using PlanetDiscover.Core.Monsters;
 using PlanetDiscover.Core.Mounts;
+using PlanetDiscover.Core.Navigation;
 using PlanetDiscover.Core.Story;
 using PlanetDiscover.Presentation.Audio;
 using PlanetDiscover.Presentation.Input;
@@ -65,9 +66,18 @@ namespace PlanetDiscover.Presentation.FerrumIX
         private bool _orbitDragging;
         private Vector2 _lastPointer;
 
-        // Auto-movimento por clique/duplo-clique no solo
+        // Auto-movimento por clique/duplo-clique no solo e no mapa [M]
+        private const float MapWalkIntermediateReachMeters = 1.65f;
+        private const float MapWalkStuckTimeoutSeconds = 1.5f;
         private bool _hasMoveTarget;
         private Vector3 _moveTargetPos;
+        private readonly List<NavPoint> _mapWalkPath = new List<NavPoint>(64);
+        private int _mapWalkIndex;
+        private bool _hasMapWalkTarget;
+        private Vector3 _mapWalkFinalPos;
+        private Vector3 _lastSteeredMapWaypointPos;
+        private float _mapWalkStuckTimer;
+        private float _mapWalkBestDistToWaypoint;
 
         // Dante Ferros acompanhando em campo após recrutamento
         private Transform _danteFollowActor;
@@ -225,6 +235,7 @@ namespace PlanetDiscover.Presentation.FerrumIX
 
         private void OnDisable()
         {
+            ClearMapWalkTarget(clearMoveTarget: true);
             _narrativeModalOpen = false;
             UIInputBlocker.SetModalOpen("ferrum_ix_modal", false);
             HidePlanetaryMonstersOverlay();
@@ -233,6 +244,7 @@ namespace PlanetDiscover.Presentation.FerrumIX
 
         private void OnDestroy()
         {
+            ClearMapWalkTarget(clearMoveTarget: true);
             _smartOccluderFader.RestoreAll();
             DisposePlanetaryMonsters();
             _combatService?.Dispose();
@@ -264,6 +276,8 @@ namespace PlanetDiscover.Presentation.FerrumIX
             }
             else
             {
+                if (_isRewindingDeath || (_heroUnit != null && _heroUnit.CurrentHp <= 0))
+                    ClearMapWalkTarget(clearMoveTarget: true);
                 TickPlanetaryMonsters(dt, uiBlocked: true);
                 HideLegacyTargetAndOverheadUi();
                 _worldPrompt.Hide(dt);
@@ -519,8 +533,213 @@ namespace PlanetDiscover.Presentation.FerrumIX
             return true;
         }
 
+        internal bool TryNavigateToWorldPointFromMap(float worldX, float worldZ)
+        {
+            if (_world == null || _heroActor == null || _isRewindingDeath || _narrativeModalOpen)
+                return false;
+            if (_heroUnit != null && _heroUnit.CurrentHp <= 0)
+                return false;
+            if (_saveSlotsModal != null && _saveSlotsModal.IsOpen)
+                return false;
+            if (_gameplayUi != null && (_gameplayUi.IsGameplayMenuOpen() || _gameplayUi.IsSettingsOpen()))
+                return false;
+            if (UIInputBlocker.IsModalOpen)
+                return false;
+
+            var nav = _minimapSource != null ? _minimapSource.Nav : null;
+            if (nav == null) return false;
+
+            // Do not reject on MenuOpenState.BigMapOpen: KharDunHudMinimap invokes this right before closing [M].
+            if (!MapDoubleClickWalkRules.TryResolveGridDestination(
+                    nav, worldX, worldZ, MapDoubleClickWalkRules.DefaultSnapRadiusCells, out float rx, out float rz))
+                return false;
+
+            Vector3 heroPos = _heroActor.position;
+            float destY = FerrumIXWorldData.SampleWalkableFloorY(rx, rz, out _);
+
+            if (MapDoubleClickWalkRules.HasArrivedXZ(
+                    heroPos.x, heroPos.z, rx, rz, MapDoubleClickWalkRules.DefaultArrivalDistanceMeters))
+            {
+                ClearMapWalkTarget(clearMoveTarget: true);
+                return true;
+            }
+
+            if (_combatService != null)
+            {
+                _combatService.CancelJackpotChase();
+                _combatService.ClearPlanetAutoMoveIfOwned(ref _moveTargetPos, ref _hasMoveTarget);
+            }
+
+            _mapWalkPath.Clear();
+            bool hasPath = nav.FindPathWorld(
+                heroPos.x,
+                heroPos.z,
+                rx,
+                rz,
+                _mapWalkPath,
+                MapDoubleClickWalkRules.DefaultSnapRadiusCells);
+
+            if (!hasPath || _mapWalkPath.Count == 0)
+            {
+                _mapWalkPath.Clear();
+                nav.WorldToCell(rx, rz, out int gx, out int gy);
+                _mapWalkPath.Add(new NavPoint(rx, destY, rz, gx, gy));
+            }
+
+            _mapWalkIndex = _mapWalkPath.Count > 1 ? 1 : 0;
+            while (_mapWalkIndex < _mapWalkPath.Count - 1)
+            {
+                NavPoint wp = _mapWalkPath[_mapWalkIndex];
+                if (!MapDoubleClickWalkRules.HasArrivedXZ(heroPos.x, heroPos.z, wp.X, wp.Z, MapWalkIntermediateReachMeters))
+                    break;
+                _mapWalkIndex++;
+            }
+
+            _mapWalkFinalPos = new Vector3(rx, destY, rz);
+            _hasMapWalkTarget = true;
+            ApplyActiveMapWalkWaypoint();
+            return true;
+        }
+
+        internal bool TryGetActiveWalkDestination(out float worldX, out float worldZ)
+        {
+            if (_world == null || _heroActor == null || _isRewindingDeath || (_heroUnit != null && _heroUnit.CurrentHp <= 0))
+            {
+                if (_hasMapWalkTarget)
+                    ClearMapWalkTarget(clearMoveTarget: true);
+                worldX = 0f;
+                worldZ = 0f;
+                return false;
+            }
+
+            SyncMapWalkOwnershipOrClear();
+
+            if (_hasMapWalkTarget && _hasMoveTarget)
+            {
+                worldX = _mapWalkFinalPos.x;
+                worldZ = _mapWalkFinalPos.z;
+                return true;
+            }
+
+            worldX = 0f;
+            worldZ = 0f;
+            return false;
+        }
+
+        private bool IsMapWalkOwnedByCurrentMoveTarget()
+        {
+            return _hasMapWalkTarget
+                && _hasMoveTarget
+                && (_moveTargetPos - _lastSteeredMapWaypointPos).sqrMagnitude <= 0.0001f;
+        }
+
+        private void SyncMapWalkOwnershipOrClear()
+        {
+            if (_hasMapWalkTarget && !IsMapWalkOwnedByCurrentMoveTarget())
+                ClearMapWalkTarget(clearMoveTarget: false);
+        }
+
+        private void ClearMapWalkTarget(bool clearMoveTarget)
+        {
+            _mapWalkPath.Clear();
+            _mapWalkIndex = 0;
+            _hasMapWalkTarget = false;
+            _mapWalkFinalPos = Vector3.zero;
+            _lastSteeredMapWaypointPos = Vector3.zero;
+            _mapWalkStuckTimer = 0f;
+            _mapWalkBestDistToWaypoint = float.MaxValue;
+            if (clearMoveTarget)
+                _hasMoveTarget = false;
+        }
+
+        private void ApplyActiveMapWalkWaypoint()
+        {
+            if (!_hasMapWalkTarget || _mapWalkIndex < 0 || _mapWalkIndex >= _mapWalkPath.Count)
+            {
+                ClearMapWalkTarget(clearMoveTarget: true);
+                return;
+            }
+
+            NavPoint wp = _mapWalkPath[_mapWalkIndex];
+            float wy = FerrumIXWorldData.SampleWalkableFloorY(wp.X, wp.Z, out _);
+            _moveTargetPos = new Vector3(wp.X, wy, wp.Z);
+            _lastSteeredMapWaypointPos = _moveTargetPos;
+            _hasMoveTarget = true;
+            _mapWalkStuckTimer = 0f;
+
+            if (_heroActor != null)
+            {
+                float dx = wp.X - _heroActor.position.x;
+                float dz = wp.Z - _heroActor.position.z;
+                _mapWalkBestDistToWaypoint = Mathf.Sqrt(dx * dx + dz * dz);
+            }
+            else
+            {
+                _mapWalkBestDistToWaypoint = float.MaxValue;
+            }
+        }
+
+        private void AdvanceAndSteerMapWalk(float dt, out Vector3 wishDir)
+        {
+            wishDir = Vector3.zero;
+            if (_heroActor == null || _mapWalkPath.Count == 0 || _mapWalkIndex >= _mapWalkPath.Count)
+            {
+                ClearMapWalkTarget(clearMoveTarget: true);
+                return;
+            }
+
+            Vector3 heroPos = _heroActor.position;
+            bool advanced = false;
+            while (_mapWalkIndex < _mapWalkPath.Count - 1)
+            {
+                NavPoint wp = _mapWalkPath[_mapWalkIndex];
+                if (!MapDoubleClickWalkRules.HasArrivedXZ(heroPos.x, heroPos.z, wp.X, wp.Z, MapWalkIntermediateReachMeters))
+                    break;
+                _mapWalkIndex++;
+                advanced = true;
+            }
+            if (advanced)
+                ApplyActiveMapWalkWaypoint();
+
+            bool isFinal = _mapWalkIndex >= _mapWalkPath.Count - 1;
+            if (isFinal && MapDoubleClickWalkRules.HasArrivedXZ(
+                    heroPos.x, heroPos.z, _mapWalkFinalPos.x, _mapWalkFinalPos.z, MapDoubleClickWalkRules.DefaultArrivalDistanceMeters))
+            {
+                ClearMapWalkTarget(clearMoveTarget: true);
+                return;
+            }
+
+            Vector3 toTarget = _moveTargetPos - heroPos;
+            toTarget.y = 0f;
+            float dist = toTarget.magnitude;
+            if (dist <= (isFinal ? MapDoubleClickWalkRules.DefaultArrivalDistanceMeters : 0.1f))
+            {
+                ClearMapWalkTarget(clearMoveTarget: true);
+                return;
+            }
+
+            if (dist < _mapWalkBestDistToWaypoint - 0.15f)
+            {
+                _mapWalkBestDistToWaypoint = dist;
+                _mapWalkStuckTimer = 0f;
+            }
+            else
+            {
+                _mapWalkStuckTimer += dt;
+                if (_mapWalkStuckTimer >= MapWalkStuckTimeoutSeconds)
+                {
+                    ClearMapWalkTarget(clearMoveTarget: true);
+                    return;
+                }
+            }
+
+            wishDir = toTarget / dist;
+        }
+
         private void TickHeroLocomotionAndGroundClick(float dt)
         {
+            SyncMapWalkOwnershipOrClear();
+
             bool keysBlocked = UIInputBlocker.AreGameplayKeysBlocked;
             Vector2 move = keysBlocked ? Vector2.zero : DesktopInputRouter.GetMoveVector();
             bool sprint = !keysBlocked && DesktopInputRouter.IsSprintHeld();
@@ -528,14 +747,21 @@ namespace PlanetDiscover.Presentation.FerrumIX
             // Clique esquerdo: seleciona inimigo (2× ataca) ou move até o ponto clicado no solo
             var mouse = Mouse.current;
             if (mouse != null && mouse.leftButton.wasPressedThisFrame && !UIInputBlocker.IsWorldPointerBlocked)
+            {
                 HandleWorldLeftClick(mouse.position.ReadValue());
+                SyncMapWalkOwnershipOrClear();
+            }
 
             Vector3 wishDir = Vector3.zero;
             if (move.sqrMagnitude > 0.01f)
             {
-                _hasMoveTarget = false;
+                ClearMapWalkTarget(clearMoveTarget: true);
                 Quaternion yawQ = Quaternion.Euler(0f, OrbitYawDegrees, 0f);
                 wishDir = (yawQ * new Vector3(move.x, 0f, move.y)).normalized;
+            }
+            else if (_hasMapWalkTarget)
+            {
+                AdvanceAndSteerMapWalk(dt, out wishDir);
             }
             else if (_hasMoveTarget)
             {
@@ -1522,7 +1748,7 @@ namespace PlanetDiscover.Presentation.FerrumIX
                 _heroActor.position = new Vector3(tp.x, fy + (_heroRig != null ? _heroRig.FootOffsetY : 0f), tp.z);
                 if (_danteFollowActor != null)
                     _danteFollowActor.position = new Vector3(tp.x - 1.8f, fy, tp.z - 1.5f);
-                _hasMoveTarget = false;
+                ClearMapWalkTarget(clearMoveTarget: true);
                 _habitatDirector?.ForceEvaluateNow(snapFog: false);
                 ShowToast(Tr(
                     $"[VIAGEM RÁPIDA] {st.DisplayNamePt}",
@@ -1534,6 +1760,7 @@ namespace PlanetDiscover.Presentation.FerrumIX
 
         public void ReturnToMotherShipFromFerrumIX()
         {
+            ClearMapWalkTarget(clearMoveTarget: true);
             PersistProgress();
             if (_session != null)
             {

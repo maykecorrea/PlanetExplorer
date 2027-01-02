@@ -17,7 +17,7 @@ namespace PlanetDiscover.Presentation
     /// constrói o <see cref="WalkGridNavGraph"/> diretamente da planta analítica (<see cref="HangarInteriorGridData"/>)
     /// e projeta todas as 5 estações [F] (Nave Ativa, Forja Espacial, Mesa Tática, Comporta Norte e Comporta Sul).
     /// </summary>
-    internal sealed class HangarMinimapSceneSource : IKharDunMinimapSource
+    internal sealed class HangarMinimapSceneSource : IKharDunMinimapSource, IKharDunMapWalkTargetSource
     {
         private const int GridSize = 40;
         private const float TileMeters = 1.0f;
@@ -65,6 +65,20 @@ namespace PlanetDiscover.Presentation
         {
             if (_ctrl == null || into == null) return;
             _ctrl.CollectMinimapMarkers(into);
+        }
+
+        public bool TryNavigateToWorldPoint(float worldX, float worldZ)
+        {
+            return _ctrl != null && _ctrl.TryNavigateToMapWorldPoint(worldX, worldZ);
+        }
+
+        public bool TryGetActiveWalkDestination(out float worldX, out float worldZ)
+        {
+            if (_ctrl != null)
+                return _ctrl.TryGetActiveMapWalkDestination(out worldX, out worldZ);
+            worldX = 0f;
+            worldZ = 0f;
+            return false;
         }
     }
 
@@ -118,6 +132,7 @@ namespace PlanetDiscover.Presentation
             // 2. Minimapa Holográfico AAA do Hangar 360° ([N] alternar canto/expandido/oculto + Saída rápida)
             _minimapSource = new HangarMinimapSceneSource(this);
             _minimap = KharDunHudMinimap.Build(_hudCanvas.transform, font, _minimapSource);
+            _minimap?.SetMapWalkTargetSource(_minimapSource);
             _minimap?.SetTeleportToShipHandler(ExitHangarToReturnScene, () => true);
 
             // 3. Rastreador "Crônicas de ANU" sob o minimapa + Dock de Poções / Atalhos PAINÉIS / Câmera
@@ -163,6 +178,180 @@ namespace PlanetDiscover.Presentation
         {
             if (_session != null)
                 _session.OnStateChanged -= HandleSessionStateChangedInHangar;
+        }
+
+        private void ClearClickMoveTarget()
+        {
+            _hasClickTarget = false;
+            _clickWaypoints.Clear();
+            _clickWaypointIndex = 0;
+            _pendingInteractSpot = null;
+        }
+
+        private bool IsBlockingNonMapModalOpen()
+        {
+            if (IsShipSelectModalOpen ||
+                IsShipEquipmentModalOpen ||
+                IsShipForgeModalOpen ||
+                IsFleetBuilderModalOpen ||
+                IsCosmicStoryModalOpen ||
+                (_saveSlotsPanel != null && _saveSlotsPanel.IsVisibleOrClosing) ||
+                HudShortcutsMenu.IsAnyBlockingInput)
+            {
+                return true;
+            }
+
+            var ui = _gameplayUi != null ? _gameplayUi : GetComponent<GameplayUiRuntime>();
+            if (ui != null && ui.Theme != null)
+            {
+                if (ui.Theme.IsPanelVisibleOrClosing(ExclusivePanelId.SplitCharacterModal) ||
+                    ui.Theme.IsPanelVisibleOrClosing(ExclusivePanelId.BestiaryCodex) ||
+                    ui.Theme.IsPanelVisibleOrClosing(ExclusivePanelId.Settings) ||
+                    ui.Theme.IsPanelVisibleOrClosing(ExclusivePanelId.Journal))
+                {
+                    return true;
+                }
+            }
+            return false;
+        }
+
+        internal bool TryNavigateToMapWorldPoint(float worldX, float worldZ)
+        {
+            // Nao bloqueia em MenuOpenState.BigMapOpen: o minimapa chama antes de fechar [M].
+            if (_heroActor == null || IsBlockingNonMapModalOpen())
+                return false;
+            if (float.IsNaN(worldX) || float.IsInfinity(worldX) ||
+                float.IsNaN(worldZ) || float.IsInfinity(worldZ))
+                return false;
+            if (worldX < -HangarInteriorGridData.InteriorHalfWidthMeters ||
+                worldX > HangarInteriorGridData.InteriorHalfWidthMeters ||
+                worldZ < HangarInteriorGridData.InteriorNorthWallZ ||
+                worldZ > HangarInteriorGridData.InteriorSouthWallZ)
+                return false;
+
+            WalkGridNavGraph nav = _minimapSource != null ? _minimapSource.Nav : null;
+            float resolvedX;
+            float resolvedZ;
+            float resolvedY;
+            if (!MapDoubleClickWalkRules.TryResolveGridDestination(
+                    nav,
+                    worldX,
+                    worldZ,
+                    MapDoubleClickWalkRules.DefaultSnapRadiusCells,
+                    out resolvedX,
+                    out resolvedZ))
+            {
+                if (!HangarInteriorGridData.ResolveNearestWalkable(
+                        worldX,
+                        worldZ,
+                        out resolvedX,
+                        out resolvedZ,
+                        out resolvedY,
+                        HangarInteriorGridData.DefaultAgentRadius,
+                        3.0f))
+                {
+                    return false;
+                }
+            }
+            else if (HangarInteriorGridData.IsPointWalkable(
+                         worldX,
+                         worldZ,
+                         out float directY,
+                         HangarInteriorGridData.DefaultAgentRadius))
+            {
+                resolvedX = worldX;
+                resolvedZ = worldZ;
+                resolvedY = directY;
+            }
+            else if (!HangarInteriorGridData.ResolveNearestWalkable(
+                         resolvedX,
+                         resolvedZ,
+                         out resolvedX,
+                         out resolvedZ,
+                         out resolvedY,
+                         HangarInteriorGridData.DefaultAgentRadius,
+                         2.0f))
+            {
+                return false;
+            }
+
+            _clickWaypoints.Clear();
+            _clickWaypointIndex = 0;
+
+            if (nav != null)
+            {
+                bool hasPath = nav.FindPathWorld(
+                    _heroActor.position.x,
+                    _heroActor.position.z,
+                    resolvedX,
+                    resolvedZ,
+                    _clickWaypoints,
+                    MapDoubleClickWalkRules.DefaultSnapRadiusCells);
+
+                if (!hasPath)
+                {
+                    float dx = resolvedX - _heroActor.position.x;
+                    float dz = resolvedZ - _heroActor.position.z;
+                    if (dx * dx + dz * dz > 2.25f)
+                    {
+                        _clickWaypoints.Clear();
+                        return false;
+                    }
+                }
+                else
+                {
+                    if (_clickWaypoints.Count > 1 &&
+                        MapDoubleClickWalkRules.HasArrivedXZ(
+                            _heroActor.position.x,
+                            _heroActor.position.z,
+                            _clickWaypoints[0].X,
+                            _clickWaypoints[0].Z,
+                            0.72f) &&
+                        HangarInteriorGridData.IsPointWalkable(
+                            (_heroActor.position.x + _clickWaypoints[1].X) * 0.5f,
+                            (_heroActor.position.z + _clickWaypoints[1].Z) * 0.5f,
+                            out _,
+                            HangarInteriorGridData.DefaultAgentRadius))
+                    {
+                        _clickWaypointIndex = 1;
+                    }
+
+                    if (_clickWaypoints.Count > 0)
+                    {
+                        int lastIdx = _clickWaypoints.Count - 1;
+                        NavPoint last = _clickWaypoints[lastIdx];
+                        float ldx = last.X - resolvedX;
+                        float ldz = last.Z - resolvedZ;
+                        if (ldx * ldx + ldz * ldz <= nav.TileSize * nav.TileSize &&
+                            HangarInteriorGridData.IsPointWalkable(
+                                (last.X + resolvedX) * 0.5f,
+                                (last.Z + resolvedZ) * 0.5f,
+                                out _,
+                                HangarInteriorGridData.DefaultAgentRadius))
+                        {
+                            _clickWaypoints[lastIdx] = new NavPoint(resolvedX, resolvedY, resolvedZ, last.GridX, last.GridY);
+                        }
+                    }
+                }
+            }
+
+            _hasClickTarget = true;
+            _clickTarget = new Vector3(resolvedX, resolvedY, resolvedZ);
+            _pendingInteractSpot = null;
+            return true;
+        }
+
+        internal bool TryGetActiveMapWalkDestination(out float worldX, out float worldZ)
+        {
+            if (_hasClickTarget && _heroActor != null)
+            {
+                worldX = _clickTarget.x;
+                worldZ = _clickTarget.z;
+                return true;
+            }
+            worldX = 0f;
+            worldZ = 0f;
+            return false;
         }
 
         private GameplayUiRuntime EnsureGameplayUi()

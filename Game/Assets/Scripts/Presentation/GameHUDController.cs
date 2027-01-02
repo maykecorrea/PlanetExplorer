@@ -39,7 +39,7 @@ namespace PlanetDiscover.Presentation
     /// Fonte de minimapa oficial de Terra Nova / planetas colonizáveis no mesmo componente holográfico
     /// <see cref="KharDunHudMinimap"/> usado em Khar-Dûn, Vael-Mora e Mundo dos Sonhos — 100% de paridade UI/UX.
     /// </summary>
-    internal sealed class TerraNovaMinimapSceneSource : IKharDunMinimapSource
+    internal sealed class TerraNovaMinimapSceneSource : IKharDunMinimapSource, IKharDunMapWalkTargetSource
     {
         private const int HalfTiles = 160;
         private const int GridSpan = HalfTiles * 2 + 1; // 321×321 tiles centrados em (0, 0) (~513.6m × 513.6m a 1.60m/tile)
@@ -360,6 +360,18 @@ namespace PlanetDiscover.Presentation
                 }
             }
         }
+
+        public bool TryNavigateToWorldPoint(float worldX, float worldZ)
+            => _ctrl != null && _ctrl.TryNavigateSurfaceToWorldPoint(worldX, worldZ);
+
+        public bool TryGetActiveWalkDestination(out float worldX, out float worldZ)
+        {
+            if (_ctrl != null)
+                return _ctrl.TryGetActiveSurfaceWalkDestination(out worldX, out worldZ);
+            worldX = 0f;
+            worldZ = 0f;
+            return false;
+        }
     }
 
     /// <summary>
@@ -528,6 +540,7 @@ namespace PlanetDiscover.Presentation
             _heroMinimapAnchor = anchorGo.transform;
             _minimapSource = new TerraNovaMinimapSceneSource(_ctrl, _heroMinimapAnchor);
             UnifiedMinimap = KharDunHudMinimap.Build(canvasGo.transform, _font, _minimapSource);
+            UnifiedMinimap?.SetMapWalkTargetSource(_minimapSource);
             UnifiedMinimap?.SetTeleportToShipHandler(
                 () => _ctrl?.ReturnToMotherShipScene(),
                 () => _ctrl?.Session?.Journey != null && _ctrl.Session.Journey.IsBeamToMotherShipUnlocked);

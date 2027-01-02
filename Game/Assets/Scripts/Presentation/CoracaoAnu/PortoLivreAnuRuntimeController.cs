@@ -40,7 +40,8 @@ namespace PlanetDiscover.Presentation.CoracaoAnu
     internal sealed class PortoLivreMinimapSceneSource :
         IKharDunMinimapSource,
         IKharDunHabitatMapSource,
-        IKharDunFastTravelSource
+        IKharDunFastTravelSource,
+        IKharDunMapWalkTargetSource
     {
         private const int GridSize = 125;
         private const float TileMeters = 8.0f;
@@ -106,6 +107,19 @@ namespace PlanetDiscover.Presentation.CoracaoAnu
         {
             return _ctrl != null && _ctrl.TryFastTravelToCheckpoint(checkpointId);
         }
+
+        public bool TryNavigateToWorldPoint(float worldX, float worldZ)
+        {
+            return _ctrl != null && _ctrl.TryNavigateToWorldPoint(worldX, worldZ);
+        }
+
+        public bool TryGetActiveWalkDestination(out float worldX, out float worldZ)
+        {
+            if (_ctrl != null) return _ctrl.TryGetActiveWalkDestination(out worldX, out worldZ);
+            worldX = 0f;
+            worldZ = 0f;
+            return false;
+        }
     }
 
     /// <summary>
@@ -117,7 +131,7 @@ namespace PlanetDiscover.Presentation.CoracaoAnu
     /// - Posiciona os 10 Herois da tripulacao com falas de epilogo;
     /// - Inclui Portal Pos-Jogo das 22 Supremas Divindades, Portal de retorno a Nave-Mae e 5 checkpoints Fast-Travel [M].
     /// </summary>
-    public sealed class PortoLivreAnuRuntimeController : MonoBehaviour
+    public sealed class PortoLivreAnuRuntimeController : MonoBehaviour, IKharDunMapWalkTargetSource
     {
         public Camera MainCamera;
         public float HeroMoveSpeed = 6.8f;
@@ -147,6 +161,15 @@ namespace PlanetDiscover.Presentation.CoracaoAnu
         private float _floorY;
         private bool _orbitDragging;
         private Vector2 _lastPointer;
+
+        private const float MapWalkWaypointPassRadius = 1.8f;
+        private const float MapWalkStuckTimeoutSeconds = 0.65f;
+        private readonly List<NavPoint> _mapWalkPath = new List<NavPoint>();
+        private int _mapWalkIndex;
+        private bool _hasMapWalkTarget;
+        private float _mapWalkDestX;
+        private float _mapWalkDestZ;
+        private float _mapWalkStuckTimer;
 
         private PortoLivreInteractableStation _nearestStation;
         private HabitatLoreShrineStation _nearestShrine;
@@ -663,17 +686,98 @@ namespace PlanetDiscover.Presentation.CoracaoAnu
 
         private void OnDisable()
         {
+            ClearMapWalkTarget();
             _modalOpen = false;
             UIInputBlocker.SetModalOpen("porto_livre_modal", false);
         }
 
         private void OnDestroy()
         {
+            ClearMapWalkTarget();
             _smartOccluderFader.RestoreAll();
             _modalOpen = false;
             UIInputBlocker.SetModalOpen("porto_livre_modal", false);
             if (_session != null && _session.LiveWorldPoseSync == SyncLiveHeroPoseToSession)
                 _session.LiveWorldPoseSync = null;
+        }
+
+        public bool TryNavigateToWorldPoint(float worldX, float worldZ)
+        {
+            var nav = _minimapSource != null ? _minimapSource.Nav : null;
+            if (_heroActor == null || nav == null) return false;
+
+            if (!MapDoubleClickWalkRules.TryResolveGridDestination(
+                    nav, worldX, worldZ, MapDoubleClickWalkRules.DefaultSnapRadiusCells,
+                    out float rx, out float rz))
+                return false;
+
+            if (MapDoubleClickWalkRules.HasArrivedXZ(
+                    _heroActor.position.x, _heroActor.position.z,
+                    rx, rz, MapDoubleClickWalkRules.DefaultArrivalDistanceMeters))
+            {
+                ClearMapWalkTarget();
+                return true;
+            }
+
+            _mapWalkPath.Clear();
+            bool foundPath = nav.FindPathWorld(
+                _heroActor.position.x, _heroActor.position.z,
+                rx, rz,
+                _mapWalkPath,
+                snapRadius: MapDoubleClickWalkRules.DefaultSnapRadiusCells);
+
+            if (!foundPath || _mapWalkPath.Count == 0)
+            {
+                _mapWalkPath.Clear();
+                nav.WorldToCell(rx, rz, out int dgx, out int dgy);
+                float ry = PortoLivreAnuWorldData.SampleWalkableFloorY(rx, rz, out _);
+                _mapWalkPath.Add(new NavPoint(rx, ry, rz, dgx, dgy));
+            }
+
+            _mapWalkIndex = 0;
+            if (_mapWalkPath.Count > 1)
+            {
+                var p0 = _mapWalkPath[0];
+                var p1 = _mapWalkPath[1];
+                float segX = p1.X - p0.X;
+                float segZ = p1.Z - p0.Z;
+                float toHeroX = _heroActor.position.x - p0.X;
+                float toHeroZ = _heroActor.position.z - p0.Z;
+                if (segX * toHeroX + segZ * toHeroZ > 0f
+                    && nav.CanMoveWorld(_heroActor.position.x, _heroActor.position.z, p1.X, p1.Z))
+                {
+                    _mapWalkIndex = 1;
+                }
+            }
+
+            _mapWalkDestX = rx;
+            _mapWalkDestZ = rz;
+            _mapWalkStuckTimer = 0f;
+            _hasMapWalkTarget = true;
+            return true;
+        }
+
+        public bool TryGetActiveWalkDestination(out float worldX, out float worldZ)
+        {
+            if (_hasMapWalkTarget)
+            {
+                worldX = _mapWalkDestX;
+                worldZ = _mapWalkDestZ;
+                return true;
+            }
+            worldX = 0f;
+            worldZ = 0f;
+            return false;
+        }
+
+        private void ClearMapWalkTarget()
+        {
+            _hasMapWalkTarget = false;
+            _mapWalkIndex = 0;
+            _mapWalkDestX = 0f;
+            _mapWalkDestZ = 0f;
+            _mapWalkStuckTimer = 0f;
+            _mapWalkPath.Clear();
         }
 
         private GameplayShortcutHost BuildPortoLivreShortcutHost()
@@ -791,14 +895,14 @@ namespace PlanetDiscover.Presentation.CoracaoAnu
         {
             bool keysBlocked = UIInputBlocker.AreGameplayKeysBlocked;
             Vector2 move = keysBlocked ? Vector2.zero : DesktopInputRouter.GetMoveVector();
-            bool sprint = !keysBlocked && DesktopInputRouter.IsSprintHeld();
+            bool hasManualMove = move.sqrMagnitude > 0.01f;
+            if (hasManualMove && _hasMapWalkTarget)
+                ClearMapWalkTarget();
+
             float habSpeed = _habitatDirector != null ? _habitatDirector.CurrentMoveSpeedMultiplier : 1f;
             bool isMounted = _session != null && _session.IsMounted && _session.ActiveMountSpeedMetersPerSec > 0.01f;
             bool isFlying = isMounted && _session.ActiveMountMode == MountTravelMode.Flight;
-            float speed = isMounted
-                ? TerraNovaLocomotionRules.ComputeEffectiveSpeedMetersPerSec(false, false, sprint, habSpeed, 1f, _session.ActiveMountSpeedMetersPerSec)
-                : HeroMoveSpeed * habSpeed * (sprint ? TerraNovaLocomotionRules.UnifiedHeroSprintMultiplier : 1.0f);
-            Vector3 wish = move.sqrMagnitude > 0.01f ? (Quaternion.Euler(0f, OrbitYawDegrees, 0f) * new Vector3(move.x, 0f, move.y)).normalized : Vector3.zero;
+
             Vector3 cur = _heroActor.position;
             PortoLivreAnuWorldData.SampleWalkableFloorY(cur.x, cur.z, out bool curOk);
             if (!isFlying && !curOk)
@@ -817,9 +921,62 @@ namespace PlanetDiscover.Presentation.CoracaoAnu
                     cur.x = snapped.x; cur.z = snapped.z; _floorY = snappedY;
                 }
             }
+
+            bool autoWalking = false;
+            bool isFinalWaypoint = false;
+            float distToTarget = 0f;
+            Vector3 wish = Vector3.zero;
+            if (hasManualMove)
+            {
+                wish = (Quaternion.Euler(0f, OrbitYawDegrees, 0f) * new Vector3(move.x, 0f, move.y)).normalized;
+            }
+            else if (_hasMapWalkTarget)
+            {
+                if (MapDoubleClickWalkRules.HasArrivedXZ(
+                        cur.x, cur.z, _mapWalkDestX, _mapWalkDestZ,
+                        MapDoubleClickWalkRules.DefaultArrivalDistanceMeters))
+                {
+                    ClearMapWalkTarget();
+                }
+                else
+                {
+                    while (_mapWalkIndex < _mapWalkPath.Count - 1
+                        && MapDoubleClickWalkRules.HasArrivedXZ(
+                            cur.x, cur.z,
+                            _mapWalkPath[_mapWalkIndex].X, _mapWalkPath[_mapWalkIndex].Z,
+                            MapWalkWaypointPassRadius))
+                    {
+                        _mapWalkIndex++;
+                    }
+
+                    isFinalWaypoint = _mapWalkPath.Count == 0 || _mapWalkIndex >= _mapWalkPath.Count - 1;
+                    float targetX = isFinalWaypoint ? _mapWalkDestX : _mapWalkPath[_mapWalkIndex].X;
+                    float targetZ = isFinalWaypoint ? _mapWalkDestZ : _mapWalkPath[_mapWalkIndex].Z;
+                    float toX = targetX - cur.x;
+                    float toZ = targetZ - cur.z;
+                    distToTarget = Mathf.Sqrt(toX * toX + toZ * toZ);
+                    if (distToTarget > 0.001f)
+                    {
+                        wish = new Vector3(toX / distToTarget, 0f, toZ / distToTarget);
+                        autoWalking = true;
+                    }
+                    else if (isFinalWaypoint)
+                    {
+                        ClearMapWalkTarget();
+                    }
+                }
+            }
+
+            bool sprint = !autoWalking && !keysBlocked && DesktopInputRouter.IsSprintHeld();
+            float speed = isMounted
+                ? TerraNovaLocomotionRules.ComputeEffectiveSpeedMetersPerSec(false, false, sprint, habSpeed, 1f, _session.ActiveMountSpeedMetersPerSec)
+                : HeroMoveSpeed * habSpeed * (sprint ? TerraNovaLocomotionRules.UnifiedHeroSprintMultiplier : 1.0f);
+
             if (wish.sqrMagnitude > 0.001f)
             {
-                float stepLen = speed * dt;
+                float prevX = cur.x;
+                float prevZ = cur.z;
+                float stepLen = autoWalking && isFinalWaypoint ? Mathf.Min(speed * dt, distToTarget) : speed * dt;
                 float dx = wish.x * stepLen;
                 float dz = wish.z * stepLen;
                 if (isFlying)
@@ -856,6 +1013,32 @@ namespace PlanetDiscover.Presentation.CoracaoAnu
                     }
                 }
                 _heroActor.rotation = Quaternion.Slerp(_heroActor.rotation, Quaternion.LookRotation(wish, Vector3.up), 1f - Mathf.Exp(-12f * dt));
+
+                if (autoWalking)
+                {
+                    if (MapDoubleClickWalkRules.HasArrivedXZ(
+                            cur.x, cur.z, _mapWalkDestX, _mapWalkDestZ,
+                            MapDoubleClickWalkRules.DefaultArrivalDistanceMeters))
+                    {
+                        ClearMapWalkTarget();
+                    }
+                    else
+                    {
+                        float movedX = cur.x - prevX;
+                        float movedZ = cur.z - prevZ;
+                        float minMoved = stepLen * 0.08f;
+                        if (stepLen > 1e-4f && movedX * movedX + movedZ * movedZ < minMoved * minMoved)
+                        {
+                            _mapWalkStuckTimer += dt;
+                            if (_mapWalkStuckTimer >= MapWalkStuckTimeoutSeconds)
+                                ClearMapWalkTarget();
+                        }
+                        else
+                        {
+                            _mapWalkStuckTimer = 0f;
+                        }
+                    }
+                }
             }
             cur.y = _floorY + (_heroRig != null ? _heroRig.FootOffsetY : 0f);
             _heroActor.position = cur;
@@ -895,12 +1078,17 @@ namespace PlanetDiscover.Presentation.CoracaoAnu
             if (kb != null && kb.fKey.wasPressedThisFrame)
             {
                 if (_nearestStation != null) HandleStation(_nearestStation);
-                else if (_nearestShrine != null) _habitatDirector?.TryReadShrine(_nearestShrine, out _);
+                else if (_nearestShrine != null)
+                {
+                    ClearMapWalkTarget();
+                    _habitatDirector?.TryReadShrine(_nearestShrine, out _);
+                }
             }
         }
 
         private void HandleStation(PortoLivreInteractableStation st)
         {
+            ClearMapWalkTarget();
             switch (st.Kind)
             {
                 case PortoLivreInteractKind.Checkpoint:
@@ -1072,6 +1260,7 @@ namespace PlanetDiscover.Presentation.CoracaoAnu
             {
                 var cp = cps[i];
                 if (!string.Equals(cp.CheckpointId, checkpointId, StringComparison.OrdinalIgnoreCase)) continue;
+                ClearMapWalkTarget();
                 float fy = PortoLivreAnuWorldData.SampleWalkableFloorY(cp.PosX, cp.PosZ, out _);
                 _floorY = fy;
                 _heroActor.position = new Vector3(cp.PosX, fy + (_heroRig != null ? _heroRig.FootOffsetY : 0f), cp.PosZ);
@@ -1114,6 +1303,7 @@ namespace PlanetDiscover.Presentation.CoracaoAnu
 
         public void ReturnToMotherShip()
         {
+            ClearMapWalkTarget();
             if (_session != null)
             {
                 _session.EnterMotherShipDeck(MotherShipDeckLevel.Level1_Cockpit);
@@ -1198,17 +1388,23 @@ namespace PlanetDiscover.Presentation.CoracaoAnu
             _minimap = KharDunHudMinimap.Build(_hudCanvas.transform, _hudFont, _minimapSource);
             _minimap?.SetHabitatMapSource(_habitatDirector != null ? (IKharDunHabitatMapSource)_habitatDirector : _minimapSource);
             _minimap?.SetFastTravelSource(_minimapSource);
+            _minimap?.SetMapWalkTargetSource(_minimapSource);
             _minimap?.SetTeleportToShipHandler(ReturnToMotherShip, () => true);
 
             _worldPrompt.Ensure(_hudCanvas.transform, _hudFont, () =>
             {
                 if (_nearestStation != null) HandleStation(_nearestStation);
-                else if (_nearestShrine != null) _habitatDirector?.TryReadShrine(_nearestShrine, out _);
+                else if (_nearestShrine != null)
+                {
+                    ClearMapWalkTarget();
+                    _habitatDirector?.TryReadShrine(_nearestShrine, out _);
+                }
             });
         }
 
         private void OpenModal(string title, string body, List<(string Label, Action OnClick)> buttons, string portraitKey = "")
         {
+            ClearMapWalkTarget();
             if (_dialogueModal == null)
             {
                 _dialogueModal = GetComponent<PartyDialogueBoxPanel>() ?? gameObject.AddComponent<PartyDialogueBoxPanel>();

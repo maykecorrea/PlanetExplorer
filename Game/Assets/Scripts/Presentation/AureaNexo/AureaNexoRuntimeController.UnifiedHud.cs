@@ -76,7 +76,7 @@ namespace PlanetDiscover.Presentation.AureaNexo
         }
     }
 
-    public sealed partial class AureaNexoRuntimeController
+    public sealed partial class AureaNexoRuntimeController : IKharDunMapWalkTargetSource
     {
         private CompactSceneVitalsAndClassBarHud _unifiedCompactHud;
         private KharDunHudMinimap _minimap;
@@ -86,6 +86,14 @@ namespace PlanetDiscover.Presentation.AureaNexo
         private GameplayUiRuntime _gameplayUi;
         private bool _unifiedHudInitialized;
         private string _lastHeroLeaderId = "";
+
+        // Auto-caminhada por duplo clique no mapa [M] (A* sobre WalkGridNavGraph da Estrela de 8 Pontas)
+        private readonly List<NavPoint> _mapWalkPath = new List<NavPoint>(64);
+        private int _mapWalkIndex;
+        private bool _hasMapWalkTarget;
+        private float _mapWalkDestX;
+        private float _mapWalkDestZ;
+        private float _mapWalkStuckTimer;
 
         private void EnsureUnifiedCityHudAndSystems()
         {
@@ -103,6 +111,7 @@ namespace PlanetDiscover.Presentation.AureaNexo
             // 2. Minimapa Holografico da Cidade Estelar de 8 Pontas ([N] alternar canto/mapa completo/oculto + Teletransporte Nave-Mae)
             _minimapSource = new AureaNexoMinimapSceneSource(this);
             _minimap = KharDunHudMinimap.Build(_hudCanvas.transform, font, _minimapSource);
+            _minimap?.SetMapWalkTargetSource(this);
             _minimap?.SetTeleportToShipHandler(
                 ReturnToMotherShip,
                 () => true);
@@ -483,6 +492,123 @@ namespace PlanetDiscover.Presentation.AureaNexo
         private static string ShortStationTag(AureaNexoStationKind kind, GameLanguage lang)
         {
             return AureaNexoHubRules.GetShortStationTag(kind, lang);
+        }
+
+        private void ClearMapWalkTarget()
+        {
+            _hasMapWalkTarget = false;
+            _mapWalkPath.Clear();
+            _mapWalkIndex = 0;
+            _mapWalkDestX = 0f;
+            _mapWalkDestZ = 0f;
+            _mapWalkStuckTimer = 0f;
+        }
+
+        public bool TryNavigateToWorldPoint(float worldX, float worldZ)
+        {
+            if (_isTearingDown || _heroActor == null || IsInsideInterior || _observatoryTempOverviewActive || IsInteriorFadeActive)
+                return false;
+            if (HasCityOverlayModalOpen())
+                return false;
+            if (_gameplayUi != null && (_gameplayUi.IsGameplayMenuOpen() || _gameplayUi.IsSettingsOpen()))
+                return false;
+
+            var nav = _minimapSource?.Nav;
+            if (nav == null)
+                return false;
+
+            if (!MapDoubleClickWalkRules.TryResolveGridDestination(
+                    nav, worldX, worldZ, MapDoubleClickWalkRules.DefaultSnapRadiusCells, out float rx, out float rz))
+            {
+                return false;
+            }
+
+            float destFy = AureaNexoWorldData.SampleWalkableFloorY(rx, rz, out bool destWalkable);
+            if (!destWalkable)
+                return false;
+
+            float px = rx;
+            float pz = rz;
+            if (AureaNexoWorldData.ResolveObstaclePushOutXZ(
+                    ref px, ref pz, destFy, CharacterBodyConflictRules.HeroBodyRadius))
+            {
+                float pushedFy = AureaNexoWorldData.SampleWalkableFloorY(px, pz, out bool pushedOk);
+                if (pushedOk)
+                {
+                    rx = px;
+                    rz = pz;
+                    destFy = pushedFy;
+                }
+            }
+
+            Vector3 heroPos = _heroActor.position;
+            if (MapDoubleClickWalkRules.HasArrivedXZ(
+                    heroPos.x, heroPos.z, rx, rz, MapDoubleClickWalkRules.DefaultArrivalDistanceMeters))
+            {
+                ClearMapWalkTarget();
+                return true;
+            }
+
+            _mapWalkPath.Clear();
+            bool hasPath = nav.FindPathWorld(
+                heroPos.x, heroPos.z, rx, rz, _mapWalkPath, MapDoubleClickWalkRules.DefaultSnapRadiusCells)
+                && _mapWalkPath.Count > 0;
+            if (!hasPath)
+            {
+                _mapWalkPath.Clear();
+                _mapWalkPath.Add(new NavPoint(rx, destFy, rz, 0, 0));
+            }
+            else
+            {
+                int lastIdx = _mapWalkPath.Count - 1;
+                _mapWalkPath[lastIdx] = new NavPoint(rx, destFy, rz, _mapWalkPath[lastIdx].GridX, _mapWalkPath[lastIdx].GridY);
+            }
+
+            _mapWalkIndex = 0;
+            float initialSkipRadius = Mathf.Max(MapDoubleClickWalkRules.DefaultArrivalDistanceMeters, nav.TileSize * 0.45f);
+            float tileSq = nav.TileSize * nav.TileSize;
+            while (_mapWalkIndex < _mapWalkPath.Count - 1)
+            {
+                var wp = _mapWalkPath[_mapWalkIndex];
+                if (MapDoubleClickWalkRules.HasArrivedXZ(heroPos.x, heroPos.z, wp.X, wp.Z, initialSkipRadius))
+                {
+                    _mapWalkIndex++;
+                    continue;
+                }
+                var nextWp = _mapWalkPath[_mapWalkIndex + 1];
+                float segX = nextWp.X - wp.X;
+                float segZ = nextWp.Z - wp.Z;
+                float toHeroX = heroPos.x - wp.X;
+                float toHeroZ = heroPos.z - wp.Z;
+                if ((toHeroX * segX + toHeroZ * segZ) > 0f && (toHeroX * toHeroX + toHeroZ * toHeroZ) <= tileSq)
+                {
+                    _mapWalkIndex++;
+                    continue;
+                }
+                break;
+            }
+
+            if (IsCosmicOverviewActive)
+                IsCosmicOverviewActive = false;
+
+            _mapWalkDestX = rx;
+            _mapWalkDestZ = rz;
+            _hasMapWalkTarget = true;
+            _mapWalkStuckTimer = 0f;
+            return true;
+        }
+
+        public bool TryGetActiveWalkDestination(out float worldX, out float worldZ)
+        {
+            if (!_hasMapWalkTarget || _isTearingDown || _heroActor == null || IsInsideInterior || _observatoryTempOverviewActive)
+            {
+                worldX = 0f;
+                worldZ = 0f;
+                return false;
+            }
+            worldX = _mapWalkDestX;
+            worldZ = _mapWalkDestZ;
+            return true;
         }
     }
 }
