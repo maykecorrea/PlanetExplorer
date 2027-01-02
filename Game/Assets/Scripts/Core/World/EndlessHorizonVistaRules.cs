@@ -246,6 +246,8 @@ namespace PlanetDiscover.Core.World
         public const string HorizonPanoramaDirectory = "Textures/Environment/HorizonAAA/";
         public const string HorizonPanoramaDriftVeilResource = "Textures/Environment/HorizonAAA/tex_khardun_horizon_drift_veil";
         public const string SoftGroundTransitionShaderResource = "Shaders/Environment/PD_SoftGroundTransition";
+        public const float ReferenceViewportAspect = 16f / 9f;
+        public const float ReferenceVerticalFovDegrees = 52f;
 
         /// <summary>
         /// Retorna o conjunto de texturas panorâmicas 360° em camadas para os 11 biomas abertos
@@ -266,7 +268,7 @@ namespace PlanetDiscover.Core.World
                         dir + "tex_khardun_horizon_near_dunes",
                         veil,
                         emberGlow: 0.72f,
-                        tileU: 3f);
+                        tileU: 6f);
                     return true;
                 case EndlessHorizonBiome.Phase2_VaelMoraEmeraldValley:
                     set = new VistaPanoramaSet(
@@ -275,7 +277,7 @@ namespace PlanetDiscover.Core.World
                         dir + "tex_p2_vaelmora_horizon_near",
                         veil,
                         emberGlow: 0f,
-                        tileU: 3f);
+                        tileU: 6f);
                     return true;
                 case EndlessHorizonBiome.Phase3_FerrumIXVolcanicHorizon:
                     set = new VistaPanoramaSet(
@@ -284,7 +286,7 @@ namespace PlanetDiscover.Core.World
                         dir + "tex_p3_ferrum_horizon_near",
                         veil,
                         emberGlow: 0.85f,
-                        tileU: 3f);
+                        tileU: 6f);
                     return true;
                 case EndlessHorizonBiome.Phase4_NoZeroChronoHorizon:
                     set = new VistaPanoramaSet(
@@ -293,7 +295,7 @@ namespace PlanetDiscover.Core.World
                         dir + "tex_p4_nozero_horizon_near",
                         veil,
                         emberGlow: 0f,
-                        tileU: 3f);
+                        tileU: 6f);
                     return true;
                 case EndlessHorizonBiome.Phase5_MiragemMirrorHorizon:
                     set = new VistaPanoramaSet(
@@ -302,7 +304,7 @@ namespace PlanetDiscover.Core.World
                         dir + "tex_p5_miragem_horizon_near",
                         veil,
                         emberGlow: 0f,
-                        tileU: 3f);
+                        tileU: 6f);
                     return true;
                 case EndlessHorizonBiome.Phase6_SelvaVyrCanopyHorizon:
                     set = new VistaPanoramaSet(
@@ -311,7 +313,7 @@ namespace PlanetDiscover.Core.World
                         dir + "tex_p6_selvavyr_horizon_near",
                         veil,
                         emberGlow: 0f,
-                        tileU: 3f);
+                        tileU: 6f);
                     return true;
                 case EndlessHorizonBiome.Phase7_FendaDestrocosRiftHorizon:
                     set = new VistaPanoramaSet(
@@ -320,7 +322,7 @@ namespace PlanetDiscover.Core.World
                         dir + "tex_p7_fenda_horizon_near",
                         veil,
                         emberGlow: 0.45f,
-                        tileU: 3f);
+                        tileU: 6f);
                     return true;
                 case EndlessHorizonBiome.Phase8_EclipsePerpetuoTwinSunHorizon:
                     set = new VistaPanoramaSet(
@@ -329,7 +331,7 @@ namespace PlanetDiscover.Core.World
                         dir + "tex_p8_eclipse_horizon_near",
                         veil,
                         emberGlow: 0.55f,
-                        tileU: 3f);
+                        tileU: 6f);
                     return true;
                 case EndlessHorizonBiome.Phase9_MarDeNevoaIonicHorizon:
                     set = new VistaPanoramaSet(
@@ -338,7 +340,7 @@ namespace PlanetDiscover.Core.World
                         dir + "tex_p9_mardenevoa_horizon_near",
                         veil,
                         emberGlow: 0f,
-                        tileU: 3f);
+                        tileU: 6f);
                     return true;
                 case EndlessHorizonBiome.Phase10_CoracaoAnuFracturedHorizon:
                     set = new VistaPanoramaSet(
@@ -347,7 +349,7 @@ namespace PlanetDiscover.Core.World
                         dir + "tex_p10_coracaoanu_horizon_near",
                         veil,
                         emberGlow: 0.35f,
-                        tileU: 3f);
+                        tileU: 6f);
                     return true;
                 case EndlessHorizonBiome.Epilogue_PortoLivreGoldenHorizon:
                     set = new VistaPanoramaSet(
@@ -356,13 +358,51 @@ namespace PlanetDiscover.Core.World
                         dir + "tex_ep_portolivre_horizon_near",
                         veil,
                         emberGlow: 0f,
-                        tileU: 3f);
+                        tileU: 6f);
                     return true;
                 case EndlessHorizonBiome.DreamWorld_AstralHorizon:
                 default:
                     set = default;
                     return false;
             }
+        }
+
+        public static float ComputeProportionalTileU(
+            float radiusMeters,
+            float bandHeightMeters,
+            float textureAspect,
+            float minTileU = 5f,
+            float maxTileU = 10f)
+        {
+            float r = radiusMeters > 1f ? radiusMeters : 1f;
+            float h = bandHeightMeters > 1f ? bandHeightMeters : 1f;
+            float a = textureAspect > 0.5f ? textureAspect : 2.7f;
+            float raw = (2f * (float)Math.PI * r) / (h * a);
+            float rounded = (float)Math.Round(raw);
+            if (rounded < minTileU) return minTileU;
+            if (rounded > maxTileU) return maxTileU;
+            return rounded;
+        }
+
+        public static float ComputeResponsiveVerticalScale(float cameraAspect, float verticalFovDegrees)
+        {
+            float clampedAspect = cameraAspect < 1.15f ? 1.15f : (cameraAspect > 2.65f ? 2.65f : cameraAspect);
+            float clampedFov = verticalFovDegrees < 32f ? 32f : (verticalFovDegrees > 78f ? 78f : verticalFovDegrees);
+            float aspectRatio = clampedAspect / ReferenceViewportAspect;
+            float fovRatio = clampedFov / ReferenceVerticalFovDegrees;
+            float scale = (float)Math.Pow(aspectRatio, 0.22) * (float)Math.Pow(fovRatio, 0.35);
+            if (scale < 0.86f) return 0.86f;
+            if (scale > 1.18f) return 1.18f;
+            return scale;
+        }
+
+        public static float ComputeResponsiveHorizonOffsetY(float cameraY, float worldBaseY, float parallaxFactor)
+        {
+            float p = parallaxFactor < 0f ? 0f : (parallaxFactor > 1f ? 1f : parallaxFactor);
+            float offset = (cameraY - worldBaseY) * p * 0.22f;
+            if (offset < -12f) return -12f;
+            if (offset > 28f) return 28f;
+            return offset;
         }
 
         public static VistaBiomeSpec GetSpec(EndlessHorizonBiome biome)

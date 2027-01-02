@@ -24,7 +24,7 @@ namespace PlanetDiscover.Presentation
         private const string OuterMountainsName = "ZA_Montanhas_ForaDoGrid";
         private const string OuterMountainsResource = "Meshes/KharDun/ZoneA/ZoneA_OuterMountains";
 
-        private struct ParallaxLayer { public Transform T; public float Factor; }
+        private struct ParallaxLayer { public Transform T; public float Factor; public bool IsPanorama; }
 
         private readonly List<ParallaxLayer> _parallax = new List<ParallaxLayer>(8);
         private readonly List<Object> _owned = new List<Object>(16);
@@ -34,6 +34,7 @@ namespace PlanetDiscover.Presentation
         private readonly List<GameObject> _legacyMistGos = new List<GameObject>(4);
         private GameObject _perimeterCollidersRoot;
         private GameObject _nearSkirtGo;
+        private GameObject _loweredOuterMountainsGo;
         private bool _frontierCompatApplied;
         private bool _duplicateVeilsPruned;
         private KharDunZoneAtmosphere _zone;
@@ -124,6 +125,13 @@ namespace PlanetDiscover.Presentation
             if (_nearSkirtGo != null)
                 _nearSkirtGo.SetActive(false);
 
+            if (_loweredOuterMountainsGo != null)
+            {
+                foreach (var mr in _loweredOuterMountainsGo.GetComponentsInChildren<MeshRenderer>(true))
+                    if (mr != null) mr.enabled = false;
+                _loweredOuterMountainsGo.SetActive(false);
+            }
+
             var scene = gameObject.scene;
             var allTransforms = FindObjectsByType<Transform>(FindObjectsInactive.Include, FindObjectsSortMode.None);
             for (int i = 0; i < allTransforms.Length; i++)
@@ -131,7 +139,16 @@ namespace PlanetDiscover.Presentation
                 var tr = allTransforms[i];
                 if (tr == null || (scene.IsValid() && tr.gameObject.scene != scene)) continue;
                 if (tr.name.StartsWith("HorizonCloud_", System.StringComparison.OrdinalIgnoreCase))
+                {
                     tr.gameObject.SetActive(false);
+                }
+                else if (tr.name.Equals(OuterMountainsName, System.StringComparison.OrdinalIgnoreCase)
+                    || tr.name.Equals(OuterMountainsName + "_AAA", System.StringComparison.OrdinalIgnoreCase))
+                {
+                    var outerMr = tr.GetComponent<MeshRenderer>();
+                    if (outerMr != null) outerMr.enabled = false;
+                    tr.gameObject.SetActive(false);
+                }
             }
 
             _frontierCompatApplied = true;
@@ -388,6 +405,7 @@ namespace PlanetDiscover.Presentation
             mr2.receiveShadows = true;
             mr2.lightProbeUsage = oldMr.lightProbeUsage;
             oldMr.enabled = false;
+            if (old.name == OuterMountainsName) _loweredOuterMountainsGo = go;
             return true;
         }
 
@@ -554,10 +572,10 @@ namespace PlanetDiscover.Presentation
                 {
                     Name = "ZA_Panorama_0_NuvensAltas",
                     ResourcePath = "Textures/Environment/HorizonAAA/tex_aaa_ethereal_horizon_clouds",
-                    Radius = 1920f, BottomY = 36f, TopY = 660f, Parallax = 0.88f,
-                    TileU = 2f, OffsetU = 0.12f, ScrollSpeed = 0.0018f, WaveAmp = 0.006f, WaveSpeed = 0.14f,
+                    Radius = 3850f, BottomY = 120f, TopY = 1280f, Parallax = 0.88f,
+                    TileU = 6f, OffsetU = 0.12f, ScrollSpeed = 0.0018f, WaveAmp = 0.006f, WaveSpeed = 0.14f,
                     HazeBlend = 0.25f, SunRim = 0.42f, BottomFade = 0.24f, TopFade = 0.30f,
-                    BottomMistHeight = 0.0f, BottomMistStrength = 0.0f, Opacity = 0.46f,
+                    BottomMistHeight = 0.0f, BottomMistStrength = 0.0f, Opacity = 0.42f,
                     PulseAmp = 0.08f, PulseSpeed = 0.18f, EmberGlow = 0f, RenderQueue = 2910,
                     Tint = new Color(1.00f, 0.96f, 0.92f, 1f)
                 });
@@ -567,10 +585,10 @@ namespace PlanetDiscover.Presentation
             {
                 Name = "ZA_Panorama_1_Cordilheira",
                 ResourcePath = "Textures/Environment/HorizonAAA/tex_khardun_horizon_far_peaks",
-                Radius = 1680f, BottomY = -16f, TopY = 445f, Parallax = 0.78f,
-                TileU = 3f, OffsetU = 0.05f, ScrollSpeed = 0.00035f, WaveAmp = 0f, WaveSpeed = 0f,
-                HazeBlend = 0.30f, SunRim = 0.36f, BottomFade = 0f, TopFade = 0.02f,
-                BottomMistHeight = 0.28f, BottomMistStrength = 0.38f, Opacity = 0.98f,
+                Radius = 3420f, BottomY = -36f, TopY = 740f, Parallax = 0.82f,
+                TileU = 6f, OffsetU = 0.05f, ScrollSpeed = 0.00035f, WaveAmp = 0f, WaveSpeed = 0f,
+                HazeBlend = 0.28f, SunRim = 0.36f, BottomFade = 0f, TopFade = 0.02f,
+                BottomMistHeight = 0.26f, BottomMistStrength = 0.34f, Opacity = 0.98f,
                 PulseAmp = 0f, PulseSpeed = 0f, EmberGlow = 0.72f, RenderQueue = 2920,
                 Tint = new Color(0.96f, 0.94f, 0.98f, 1f)
             });
@@ -581,10 +599,10 @@ namespace PlanetDiscover.Presentation
                 {
                     Name = "ZA_Panorama_2_BrumaFundo",
                     ResourcePath = "Textures/Environment/HorizonAAA/tex_khardun_horizon_drift_veil",
-                    Radius = 1380f, BottomY = -20f, TopY = 330f, Parallax = 0.66f,
-                    TileU = 3f, OffsetU = 0.0f, ScrollSpeed = 0.0052f, WaveAmp = 0.015f, WaveSpeed = 0.26f,
+                    Radius = 2820f, BottomY = -30f, TopY = 560f, Parallax = 0.72f,
+                    TileU = 6f, OffsetU = 0.0f, ScrollSpeed = 0.0052f, WaveAmp = 0.015f, WaveSpeed = 0.26f,
                     HazeBlend = 0.45f, SunRim = 0.48f, BottomFade = 0.16f, TopFade = 0.22f,
-                    BottomMistHeight = 0.0f, BottomMistStrength = 0.0f, Opacity = 0.42f,
+                    BottomMistHeight = 0.0f, BottomMistStrength = 0.0f, Opacity = 0.34f,
                     PulseAmp = 0.18f, PulseSpeed = 0.32f, EmberGlow = 0f, RenderQueue = 2930,
                     Tint = new Color(1.06f, 0.96f, 0.86f, 1f)
                 });
@@ -594,9 +612,9 @@ namespace PlanetDiscover.Presentation
             {
                 Name = "ZA_Panorama_3_Mesas",
                 ResourcePath = "Textures/Environment/HorizonAAA/tex_khardun_horizon_mid_mesas",
-                Radius = 1120f, BottomY = -14f, TopY = 275f, Parallax = 0.52f,
-                TileU = 3f, OffsetU = 0.34f, ScrollSpeed = -0.00018f, WaveAmp = 0f, WaveSpeed = 0f,
-                HazeBlend = 0.18f, SunRim = 0.26f, BottomFade = 0f, TopFade = 0.02f,
+                Radius = 2280f, BottomY = -28f, TopY = 440f, Parallax = 0.62f,
+                TileU = 7f, OffsetU = 0.34f, ScrollSpeed = -0.00018f, WaveAmp = 0f, WaveSpeed = 0f,
+                HazeBlend = 0.16f, SunRim = 0.26f, BottomFade = 0f, TopFade = 0.02f,
                 BottomMistHeight = 0.24f, BottomMistStrength = 0.30f, Opacity = 1.0f,
                 PulseAmp = 0f, PulseSpeed = 0f, EmberGlow = 0f, RenderQueue = 2940,
                 Tint = new Color(1.02f, 0.94f, 0.86f, 1f)
@@ -608,10 +626,10 @@ namespace PlanetDiscover.Presentation
                 {
                     Name = "ZA_Panorama_4_BrumaMedia",
                     ResourcePath = "Textures/Environment/HorizonAAA/tex_khardun_horizon_drift_veil",
-                    Radius = 1020f, BottomY = -18f, TopY = 185f, Parallax = 0.36f,
-                    TileU = 4f, OffsetU = 0.48f, ScrollSpeed = -0.0072f, WaveAmp = 0.018f, WaveSpeed = 0.35f,
+                    Radius = 1860f, BottomY = -24f, TopY = 340f, Parallax = 0.50f,
+                    TileU = 7f, OffsetU = 0.48f, ScrollSpeed = -0.0072f, WaveAmp = 0.018f, WaveSpeed = 0.35f,
                     HazeBlend = 0.40f, SunRim = 0.38f, BottomFade = 0.16f, TopFade = 0.22f,
-                    BottomMistHeight = 0.0f, BottomMistStrength = 0.0f, Opacity = 0.36f,
+                    BottomMistHeight = 0.0f, BottomMistStrength = 0.0f, Opacity = 0.28f,
                     PulseAmp = 0.20f, PulseSpeed = 0.40f, EmberGlow = 0f, RenderQueue = 2950,
                     Tint = new Color(1.08f, 0.94f, 0.78f, 1f)
                 });
@@ -621,10 +639,10 @@ namespace PlanetDiscover.Presentation
             {
                 Name = "ZA_Panorama_5_Dunas",
                 ResourcePath = "Textures/Environment/HorizonAAA/tex_khardun_horizon_near_dunes",
-                Radius = 920f, BottomY = -12f, TopY = 128f, Parallax = 0.20f,
-                TileU = 4f, OffsetU = 0.18f, ScrollSpeed = 0f, WaveAmp = 0f, WaveSpeed = 0f,
+                Radius = 1520f, BottomY = -22f, TopY = 268f, Parallax = 0.42f,
+                TileU = 8f, OffsetU = 0.18f, ScrollSpeed = 0f, WaveAmp = 0f, WaveSpeed = 0f,
                 HazeBlend = 0.08f, SunRim = 0.18f, BottomFade = 0f, TopFade = 0.02f,
-                BottomMistHeight = 0.18f, BottomMistStrength = 0.20f, Opacity = 1.0f,
+                BottomMistHeight = 0.20f, BottomMistStrength = 0.24f, Opacity = 1.0f,
                 PulseAmp = 0f, PulseSpeed = 0f, EmberGlow = 0f, RenderQueue = 2960,
                 Tint = new Color(1.00f, 0.93f, 0.84f, 1f)
             });
@@ -637,6 +655,9 @@ namespace PlanetDiscover.Presentation
                 if (tex == null) continue;
                 tex.wrapModeU = TextureWrapMode.Repeat;
                 tex.wrapModeV = TextureWrapMode.Clamp;
+                tex.filterMode = FilterMode.Trilinear;
+                tex.anisoLevel = 16;
+                tex.mipMapBias = -0.5f;
 
                 bool anchorDeep = spec.BottomFade <= 0.001f;
                 var mesh = BuildPanoramaCylinderMesh("Mesh_" + spec.Name, spec.Radius, spec.BottomY, spec.TopY, anchorDeep);
@@ -670,6 +691,8 @@ namespace PlanetDiscover.Presentation
                 mat.SetFloat("_PulseSpeed", spec.PulseSpeed);
                 mat.SetFloat("_EmberGlow", spec.EmberGlow);
                 mat.SetFloat("_FogMix", 0f);
+                if (mat.HasProperty("_MipBias")) mat.SetFloat("_MipBias", -0.55f);
+                if (mat.HasProperty("_Sharpness")) mat.SetFloat("_Sharpness", spec.BottomFade <= 0.001f ? 0.38f : 0.12f);
                 _hazeMats.Add(mat);
 
                 mr.sharedMaterial = mat;
@@ -677,7 +700,7 @@ namespace PlanetDiscover.Presentation
                 mr.receiveShadows = false;
                 mr.lightProbeUsage = LightProbeUsage.Off;
                 mr.reflectionProbeUsage = ReflectionProbeUsage.Off;
-                _parallax.Add(new ParallaxLayer { T = go.transform, Factor = spec.Parallax });
+                _parallax.Add(new ParallaxLayer { T = go.transform, Factor = spec.Parallax, IsPanorama = true });
                 if (spec.Name.IndexOf("Bruma", System.StringComparison.OrdinalIgnoreCase) >= 0)
                     _panoramaFogVeilGos.Add(go);
             }
@@ -688,7 +711,7 @@ namespace PlanetDiscover.Presentation
 
         private Mesh BuildPanoramaCylinderMesh(string meshName, float radius, float bottomY, float topY, bool anchorDeep)
         {
-            const int seg = 192;
+            const int seg = 256;
             float[] ys = anchorDeep ? new[] { -120f, bottomY, topY } : new[] { bottomY, topY };
             float[] vs = anchorDeep ? new[] { 0.0f, 0.04f, 1.0f } : new[] { 0.0f, 1.0f };
             int rows = ys.Length;
@@ -1163,11 +1186,21 @@ namespace PlanetDiscover.Presentation
             if (_skyMat != null && cam.clearFlags == CameraClearFlags.SolidColor) cam.clearFlags = CameraClearFlags.Skybox;
             Vector2 c = KharDunPhase1SkylineRules.MapCenter;
             Vector3 p = cam.transform.position;
+            float vScale = EndlessHorizonVistaRules.ComputeResponsiveVerticalScale(cam.aspect, cam.fieldOfView);
             for (int i = 0; i < _parallax.Count; i++)
             {
                 var l = _parallax[i];
                 if (l.T == null) continue;
-                l.T.position = new Vector3(c.x + (p.x - c.x) * l.Factor, 0f, c.y + (p.z - c.y) * l.Factor);
+                if (l.IsPanorama)
+                {
+                    float yOff = EndlessHorizonVistaRules.ComputeResponsiveHorizonOffsetY(p.y, 0f, l.Factor);
+                    l.T.position = new Vector3(c.x + (p.x - c.x) * l.Factor, yOff, c.y + (p.z - c.y) * l.Factor);
+                    l.T.localScale = new Vector3(1f, vScale, 1f);
+                }
+                else
+                {
+                    l.T.position = new Vector3(c.x + (p.x - c.x) * l.Factor, 0f, c.y + (p.z - c.y) * l.Factor);
+                }
             }
         }
 

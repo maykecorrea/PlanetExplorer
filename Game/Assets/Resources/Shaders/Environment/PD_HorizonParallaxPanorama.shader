@@ -28,6 +28,8 @@ Shader "PlanetDiscover/Environment/HorizonParallaxPanorama"
         _PulseSpeed("Velocidade da Respiração", Float) = 0.35
         _FogMix("Mistura com Névoa do Unity", Range(0, 1)) = 0.0
         _EmberGlow("Realce de Brasa / Luz Quente", Range(0, 2)) = 0.0
+        _MipBias("Nitidez Mip Bias", Range(-1.5, 0.5)) = -0.55
+        _Sharpness("Realce de Nitidez Full HD", Range(0, 1)) = 0.35
     }
 
     SubShader
@@ -81,6 +83,9 @@ Shader "PlanetDiscover/Environment/HorizonParallaxPanorama"
                 half _PulseSpeed;
                 half _FogMix;
                 half _EmberGlow;
+                float4 _MainTex_TexelSize;
+                half _MipBias;
+                half _Sharpness;
             CBUFFER_END
 
             struct Attributes
@@ -118,7 +123,32 @@ Shader "PlanetDiscover/Environment/HorizonParallaxPanorama"
                 float wave = sin(u * 6.2831853 + t * _VerticalWaveSpeed) * _VerticalWaveAmp * (1.0 - rawV * 0.5);
                 float v = saturate(input.uv.y * _TileV + _OffsetV + wave);
 
-                half4 tex = SAMPLE_TEXTURE2D(_MainTex, sampler_MainTex, float2(u, v));
+                float2 uvMain = float2(u, v);
+                half4 tex = SAMPLE_TEXTURE2D_BIAS(_MainTex, sampler_MainTex, uvMain, _MipBias);
+
+                // Nitidez sutil RGB (unsharp mask 4-taps ponderada por alfa para evitar halos nas bordas transparentes).
+                // Amostragens ficam sob condição uniforme (_Sharpness) para evitar uso de derivadas em branch divergente.
+                half3 sharpenedRgb = tex.rgb;
+                if (_Sharpness > 0.001h)
+                {
+                    float2 tx = _MainTex_TexelSize.xy;
+                    half4 sL = SAMPLE_TEXTURE2D_BIAS(_MainTex, sampler_MainTex, float2(u - tx.x, v), _MipBias);
+                    half4 sR = SAMPLE_TEXTURE2D_BIAS(_MainTex, sampler_MainTex, float2(u + tx.x, v), _MipBias);
+                    half4 sD = SAMPLE_TEXTURE2D_BIAS(_MainTex, sampler_MainTex, float2(u, saturate(v - tx.y)), _MipBias);
+                    half4 sU = SAMPLE_TEXTURE2D_BIAS(_MainTex, sampler_MainTex, float2(u, saturate(v + tx.y)), _MipBias);
+
+                    if (tex.a > 0.08h)
+                    {
+                        half wSum = sL.a + sR.a + sD.a + sU.a;
+                        if (wSum > 0.001h)
+                        {
+                            half3 blurRgb = (sL.rgb * sL.a + sR.rgb * sR.a + sD.rgb * sD.a + sU.rgb * sU.a) / wSum;
+                            half edgeWeight = saturate(tex.a * 1.25h) * saturate(wSum * 0.25h);
+                            half3 detail = clamp(tex.rgb - blurRgb, -0.35h, 0.35h);
+                            sharpenedRgb = max(tex.rgb + detail * (_Sharpness * edgeWeight), 0.0h);
+                        }
+                    }
+                }
 
                 // Fade suave de base e topo para eliminar bordas secas
                 half alpha = tex.a * _Opacity;
@@ -140,7 +170,7 @@ Shader "PlanetDiscover/Environment/HorizonParallaxPanorama"
                 float warm = pow(sunAlign, 2.8);
 
                 half3 hazeCol = lerp(_HazeColor.rgb, _HazeSunColor.rgb, warm);
-                half3 rgb = tex.rgb * _Tint.rgb;
+                half3 rgb = sharpenedRgb * _Tint.rgb;
 
                 // Realce opcional de lava/brasas quentes no vulcão distante
                 if (_EmberGlow > 0.001h)
