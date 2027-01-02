@@ -79,13 +79,13 @@ namespace PlanetDiscover.Core.Navigation
             new NormalizedBoxStrip(0.8750f, 0.8368f, 0.2500f, 0.3060f)
         });
 
-        // cliff_namaqualand_02 / kd_canyon_cliff_02: 4 faixas contínuas em X (-73,7% de área vs caixa cheia).
+        // cliff_namaqualand_02 / kd_canyon_cliff_02: 4 faixas contínuas em X na base real (yNorm <= 0,22; -81,9% de área vs caixa cheia).
         private static readonly IReadOnlyList<NormalizedBoxStrip> CanyonCliff02Strips = Array.AsReadOnly(new[]
         {
-            new NormalizedBoxStrip(0.1941f, 0.7727f, 0.1117f, 0.1428f),
-            new NormalizedBoxStrip(0.3750f, 0.8026f, 0.2500f, 0.2898f),
-            new NormalizedBoxStrip(0.6250f, 0.8356f, 0.2500f, 0.3288f),
-            new NormalizedBoxStrip(0.8498f, 0.6620f, 0.1995f, 0.4655f)
+            new NormalizedBoxStrip(0.2266f, 0.8006f, 0.0467f, 0.0870f),
+            new NormalizedBoxStrip(0.3750f, 0.8263f, 0.2500f, 0.2423f),
+            new NormalizedBoxStrip(0.6250f, 0.8418f, 0.2500f, 0.3165f),
+            new NormalizedBoxStrip(0.8191f, 0.7601f, 0.1382f, 0.2693f)
         });
 
         // kd_mountain_cave_entrance: mantém o vão xNorm [0,54, 0,69], zNorm [0,32, 1,00] 100% aberto.
@@ -104,6 +104,11 @@ namespace PlanetDiscover.Core.Navigation
             new NormalizedBoxStrip(0.6249f, 0.7380f, 0.2494f, 0.3981f),
             new NormalizedBoxStrip(0.8750f, 0.6128f, 0.2499f, 0.2813f)
         });
+
+        // Frações verticais mínimas reais (minYFrac) por faixa, medidas no Blender 4.0.2.
+        private static readonly float[] CanyonCliff01StripMinFracY = { 0.048f, 0.041f, 0.009f, 0.000f };
+        private static readonly float[] CanyonCliff02StripMinFracY = { 0.107f, 0.020f, 0.000f, 0.040f };
+        private static readonly float[] CliffMountainsideStripMinFracY = { 0.015f, 0.000f, 0.002f, 0.000f };
 
         /// <summary>
         /// Identifica o perfil de falésia ou caverna inspecionando primeiro os nomes dos nós filhos
@@ -192,6 +197,74 @@ namespace PlanetDiscover.Core.Navigation
             }
 
             return result;
+        }
+
+        /// <summary>
+        /// Retorna a fração vertical mínima (<c>minYFrac</c>) real da faixa informada para o perfil.
+        /// Retorna <c>0</c> para índices negativos, fora do intervalo, <see cref="OverhangingCliffProfile.CaveMountainEntrance"/>
+        /// ou perfis sem calibração de base elevada.
+        /// </summary>
+        public static float GetStripMinFracY(OverhangingCliffProfile profile, int stripIndex)
+        {
+            if (stripIndex < 0)
+                return 0f;
+
+            float[] values;
+            switch (profile)
+            {
+                case OverhangingCliffProfile.CanyonCliff01:
+                    values = CanyonCliff01StripMinFracY;
+                    break;
+                case OverhangingCliffProfile.CanyonCliff02:
+                    values = CanyonCliff02StripMinFracY;
+                    break;
+                case OverhangingCliffProfile.CliffMountainside:
+                    values = CliffMountainsideStripMinFracY;
+                    break;
+                default:
+                    return 0f;
+            }
+
+            return stripIndex < values.Length ? values[stripIndex] : 0f;
+        }
+
+        /// <summary>
+        /// Eleva a base inferior de uma sub-caixa local de acordo com <paramref name="minFracY"/>,
+        /// preservando sempre o topo (<c>topY</c>) para impedir escalada vertical.
+        /// </summary>
+        public static LocalColliderBoxSpec ApplyStripBaseElevation(
+            LocalColliderBoxSpec spec,
+            float minFracY,
+            float minThicknessMeters = 0.25f)
+        {
+            if (!IsFinite(minFracY) || minFracY <= 0f || !IsFinite(spec.SizeY) || spec.SizeY <= 0f)
+                return spec;
+
+            float frac = Clamp(minFracY, 0f, 0.90f);
+            float topY = spec.CenterY + spec.SizeY * 0.5f;
+            float oldBottomY = spec.CenterY - spec.SizeY * 0.5f;
+            float newBottomY = oldBottomY + frac * spec.SizeY;
+            float newSizeY = topY - newBottomY;
+
+            float minThick = !IsFinite(minThicknessMeters) || minThicknessMeters < 0f
+                ? 0f
+                : minThicknessMeters;
+            if (minThick > spec.SizeY)
+                minThick = spec.SizeY;
+
+            if (newSizeY < minThick)
+            {
+                newSizeY = minThick;
+                newBottomY = topY - minThick;
+            }
+
+            return new LocalColliderBoxSpec(
+                spec.CenterX,
+                newBottomY + newSizeY * 0.5f,
+                spec.CenterZ,
+                spec.SizeX,
+                newSizeY,
+                spec.SizeZ);
         }
 
         private static OverhangingCliffProfile MatchModelName(string name)
