@@ -47,6 +47,9 @@ namespace PlanetDiscover.Presentation
         public bool HasAuthoredIdle => _hasAuthoredIdle;
         public string ModelId { get; private set; }
 
+        private float _cachedNativeBoundsHeight = -1f;
+        public float CachedNativeBoundsHeight => _cachedNativeBoundsHeight;
+
         /// <param name="modelId">nome do FBX do modelo (ex.: monster_mecha_bee); sem ele, tenta o nome do objeto.</param>
         public void Initialize(string modelId)
         {
@@ -66,6 +69,9 @@ namespace PlanetDiscover.Presentation
                 _lockedVisualChild = transform.GetChild(0);
                 _initialVisualLocalPos = _lockedVisualChild.localPosition;
             }
+
+            if (_cachedNativeBoundsHeight <= 0f && HeroRuntimeSpawnAndLocomotion.TryComputeCharacterBounds(transform, out Bounds preBounds))
+                _cachedNativeBoundsHeight = Mathf.Max(0.3f, preBounds.size.y);
 
             EnforceAlwaysVisible(gameObject);
 
@@ -111,6 +117,13 @@ namespace PlanetDiscover.Presentation
             if (root == null) return;
             bool forceVisible = CombatLogicSettings.Active == null || CombatLogicSettings.Active.ForceMonstersAlwaysVisible;
             if (!forceVisible) return;
+
+            var animCtrl = root.GetComponent<MonsterAnimationController>() ?? root.GetComponentInParent<MonsterAnimationController>();
+            if (animCtrl != null && animCtrl._cachedNativeBoundsHeight <= 0f
+                && HeroRuntimeSpawnAndLocomotion.TryComputeCharacterBounds(animCtrl.transform, out Bounds preBounds))
+            {
+                animCtrl._cachedNativeBoundsHeight = Mathf.Max(0.3f, preBounds.size.y);
+            }
 
             var smrs = root.GetComponentsInChildren<SkinnedMeshRenderer>(true);
             for (int i = 0; i < smrs.Length; i++)
@@ -309,7 +322,10 @@ namespace PlanetDiscover.Presentation
             var st = (_anim != null && !string.IsNullOrEmpty(resolved)) ? _anim[resolved] : null;
             float len = st != null && st.clip != null ? Mathf.Max(0.2f, st.clip.length) : 1f;
             float h = 1.6f;
-            if (HeroRuntimeSpawnAndLocomotion.TryComputeCharacterBounds(transform, out Bounds b)) h = Mathf.Max(0.3f, b.size.y);
+            if (_cachedNativeBoundsHeight > 0f)
+                h = _cachedNativeBoundsHeight;
+            else if (HeroRuntimeSpawnAndLocomotion.TryComputeCharacterBounds(transform, out Bounds b))
+                h = Mathf.Max(0.3f, b.size.y);
             // passada medida do clip (MonsterStrideTable); a heurística 0,8 × altura por ciclo só se não foi medido
             if (st != null && MonsterStrideTable.TryGetNativeSpeed(st.clip, transform, h, out float measured)) { NativeWalkSpeed = measured; NativeWalkMeasured = true; return measured; }
             NativeWalkSpeed = 0.8f * h / len;

@@ -257,7 +257,7 @@ namespace PlanetDiscover.Presentation
                     : targetPos;
                 if (inSafeArea) return false;
                 if (Mathf.Abs(monsterGround.y - alignedTargetPos.y) > 3.5f) return false;
-                if (!HasFullBodyLineOfSight(e, monsterGround, alignedTargetPos, targetTransform)) return false;
+                if (!HasDirectAttackLineOfSight(e, monsterGround, alignedTargetPos, targetTransform)) return false;
             }
 
             e.PendingCustomSkill = chosen;
