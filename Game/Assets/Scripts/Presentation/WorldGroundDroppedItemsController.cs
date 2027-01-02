@@ -300,13 +300,24 @@ namespace PlanetDiscover.Presentation
         private const float CollectFlightDuration = 0.18f;
 
         private GameObject _ringGo;
+        private GameObject _beamGo;
+        private GameObject _outerAuraGo;
         private ParticleSystem _rarityMotes;
         private Light _glowLight;
         private Material _ownedRingMat;
+        private Material _ownedBeamMat;
+        private Material _ownedOuterAuraMat;
         private Material _ownedMotesMat;
         private Color _accentColor = Color.white;
         private float _phase;
-        private float _baseRingRadius = 0.42f;
+        private float _groundHaloDiameter = 1.45f;
+        private float _innerVeilRadius = 0.48f;
+        private float _innerVeilHeight = 1.85f;
+        private float _outerVeilRadius = 0.68f;
+        private float _outerVeilHeight = 2.18f;
+        private float _lightBaseIntensity = 1.35f;
+
+        public bool HasRadiantGlow => _ringGo != null && _beamGo != null && _outerAuraGo != null && _rarityMotes != null && _glowLight != null;
 
         public Color? PromptAccentColor => ResolvePromptAccent(RarityTier, ResolveCatalogItem(ItemId));
 
@@ -381,9 +392,8 @@ namespace PlanetDiscover.Presentation
             NormalizeVisualOnGround(ModelRoot, targetExtent, hoverClearanceY: 0.14f);
             PromptAnchorHeight = Mathf.Clamp(targetExtent + 0.58f, 0.90f, 1.48f);
 
-            ResolveBeamMetrics(Record.RarityTier, out float beamHeight, out float beamIntensity);
-            _baseRingRadius = Mathf.Max(0.34f, targetExtent * 0.65f);
-            BuildRarityVfx(_accentColor, _baseRingRadius, 0.12f, beamHeight, beamIntensity);
+            ItemDropGlowProfile glowProfile = ItemDropGlowRules.ResolveForItem(Record.RarityTier, def);
+            BuildRarityVfx(_accentColor, targetExtent, glowProfile);
             EnsureTriggerCollider(Mathf.Max(0.58f, targetExtent * 0.72f), 0.38f);
         }
 
@@ -429,7 +439,13 @@ namespace PlanetDiscover.Presentation
 
             var col = GetComponent<Collider>();
             if (col != null) col.enabled = false;
-            if (_rarityMotes != null) _rarityMotes.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
+            if (_rarityMotes != null)
+            {
+                _rarityMotes.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
+                _rarityMotes.gameObject.SetActive(false);
+            }
+            if (_beamGo != null) _beamGo.SetActive(false);
+            if (_outerAuraGo != null) _outerAuraGo.SetActive(false);
             if (_ringGo != null) _ringGo.SetActive(false);
             if (_glowLight != null) _glowLight.enabled = false;
 
@@ -449,75 +465,123 @@ namespace PlanetDiscover.Presentation
             col.center = new Vector3(0f, centerY, 0f);
         }
 
-        private void BuildRarityVfx(Color color, float ringRadius, float beamRadius, float beamHeight, float intensity)
+        private void BuildRarityVfx(Color color, float targetExtent, ItemDropGlowProfile profile)
         {
-            Shader unlit = Shader.Find("Universal Render Pipeline/Unlit")
-                ?? Shader.Find("Sprites/Default")
-                ?? Shader.Find("Standard");
+            _groundHaloDiameter = ItemDropGlowRules.ComputeEffectiveGroundHaloDiameter(profile, targetExtent);
+            _innerVeilRadius = ItemDropGlowRules.ComputeEffectiveInnerVeilRadius(profile, targetExtent);
+            _innerVeilHeight = profile.InnerVeilHeightMeters;
+            _outerVeilRadius = _innerVeilRadius * profile.OuterVeilRadiusMultiplier;
+            _outerVeilHeight = _innerVeilHeight * profile.OuterVeilHeightMultiplier;
+            _lightBaseIntensity = profile.LightIntensity;
 
-            // 1) Halo raso radial suave no chão (substitui cilindro rígido)
-            _ringGo = GameObject.CreatePrimitive(PrimitiveType.Quad);
-            _ringGo.name = "GroundDropRarityRing";
+            Shader auraShader = WorldLootDrop3D.ResolveSobAuraShader();
+
+            // 1) Halo radiante radial no chao (quad XZ compartilhado sem fisica)
+            _ringGo = new GameObject("GroundDropRarityRing");
             _ringGo.transform.SetParent(transform, false);
-            _ringGo.transform.localPosition = new Vector3(0f, 0.020f, 0f);
-            _ringGo.transform.localRotation = Quaternion.Euler(90f, 0f, 0f);
-            float haloDiameter = Mathf.Max(0.58f, ringRadius * 2.15f);
-            _ringGo.transform.localScale = new Vector3(haloDiameter, haloDiameter, 1f);
-            Item3DMockFactory.StripPhysicsComponents(_ringGo);
-
-            _ownedRingMat = WorldLootDrop3D.CreateSoftParticleMaterial(
-                unlit,
+            _ringGo.transform.localPosition = new Vector3(0f, 0.025f, 0f);
+            _ringGo.transform.localRotation = Quaternion.identity;
+            _ringGo.transform.localScale = new Vector3(_groundHaloDiameter, 1f, _groundHaloDiameter);
+            var ringMf = _ringGo.AddComponent<MeshFilter>();
+            ringMf.sharedMesh = WorldLootDrop3D.GetSharedGroundQuadMesh();
+            _ownedRingMat = WorldLootDrop3D.CreateItemRarityAuraMaterial(
+                auraShader,
                 "PD_GroundDropRing_" + DropId,
-                new Color(color.r, color.g, color.b, Mathf.Clamp(0.22f * intensity, 0.14f, 0.34f)));
-            var ringMr = _ringGo.GetComponent<MeshRenderer>();
-            if (ringMr != null)
-            {
-                ringMr.sharedMaterial = _ownedRingMat;
-                ringMr.shadowCastingMode = ShadowCastingMode.Off;
-                ringMr.receiveShadows = false;
-            }
+                color,
+                profile,
+                0f,
+                profile.GroundHaloIntensity,
+                0.48f,
+                1.10f,
+                0f,
+                1.0f,
+                _phase);
+            var ringMr = _ringGo.AddComponent<MeshRenderer>();
+            ringMr.sharedMaterial = _ownedRingMat;
+            ringMr.shadowCastingMode = ShadowCastingMode.Off;
+            ringMr.receiveShadows = false;
 
-            // 2) Partículas suaves subindo e sumindo na cor da raridade do drop (sem pilar rígido)
+            // 2) Veu interno ascendente na cor da raridade
+            _beamGo = new GameObject("GroundDropRarityAuraVeil");
+            _beamGo.transform.SetParent(transform, false);
+            _beamGo.transform.localPosition = new Vector3(0f, 0.01f, 0f);
+            _beamGo.transform.localScale = new Vector3(_innerVeilRadius, _innerVeilHeight, _innerVeilRadius);
+            var innerMf = _beamGo.AddComponent<MeshFilter>();
+            innerMf.sharedMesh = WorldLootDrop3D.GetSharedAuraVeilMesh();
+            _ownedBeamMat = WorldLootDrop3D.CreateItemRarityAuraMaterial(
+                auraShader,
+                "PD_GroundDropInnerVeil_" + DropId,
+                color,
+                profile,
+                1f,
+                profile.InnerVeilIntensity,
+                0.50f,
+                1.35f,
+                2.10f,
+                1.10f,
+                _phase);
+            var innerMr = _beamGo.AddComponent<MeshRenderer>();
+            innerMr.sharedMaterial = _ownedBeamMat;
+            innerMr.shadowCastingMode = ShadowCastingMode.Off;
+            innerMr.receiveShadows = false;
+
+            // 3) Veu externo contra-rotativo envolvendo o item
+            _outerAuraGo = new GameObject("GroundDropRarityOuterAura");
+            _outerAuraGo.transform.SetParent(transform, false);
+            _outerAuraGo.transform.localPosition = new Vector3(0f, 0.008f, 0f);
+            _outerAuraGo.transform.localScale = new Vector3(_outerVeilRadius, _outerVeilHeight, _outerVeilRadius);
+            var outerMf = _outerAuraGo.AddComponent<MeshFilter>();
+            outerMf.sharedMesh = WorldLootDrop3D.GetSharedAuraVeilMesh();
+            _ownedOuterAuraMat = WorldLootDrop3D.CreateItemRarityAuraMaterial(
+                auraShader,
+                "PD_GroundDropOuterVeil_" + DropId,
+                color,
+                profile,
+                1f,
+                profile.OuterVeilIntensity,
+                0.22f,
+                0.92f,
+                -1.55f,
+                1.30f,
+                _phase + 1.3f);
+            var outerMr = _outerAuraGo.AddComponent<MeshRenderer>();
+            outerMr.sharedMaterial = _ownedOuterAuraMat;
+            outerMr.shadowCastingMode = ShadowCastingMode.Off;
+            outerMr.receiveShadows = false;
+
+            // 4) Particulas luminosas suaves subindo na cor da raridade
             var motesGo = new GameObject("GroundDropRaritySoftMotes");
             motesGo.transform.SetParent(transform, false);
             motesGo.transform.localPosition = new Vector3(0f, 0.08f, 0f);
             _rarityMotes = motesGo.AddComponent<ParticleSystem>();
 
-            float rarityBoost = Mathf.Clamp01((intensity - 0.35f) / 0.90f);
             var main = _rarityMotes.main;
             main.loop = true;
             main.playOnAwake = true;
             main.simulationSpace = ParticleSystemSimulationSpace.Local;
-            main.startLifetime = new ParticleSystem.MinMaxCurve(
-                Mathf.Lerp(1.25f, 1.65f, rarityBoost),
-                Mathf.Lerp(1.85f, 2.45f, rarityBoost));
-            main.startSpeed = new ParticleSystem.MinMaxCurve(
-                Mathf.Lerp(0.32f, 0.48f, rarityBoost),
-                Mathf.Lerp(0.58f, 0.92f, rarityBoost));
-            main.startSize = new ParticleSystem.MinMaxCurve(
-                Mathf.Lerp(0.055f, 0.075f, rarityBoost),
-                Mathf.Lerp(0.115f, 0.165f, rarityBoost));
-            main.gravityModifier = -0.04f;
-            main.maxParticles = Mathf.RoundToInt(Mathf.Lerp(16f, 38f, rarityBoost));
+            main.startLifetime = new ParticleSystem.MinMaxCurve(profile.SparkLifetimeMin, profile.SparkLifetimeMax);
+            main.startSpeed = new ParticleSystem.MinMaxCurve(profile.SparkRiseSpeedMin, profile.SparkRiseSpeedMax);
+            main.startSize = new ParticleSystem.MinMaxCurve(profile.SparkSizeMinMeters, profile.SparkSizeMaxMeters);
+            main.gravityModifier = -0.05f;
+            main.maxParticles = profile.SparkMaxParticles;
 
-            Color softBright = Color.Lerp(color, Color.white, 0.32f);
+            Color softBright = Color.Lerp(color, Color.white, 0.42f);
             Color softRich = new Color(color.r, color.g, color.b, 1f);
             main.startColor = new ParticleSystem.MinMaxGradient(softBright, softRich);
 
             var emission = _rarityMotes.emission;
             emission.enabled = true;
-            emission.rateOverTime = Mathf.Lerp(5.5f, 14.5f, rarityBoost);
+            emission.rateOverTime = profile.SparkEmissionRate;
 
             var shape = _rarityMotes.shape;
             shape.enabled = true;
             shape.shapeType = ParticleSystemShapeType.Circle;
-            shape.radius = Mathf.Clamp(ringRadius * 0.72f, 0.18f, 0.42f);
+            shape.radius = Mathf.Clamp(_innerVeilRadius * 0.92f, 0.28f, 0.78f);
             shape.radiusThickness = 0.85f;
             shape.rotation = new Vector3(-90f, 0f, 0f);
 
             var colLife = _rarityMotes.colorOverLifetime;
             colLife.enabled = true;
-            float peakAlpha = Mathf.Lerp(0.46f, 0.72f, rarityBoost);
             var grad = new Gradient();
             grad.SetKeys(
                 new[]
@@ -529,8 +593,8 @@ namespace PlanetDiscover.Presentation
                 new[]
                 {
                     new GradientAlphaKey(0.00f, 0.00f),
-                    new GradientAlphaKey(peakAlpha, 0.20f),
-                    new GradientAlphaKey(peakAlpha * 0.62f, 0.62f),
+                    new GradientAlphaKey(1.00f, 0.16f),
+                    new GradientAlphaKey(0.80f, 0.62f),
                     new GradientAlphaKey(0.00f, 1.00f)
                 });
             colLife.color = new ParticleSystem.MinMaxGradient(grad);
@@ -539,9 +603,9 @@ namespace PlanetDiscover.Presentation
             sizeLife.enabled = true;
             var sizeCurve = new AnimationCurve(
                 new Keyframe(0.00f, 0.25f),
-                new Keyframe(0.24f, 1.00f),
-                new Keyframe(0.72f, 0.62f),
-                new Keyframe(1.00f, 0.05f));
+                new Keyframe(0.22f, 1.00f),
+                new Keyframe(0.74f, 0.66f),
+                new Keyframe(1.00f, 0.06f));
             sizeLife.size = new ParticleSystem.MinMaxCurve(1f, sizeCurve);
 
             var noise = _rarityMotes.noise;
@@ -551,14 +615,18 @@ namespace PlanetDiscover.Presentation
             noise.scrollSpeed = 0.35f;
             noise.damping = true;
 
-            Shader particleShader = Shader.Find("Universal Render Pipeline/Particles/Unlit")
-                ?? Shader.Find("Particles/Standard Unlit")
-                ?? Shader.Find("Sprites/Default")
-                ?? unlit;
-            _ownedMotesMat = WorldLootDrop3D.CreateSoftParticleMaterial(
-                particleShader,
+            _ownedMotesMat = WorldLootDrop3D.CreateItemRarityAuraMaterial(
+                auraShader,
                 "PD_GroundDropMotes_" + DropId,
-                Color.white);
+                color,
+                profile,
+                2f,
+                profile.SparkShaderIntensity,
+                0.55f,
+                1.0f,
+                0f,
+                1.0f,
+                _phase);
             var psr = motesGo.GetComponent<ParticleSystemRenderer>();
             if (psr != null)
             {
@@ -566,21 +634,19 @@ namespace PlanetDiscover.Presentation
                 psr.sharedMaterial = _ownedMotesMat;
                 psr.shadowCastingMode = ShadowCastingMode.Off;
                 psr.receiveShadows = false;
-                psr.sortingFudge = -0.15f;
+                psr.sortingFudge = -0.2f;
             }
 
-            if (intensity >= 0.60f)
-            {
-                var lightGo = new GameObject("GroundDropGlowLight");
-                lightGo.transform.SetParent(transform, false);
-                lightGo.transform.localPosition = new Vector3(0f, 0.42f, 0f);
-                _glowLight = lightGo.AddComponent<Light>();
-                _glowLight.type = LightType.Point;
-                _glowLight.color = color;
-                _glowLight.range = Mathf.Lerp(1.8f, 3.4f, Mathf.Clamp01(intensity - 0.3f));
-                _glowLight.intensity = Mathf.Lerp(0.55f, 1.35f, Mathf.Clamp01(intensity));
-                _glowLight.shadows = LightShadows.None;
-            }
+            // 5) Luz pontual radiante na cor da raridade (sempre criada para todos os tiers)
+            var lightGo = new GameObject("GroundDropGlowLight");
+            lightGo.transform.SetParent(transform, false);
+            lightGo.transform.localPosition = new Vector3(0f, profile.LightHeightMeters, 0f);
+            _glowLight = lightGo.AddComponent<Light>();
+            _glowLight.type = LightType.Point;
+            _glowLight.color = Color.Lerp(color, Color.white, 0.18f);
+            _glowLight.range = profile.LightRangeMeters;
+            _glowLight.intensity = _lightBaseIntensity;
+            _glowLight.shadows = LightShadows.None;
         }
 
         private void Update()
@@ -629,18 +695,27 @@ namespace PlanetDiscover.Presentation
 
             if (_ringGo != null)
             {
-                float pulse = 1f + Mathf.Sin(t * 2.6f) * 0.07f;
-                float diameter = Mathf.Max(0.58f, _baseRingRadius * 2.15f) * pulse;
-                _ringGo.transform.localScale = new Vector3(diameter, diameter, 1f);
+                float pulse = 1f + Mathf.Sin(t * 2.6f) * 0.08f;
+                float d = _groundHaloDiameter * pulse;
+                _ringGo.transform.localRotation = Quaternion.Euler(0f, t * 22f, 0f);
+                _ringGo.transform.localScale = new Vector3(d, 1f, d);
             }
 
+            float veilPulse = 1f + Mathf.Sin(t * 2.9f) * 0.055f;
+            if (_beamGo != null)
+                _beamGo.transform.localScale = new Vector3(_innerVeilRadius, _innerVeilHeight * veilPulse, _innerVeilRadius);
+            if (_outerAuraGo != null)
+                _outerAuraGo.transform.localScale = new Vector3(_outerVeilRadius, _outerVeilHeight * veilPulse, _outerVeilRadius);
+
             if (_glowLight != null)
-                _glowLight.intensity = 0.95f * (0.88f + 0.12f * Mathf.Sin(t * 3.0f));
+                _glowLight.intensity = _lightBaseIntensity * (0.88f + 0.12f * Mathf.Sin(t * 3.0f));
         }
 
         private void OnDestroy()
         {
             DestroyOwnedMaterial(ref _ownedRingMat);
+            DestroyOwnedMaterial(ref _ownedBeamMat);
+            DestroyOwnedMaterial(ref _ownedOuterAuraMat);
             DestroyOwnedMaterial(ref _ownedMotesMat);
         }
 
@@ -701,21 +776,6 @@ namespace PlanetDiscover.Presentation
             }
         }
 
-        private static void ResolveBeamMetrics(EquipmentRarityTier tier, out float beamHeight, out float beamIntensity)
-        {
-            int t = (int)tier;
-            if (t >= 7) { beamHeight = 3.10f; beamIntensity = 1.35f; return; } // BossUnique
-            switch (tier)
-            {
-                case EquipmentRarityTier.Unique:         beamHeight = 2.85f; beamIntensity = 1.25f; break;
-                case EquipmentRarityTier.UltraLegendary: beamHeight = 2.55f; beamIntensity = 1.15f; break;
-                case EquipmentRarityTier.Legendary:      beamHeight = 2.30f; beamIntensity = 1.00f; break;
-                case EquipmentRarityTier.Epic:           beamHeight = 1.90f; beamIntensity = 0.80f; break;
-                case EquipmentRarityTier.Rare:           beamHeight = 1.55f; beamIntensity = 0.62f; break;
-                default:                                 beamHeight = 1.15f; beamIntensity = 0.38f; break;
-            }
-        }
-
         public static Color ResolvePromptAccent(EquipmentRarityTier tier)
         {
             return tier == EquipmentRarityTier.Normal
@@ -743,7 +803,7 @@ namespace PlanetDiscover.Presentation
                 case EquipmentRarityTier.Legendary:      return new Color(0.98f, 0.76f, 0.28f, 1f);
                 case EquipmentRarityTier.Epic:           return new Color(0.76f, 0.44f, 1.00f, 1f);
                 case EquipmentRarityTier.Rare:           return new Color(0.30f, 0.80f, 1.00f, 1f);
-                default:                                 return new Color(0.76f, 0.86f, 0.96f, 1f);
+                default:                                 return new Color(0.64f, 0.88f, 1.00f, 1f);
             }
         }
 
